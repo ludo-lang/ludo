@@ -1,0 +1,3 @@
+interface:
+  display_name: "ludo"
+  short_description: "Write ludo and fix bootstrap diagnostics"

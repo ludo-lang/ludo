@@ -1,0 +1,167 @@
+# Diagnostics: Seen, Cause, Write
+
+One row per diagnostic the bootstrap compiler emits, keyed by **code and message**.
+A message is fixed text followed by `: ` and the subject it is about, so match on the
+code, then on the message up to that colon. Search this page by code first: one code
+(`check-mismatch` above all) carries many messages, and each message is its own row.
+
+Every *Write* is a fix the compiler accepts, and `tools/check-error-table.py` checks
+each one against `build/ludo check` in `make test`. A row cites the spec rule behind
+it where one is the whole story; read that clause when the row does not settle the
+case in front of you.
+
+## Reading the output
+
+| Seen | Cause | Write |
+|---|---|---|
+| A `bootstrap:parse-syntax` line, then a `bootstrap:lex-*` line further down | Lex errors are reported **after** the parse errors they cause, so the first line is the symptom. | Fix the `lex-*` line first, then check again. |
+| `pending fn NAME` (or `pending let NAME`, `pending expr-stmt …`) on stdout | The bootstrap has not reached that construct yet, so the declaration went **unchecked**. This is the bootstrap's limit, not an error in your code; exit status 0 if nothing else failed. | Nothing to fix. A clean exit with `pending` lines proves less than a clean exit without them. |
+| Several diagnostics after one edit | Later ones are often cascades of the first. | Fix the first and check again before reading the rest. |
+
+## Lexer
+
+| Seen | Cause | Write |
+|---|---|---|
+| `bootstrap:lex-unterminated-string` — unterminated-string | A string literal has no closing `"` on its line. | `$.print("hi")` |
+| `bootstrap:lex-bad-escape` — bad-escape | An escape the lexer does not know, such as `\q`. | `"a\n"` |
+| `bootstrap:lex-malformed-number` — malformed-number | A numeric literal with no digits after its prefix or exponent (`0x`, `1e`, `0b2`). | `0x10` |
+| `bootstrap:lex-unexpected-character` — unexpected-char | A byte that starts no token, such as a backtick. | Delete it, or write the operator meant: `1 + 2` |
+| `bootstrap:lex-invalid-utf8` — invalid-utf8 | The file is not valid UTF-8. | Re-save the file as UTF-8. |
+
+## Parser
+
+| Seen | Cause | Write |
+|---|---|---|
+| `bootstrap:parse-syntax` — a token's name, such as `)`, `end` or `ident` | The parser expected that token at the location. | Supply it: `x: i32 = (1)`; `fn f()` names the function. |
+| `bootstrap:parse-syntax` — expression expected | A value is missing, as in `x: i32 =` with nothing after. | `x: i32 = 0` |
+| `bootstrap:parse-syntax` — type expected | A type is missing, as in `fn f(x: )`. | `fn f(x: i32)` |
+| `bootstrap:parse-syntax` — pattern expected | A `match` arm does not start with a pattern. | A variant, binding, literal or `_`, then `then`. |
+| `bootstrap:parse-syntax` — identifier expected | A name is missing where the grammar needs one. | Write the name. |
+| `bootstrap:parse-syntax` — declaration expected | Something other than a declaration at a module's top level. | Put it inside a `fn`, or declare it (`const`, `type`, `fn`, `persist`, `extern`). |
+| `bootstrap:parse-syntax` — declaration in block or missing end | A `fn` or `type` opened inside a block, which nearly always means the block above it lacks its `end` (ch1 §6). | Close the block: `end` before the next `fn`. |
+| `bootstrap:parse-syntax` — only a call is an expression statement | A bare expression used as a statement, such as `n + 1`. | Discard it with `_ = n + 1`, bind it, or return it as the tail. |
+| `bootstrap:parse-syntax` — assignment requires a postfix place | The left side of `=` is not a name, field or index. | Assign to a binding: `n := g()` then `n = 2`. |
+| `bootstrap:parse-syntax` — match requires an arm | A `match` with no arms. | Add the arms; `_ then … end` covers everything. |
+| `bootstrap:parse-syntax` — attributes require type or fn | An attribute such as `#align(16)` above something other than a `type` or `fn`. | Move it onto the `type` or `fn` it marks. |
+| `bootstrap:parse-syntax` — #explicit takes no space after # | `# explicit` with a space. | `#explicit` |
+| `bootstrap:parse-syntax` — unexpected token | A token that no production accepts here. | Delete it, or check the line above for a missing `end` or `)`. |
+
+## Names and declarations
+
+| Seen | Cause | Write |
+|---|---|---|
+| `bootstrap:check-unknown-name` — nothing in scope has this name | A misspelling, a missing `use`, or a name declared after the scope that needs it. | Copy the name exactly from its declaration. |
+| `bootstrap:check-unknown-type` — no type has this name | The same, for a type. | `fn f(r: Rock)` |
+| `bootstrap:check-not-a-type` — this names a value, not a type | A `const` or `fn` name in a type position. | `fn f(x: i32)` |
+| `bootstrap:check-not-a-value` — this names a type, not a value | A type name used as a value. | Build a value of it: `x: Rock = {}` |
+| `bootstrap:check-duplicate` — this name is already declared | Two declarations with one name in one module; there is no overloading. | Rename one: `fn g() -> i32` |
+| `bootstrap:check-not-callable` — this is not a function | A call on something that is not a `fn`, such as `N()` on a `const`. | `N` |
+| `bootstrap:check-extern-class` — an extern item is an image, font, shader or storage | The word after `extern` is not one of the four asset classes (ch1 §5.14). | `extern image rock = "art/rock.png"` |
+
+## Literals and constants
+
+| Seen | Cause | Write |
+|---|---|---|
+| `bootstrap:check-ambiguous-literal` — nothing here fixes this literal's type; annotate it | A bare literal has no type of its own, and nothing around it supplies one (ch1 §5.6.1). Comparing two literals (`1 < 2`) fails the same way. | `const MAX: i32 = 64` |
+| `bootstrap:check-literal-range` — this literal does not fit its type | The value overflows the annotated type. | `const MAX: u16 = 300` |
+| `bootstrap:check-mismatch` — a float literal where an integer is expected | `1.5` where an integer type is expected. This also fires before an `or` or `rescue` fallback check when the fallback is a float. | `const N: f32 = 1.5` |
+| `bootstrap:check-mismatch` — a numeric literal cannot have this type | A number where a `bool` or other non-numeric type is expected. | `const B: bool = true` |
+| `bootstrap:check-not-constant` — a const initialiser folds from literals, constants and operators only | A `const` calls a function; const evaluation folds expressions and never runs code (ADR-0021). | `const MAX: i32 = ONE + 1` |
+
+## Operators and conditions
+
+| Seen | Cause | Write |
+|---|---|---|
+| `bootstrap:check-operator` — this operator is not defined on these types | Mixed operand types, or arithmetic on a `distinct` type. No conversion is implicit (ch2 §2.9, §3.1). | `a as i64 + b` |
+| `bootstrap:check-operator` — bitwise operators take matching integers | Bitwise operands of different widths. | `a & b as u32` |
+| `bootstrap:check-operator` — this operator is not defined on this type | A unary operator on the wrong type, such as `-b` on a `bool`. | `not b` |
+| `bootstrap:check-mismatch` — the two sides have different types | A comparison between different types. | `a as f32 < b` |
+| `bootstrap:check-condition` — a condition must be bool | An integer or `?T` used as a condition; there is no truthiness (ch2 §16.4). | `return 1 if n != 0` |
+| `bootstrap:check-condition` — `and` takes bool operands | A non-`bool` operand of `and`. | `a != 0 and b` |
+| `bootstrap:check-condition` — `or` takes bool or ?T operands | `or` on a value that is neither `bool` nor `?T`. | `fn f(a: ?i32, b: i32) -> i32` then `a or b` |
+| `bootstrap:check-condition` — `not` takes a bool | `not` on a number. | `n == 0` |
+
+## Absence: `?T`
+
+| Seen | Cause | Write |
+|---|---|---|
+| `bootstrap:check-optional-as-value` — this is ?T: handle the absence with `?.`, `or` or a bind | A `?T` used where a `T` is needed (ch2 §9.10). | `x?.radius or 0.0` |
+| `bootstrap:check-mismatch` — `?.` needs a ?T on its left | `?.` on a value that is not optional. | `x.radius` |
+| `bootstrap:check-mismatch` — the fallback of `or` must have the optional's inner type | The right side of `or` is not the `T` of the `?T`. | `x or 0` |
+| `bootstrap:check-ambiguous-none` — nothing here fixes which ?T this is | A bare `none` with no expected type. | `x: ?i32 = none` |
+| `bootstrap:check-arity` — `some` takes exactly one value | `some(a, b)`. | `some(1)` |
+
+## Failure: `rescue`
+
+| Seen | Cause | Write |
+|---|---|---|
+| `bootstrap:check-unused-fallible` — a fallible value is handled, propagated, or discarded with `_ =` | A fallible call's result is ignored; must-use makes that an error (ch2 §10.11). | `_ = g(n)`, `g(n) rescue 0`, or `g(n) rescue return` |
+| `bootstrap:check-or-on-fallible` — `or` handles absence; a fallible value is handled with `rescue` | `or` on a fallible value. `or` is for `?T` and `rescue` for failure (ch2 §10.13). | `g(n) rescue 0` |
+| `bootstrap:check-rescue-on-optional` — `rescue` handles failure; this is ?T, handled with `or` or a bind | `rescue` on a `?T`. | `n or 0` |
+| `bootstrap:check-not-fallible` — `rescue` applies only where a fallible value is produced | `rescue` on a value that cannot fail. | Delete the `rescue`. |
+| `bootstrap:check-propagation` — `rescue return` propagates the failure, so the function must be fallible | `rescue return` in a function whose signature has no `rescue`. | `fn h(n: i32) -> i32 rescue Err` |
+| `bootstrap:check-error-set-mismatch` — propagation keeps the error set; convert it explicitly | `rescue return` from a callee whose error set differs from this function's (ch2 §10.7). | Bind and convert: `m := g(n) rescue e then` / `return Other.odd` / `end` |
+| `bootstrap:check-handler-falls-through` — a handler block must diverge: it has no value to yield | A `rescue e then … end` block that can reach its `end`. | End the block in `return`, `break` or `continue`. |
+| `bootstrap:check-mismatch` — the default does not have the success type | `g(n) rescue X` where `X` is not the success type. | `g(n) rescue 0` |
+| `bootstrap:check-no-error-set` — no signature in this file names an error set for a bare `rescue` to denote | A bare `-> T rescue`, but no signature in the file names an error set (ch2 §10.6). | `fn h(n: i32) -> i32 rescue Err` |
+| `bootstrap:check-ambiguous-error-set` — a bare `rescue` could denote either error set | A bare `rescue` in a file whose signatures name two error sets (ch2 §10.6). | Name the set: `-> i32 rescue Err` |
+| `bootstrap:check-not-an-error-set` — an error set is a declared enum | The name after `rescue` is not an `enum`. | `type Err = enum` / `bad` / `end`, then `rescue Err` |
+| `bootstrap:check-ambiguous-fallible` — the success and error types are the same, so a returned value is ambiguous | `-> Err rescue Err`: a returned `Err` could be either side (ch2 §10.6.1). | Use a different success type, or `-> ?Err` if absence is what you mean. |
+
+## Mutation
+
+| Seen | Cause | Write |
+|---|---|---|
+| `bootstrap:check-unmarked-mutation` — writing into a place needs the mark after its root | A write through a `!` parameter without the mark (ch1 §7.10). | `r!.radius = 1.0` |
+| `bootstrap:check-unmarked-mutation` — a ! parameter takes a marked place: write the mark after the root | Passing a place to a `!` parameter without the mark. | `g(r!)` |
+| `bootstrap:check-immutable` — the mark needs a binding or parameter declared with ! | `r!` where `r` was not declared writable (ch2 §12.2). | `fn f(r: !Rock)` |
+| `bootstrap:check-immutable` — a parameter is never rebound; a ! parameter is written through its mark | `n = 1` on a parameter (ch2 §12.2.1). | Rebind a local copy: `m := n` then `m = 1` |
+| `bootstrap:check-immutable` — only a local binding is rebound | Assignment to a `const` or other non-local name. | `n: i32 = 1` then `n = 2` |
+| `bootstrap:check-not-a-place` — this cannot be assigned to | The left side is a call result or other temporary, such as `g() = 2`. | `n := g()` then `n = 2` |
+
+## Functions, calls and returns
+
+| Seen | Cause | Write |
+|---|---|---|
+| `bootstrap:check-missing-return` — this function can reach its end without returning a value | A path through a value-returning function ends with no tail and no `return`. `if`, `for`, `while` and `match` are statements and have no value. | `return 1 if n > 0` then `0` as the tail |
+| `bootstrap:check-mismatch` — this is not the function's return type | The tail or `return` value has another type. | Change the value or the signature: `fn f() -> bool` |
+| `bootstrap:check-mismatch` — this function returns a value | A bare `return` in a function with a return type. | `return 0` |
+| `bootstrap:check-arity` — this call passes too many arguments | More arguments than parameters. | `g(1)` |
+| `bootstrap:check-mismatch` — this argument has the wrong type | An argument of another type than its parameter. | `g(1)` |
+| `bootstrap:check-mismatch` — the initialiser does not have the annotated type | `n: T = v` where `v` is not a `T`. | `n: bool = true` |
+| `bootstrap:check-mismatch` — this call returns nothing to bind | `x := g()` where `g` returns nothing. | `g()` |
+| `bootstrap:check-mismatch` — the value does not have the place's type | An assignment of another type. | `n = 1` |
+| `bootstrap:check-mismatch` — the default does not have the field's type | A struct field default of another type. | `x: f32 = 0.0` |
+| `bootstrap:check-no-loop` — this is not inside a loop | `break` or `continue` outside a loop. | Move it into a `for` or `while`, or use `return`. |
+
+## Sum types and `match`
+
+| Seen | Cause | Write |
+|---|---|---|
+| `bootstrap:check-unknown-variant` — the type declares no such variant | A misspelled or missing variant in `Shape.square`, or in a pattern. | `Shape.point` |
+| `bootstrap:check-arity` — this variant carries a payload | A payload variant written without its payload, in an expression or a pattern. | `Shape.circle(1.0)`; in a pattern, `circle(r)` |
+| `bootstrap:check-arity` — the pattern does not match the payload | A pattern with the wrong number of payload fields. | `circle(a)` |
+| `bootstrap:check-mismatch` — a variant pattern on a non-sum type | A `name(...)` pattern where the scrutinee is not an `enum` or `?T` (ch2 §4.6). | Match on a sum type, or replace the `match` with `if`. |
+| `bootstrap:check-non-exhaustive` — the match does not cover this variant | An `enum` variant has no arm (ch2 §4.3); the subject names it. | Add the arm: `circle(r) then` / `return r` / `end` |
+| `bootstrap:check-non-exhaustive` — the match does not cover a variant | Arms that cannot cover the type, such as literal arms on a `?T`. | Arms for `none` and `some(x)`, or `_ then … end` |
+
+A **misspelled variant name in a bare pattern raises nothing**: it binds a fresh name
+that matches everything, and every later arm is dead (ch2 §4.6; issue #162). When a
+`match` behaves as if one arm always wins, compare each bare arm name against the
+type's declaration.
+
+## Generics and interfaces
+
+| Seen | Cause | Write |
+|---|---|---|
+| `bootstrap:check-generic-value` — a generic function is a value only with its type arguments | A generic `fn` named as a value with no type arguments (ch2 §5.8). | `g := first[i32]` |
+| `bootstrap:check-uninferred` — no argument fixes this type parameter | No argument determines `T`. | `make[i32]()` |
+| `bootstrap:check-mismatch` — this argument does not fit the generic | An argument contradicts the `T` an earlier argument fixed. | `same(a, a)` |
+| `bootstrap:check-unsatisfied` — the type argument does not satisfy this constraint | Satisfaction is declared, never inferred from matching functions (ch2 §5.4). | `impl Rock: Ranked[Rock]` |
+| `bootstrap:check-unsatisfied` — no module-level fn discharges this member with its signature | An `impl` with no module-level `fn` of the member's name and exact signature (ch2 §6.7.3). | `fn rank(v: Rock) -> f32` beside the `impl` |
+| `bootstrap:check-arity` — the interface's arguments are written out, one per parameter | `impl Rock: Ranked` with no type arguments. | `impl Rock: Ranked[Rock]` |
+| `bootstrap:check-duplicate` — this satisfaction is already declared | The same `impl` twice. | Delete one. |
+| `bootstrap:check-orphan-impl` — an impl names a type this module declares | An `impl` for a type declared in another module (ch2 §6.7.6). | Put the `impl` in the type's declaring module. |
+| `bootstrap:check-not-an-interface` — a constraint names an interface | A non-interface type after `:` in an `impl` or bound. | `impl Rock: Ranked[Rock]` |
+| `bootstrap:check-interface-as-type` — an interface is a constraint only, never a type | An interface used as a parameter or value type (ch2 §6.4). | `fn f[T: Ranked[T]](r: T) -> f32` |
+| `bootstrap:check-ambiguous-member` — two constraints provide this member | Two bounds both declare the member called (ch2 §5.5.1). | Rename one interface's member. |
