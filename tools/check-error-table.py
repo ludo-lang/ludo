@@ -82,6 +82,7 @@ def diagnostics(ludo, source):
 
 
 def run_cases(ludo, table):
+    sys.dont_write_bytecode = True  # leave no __pycache__ in tools/
     sys.path.insert(0, str(ROOT / "tools"))
     from error_table_cases import CASES
 
