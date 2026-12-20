@@ -1874,8 +1874,10 @@ static void check_return(checker *c, ludo_node_id id) {
 
 typedef struct coverage {
     bool all;
-    bool refutable_nested; /* a payload pattern that could fail: not decided here */
-    uint64_t tags;
+    bool refutable_nested;  /* a payload pattern that could fail: not decided here */
+    uint64_t tags;          /* variants an earlier arm matches whole */
+    uint64_t partial;       /* variants only a refutable payload pattern has met */
+    ludo_node_id catch_all; /* the arm pattern that set `all`, for the report */
 } coverage;
 
 static void variant_payload(checker *c, ludo_type_id scrutinee, ludo_node_id variant,
@@ -2000,6 +2002,44 @@ static void name_uncovered(checker *c, ludo_node_id match, ludo_type_id type, ui
     }
 }
 
+/* ch2 4.5.1: an arm the earlier arms already cover is a compile error. Decided
+   at the depth exhaustiveness is: a variant met only by a refutable payload
+   pattern leaves the question to the band that decides nested patterns. */
+static void check_reachable(checker *c, const coverage *covered, ludo_node_id pattern,
+                            bool refutable, uint64_t full) {
+    if (covered->all) {
+        if (kind_of(c, covered->catch_all) == LUDO_AST_PATTERN_IDENT) {
+            /* ch2 4.5.3: name the binding, which is where a misspelling is. */
+            report(c, pattern, "bootstrap:check-unreachable-arm",
+                   "an earlier bare name is a binding, not a variant, so it matches every value",
+                   covered->catch_all);
+        } else {
+            report(c, pattern, "bootstrap:check-unreachable-arm",
+                   "an earlier `_` arm matches every value", pattern);
+        }
+        return;
+    }
+    if (!refutable) {
+        if ((covered->tags & full) == full) {
+            report(c, pattern, "bootstrap:check-unreachable-arm",
+                   "the earlier arms cover every variant, so this arm never runs", pattern);
+        } else if (((covered->tags | covered->partial) & full) == full) {
+            (void)pending(c); /* whether the partial arms cover the rest is nested */
+        }
+        return;
+    }
+    if (c->facts[pattern].ref != LUDO_REF_VARIANT || c->facts[pattern].index >= 64) {
+        return;
+    }
+    uint64_t tag = (uint64_t)1 << c->facts[pattern].index;
+    if ((covered->tags & tag) != 0) {
+        report(c, pattern, "bootstrap:check-unreachable-arm",
+               "an earlier arm already matches every value of this variant", pattern);
+    } else if ((covered->partial & tag) != 0) {
+        (void)pending(c); /* two payload patterns on one variant: nested */
+    }
+}
+
 static void check_match(checker *c, ludo_node_id id) {
     ludo_node_id scrutinee = first(c, id);
     ludo_type_id type = check_expr(c, scrutinee, 0);
@@ -2007,16 +2047,27 @@ static void check_match(checker *c, ludo_node_id id) {
     if (!decided && !soft(c, type)) {
         (void)pending(c); /* matching on integers or structs is band 3's */
     }
+    size_t count = decided ? variant_count(c, type) : 0;
+    uint64_t full = count >= 64 ? UINT64_MAX : (((uint64_t)1 << count) - 1);
     coverage covered = {0};
     for (ludo_node_id arm = next(c, scrutinee); arm != 0; arm = next(c, arm)) {
         ludo_node_id pattern = first(c, arm);
         size_t mark = c->local_count;
         bool refutable = check_pattern(c, pattern, decided ? type : simple(LUDO_TYPE_PENDING));
+        if (decided && kind_of(c, pattern) != LUDO_AST_ERROR) {
+            check_reachable(c, &covered, pattern, refutable, full);
+        }
         if (!refutable) {
+            if (!covered.all) {
+                covered.catch_all = pattern;
+            }
             covered.all = true;
         } else if (c->facts[pattern].ref == LUDO_REF_VARIANT) {
             if (kind_of(c, pattern) == LUDO_AST_PATTERN_VARIANT && c->nested[pattern]) {
                 covered.refutable_nested = true;
+                if (c->facts[pattern].index < 64) {
+                    covered.partial |= (uint64_t)1 << c->facts[pattern].index;
+                }
             } else if (c->facts[pattern].index < 64) {
                 covered.tags |= (uint64_t)1 << c->facts[pattern].index;
             }
@@ -2027,8 +2078,6 @@ static void check_match(checker *c, ludo_node_id id) {
     if (!decided || covered.all) {
         return;
     }
-    size_t count = variant_count(c, type);
-    uint64_t full = count >= 64 ? UINT64_MAX : (((uint64_t)1 << count) - 1);
     if ((covered.tags & full) != full) {
         if (covered.refutable_nested) {
             (void)pending(c); /* nested exhaustiveness is not decided in this band */
