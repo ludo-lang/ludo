@@ -558,6 +558,11 @@ either a fresh binding or a nullary variant of the scrutinee's type. **The
 distinction is a checking question, not a parsing one**, so #22 guarantee 1 —
 parseable without semantic information — holds.
 
+**8.5.1** Because a bare name the scrutinee's type does not declare is a
+binding, a misspelled variant matches every value. Chapter 2 §4.5.1 makes any arm
+it leaves unreachable a compile error, and chapter 2 §4.5.3 records the two cases
+that rule does not reach. ([#162](https://github.com/ludo-lang/ludo/issues/162).)
+
 **8.6** Chapter 2 owns exhaustiveness and the compile error a non-exhaustive
 `match` produces. (#11 Q10.)
 

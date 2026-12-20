@@ -373,3 +373,16 @@ struct literal names every field* with #15 Q21's *field defaults are permitted*
 (ch1 §5.3). They do not conflict — #9 prohibits an **implicit zero**, not an
 author's written default — and the reconciliation is recorded because a reader
 of #9 alone would find the chapter contradicting it.
+
+## 5. Repairs after the chapter landed
+
+| Ticket | Hole | Repair |
+|---|---|---|
+| [#162](https://github.com/ludo-lang/ludo/issues/162) | §4.6 makes a misspelled variant a catch-all binding, and nothing rejected the arms it made dead, so §4.5's guarantee failed silently | §4.5.1–§4.5.3, recorded at §19.7; cross-referenced from ch1 §8.5.1 |
+
+#162 authors a checking rule over existing patterns. It reverses no clause and
+moves no budget, so it is repaired in the text (ADR-0044 §6) without an ADR. It
+was found by comparison with an external language's list of contracts that
+mislead, not by transcription, and it opens no new hole. #162's option (a), a
+bare pattern name that always means a variant, stays open there: it is a grammar
+decision, and it is the only one that closes §4.5.3's two remaining cases.
