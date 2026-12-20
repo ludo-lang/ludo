@@ -15,8 +15,9 @@ call itself ludo. That is the posture (§1), the three rungs (§2), what one
 claimant owes (§3), the **experience contract's property
 list P1–P17** (§4–§5), the reload-latency measurement and its reference set
 (§6), the two conformance halves of the blessed math set (§7), the admission
-test as a binding on spec authorship (§8), and the published counts (§9). It is
-the referent of every *chapter 8's* pointer in chapters 1–7.
+test as a binding on spec authorship (§8), the published counts (§9), and an
+index of what each safety guarantee rests on (§13). It is the referent of every
+*chapter 8's* pointer in chapters 1–7.
 
 **0.4 This chapter consumes the other seven.** Every clause below is an
 obligation about the normative surface chapters 1–7 state; it restates none of
@@ -938,6 +939,19 @@ itself and a reader arriving from ADR-0033 §9 or from an older §9.3.4 must be
 able to see that it was closed rather than wonder which text is stale
 (ADR-0049).
 
+**11.2 Whether encapsulated `unsafe` voids the calling program's guarantees —
+OPEN.** Chapter 5 §6.2.5 voids chapter 5 §6's guarantees *for a program using
+`unsafe`*. Chapter 3 §9.4 has a container release its old buffer inside
+`unsafe` and says the guarantee *survives for every program that is not itself
+writing a container*, and chapter 3 §16.4 lets a library encapsulate `unsafe`
+so its callers never see the word. Read literally, §6.2.5 voids the fault
+guarantees of every program that calls such a container. Neither chapter says
+whether *using* means the program's own source or every module it reaches.
+§13.3's double-free row and §13.4's fourth entry cannot be stated as trust
+rather than as void until this is decided. Filed as
+[#163](https://github.com/ludo-lang/ludo/issues/163), which owns the repair of
+chapter 5 §6.2.5, this entry, §13's two rows and their `coverage/` rows.
+
 ---
 
 ## 12. What this chapter does not decide
@@ -962,6 +976,97 @@ silence here as an inheritance.
 - **Whether a given implementation conforms.** This chapter states the
   obligations; §3.4 ranks the artifacts a reviewer applies, and §1.5 fixes which
   wins.
+- **Whether a trusted component is correct.** §13 names what each guarantee
+  rests on; it does not certify any compiler, backend, library or C code.
 - **Acquisition, registries, versioning and lockfiles**; **the compiler's own
   implementation**; **the build system and package manager**. Permanently out of
   scope for this spec (ch4 §14.1; ADR-0027 §9; the map's *Out of scope*).
+
+---
+
+## 13. What each guarantee rests on
+
+**13.1 This section is an index and mints no obligation.** Each row restates a
+guarantee chapters 2–8 already make and names what it rests on. It adds no
+MUST: where a row and the clause it cites disagree, **the cited clause wins**
+and the row is a defect (§0.4). It exists because a guarantee table that says
+*what* holds and not *on what* invites the reader to assume the strongest
+mechanism. ADR-0022 §0's rule forbids that weakening when the spec writes a
+promise, and this section applies the same rule to the reader. (ADR-0022 §0;
+§1.6; ch3 §17.)
+
+**13.1.1 Scope.** The rows are the **safety guarantees** — chapter 3 §17's
+hazards, chapter 2 §8.3's bug class, §7.3's float rule, and the backend. §5's
+properties are not repeated: each is its own test, and what it rests on is the
+implementation that must pass it.
+
+**13.2 Four supports.** Every guarantee in §13.3 rests on one of them, or on
+a combination the row states:
+
+- **Compiler-checked.** A conforming compiler rejects the program, with a
+  diagnostic in chapter 7's envelope. It rests on the compiler being correct,
+  and no property in §5 tests it directly: §5.19 declines a property for a rule
+  whose violation is a compile error chapters 1–4 already mandate.
+- **Runtime-checked.** The implementation inserts a check, and a failed check
+  is a fault (ch5 §6). It rests on the check being present, which P4 makes
+  impossible to remove by any flag, mode or hook, and on the runner's fault
+  handling, which P2 tests.
+- **Structural.** The safe layer has no spelling for the hazard, so no program
+  outside `unsafe` can write it. It rests on the grammar and the type rules, and
+  where the safe surface is built on `unsafe` internals (ch3 §16.4), on those
+  internals too.
+- **Trusted.** No conforming implementation checks it. The spec states that it
+  is not guaranteed, or that it holds only if a component outside the language
+  is correct. (ADR-0022 §0.)
+
+**13.3 The guarantees.**
+
+| Guarantee | Support | Rests on | Tested by |
+|---|---|---|---|
+| No null dereference | Structural | There is no null (ch2 §9.1) | — (no spelling to test) |
+| No use of a moved-from value, a dangling view, or an invalidated iterator; no forgotten close | Compiler-checked | ch3 §3.2, §7.1, §12.2, §15.3 | The suite's corpus (§10.1); no property (§5.19) |
+| `match` is exhaustive, and adding a variant breaks a `match` that enumerated the old ones | Compiler-checked | ch2 §4.3, §4.5 | The suite's corpus; no property. **Known hole:** §13.5 |
+| An out-of-bounds index, integer overflow or divide-by-zero, or a failed `$.assert` or `$.panic`, is a fault | Runtime-checked | ch2 §8.3; ch3 §1.4; ch5 §6.1.1 | P4 (no path disables the check); P2 (the fault pauses) |
+| A stale handle reads as absence | Runtime-checked | The generational handle's check (ch3 §1.3, §10.2; ch5 §6.1.3) | No property; ch3 §10's normative text |
+| No double free | Structural, and trusted | No per-allocation `free` in the safe layer (ch3 §9.4); **and** the correctness of the `unsafe` inside any container that releases a buffer (ch3 §9.4, §16.4) | No property. **Open:** §11.2 |
+| Float evaluation is exactly as written: no reassociation, no FMA contraction, no fast-math | Trusted | Whatever evaluates the program's floats: the implementation's code generator or interpreter, and anything it delegates to (§7.3) | P8, only where two modes diverge. No property detects a mode-independent violation |
+| Memory leaks | Trusted: **detected, not prevented** | A checker allocator the program passes in (ch3 §1.5, §1.8), which is **blessed, not mandated** (ch3 §9.13), so a conforming implementation may ship none | — |
+| Anything inside `unsafe` | Trusted: **no guarantee** | ch3 §16.3; ch5 §6.2.5 | — |
+| The C side of an `extern fn` | Trusted: **no guarantee** | Outside ludo (ch1 §5.14), below `$.` (§3.9). The C boundary itself is undecided (ch4 §16) | — |
+| A backend behaves as the spec says | Compiler-checked for shape, the properties for behaviour | The nominal interface (ch4 §10.4), ADR-0006 R1–R8, and §5, ranked by §3.4 | §5, at the backend's rung |
+
+**13.4 What a conforming implementation trusts and never checks.** Collected
+from §13.3's *Rests on* column, so a reader can audit the list without reading
+every row:
+
+1. **The compiler's own correctness.** Out of scope for this spec (§12).
+2. **The backend, and everything it delegates to** below the nominal interface:
+   its renderer component (ch4 §10.1) and anything that component runs on.
+   §3.4 ranks the artifacts a reviewer applies to it, and §3.5 names none of
+   its components.
+3. **The C side of every `extern`** (§3.9).
+4. **Every `unsafe` site a program reaches,** including any inside a library it
+   uses (ch3 §16.3, §16.4). Whether a library's encapsulated `unsafe` voids the
+   *calling* program's guarantees is §11.2's open question.
+5. **Float evaluation** wherever an implementation hands it to a component it
+   does not control (§7.3).
+
+**13.5 Known holes.** A row the evidence shows is weaker than its clause reads.
+Recorded here and owned by the ticket named, so a reader doesn't take the
+clause at face value in the meantime:
+
+- **A misspelled variant in a `match` arm becomes a catch-all binding**
+  (ch2 §4.6; ch1 §8.5). The `match` stays exhaustive, the arms after it are
+  unreachable, and no clause rejects them, so §4.5's guarantee fails silently.
+  ([#162](https://github.com/ludo-lang/ludo/issues/162).)
+- **The scope of "a program using `unsafe`"** — §11.2.
+  ([#163](https://github.com/ludo-lang/ludo/issues/163).)
+
+**13.6 A decision that adds a guarantee adds a row.** It names the guarantee's
+support from §13.2's four. A decision that changes a guarantee's support edits
+the row in the same commit. **This section has no mechanical checker.**
+Assigning a support is a judgement about which mechanism a clause relies on,
+and no text-level test can make it. Per ADR-0051 §6 that is stated here rather
+than left to be discovered. The `coverage/` file's §12 lists the sources each
+row was drawn from, which is the closing test in the other direction
+(ADR-0044 §5).
