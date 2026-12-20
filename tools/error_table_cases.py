@@ -209,8 +209,21 @@ CASES = [
  # --- extern --------------------------------------------------------------
  ("bootstrap:check-extern-class", "an extern item is an image, font, shader or storage",
   'extern picture rock = "art/rock.png"\n', 'extern image rock = "art/rock.png"\n'),
- # --- silences: accepted programs the table warns about --------------------
- (None, "a misspelled variant in a bare pattern binds a fresh name (#162)",
+ # --- match reachability (ch2 §4.5.1) -------------------------------------
+ ("bootstrap:check-unreachable-arm", "an earlier bare name is a binding, not a variant, so it matches every value",
   P + 'fn f(s: Shape) -> f32\n  match s do\n    pont then\n      return 0.0\n    end\n    circle(r) then\n      return r\n    end\n  end\nend\n',
   P + 'fn f(s: Shape) -> f32\n  match s do\n    point then\n      return 0.0\n    end\n    circle(r) then\n      return r\n    end\n  end\nend\n'),
+ ("bootstrap:check-unreachable-arm", "an earlier `_` arm matches every value",
+  P + 'fn f(s: Shape) -> f32\n  match s do\n    _ then\n      return 0.0\n    end\n    circle(r) then\n      return r\n    end\n  end\nend\n',
+  P + 'fn f(s: Shape) -> f32\n  match s do\n    circle(r) then\n      return r\n    end\n    _ then\n      return 0.0\n    end\n  end\nend\n'),
+ ("bootstrap:check-unreachable-arm", "the earlier arms cover every variant, so this arm never runs",
+  P + 'fn f(s: Shape) -> f32\n  match s do\n    point then\n      return 0.0\n    end\n    circle(r) then\n      return r\n    end\n    other then\n      return 1.0\n    end\n  end\nend\n',
+  P + 'fn f(s: Shape) -> f32\n  match s do\n    point then\n      return 0.0\n    end\n    circle(r) then\n      return r\n    end\n  end\nend\n'),
+ ("bootstrap:check-unreachable-arm", "an earlier arm already matches every value of this variant",
+  P + 'fn f(s: Shape) -> f32\n  match s do\n    point then\n      return 0.0\n    end\n    circle(r) then\n      return r\n    end\n    point then\n      return 1.0\n    end\n  end\nend\n',
+  P + 'fn f(s: Shape) -> f32\n  match s do\n    point then\n      return 0.0\n    end\n    circle(r) then\n      return r\n    end\n  end\nend\n'),
+ # --- silences: accepted programs the table warns about --------------------
+ (None, "a misspelled variant in the last arm, standing for the one uncovered variant (#162)",
+  P + 'fn f(s: Shape) -> f32\n  match s do\n    circle(r) then\n      return r\n    end\n    pont then\n      return 0.0\n    end\n  end\nend\n',
+  P + 'fn f(s: Shape) -> f32\n  match s do\n    circle(r) then\n      return r\n    end\n    point then\n      return 0.0\n    end\n  end\nend\n'),
 ]

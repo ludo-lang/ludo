@@ -144,11 +144,18 @@ case in front of you.
 | `bootstrap:check-mismatch` — a variant pattern on a non-sum type | A `name(...)` pattern where the scrutinee is not an `enum` or `?T` (ch2 §4.6). | Match on a sum type, or replace the `match` with `if`. |
 | `bootstrap:check-non-exhaustive` — the match does not cover this variant | An `enum` variant has no arm (ch2 §4.3); the subject names it. | Add the arm: `circle(r) then` / `return r` / `end` |
 | `bootstrap:check-non-exhaustive` — the match does not cover a variant | Arms that cannot cover the type, such as literal arms on a `?T`. | Arms for `none` and `some(x)`, or `_ then … end` |
+| `bootstrap:check-unreachable-arm` — an earlier bare name is a binding, not a variant, so it matches every value | A bare arm name that is not a variant of the type, most often a misspelling, binds the whole value, so no later arm can run (ch2 §4.5.1, §4.6). The subject is that earlier name, not the arm reported. | Spell the variant: `point then`, not `pont then` |
+| `bootstrap:check-unreachable-arm` — an earlier `_` arm matches every value | A `_` arm before other arms. A catch-all is legal only last (ch2 §4.5.2). | Move `_ then … end` to the end, or delete it. |
+| `bootstrap:check-unreachable-arm` — the earlier arms cover every variant, so this arm never runs | A last `_` or binding arm after arms for every variant (ch2 §4.5.2). | Delete the arm. |
+| `bootstrap:check-unreachable-arm` — an earlier arm already matches every value of this variant | A variant with two arms, or a payload pattern after an arm that took the whole payload. | Delete the later arm, or merge their bodies. |
 
-A **misspelled variant name in a bare pattern raises nothing**: it binds a fresh name
-that matches everything, and every later arm is dead (ch2 §4.6; issue #162). When a
-`match` behaves as if one arm always wins, compare each bare arm name against the
-type's declaration.
+A **misspelled variant name can still raise nothing** in two places (ch2 §4.5.3; issue
+#162):
+- in the last arm, when it stands for the one variant no earlier arm covers;
+- inside a payload, in an arm no later arm follows (`some(pont)` last).
+
+The match then runs as intended, but the name is a binding, not the variant. Compare each
+bare pattern name against the type's declaration.
 
 ## Generics and interfaces
 
