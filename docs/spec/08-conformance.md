@@ -1025,7 +1025,7 @@ a combination the row states:
 |---|---|---|---|
 | No null dereference | Structural | There is no null (ch2 §9.1) | — (no spelling to test) |
 | No use of a moved-from value, a dangling view, or an invalidated iterator; no forgotten close | Compiler-checked | ch3 §3.2, §7.1, §12.2, §15.3 | The suite's corpus (§10.1); no property (§5.19) |
-| `match` is exhaustive, and adding a variant breaks a `match` that enumerated the old ones | Compiler-checked | ch2 §4.3, §4.5 | The suite's corpus; no property. **Known hole:** §13.5 |
+| `match` is exhaustive, has no unreachable arm, and adding a variant breaks a `match` that enumerated the old ones | Compiler-checked | ch2 §4.3, §4.5, §4.5.1 | The suite's corpus; no property. **Known hole:** §13.5 |
 | An out-of-bounds index, integer overflow or divide-by-zero, or a failed `$.assert` or `$.panic`, is a fault | Runtime-checked | ch2 §8.3; ch3 §1.4; ch5 §6.1.1 | P4 (no path disables the check); P2 (the fault pauses) |
 | A stale handle reads as absence | Runtime-checked | The generational handle's check (ch3 §1.3, §10.2; ch5 §6.1.3) | No property; ch3 §10's normative text |
 | No double free | Structural, and trusted | No per-allocation `free` in the safe layer (ch3 §9.4); **and** the correctness of the `unsafe` inside any container that releases a buffer (ch3 §9.4, §16.4) | No property. **Open:** §11.2 |
@@ -1055,9 +1055,12 @@ every row:
 Recorded here and owned by the ticket named, so a reader doesn't take the
 clause at face value in the meantime:
 
-- **A misspelled variant in a `match` arm becomes a catch-all binding**
-  (ch2 §4.6; ch1 §8.5). The `match` stays exhaustive, the arms after it are
-  unreachable, and no clause rejects them, so §4.5's guarantee fails silently.
+- **A misspelled variant in a `match` arm can still be a binding** (ch2 §4.6;
+  ch1 §8.5). ch2 §4.5.1 rejects it whenever an arm follows it or the other arms
+  already cover the type. Two cases remain (ch2 §4.5.3): a misspelling in the
+  last arm that stands for the one uncovered variant, and one inside a payload
+  with no later arm. Each `match` runs as written, but its binding catches any
+  variant added later, so the row's second half fails silently for it.
   ([#162](https://github.com/ludo-lang/ludo/issues/162).)
 - **The scope of "a program using `unsafe`"** — §11.2.
   ([#163](https://github.com/ludo-lang/ludo/issues/163).)

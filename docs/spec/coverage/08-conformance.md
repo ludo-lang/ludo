@@ -474,7 +474,7 @@ line is unchanged.**
 | §13.2 (structural, on `unsafe` internals) | ch3 §16.4 |
 | No null dereference | ch2 §9.1 |
 | Moves, dangling views, iterators, forgotten close | ch3 §3.2, §7.1, §12.2, §15.3 |
-| `match` exhaustiveness | ch2 §4.3, §4.5; hole [#162](https://github.com/ludo-lang/ludo/issues/162) |
+| `match` exhaustiveness and unreachable arms | ch2 §4.3, §4.5, §4.5.1; hole narrowed by §4.5.3, [#162](https://github.com/ludo-lang/ludo/issues/162) |
 | The bug class faults | ch2 §8.3; ch3 §1.4; ch5 §6.1.1 |
 | Stale handle | ch3 §1.3, §10.2; ch5 §6.1.3 |
 | Double free | ch3 §9.4, §16.4; gap ch8 §11.2 |
