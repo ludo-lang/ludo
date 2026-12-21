@@ -97,6 +97,11 @@
       "skillPath": "skills/in-progress/loop-me/SKILL.md",
       "computedHash": "72e01a16929dbf6583afc469a49d64b28b1be4a6034c900decd94cd5a69ba6e6"
     },
+    "ludo": {
+      "source": "ludo-lang/ludo",
+      "sourceType": "local",
+      "skillPath": ".agents/skills/ludo/SKILL.md"
+    },
     "migrate-to-shoehorn": {
       "source": "mattpocock/skills",
       "sourceType": "github",

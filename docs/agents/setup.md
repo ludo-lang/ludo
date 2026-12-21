@@ -30,6 +30,11 @@ files also contain local portability edits: neutral skill-loading language,
 When updating from upstream, review the diff and retain those edits. The lock file
 alone does not reconstruct this locally adapted snapshot.
 
+A skill this repository writes itself is locked with `"sourceType": "local"`, no hash and
+its own path as `skillPath`: there is no upstream to update from, and the files in
+`.agents/skills/` are the source. `ludo` is the first; its diagnostic table is checked
+against the compiler by `tools/check-error-table.py`, which `make test` runs.
+
 ## Agent-specific operations
 
 - `handoff` writes a document another agent can read. `claude-handoff` additionally
