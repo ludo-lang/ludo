@@ -151,6 +151,34 @@ LUDO_TEST_MAIN({
            "    other then\n      return 1.0\n    end\n  end\nend\n",
            "");
 
+    /* ch2 4.5.1-4.5.3 (#162): an arm the earlier arms cover is an error. A
+       misspelled variant is a binding, so the arms after it are dead. */
+    expect("fn f(s: Shape) -> f32\n  match s do\n    pont then\n      return 0.0\n    end\n"
+           "    circle(r) then\n      return r\n    end\n  end\nend\n",
+           "bootstrap:check-unreachable-arm");
+    expect("fn f(s: Shape) -> f32\n  match s do\n    _ then\n      return 0.0\n    end\n"
+           "    point then\n      return 1.0\n    end\n  end\nend\n",
+           "bootstrap:check-unreachable-arm");
+    expect(
+        "fn f(s: Shape) -> f32\n  match s do\n    point then\n      return 0.0\n    end\n"
+        "    point then\n      return 1.0\n    end\n    circle(r) then\n      return r\n    end\n"
+        "  end\nend\n",
+        "bootstrap:check-unreachable-arm");
+    expect(
+        "fn f(s: Shape) -> f32\n  match s do\n    point then\n      return 0.0\n    end\n"
+        "    circle(r) then\n      return r\n    end\n    other then\n      return 1.0\n    end\n"
+        "  end\nend\n",
+        "bootstrap:check-unreachable-arm");
+    expect("fn f(x: ?i32) -> i32\n  match x do\n    none then\n      return 0\n    end\n"
+           "    some(n) then\n      return n\n    end\n    _ then\n      return 1\n    end\n"
+           "  end\nend\n",
+           "bootstrap:check-unreachable-arm");
+    /* ch2 4.5.3: the one case left open -- a misspelling in the last arm that
+       stands for the one uncovered variant runs as intended. */
+    expect("fn f(s: Shape) -> f32\n  match s do\n    circle(r) then\n      return r\n    end\n"
+           "    pont then\n      return 0.0\n    end\n  end\nend\n",
+           "");
+
     /* ch2 9.10: ?T is never used where T is required. */
     expect("fn f(x: ?Rock) -> f32\n  x.radius\nend\n", "bootstrap:check-optional-as-value");
     expect("fn f(x: ?Rock) -> f32\n  x?.radius or 0.0\nend\n", "");

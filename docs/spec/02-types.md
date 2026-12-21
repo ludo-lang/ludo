@@ -273,6 +273,44 @@ of a `match` that enumerated the old variants: with no wildcard, that `match`
 becomes a compile error. **This is the property the whole feature exists for.**
 (#11 Q10.)
 
+**4.5.1 An unreachable arm is a compile error.** An arm is **unreachable** when
+the arms before it already match every value its pattern can match. A `match`
+with an unreachable arm MUST be a **compile error naming that arm**. Because
+there are no guards (§4.4), reachability is decided from the arm patterns alone,
+by the same inspection that decides exhaustiveness.
+([#162](https://github.com/ludo-lang/ludo/issues/162).)
+
+**4.5.2** Two consequences follow, and are stated so that neither is read as a
+separate rule:
+
+- **A wildcard or bare-binding arm is legal only as the last arm.** It matches
+  every value, so any arm after it is unreachable.
+- **A last wildcard or bare-binding arm is itself unreachable**, and so an
+  error, when the arms before it already cover every variant. A catch-all that
+  can never run is the arm §4.5 warns about: it would swallow the next variant
+  added to the type.
+
+([#162](https://github.com/ludo-lang/ludo/issues/162).)
+
+**4.5.3 Why: §4.6 makes a misspelled variant a binding.** Under §4.6 a bare name
+that the scrutinee's type does not declare is a fresh binding, so a misspelled
+variant (`pont` for `point`) matches every value. Without §4.5.1 the `match`
+stays exhaustive, every later arm is silently dead, and §4.5's guarantee fails
+with no diagnostic. §4.5.1 makes that an error whenever **any arm follows the
+misspelling, or the other arms already cover the type**. Two cases remain and
+are recorded rather than closed:
+
+- **A misspelling in the last arm that stands for the one uncovered variant**
+  binds a name and matches exactly that variant's values, so the program runs as
+  intended. What remains wrong is a binding nobody meant, which still swallows
+  any variant added later.
+- **A misspelling inside a payload** (`some(nonee)`) with no later arm that it
+  makes unreachable.
+
+Closing both needs a bare pattern name to always mean a variant, which is a
+grammar decision rather than a checking rule, and is left open on
+[#162](https://github.com/ludo-lang/ludo/issues/162).
+
 **4.6** A bare identifier pattern denotes a **nullary variant of the scrutinee's
 type** where the scrutinee's type declares one with that name, and a **fresh
 binding** otherwise. The distinction is made during checking, never during
@@ -1097,6 +1135,16 @@ oversight rather than a decision. §2.9.7a admits three cast pairs and declines
 the rest, on §2.9.7's ground. Both follow from ADR-0053 rather than from a
 source in the corpus, and this entry records that.
 ([#104](https://github.com/ludo-lang/ludo/issues/104).)
+
+**19.7 The unreachable-arm rule — authored by repair.** §4.5.1 is a checking
+rule, not a spelling, and it is recorded here because it is authored rather than
+transcribed: no source in the corpus says what an arm after a catch-all means.
+It **reverses nothing**. §4.6's binding reading stands, and no previously
+meaningful program changes meaning, because every program it now rejects
+contains an arm that could never run. It costs **zero** against chapter 1 §13.6,
+since it adds no token or production. So under ADR-0044 §6 it is a repair in the
+text, without an ADR.
+([#162](https://github.com/ludo-lang/ludo/issues/162).)
 
 ## 20. What this chapter does not decide
 
