@@ -1,0 +1,5 @@
+-- rejects: ch1 §3.2.1
+-- One below the least `i8`.
+-- expect: bootstrap:check-literal-range 5:18-5:21 LOW
+
+const LOW: i8 = -129

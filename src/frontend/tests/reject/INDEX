@@ -48,6 +48,7 @@ ch1 2.4     case        type-keyword-as-name.ludo
 ch1 2.5     case        root-declared.ludo root-without-dot.ludo
 ch1 3.1.1   case        number-runs-into-name.ludo
 ch1 3.2     case        literal-without-context.ludo
+ch1 3.2.1   case        below-least-value.ludo
 ch1 3.3     none        the evaluation of a well-formed literal; a rule for implementations, not programs
 ch1 3.4     case        character-literal.ludo string-spans-line.ludo unknown-escape.ludo
 ch1 3.5     case        string-from-bytes.ludo
@@ -185,6 +186,7 @@ ch2 16.3    case        and-on-integer.ludo
 ch2 16.4    case        optional-as-condition.ludo
 ch2 17.1    case        string-from-bytes.ludo
 ch2 17.2    case        string-from-bytes.ludo
+ch2 17.2.1  case        text-bound-as-bytes.ludo
 ch2 17.5    case        format-hole-count.ludo format-hole-type.ludo format-string-computed.ludo
 
 # Chapter 3

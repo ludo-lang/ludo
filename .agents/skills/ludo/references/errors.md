@@ -90,7 +90,7 @@ reported again, so fix these first.
 | Seen | Cause | Write |
 |---|---|---|
 | `bootstrap:check-ambiguous-literal` — nothing here fixes this literal's type; annotate it | A bare literal has no type of its own, and nothing around it supplies one (ch1 §5.6.1). Comparing two literals (`1 < 2`) fails the same way. | `const MAX: i32 = 64` |
-| `bootstrap:check-literal-range` — this literal does not fit its type | The value overflows the annotated type. | `const MAX: u16 = 300` |
+| `bootstrap:check-literal-range` — this literal does not fit its type | The value overflows the annotated type. A signed type's least value is written with its sign, `-128`. | `const MAX: u16 = 300` |
 | `bootstrap:check-mismatch` — a float literal where an integer is expected | `1.5` where an integer type is expected. This also fires before an `or` or `rescue` fallback check when the fallback is a float. | `const N: f32 = 1.5` |
 | `bootstrap:check-mismatch` — a numeric literal cannot have this type | A number where a `bool` or other non-numeric type is expected. | `const B: bool = true` |
 | `bootstrap:check-not-constant` — a const initialiser folds from literals, constants and operators only | A `const` calls a function; const evaluation folds expressions and never runs code (ADR-0021). | `const MAX: i32 = ONE + 1` |
@@ -203,7 +203,7 @@ bare pattern name against the type's declaration.
 | `bootstrap:check-fill-arm` — the fill arm `[_] = v` is written once, and last | An item or a second fill arm after `[_] = v` (ch3 §5.10.1). | `{ 1, [_] = 0 }` |
 | `bootstrap:check-fill-arm` — the fill arm `[_] = v` is for a fixed array only | `[_] = v` in a struct literal (ch3 §5.10.4). | Name the fields, or leave out the defaulted ones. |
 | `bootstrap:check-fill-arm` — a container is not copied, so it cannot fill an array | A fill value that is or holds a `List` (ch3 §3.1). | Write each item. |
-| `bootstrap:check-list-literal` — a List needs an allocator: write `List.from(allocator, {...})` | A bare literal for a `List` (ch3 §5.5). `List.from` is not in the bootstrap yet; use an array where the size is fixed. | `a: [2]i32 = { 1, 2 }` |
+| `bootstrap:check-list-literal` — a List needs an allocator: write `List.from(allocator, {...})` | A bare literal for a `List` (ch3 §5.5). | `xs: List[i32] = List.from(scratch!, { 1, 2 }) rescue return` |
 | `bootstrap:check-mismatch` — a `{...}` literal cannot build this type | A `{…}` where a number, an enum or another type with no literal is expected. | `n: i32 = 1` |
 | `bootstrap:check-mismatch` — this item does not have the type it fills | A field or array item of another type. | `{ radius = 1.0 }` |
 | `bootstrap:check-mismatch` — an array length is a usize | The constant in `[N]T` has another integer type (ch1 §10.9). | `const N: usize = 4` |

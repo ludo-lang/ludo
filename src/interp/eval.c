@@ -451,8 +451,15 @@ static flow widen(ludo_interp *in, ludo_type_id view, ludo_value *value) {
 }
 
 static flow coerce(ludo_interp *in, ludo_type_id to, ludo_type_id from, ludo_value *value) {
-    if (tkind(in, to) == LUDO_TYPE_VIEW && value->kind == LUDO_VALUE_STRING) {
-        return widen(in, to, value);
+    if (value->kind == LUDO_VALUE_STRING && tkind(in, from) == LUDO_TYPE_STRING) {
+        ludo_type_id view = to;
+        while (tkind(in, view) == LUDO_TYPE_OPTIONAL) {
+            view = type_at(in, view)->inner;
+        }
+        if (tkind(in, view) == LUDO_TYPE_VIEW) {
+            flow result = widen(in, view, value);
+            return result == FLOW_NORMAL ? coerce(in, to, view, value) : result;
+        }
     }
     if (tkind(in, to) == LUDO_TYPE_VIEW &&
         (value->kind == LUDO_VALUE_LIST || tkind(in, from) == LUDO_TYPE_ARRAY)) {
@@ -1788,6 +1795,10 @@ static flow eval_unary(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *o
                          out)
                    ? FLOW_NORMAL
                    : stop(in, LUDO_INTERP_OUT_OF_MEMORY);
+    }
+    if (kind_of(in, first(in, id)) == LUDO_AST_LITERAL) {
+        *out = integer(type, 0 - value.as.bits); /* ch1 3.2.1: in range, the least included */
+        return FLOW_NORMAL;
     }
     zero.as.bits = 0;
     return arithmetic(in, LUDO_TOK_MINUS, type, &zero, &value, out);

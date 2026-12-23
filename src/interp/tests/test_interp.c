@@ -535,6 +535,40 @@ typedef struct behaviour {
 } behaviour;
 
 static const behaviour behaviours[] = {
+    /* ch1 3.2.1: each signed type's least value, folded and evaluated. */
+    {LUDO_FAULT_NONE, "const LOW: i8 = -128\n"
+                      "const LEAST: i64 = -9223372036854775808\n"
+                      "fn t() -> bool\n"
+                      "  low: i8 = -128\n"
+                      "  least: i64 = -9223372036854775808\n"
+                      "  low == LOW and low + 1 == -127 and least == LEAST and least + 1 < 0\n"
+                      "end\n"},
+    {LUDO_FAULT_OVERFLOW, "fn t() -> bool\n"
+                          "  low: i64 = -9223372036854775808\n"
+                          "  0 == -low\n"
+                          "end\n"},
+    /* ch2 17.2.1: a string as bytes where a value is handed over. */
+    {LUDO_FAULT_NONE, "fn name(p: []u8) -> []u8, ?[]u8\n"
+                      "  return \"ab\", \"cd\"\n"
+                      "end\n"
+                      "fn plain(p: []u8) -> []u8\n"
+                      "  \"ef\"\n"
+                      "end\n"
+                      "fn given(v: ?[]u8) -> []u8\n"
+                      "  match v do\n"
+                      "    some(b) then\n"
+                      "      return b\n"
+                      "    end\n"
+                      "    none then\n"
+                      "      return \"none\"\n"
+                      "    end\n"
+                      "  end\n"
+                      "end\n"
+                      "fn t() -> bool\n"
+                      "  a, b := name(\"x\")\n"
+                      "  same(a, \"ab\") and same(given(b), \"cd\") and\n"
+                      "    same(plain(\"x\"), \"ef\") and same(given(\"gh\"), \"gh\")\n"
+                      "end\n" SAME},
     /* Band 6 (#148): text, UFCS and loops over places. */
     {LUDO_FAULT_NONE, "fn t() -> bool\n"
                       "  low: i8 = -5\n"
@@ -1725,6 +1759,17 @@ static void check_frames(void) {
          "  out: ![64]u8 = { [_] = 0 }\n"
          "  $.print(format(out!, \"{} {} {}\", m.advance, m.bounds.position.y, m.bounds.size.x))\n",
          "measure_text '' font 1 8 (0,0) (0,0) #000000ff alpha\n24.0 -12.0 24.0\n",
+         LUDO_FAULT_NONE},
+        /* ch2 17.2.1: a descriptor's text written as a literal, and replaced. */
+        {&ludo_stub_answers_active, 1, "",
+         "  desc: !$.graphics.TextDesc = { text = \"hi\", font = $.graphics.default_font,\n"
+         "    font_size = 8.0, position = $.vec2(0.0, 0.0), anchor = $.vec2(0.0, 0.0),\n"
+         "    paint = $.rgb8(0, 0, 0) }\n"
+         "  _ = $.graphics.measure_text(desc)\n"
+         "  desc!.text = \"you\"\n"
+         "  _ = $.graphics.measure_text(desc)\n",
+         "measure_text 'hi' font 1 8 (0,0) (0,0) #000000ff alpha\n"
+         "measure_text 'you' font 1 8 (0,0) (0,0) #000000ff alpha\n",
          LUDO_FAULT_NONE},
         /* ch6 7.12, 7.11: clamped, quantised, and read back a frame later. */
         {&ludo_stub_answers_quiet, 3, "",

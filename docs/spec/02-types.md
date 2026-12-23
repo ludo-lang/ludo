@@ -960,6 +960,15 @@ bytes can become a `string`.** (ADR-0043 §1, §3.)
 **17.2** **A `string` widens implicitly to `[]u8` at parameter position, and
 there is no conversion in the other direction.** (ADR-0043 §2.)
 
+**17.2.1 Parameter position is where a value is handed over**: an argument, a
+returned value (ch3 §6.7), and an item or a field assignment of a descriptor,
+which is the argument of the facade call it is written for (ch6 §4.5.3's `text`).
+There the widening and §9.11's injection compose, so a literal is also usable as
+a `?[]u8`. A binding, a `persist`, an `or` default and a plain assignment are not
+parameter position: `v: []u8 = "abc"` is a compile error, and `v := "abc"` holds a
+`string`, which widens where it is used. (Authored by repair, spec review —
+[#129](https://github.com/ludo-lang/ludo/issues/129).)
+
 **17.3** Because a `string`'s referent outlives every frame, reload and image
 swap, a `string` **may be stored in a struct, `persist`ed, and used as a
 container key** — an escape permission **derived** from §17.1, not granted as an

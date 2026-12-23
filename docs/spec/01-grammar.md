@@ -121,6 +121,12 @@ context does not determine it, the program is a compile error naming the
 ambiguity — never a silent pick.** (#11, inference: "numeric literals default,
 and the ambiguous case is a named compile error, never a silent pick.")
 
+**3.2.1 A `-` and the integer literal after it are one value for the range
+check**, so a signed type's least value has a spelling: `-128` is an `i8`, though
+`128` is not. It holds for the literal alone: `-(128)` and `-(-128)` are out of
+range. The two stay two tokens (§3.1). (Authored by repair, spec review —
+[#129](https://github.com/ludo-lang/ludo/issues/129).)
+
 **3.3** Float literals denote the value written. An implementation MUST NOT
 reassociate or otherwise re-evaluate a float expression: float evaluation is
 exactly as written. (ADR-0016 §7.)

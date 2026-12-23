@@ -565,8 +565,12 @@ static bool is_facade(const checker *c, ludo_type_id id, ludo_facade_type which)
     return tkind(c, id) == LUDO_TYPE_FACADE && type_at(c, id)->facade == which;
 }
 
-/* ch2 17.2: a string is usable as a []u8, at parameter position. */
+/* ch2 17.2, 17.2.1: a string is usable as a []u8, or as a ?[]u8 (9.11), where
+   a value is passed, returned or given to a descriptor, and nowhere else. */
 static bool widens(const checker *c, ludo_type_id from, ludo_type_id to) {
+    while (tkind(c, to) == LUDO_TYPE_OPTIONAL) {
+        to = type_at(c, to)->inner;
+    }
     return tkind(c, from) == LUDO_TYPE_STRING && tkind(c, to) == LUDO_TYPE_VIEW &&
            tkind(c, type_at(c, to)->inner) == LUDO_TYPE_U8;
 }
@@ -579,12 +583,7 @@ static bool assignable(checker *c, ludo_type_id from, ludo_type_id to) {
         return true;
     }
     if (tkind(c, to) == LUDO_TYPE_VIEW) {
-        ludo_type_id element = type_at(c, to)->inner;
-        if (widens(c, from, to)) {
-            (void)pending(c); /* ch2 17.2 widens an argument; check_args reads those */
-            return true;
-        }
-        return has_elements(c, from) && type_at(c, from)->inner == element;
+        return has_elements(c, from) && type_at(c, from)->inner == type_at(c, to)->inner;
     }
     if (tkind(c, to) == LUDO_TYPE_OPTIONAL) {
         return assignable(c, from, type_at(c, to)->inner);
@@ -3012,7 +3011,8 @@ static ludo_type_id check_generic_call(checker *c, ludo_node_id call, arguments 
         ludo_type_id want = type_at(c, c->facts[decl].type)->params[i];
         starts[i] = it == args.receiver ? args.start : c->event_count;
         ludo_type_id got = check_argument(c, args, it, mentions_param(c, want) ? 0 : want);
-        if (!unify(c, want, got, generics, bound)) {
+        if (mentions_param(c, want) ? !unify(c, want, got, generics, bound)
+                                    : !widens(c, got, want) && !assignable(c, got, want)) {
             report(c, it, "bootstrap:check-mismatch", "this argument does not fit the generic", it);
             return simple(LUDO_TYPE_INVALID);
         }
@@ -3548,7 +3548,7 @@ static ludo_type_id check_format(checker *c, ludo_node_id id, ludo_node_id dst) 
         return simple(LUDO_TYPE_INVALID);
     }
     ludo_type_id got = check_expr(c, dst, bytes);
-    if (widens(c, got, bytes) || !assignable(c, got, bytes)) {
+    if (!assignable(c, got, bytes)) {
         report(c, dst, "bootstrap:check-mismatch", "this argument has the wrong type", dst);
     } else {
         pass_argument(c, dst, bytes, true, true);
@@ -3784,6 +3784,22 @@ static ludo_type_id check_call(checker *c, ludo_node_id id, ludo_type_id expecte
     return check_value_call(c, id, callee, check_expr(c, callee, 0));
 }
 
+/* ch1 3.2.1: the literal under a `-` whose value is a signed type's least, one
+   past its greatest. Its type, or 0 where it is any other operand. */
+static ludo_type_id least_integer(checker *c, ludo_node_id operand, ludo_type_id expected) {
+    while (expected != 0 && tkind(c, expected) == LUDO_TYPE_OPTIONAL) {
+        expected = type_at(c, expected)->inner;
+    }
+    uint64_t value = 0;
+    if (expected == 0 || tkind(c, expected) < LUDO_TYPE_I8 || tkind(c, expected) > LUDO_TYPE_I64 ||
+        kind_of(c, operand) != LUDO_AST_LITERAL || token_kind(c, operand) != LUDO_TOK_INT ||
+        !literal_value(c, operand, &value) || value != integer_max(tkind(c, expected)) + 1) {
+        return 0;
+    }
+    c->facts[operand].type = expected;
+    return expected;
+}
+
 static ludo_type_id check_unary(checker *c, ludo_node_id id, ludo_type_id expected) {
     ludo_node_id operand = first(c, id);
     ludo_token_kind op = token_kind(c, id);
@@ -3795,7 +3811,8 @@ static ludo_type_id check_unary(checker *c, ludo_node_id id, ludo_type_id expect
         return simple(LUDO_TYPE_BOOL);
     }
     if (op == LUDO_TOK_MINUS || op == LUDO_TOK_TILDE) {
-        ludo_type_id type = check_expr(c, operand, expected);
+        ludo_type_id type = op == LUDO_TOK_MINUS ? least_integer(c, operand, expected) : 0;
+        type = type != 0 ? type : check_expr(c, operand, expected);
         if (soft(c, type)) {
             return type;
         }
@@ -3989,7 +4006,7 @@ static ludo_type_id check_index(checker *c, ludo_node_id id) {
 /* One item's value against the place it fills. */
 static void check_item(checker *c, ludo_node_id value, ludo_type_id want) {
     ludo_type_id got = check_expr(c, value, want);
-    if (!assignable(c, got, want)) {
+    if (!widens(c, got, want) && !assignable(c, got, want)) {
         report(c, value, "bootstrap:check-mismatch", "this item does not have the type it fills",
                value);
     }
@@ -4671,7 +4688,8 @@ static void check_assign(checker *c, ludo_node_id id) {
         return;
     }
     ludo_type_id got = check_expr(c, value, type);
-    if (!assignable(c, got, type)) {
+    bool field = kind_of(c, target) == LUDO_AST_MEMBER;
+    if (!(field && widens(c, got, type)) && !assignable(c, got, type)) {
         report(c, value, "bootstrap:check-mismatch", "the value does not have the place's type",
                value);
     }
@@ -4701,9 +4719,10 @@ static ludo_type_id return_hint(const checker *c) {
 static bool returnable(checker *c, ludo_type_id got) {
     if (tkind(c, c->result) == LUDO_TYPE_FALLIBLE && got != c->result) {
         const ludo_type *fallible = type_at(c, c->result);
-        return got == fallible->error || assignable(c, got, fallible->inner);
+        return got == fallible->error || widens(c, got, fallible->inner) ||
+               assignable(c, got, fallible->inner);
     }
-    return assignable(c, got, c->result);
+    return widens(c, got, c->result) || assignable(c, got, c->result);
 }
 
 /* ch3 6.5-6.7: what a function returns as a view derives from its receiver,
@@ -4761,7 +4780,7 @@ static void check_returned(checker *c, ludo_node_id id, ludo_node_id value) {
     for (ludo_node_id it = value; it != 0; it = next(c, it), i++) {
         ludo_type_id want = grouped ? type_at(c, c->result)->params[i] : return_hint(c);
         ludo_type_id got = check_expr(c, it, want);
-        if (grouped ? !assignable(c, got, want) : !returnable(c, got)) {
+        if (grouped ? !widens(c, got, want) && !assignable(c, got, want) : !returnable(c, got)) {
             report(c, it, "bootstrap:check-mismatch", "this is not the function's return type", it);
             continue;
         }
@@ -5373,6 +5392,9 @@ static folded fold_constant(checker *c, ludo_node_id id, ludo_node_id decl) {
         value.number = -left.number;
         value.known = value.known && left.known;
         return value;
+    } else if (op == LUDO_TOK_MINUS && kind_of(c, first(c, id)) == LUDO_AST_LITERAL) {
+        value.bits = 0 - left.bits; /* ch1 3.2.1: in range, or it was reported */
+        return left.known ? value : unknown;
     } else if (op == LUDO_TOK_MINUS) {
         left.bits = 0;
     } else {

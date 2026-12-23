@@ -397,6 +397,8 @@ moves a budget (ADR-0044 §6).
 | §17.5 lists what a hole takes and not what it writes; no clause gave a float's digits | §17.5.1 |
 | §17.6's methods change the buffer, and no clause said whether the receiver is marked or `len` assigned | §17.6.1 |
 | §17.8 yields U+FFFD for an invalid sequence and does not say how many | §17.8.1 |
+| §17.2 widens at parameter position; ch3 §6.7 returns a literal and ch6 §4.5.3 writes one into `text`, and no clause said whether a binding is one too ([#129](https://github.com/ludo-lang/ludo/issues/129)) | §17.2.1 |
+| §9.11 injects a `T` into a `?T` and did not except a `!` argument, whose place cannot hold the `none` a callee writes ([#129](https://github.com/ludo-lang/ludo/issues/129)) | §9.11.1 |
 
 The reference program declared `buf` and `edge` without the `!` that §12.2 asks
 of a place `format` writes; both gain it.
