@@ -752,3 +752,32 @@ Three things the repair fixed that the ticket did not ask for:
    `for x in pool` with more words*, which presumes the **read** form is legal
    over a pool. It is, and §12.2.2 says so explicitly, so the repair does not
    quietly make pools uniterable while answering a question about `!`.
+
+**5.2 Holes [#145](https://github.com/ludo-lang/ludo/issues/145) found by
+implementing the band** (reference.ludo lines 281-467). Each is repaired in
+place. None reverses a clause or moves a budget, so none has an ADR (ADR-0044
+§6).
+
+| Hole | Repair |
+|---|---|
+| §3.1 says a container moves on assignment; no clause said which other reads move, what a partial move leaves, or whether a borrowed place can be moved out of | §3.1.1 |
+| §6.3 bans a view in a field and named no sum type's payload, which stores one just as long | §6.3.1 |
+| §6.11 gave a slice no failure condition | §6.11.1 |
+| §7.1 names a mark and a move; a whole assignment needs neither (ch2 §12.2.1) and destroys the origin all the same | §7.1.1 |
+| §7.1 did not cover a view that outlives the block of its origin | §7.1.2 |
+| §7.2 reads *later in the body*, which does not decide a loop's next turn, nor what taking the view again does | §7.2.1 |
+| §7.4.1 names the origin of a view of a container, and not of a view of a view or of a view parameter | §7.4.2 |
+| Nothing said what a view of a call's result derives from | §7.4.3 |
+| §12.2 forbids structural mutation and did not list it | §12.2.0 |
+| §12.3, §12.5.1 and ch1 §7.7.2 give a range the element type `int`, which ch2 §2.1 does not have | §12.3.1 |
+| ch1 §11.3 entry 2 asks an `#explicit` module for a type name an array type does not have | ch1 §11.3.2 |
+
+Open, and left to a ticket: ch1 §3.2 gives a bare literal no type without a
+context and `as` supplies none, while ch2 §2.9.1 casts bare literals (`300 as
+u8`); no clause says what `for x in xs` binds when an element is move-only
+(§3.1 has it neither copied nor moved out of a borrowed list); a type parameter
+may stand for a move-only type, and a generic body is not checked for it; the
+representation, and so the natural alignment (§8.3.1), of `string`, `List`,
+`Handle` and an `extern` item is fixed nowhere; ch7 §6.3 has no field for the
+second place of a two-place error, so §3.2 and §7.1 name the killing mark and do
+not locate it.

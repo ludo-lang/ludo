@@ -741,6 +741,12 @@ ADR-0029. The four rejected spellings are:
 module. (Authored by repair —
 [#149](https://github.com/ludo-lang/ludo/issues/149).)
 
+**11.3.2** Entry 2 is about a target that **has** a name. A fixed array's type,
+`[N]T`, is not a `NamedType`, so §3.9 gives its literal no prefix to write, and
+the bare form is legal in an `#explicit` module where the binding, field or
+parameter states the type. (Authored by repair, Band 3 —
+[#145](https://github.com/ludo-lang/ludo/issues/145).)
+
 **11.4** Explicitly permitted in an `#explicit` module, recorded so it is not
 re-litigated: **descriptor field defaults**, **`+=`**, **the implicit tail
 return**, and **`?T`**. None omits a name. (ADR-0029 §4.)

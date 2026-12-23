@@ -111,6 +111,20 @@ between them, because there is nothing to convert.
 **3.1** **A container moves on assignment, and containers are not copyable.**
 (#15 Q14.)
 
+**3.1.1 What a move is.** A container, or a value that holds one, moves where
+its value is read out of a place into another: a binding, an assignment, an
+item of a literal, an argument passed by value, a payload a pattern binds, or a
+`return`. Three reads are not moves: a container where a `[]T` is expected is
+lent as a view (§6.1), a `!` argument is lent in place, and the first argument
+of a call that returns a view is read where it is, because the view derives
+from it (§6.5). **Moving a part moves the whole**: `xs := bag.items` leaves
+`bag` moved from, because no clause gives a half-moved struct a meaning. **Only
+an owner moves out**: moving a container out of a `!` parameter, or through a
+view, is a compile error, because the caller still names that place. For the
+same reason a container is never a fill arm's value (§5.10.5): the arm copies.
+Assigning the whole binding again makes it usable again. (Authored by repair,
+Band 3 — [#145](https://github.com/ludo-lang/ludo/issues/145).)
+
 **3.2** **Use of a moved-from binding is a compile error naming the binding and
 the move site.** The check is shallow — *was it moved?* — and is **not lifetime
 tracking**; it is the same shape as must-use (§15.3). (#15 Q14.)
@@ -253,6 +267,13 @@ be a `persist` declaration, and MUST NOT be captured by a container. Each is a
 compile error naming the field or declaration. (#15 Q10, unchanged by
 ADR-0047 §2.)
 
+**6.3.1** **A sum type's payload is a stored place, as a field is**, so a view
+in a declared variant is the same compile error, naming the variant. `?[]T`
+stays legal in a parameter, a local and a return type, where a `[]T` is; it is
+not legal in a field. Without this clause an `enum` would carry past the call
+what a struct may not. (Authored by repair, Band 3 —
+[#145](https://github.com/ludo-lang/ludo/issues/145).)
+
 **6.4** **A local binding is a legal view position.** #15 Q10's *"parameter
 position only"* means not-stored and not-escaping; it is not a ban on binding a
 view to a local. (ADR-0047 §2.)
@@ -295,6 +316,14 @@ column is a view. **Slicing is free and allocates nothing.** (#15 Q10, Q24;
 ADR-0043 §4, whose *slicing is free* clause is #15's, inherited by `[]u8`
 through the widening.)
 
+**6.11.1** **A slice faults unless `a <= b <= xs.len`**, checked where the
+slice is taken and with the same fault an index out of range has (chapter 5
+§6.5.1). `xs[n..<n]` is an empty view, at the end included. A slice's bounds
+are `usize`, as an index is (chapter 2 §2.3). An inverted range in a `for` is
+not a fault and has no turns (§12.3.1): a loop over nothing is ordinary, and a
+view of less than nothing is a mistake. (Authored by repair, Band 3 —
+[#145](https://github.com/ludo-lang/ludo/issues/145).)
+
 **6.12** **A writable sub-view is `name![a..<b]`** — the mark rides the root
 binding and the suffix chain follows (chapter 1 §7.10, §7.10a). **`name[a..<b]!`
 parses but is a compile error**, with the fix named: *the mutation mark belongs
@@ -315,10 +344,37 @@ xs!.push(e)                 -- the mark kills v
 $.print(v[0])               -- error: v was invalidated by `xs!` above
 ```
 
+**7.1.1** **Replacing the origin kills its views too.** `xs = ...` on a local
+writes the place whole and needs no mark (chapter 2 §12.2.1), and what the view
+read is gone. It counts as the place's next use with `!`, and the error names
+the assignment. (Authored by repair, Band 3 —
+[#145](https://github.com/ludo-lang/ludo/issues/145).)
+
+**7.1.2** **A view dies when its origin's block ends.** A view assigned to a
+name declared outside that block is dead after it. (Authored by repair, Band 3
+— [#145](https://github.com/ludo-lang/ludo/issues/145).)
+
 **7.2** **The check is flow-insensitive and spans the function body.** A view is
 dead from the first `!`-use or move of its origin that appears later in the
 body, **whichever branch that use sits in**. An implementation MUST NOT make
 acceptance depend on control flow. (ADR-0047 §3.)
+
+**7.2.1 What "later" means for a loop and for a view taken again.** Textual
+order is the order of the check, with three additions that make it total and
+leave it free of control flow:
+
+A loop's body also comes after itself. A view declared outside the loop that is
+dead at the end of the body, or at a `continue`, is dead at the top of it; one
+that is dead at a `break` is dead after the loop. A `while`'s condition belongs
+to its body, and a `for`'s subject is in use for the whole of it.
+
+A view assigned again is alive again, and derives from what it was last
+assigned. Inside a block, a branch or a modifier's statement that holds only to
+the end of that block: after it, a view that was dead before is dead, and one
+that was alive derives from either origin.
+
+The same reading serves §3.2's *was it moved?*. (Authored by repair, Band 3 —
+[#145](https://github.com/ludo-lang/ludo/issues/145).)
 
 **7.3** **The kill fires at a call site too**, where the place is handed to a
 function as a `!` operand: `helper(xs!, v)` invalidates `v` at that call.
@@ -336,6 +392,20 @@ of a place. (ADR-0047 §3; ADR-0052 §3.)
 and `rocks.pos` both derive from the binding at the root of the suffix chain —
 `xs` and `rocks` — because §6.12 and chapter 1 §7.10 put the mutation mark there
 and nowhere else. (ADR-0052 §1, §2.)
+
+**7.4.2 A view is never an origin.** A view of a view derives from the first
+view's origin, so a mark on a view binding writes through it and kills nothing.
+A view **parameter** has no origin in the body, so it stands for the caller's:
+a view taken from it derives from the parameter, and §7.3 is what protects the
+caller. A value that holds several candidates, such as `a or b`, derives from
+each of them. (Authored by repair, Band 3 —
+[#145](https://github.com/ludo-lang/ludo/issues/145).)
+
+**7.4.3 A view of a value that no binding holds MUST NOT be bound or
+returned**, because there is no name whose mark could end it. Binding
+`make()[0..<2]` is a compile error, and binding `make()` first is the repair.
+Read or passed on in the same expression, it is legal. (Authored by repair,
+Band 3 — [#145](https://github.com/ludo-lang/ludo/issues/145).)
 
 **7.5 The edge chains through a container.** **A container constructed from a
 place derives from it, and the same mark kills it.** (ADR-0047 §4.)
@@ -831,6 +901,16 @@ takes no carve-out for it. (#15 Q19 — whose `!xs` predates the mark rule and i
 respelled here, [#107](https://github.com/ludo-lang/ludo/issues/107); chapter 1
 §7.10; ADR-0050 §6.)
 
+**12.2.0 What counts as structural mutation.** Inside a loop over an array or a
+`List` named by its subject: a method that adds or removes an element, passing
+the container as a `!` argument whose type is move-only (§3.3), moving it, and
+assigning over it. Writing one element is not structural and stays legal. The
+subject may be a field, `for x in bag.items`; the lent container is then the
+root binding, as in §7.4.1. This holds in both loop forms. A loop whose subject
+is a view lends nothing, and there §7.1 and §7.2.1 give the answer instead.
+(Authored by repair, Band 3 —
+[#145](https://github.com/ludo-lang/ludo/issues/145).)
+
 **12.2.1** **The sanctioned cull iterates a range, not the container**, so
 §12.2 costs nothing:
 
@@ -907,6 +987,14 @@ range operator: with 0-based indexing `0..<xs.len` is the always-correct shape
 while `0..=xs.len` would be out of bounds, and that bug simply has no spelling.
 **Ranges are ordinary `Iter[int]` values, not grammar.** (#15 Q24; chapter 1
 §7.7.)
+
+**12.3.1** **A range yields the integer type of its bounds.** `int` in this
+chapter and in chapter 1 §7.7.2 stands for that type, as chapter 2 §2.1 names
+no type `int`. The two bounds MUST have one integer type, and a literal bound
+takes the other's, so `0..<xs.len` yields `usize`. In a slice both take `usize`
+(§6.11.1). A range whose end is not past its start yields nothing, in either
+direction. (Authored by repair, Band 3 —
+[#145](https://github.com/ludo-lang/ludo/issues/145).)
 
 **12.4** **`for i, x in xs.pairs()`** is the index-and-value form, using §14's
 multiple returns in the loop binding. (#15 Q19.)
