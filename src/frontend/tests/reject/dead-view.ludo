@@ -1,6 +1,7 @@
 -- rejects: ch3 §7.1
 -- `grow` takes `xs!`, which kills `v`.
--- expect: bootstrap:check-dead-view 12:3-12:4 v
+-- expect: bootstrap:check-dead-view 13:3-13:4 v
+-- second: 12:8-12:10
 
 fn grow(xs: ![]i32)
 end

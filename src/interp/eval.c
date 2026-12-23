@@ -33,8 +33,7 @@ typedef enum flow { FLOW_NORMAL, FLOW_RETURN, FLOW_BREAK, FLOW_CONTINUE, FLOW_ST
 
 struct ludo_interp {
     ludo_arena arena;
-    const ludo_checked_file *program;
-    const ludo_parsed_file *file;
+    const ludo_checked_program *program;
     const ludo_ast *ast;
     const ludo_node_fact *facts;
     const ludo_host *host;
@@ -85,8 +84,8 @@ static ludo_type_kind tkind(const ludo_interp *in, ludo_type_id id) {
 }
 
 static ludo_token_kind token_kind(const ludo_interp *in, ludo_node_id id) {
-    size_t token = at(in, id)->token;
-    return token < in->file->token_count ? in->file->tokens[token].kind : LUDO_TOK_EOF;
+    const ludo_token *token = ludo_program_token(in->program, id);
+    return token != NULL ? token->kind : LUDO_TOK_EOF;
 }
 
 static flow stop(ludo_interp *in, ludo_interp_status status) {
@@ -192,7 +191,7 @@ static slot *find(frame *f, ludo_node_id def) {
     return NULL;
 }
 
-/* Node ids are unique per file, so a definition keys its slot directly; a
+/* Node ids are unique per program, so a definition keys its slot directly; a
    loop that binds the same node again overwrites it. */
 static bool bind(ludo_interp *in, frame *f, ludo_node_id def, ludo_value value) {
     in->executed[def] = true;
@@ -331,14 +330,16 @@ static flow eval_literal(ludo_interp *in, ludo_node_id id, ludo_value *out) {
         return FLOW_NORMAL;
     }
     ludo_type_id base = base_of(in, type);
+    size_t length = 0;
+    const char *text = ludo_program_text(in->program, id, &length);
     if (token == LUDO_TOK_FLOAT || tkind(in, base) == LUDO_TYPE_F32 ||
         tkind(in, base) == LUDO_TYPE_F64) {
         double value;
         uint64_t whole = 0;
         if (token == LUDO_TOK_FLOAT) {
-            value = ludo_literal_float(in->file, id);
+            value = ludo_literal_float(text, length);
         } else {
-            (void)ludo_literal_integer(in->file, id, &whole);
+            (void)ludo_literal_integer(text, length, &whole);
             value = (double)whole;
         }
         *out = number(type, tkind(in, base) == LUDO_TYPE_F32 ? (double)(float)value : value);
@@ -346,7 +347,7 @@ static flow eval_literal(ludo_interp *in, ludo_node_id id, ludo_value *out) {
     }
     if (token == LUDO_TOK_INT) {
         uint64_t value = 0;
-        (void)ludo_literal_integer(in->file, id, &value);
+        (void)ludo_literal_integer(text, length, &value);
         *out = integer(type, value);
         return FLOW_NORMAL;
     }
@@ -458,6 +459,14 @@ static flow eval_name(ludo_interp *in, ludo_node_id id, ludo_value *out) {
     return stop(in, LUDO_INTERP_UNCHECKED);
 }
 
+/* A name reached through a `use` runs with the module name before it: the
+   checker resolved both to one declaration (ch4 3.4.1). */
+static void mark_module(ludo_interp *in, ludo_node_id id) {
+    if (kind_of(in, id) == LUDO_AST_MEMBER) {
+        in->executed[first(in, id)] = true;
+    }
+}
+
 static bool is_range(const ludo_interp *in, ludo_type_id type) {
     return tkind(in, type) == LUDO_TYPE_RANGE || tkind(in, type) == LUDO_TYPE_REV_RANGE;
 }
@@ -482,8 +491,8 @@ static flow locate(ludo_interp *in, frame *f, ludo_node_id id, ludo_value **out)
         *out = s->value->kind == LUDO_VALUE_REF ? s->value->as.ref : s->value;
         return FLOW_NORMAL;
     }
-    if (kind == LUDO_AST_IDENT && fact->ref == LUDO_REF_DECL &&
-        kind_of(in, fact->target) != LUDO_AST_FN) {
+    if (fact->ref == LUDO_REF_DECL && kind_of(in, fact->target) != LUDO_AST_FN) {
+        mark_module(in, id);
         *out = &in->globals[fact->target];
         return FLOW_NORMAL;
     }
@@ -637,6 +646,7 @@ static flow eval_aggregate(ludo_interp *in, frame *f, ludo_node_id id, ludo_valu
     ludo_node_id item = first(in, id);
     if ((at(in, id)->flags & LUDO_AST_PREFIXED) != 0) {
         in->executed[item] = true;
+        mark_module(in, item);
         item = next(in, item);
     }
     bool array = t->kind == LUDO_TYPE_ARRAY;
@@ -880,6 +890,7 @@ static flow eval_call(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *ou
         }
         if (kind_of(in, callee) == LUDO_AST_MEMBER) {
             in->executed[first(in, callee)] = true;
+            mark_module(in, first(in, callee));
             /* ch2 4.6.1: Type.variant(payload). */
             *out = (ludo_value){.kind = LUDO_VALUE_AGGREGATE,
                                 .type = in->facts[id].type,
@@ -899,6 +910,7 @@ static flow eval_call(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *ou
         }
     } else if (fact->ref == LUDO_REF_DECL && kind_of(in, fact->target) == LUDO_AST_FN) {
         decl = fact->target;
+        mark_module(in, callee);
         if (in->facts[id].instance != 0) {
             type_args = instance_args(in, f, id);
             if (type_args == NULL) {
@@ -927,8 +939,14 @@ static flow eval_call(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *ou
 static flow eval_member(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *out) {
     const ludo_node_fact *fact = &in->facts[id];
     ludo_node_id receiver = first(in, id);
+    if (fact->ref == LUDO_REF_DECL) {
+        mark_module(in, id);
+        return kind_of(in, fact->target) == LUDO_AST_FN ? eval_name(in, id, out)
+                                                        : eval_place(in, f, id, out);
+    }
     if (fact->ref == LUDO_REF_VARIANT) {
         in->executed[receiver] = true;
+        mark_module(in, receiver);
         *out = (ludo_value){.kind = LUDO_VALUE_AGGREGATE, .type = fact->type, .tag = fact->index};
         return FLOW_NORMAL;
     }
@@ -1603,7 +1621,7 @@ static flow call(ludo_interp *in, ludo_node_id decl, const ludo_type_id *type_ar
 
 static flow load_extern(ludo_interp *in, ludo_node_id id) {
     size_t length = 0;
-    const char *text = ludo_node_text(in->file, id, &length);
+    const char *text = ludo_program_text(in->program, id, &length);
     char *name = ludo_arena_alloc(&in->arena, length + 1);
     if (name == NULL) {
         return stop(in, LUDO_INTERP_OUT_OF_MEMORY);
@@ -1632,11 +1650,9 @@ static flow load_extern(ludo_interp *in, ludo_node_id id) {
     return FLOW_NORMAL;
 }
 
-/* ch5 8.3: every declared asset resolves before top level runs; constants
-   fold. Declaration order, because a constant may name an earlier one. */
-static flow load(ludo_interp *in) {
+static flow load_module(ludo_interp *in, ludo_node_id root) {
     frame f = {0};
-    for (ludo_node_id it = first(in, in->ast->root); it != 0; it = next(in, it)) {
+    for (ludo_node_id it = first(in, root); it != 0; it = next(in, it)) {
         if (in->facts[it].state != LUDO_CHECK_CHECKED) {
             continue;
         }
@@ -1658,9 +1674,22 @@ static flow load(ludo_interp *in) {
     return FLOW_NORMAL;
 }
 
+/* ch5 8.3: every declared asset resolves before top level runs; constants
+   fold. In declaration order, and a module after those it uses, because a
+   constant may name an earlier one. That is no initialisation order (ch4
+   13.2): nothing here can observe it. */
+static flow load(ludo_interp *in) {
+    flow result = FLOW_NORMAL;
+    for (size_t m = 0; m < in->program->module_count && result == FLOW_NORMAL; m++) {
+        const ludo_module *module = &in->program->modules[m];
+        result = load_module(in, module->base + module->file->ast.root);
+    }
+    return result;
+}
+
 /* ---- The public surface ------------------------------------------------------- */
 
-ludo_interp_status ludo_interp_create(const ludo_checked_file *program, const ludo_host *host,
+ludo_interp_status ludo_interp_create(const ludo_checked_program *program, const ludo_host *host,
                                       const ludo_host_constants *constants, ludo_interp **out) {
     *out = NULL;
     if (ludo_host_check(host) != LUDO_HOST_OK || ludo_constants_check(constants) != LUDO_HOST_OK) {
@@ -1668,14 +1697,13 @@ ludo_interp_status ludo_interp_create(const ludo_checked_file *program, const lu
     }
     ludo_arena arena = {0};
     ludo_interp *in = ludo_arena_alloc(&arena, sizeof *in);
-    size_t nodes = program->file->ast.count;
+    size_t nodes = program->ast.count;
     if (in == NULL) {
         ludo_arena_destroy(&arena);
         return LUDO_INTERP_OUT_OF_MEMORY;
     }
     *in = (ludo_interp){.program = program,
-                        .file = program->file,
-                        .ast = &program->file->ast,
+                        .ast = &program->ast,
                         .facts = program->facts,
                         .host = host,
                         .constants = constants};
@@ -1811,7 +1839,7 @@ static ludo_node_id type_body(ludo_interp *in, const char *type_name, ludo_ast_k
 
 static bool node_named(const ludo_interp *in, ludo_node_id id, const char *name) {
     size_t length = 0;
-    const char *text = ludo_node_text(in->file, id, &length);
+    const char *text = ludo_program_text(in->program, id, &length);
     return length == strlen(name) && memcmp(text, name, length) == 0;
 }
 

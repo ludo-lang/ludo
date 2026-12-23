@@ -1,6 +1,7 @@
 -- rejects: ch3 §7.2.1
 -- The mark comes later in the body, and so before the next turn.
--- expect: bootstrap:check-dead-view 10:10-10:11 v
+-- expect: bootstrap:check-dead-view 11:10-11:11 v
+-- second: 12:5-12:7
 
 fn f(n: i32) -> i32
   xs: ![2]i32 = { 1, 2 }

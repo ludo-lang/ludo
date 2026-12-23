@@ -16,6 +16,8 @@ case in front of you.
 |---|---|---|
 | A `bootstrap:parse-syntax` line, then a `bootstrap:lex-*` line further down | Lex errors are reported **after** the parse errors they cause, so the first line is the symptom. | Fix the `lex-*` line first, then check again. |
 | `pending fn NAME` (or `pending let NAME`, `pending expr-stmt …`) on stdout | The bootstrap has not reached that construct yet, so the declaration went **unchecked**. This is the bootstrap's limit, not an error in your code; exit status 0 if nothing else failed. | Nothing to fix. A clean exit with `pending` lines proves less than a clean exit without them. |
+| `pending fn NAME in FILE` | The same, for a declaration in a file the program reaches through `use`. | Nothing to fix. |
+| `"secondary":[{…,"note":"it died here"}]` in a line | The error is about two places, and this is the other one. `primary` and each `secondary` carry their own file `name`. | Read both places before choosing which to change. |
 | Several diagnostics after one edit | Later ones are often cascades of the first. | Fix the first and check again before reading the rest. |
 
 ## Lexer
@@ -46,15 +48,35 @@ case in front of you.
 | `bootstrap:parse-syntax` — #explicit takes no space after # | `# explicit` with a space. | `#explicit` |
 | `bootstrap:parse-syntax` — unexpected token | A token that no production accepts here. | Delete it, or check the line above for a missing `end` or `)`. |
 
+## Modules
+
+A `use` line is reported once. Nothing written through the name it would have bound is
+reported again, so fix these first.
+
+| Seen | Cause | Write |
+|---|---|---|
+| `bootstrap:check-unknown-library` — the mapping has no library of this name | No folder under `libs/`, beside the entry file, holds a file with this `library` line. The key is the claimed name, never the folder's, and a `-` in it stands for `_` (ch4 §7.2.1). | `use "maths"`, where `libs/<any folder>/` has a file saying `library maths` |
+| `bootstrap:check-unknown-file` — no file is at this path | The path is relative to the file that writes it (ch4 §3.4), and nothing is searched. | `use "./hud.ludo"`, with `hud.ludo` in the same directory |
+| `bootstrap:check-path-form` — a path names a file with its `.ludo` extension | `use "./hud"`: no extension is inferred (ch4 §3.5). | `use "./hud.ludo"` |
+| `bootstrap:check-path-form` — the file's stem is not an identifier, so it cannot be bound | The stem is the name the `use` binds (ch4 §3.4). | Rename the file: `use "./my_hud.ludo"` |
+| `bootstrap:check-library-boundary` — a path stays inside its library: reach a library by its name | A path from a program into a library, or out of one (ch4 §3.2). | `use "maths"` |
+| `bootstrap:check-unknown-module` — a type is qualified by a module this file uses | `hud.Panel` with no `use` for `hud` in this file. A `use` serves its own file only (ch4 §4.1). | Add `use "./hud.ludo"` to this file. |
+| `bootstrap:check-duplicate-library` — two libraries claim this name, and in one program a name is one library | Two folders under `libs/` have the same `library` line (ch4 §6.2). `secondary` is the other. Nothing else is checked until one is gone. | Delete one folder. Nothing can rename it for one consumer. |
+| `bootstrap:check-second-library` — a directory carries one `library` line, and this is its second | Two `library` lines in one directory (ch4 §2.2.2). `secondary` is the other. | Delete the line in the file that is not the root. |
+
 ## Names and declarations
 
 | Seen | Cause | Write |
 |---|---|---|
 | `bootstrap:check-unknown-name` — nothing in scope has this name | A misspelling, a missing `use`, or a name declared after the scope that needs it. | Copy the name exactly from its declaration. |
+| `bootstrap:check-unknown-name` — this module declares no such name | A misspelling after `mod.`, or a name that module only `use`s: there is no re-export (ch4 §5.4). In a library, only the file with the `library` line answers (ch4 §3.4.1). | `hud.width()`, spelled as `hud.ludo` declares it |
+| `bootstrap:check-private` — this is not `pub`, so only the module that declares it can name it | A declaration of another file with no `pub`. Private means not visible outside its file, in a program and in a library alike (ch4 §5.5). | `pub fn gap() -> i32` in the file that declares it |
 | `bootstrap:check-unknown-type` — no type has this name | The same, for a type. | `fn f(r: Rock)` |
 | `bootstrap:check-not-a-type` — this names a value, not a type | A `const` or `fn` name in a type position. | `fn f(x: i32)` |
+| `bootstrap:check-not-a-type` — this names a module, not a type | The name a `use` binds, in a type position. | `fn f(p: hud.Panel)` |
+| `bootstrap:check-not-a-value` — this names a module, not a value | The name a `use` binds, used by itself. A module is no value. | `hud.width()` |
 | `bootstrap:check-not-a-value` — this names a type, not a value | A type name used as a value. | Build a value of it: `x: Rock = {}` |
-| `bootstrap:check-duplicate` — this name is already declared | Two declarations with one name in one module; there is no overloading. | Rename one: `fn g() -> i32` |
+| `bootstrap:check-duplicate` — this name is already declared | Two declarations with one name in one module; there is no overloading. The name a `use` binds is one of them (ch4 §4.4.1). | Rename one: `fn g() -> i32` |
 | `bootstrap:check-not-callable` — this is not a function | A call on something that is not a `fn`, such as `N()` on a `const`. | `N` |
 | `bootstrap:check-unknown-field` — the type declares no such field | A misspelled field, a field of a nested struct reached without naming it (ch2 §1.5: composition is a named field), or any field of a type parameter. | `e.transform.x`, not `e.x` |
 | `bootstrap:check-self-inclusion` — this type contains itself by value | A struct, enum or `distinct` type holds itself directly, through `?T`, or through another type (ch2 §14.1). Each type on the cycle is reported. | Hold a `List`: `children: List[Node]` |

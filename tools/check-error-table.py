@@ -46,6 +46,9 @@ def emitted():
     check = (FRONTEND / "check.c").read_text()
     for m in re.finditer(r'report(?:_type|_text)?\(c,\s*[^,]+,\s*"(bootstrap:[^"]+)",\s*((?:"[^"]*"\s*)+)', check):
         pairs.add((m.group(1), "".join(re.findall(r'"([^"]*)"', m.group(2)))))
+    modules = (FRONTEND / "modules.c").read_text()
+    for m in re.finditer(r'refuse\([^"]*"(bootstrap:[^"]+)",\s*((?:"[^"]*"\s*)+)', modules):
+        pairs.add((m.group(1), "".join(re.findall(r'"([^"]*)"', m.group(2)))))
     parser = (FRONTEND / "parser.c").read_text()
     for m in re.finditer(r'error\(p, "([^"]+)"\)', parser):
         pairs.add(("bootstrap:parse-syntax", m.group(1)))
@@ -71,13 +74,16 @@ def rows():
     return pairs
 
 
-def diagnostics(ludo, source):
-    with tempfile.NamedTemporaryFile("w", suffix=".ludo", delete=False) as f:
-        f.write(source)
-    try:
-        out = subprocess.run([ludo, "check", f.name], capture_output=True, text=True)
-    finally:
-        Path(f.name).unlink()
+def diagnostics(ludo, program):
+    """What `ludo check` says of a source, or of {path: source} by its main.ludo."""
+    files = program if isinstance(program, dict) else {"main.ludo": program}
+    with tempfile.TemporaryDirectory() as directory:
+        for name, source in files.items():
+            path = Path(directory, name)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(source)
+        out = subprocess.run([ludo, "check", str(Path(directory, "main.ludo"))],
+                             capture_output=True, text=True)
     return [json.loads(line) for line in out.stderr.splitlines() if line.startswith("{")]
 
 

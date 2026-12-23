@@ -25,6 +25,8 @@ subtree generic-params a declaration's type parameters: instantiated by the chec
 
 # Declarations the checker discharges whole. Nothing in them is code.
 subtree use        names another module; the module mapping resolves it (ch4)
+subtree library    a claim on a root name, read when the mapping is supplied (ch4 2.1)
+subtree explicit   marks the file for the checker, and changes no semantics (ch1 11.7)
 subtree attribute  #align is type-level layout, read by the checker (ch3 8.3)
 subtree interface  signatures only, no bodies (ch2 6.7.2)
 subtree impl       a satisfaction assertion with no body (ch2 6.7.3); the fns that discharge it are counted

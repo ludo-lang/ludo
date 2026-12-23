@@ -1,4 +1,4 @@
-#include "ludo_frontend.h"
+#include "session.h"
 
 #include <string.h>
 
@@ -81,16 +81,37 @@ static void quoted(json_writer *writer, const char *value) {
     put(writer, '"');
 }
 
-static void envelope(json_writer *writer, const ludo_diagnostic *diagnostic) {
+/* ch7 6.1. The id is the session's own, so the caller's name goes with it. */
+static void location(json_writer *writer, const ludo_session *session, ludo_span span) {
+    text(writer, "\"file\":");
+    number(writer, span.file);
+    for (const parsed_unit *it = session != NULL ? session->files : NULL; it != NULL;
+         it = it->next) {
+        if (it->file.id == span.file) {
+            text(writer, ",\"name\":");
+            quoted(writer, it->file.name);
+        }
+    }
+    text(writer, ",\"offset\":");
+    number(writer, span.offset);
+    text(writer, ",\"length\":");
+    number(writer, span.length);
+}
+
+static void envelope(json_writer *writer, const ludo_session *session,
+                     const ludo_diagnostic *diagnostic) {
     text(writer, "{\"version\":1,\"producer\":\"compile\",\"severity\":\"error\",\"code\":");
     quoted(writer, diagnostic->code);
-    text(writer, ",\"primary\":{\"file\":");
-    number(writer, diagnostic->primary.file);
-    text(writer, ",\"offset\":");
-    number(writer, diagnostic->primary.offset);
-    text(writer, ",\"length\":");
-    number(writer, diagnostic->primary.length);
+    text(writer, ",\"primary\":{");
+    location(writer, session, diagnostic->primary);
     put(writer, '}');
+    for (size_t i = 0; i < diagnostic->secondary_count; i++) { /* ch7 6.2 */
+        text(writer, i == 0 ? ",\"secondary\":[{" : ",{");
+        location(writer, session, diagnostic->secondary[i].span);
+        text(writer, ",\"note\":");
+        quoted(writer, diagnostic->secondary[i].note);
+        text(writer, i + 1 == diagnostic->secondary_count ? "}]" : "}");
+    }
     if (diagnostic->entity != NULL) {
         text(writer, ",\"entity\":");
         quoted(writer, diagnostic->entity);
@@ -100,13 +121,14 @@ static void envelope(json_writer *writer, const ludo_diagnostic *diagnostic) {
     put(writer, '}');
 }
 
-size_t ludo_diagnostic_json(const ludo_diagnostic *diagnostic, char *buffer, size_t capacity) {
+size_t ludo_diagnostic_json(const ludo_session *session, const ludo_diagnostic *diagnostic,
+                            char *buffer, size_t capacity) {
     json_writer writer = {0};
-    envelope(&writer, diagnostic);
+    envelope(&writer, session, diagnostic);
     size_t length = writer.length;
     if (buffer != NULL && capacity >= length) {
         writer = (json_writer){.buffer = buffer};
-        envelope(&writer, diagnostic);
+        envelope(&writer, session, diagnostic);
     }
     return length;
 }

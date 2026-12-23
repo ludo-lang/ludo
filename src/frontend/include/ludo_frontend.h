@@ -178,21 +178,29 @@ const char *ludo_lex_error_name(ludo_lex_error error);
    Source and display-name buffers are borrowed until session_destroy. The
    session mints file ids and owns a separate arena for each parsed file.
    Parsing returns OK even for bad source: inspect diagnostics/error nodes.
-   On a host resource failure *out is NULL and no partial file is published.
-   Module mapping and checking arrive with their consumers, not in this stage. */
+   On a host resource failure *out is NULL and no partial file is published. */
 typedef struct ludo_session ludo_session;
 
 typedef enum ludo_frontend_status {
     LUDO_FRONTEND_OK,
     LUDO_FRONTEND_OUT_OF_MEMORY,
-    LUDO_FRONTEND_RESOURCE_LIMIT /* bounded native parse stack exhausted */
+    LUDO_FRONTEND_RESOURCE_LIMIT, /* bounded native parse stack exhausted */
+    LUDO_FRONTEND_MISUSE          /* ludo_session_supply was handed no mapping (#130) */
 } ludo_frontend_status;
+
+/* ch7 6.2: a second place the error is about, with what it is. */
+typedef struct ludo_secondary {
+    ludo_span span;
+    const char *note;
+} ludo_secondary;
 
 typedef struct ludo_diagnostic {
     const char *code;
     const char *message;
     ludo_span primary;
-    const char *entity; /* ch7 7.1: what the error is about; NULL for lex and parse */
+    const char *entity;              /* ch7 7.1: what the error is about; NULL for lex and parse */
+    const ludo_secondary *secondary; /* ch7 6.3: a two-place error's other place */
+    size_t secondary_count;
 } ludo_diagnostic;
 
 typedef struct ludo_parsed_file {
@@ -212,38 +220,110 @@ void ludo_session_destroy(ludo_session *session);
 ludo_frontend_status ludo_parse_file(ludo_session *session, const char *name, const char *source,
                                      size_t length, const ludo_parsed_file **out);
 
-/* ---- Checking one file (#143) ---------------------------------------------
-   Collects every top-level declaration first, then checks each body against
-   the signatures. The facts table is indexed by node id and holds what the
-   tree deliberately does not: types, referents and generic instances.
-   Program errors are diagnostics, appended after the file's parse ones; a
-   declaration a later band checks is PENDING, and is never an error. */
-struct ludo_checked_file {
+/* ---- The module mapping (ch4 7, #130) --------------------------------------
+   The caller parses every file the program may reach, then says where each one
+   sits and what each path reference names, before anything is checked (ch4
+   7.1). The library holds nothing it could open and never sees a path: a
+   directory is an index, and a path reference is the node that wrote it.
+
+   What a directory claims is read from its files' own `library` lines, so the
+   caller supplies no names and decides no rule. */
+typedef struct ludo_directory {
+    size_t parent; /* 1 + the nearest enclosing directory supplied, or 0 */
+    bool in_libs;  /* reachable by name, if one of its files claims one (ch4 8.2) */
+} ludo_directory;
+
+/* The file a `use "./..."` names (ch4 3.4). One with no entry names no file. */
+typedef struct ludo_path_target {
+    ludo_source_id from;
+    ludo_node_id use;
+    ludo_source_id target;
+} ludo_path_target;
+
+typedef struct ludo_module_mapping {
+    const ludo_directory *directories;
+    size_t directory_count;
+    const size_t *directory_of; /* by source id - 1: 1 + the file's directory */
+    size_t file_count;
+    const ludo_path_target *paths;
+    size_t path_count;
+} ludo_module_mapping;
+
+/* At most once per session, after its files are parsed and before a check. The
+   arrays are borrowed until session_destroy. MISUSE when the mapping is not
+   one: two libraries claim one root name (ch4 7.4), or one directory carries
+   two claims (ch4 2.2.2); *diagnostics then holds one two-place error for each
+   and nothing is supplied. MISUSE with no diagnostic is an index out of range
+   or a second call. A session with no mapping has no library and no path. */
+ludo_frontend_status ludo_session_supply(ludo_session *session, const ludo_module_mapping *mapping,
+                                         const ludo_diagnostic **diagnostics, size_t *count);
+
+/* ---- Checking a program (#143, #146) ---------------------------------------
+   The program is the entry file and every module its `use` lines reach. A file
+   the session holds and no `use` reaches is not checked.
+
+   The modules' nodes are read as one table: node n of a module is node
+   base + n of the program, so one id names a declaration wherever it is and
+   the entry file's ids are its own. The facts table is indexed by it, and
+   holds what the tree deliberately does not: types, referents, instances.
+
+   Every top-level declaration is collected first, then each body is checked
+   against the signatures. Program errors are diagnostics, appended after the
+   modules' parse ones; a declaration a later band checks is PENDING, and is
+   never an error. */
+typedef struct ludo_module {
     const ludo_parsed_file *file;
+    ludo_node_id base;
+} ludo_module;
+
+/* A name a `use` binds in its file (ch4 4.4). module is the module's root node,
+   or 0 when the use did not resolve, which is reported once, at the use. */
+typedef struct ludo_binding {
+    const char *name;
+    size_t length;
+    ludo_node_id module;
+} ludo_binding;
+
+struct ludo_checked_program {
+    const ludo_parsed_file *file; /* the entry file */
+    /* A module comes after the ones it uses, unless they use it back; the
+       entry file is last. */
+    const ludo_module *modules;
+    size_t module_count;
+    ludo_ast ast;                 /* every module's nodes; root is the entry file's */
+    const ludo_binding *bindings; /* the entry file's */
+    size_t binding_count;
     const ludo_type *types;
     size_t type_count;           /* includes slot 0 */
-    const ludo_node_fact *facts; /* file->ast.count entries */
+    const ludo_node_fact *facts; /* ast.count entries */
     const ludo_instance *instances;
     size_t instance_count;
     const ludo_impl *impls;
     size_t impl_count;
     const ludo_diagnostic *diagnostics; /* parse diagnostics, then check ones */
     size_t diagnostic_count;
+    const size_t *module_of_file; /* by source id: 1 + the module's index, or 0 */
 };
 
 /* OK even for a bad program: inspect diagnostics. Owned by the session. */
-ludo_frontend_status ludo_check_file(ludo_session *session, const ludo_parsed_file *file,
-                                     const ludo_checked_file **out);
+ludo_frontend_status ludo_check_program(ludo_session *session, const ludo_parsed_file *entry,
+                                        const ludo_checked_program **out);
 
-/* The top-level declaration called name, or 0. Names are compared bytewise. */
-ludo_node_id ludo_checked_lookup(const ludo_checked_file *checked, const char *name,
+/* The declaration a name reaches from the entry file, or 0: `advance`, or
+   `hud.squared` through its `use`. Names are compared bytewise. This is a
+   host's lookup, so a declaration that is not `pub` is found too. */
+ludo_node_id ludo_checked_lookup(const ludo_checked_program *checked, const char *name,
                                  size_t name_length);
 
-/* A literal node's value as written: an integer's magnitude (false if it does
-   not fit 64 bits; the checker already rejected it), and a float's nearest
-   double, which the caller narrows to the literal's type. */
-bool ludo_literal_integer(const ludo_parsed_file *file, ludo_node_id id, uint64_t *value);
-double ludo_literal_float(const ludo_parsed_file *file, ludo_node_id id);
+/* The module a program node is in, and the node's token, or NULL. */
+const ludo_module *ludo_program_module(const ludo_checked_program *program, ludo_node_id id);
+const ludo_token *ludo_program_token(const ludo_checked_program *program, ludo_node_id id);
+
+/* A literal's value as written, from its token's text: an integer's magnitude
+   (false if it does not fit 64 bits; the checker already rejected it), and a
+   float's nearest double, which the caller narrows to the literal's type. */
+bool ludo_literal_integer(const char *text, size_t length, uint64_t *value);
+double ludo_literal_float(const char *text, size_t length);
 
 /* One integer operation at a primitive integer type (ch2 8.3), shared by the
    constant folder and the evaluator so the two cannot disagree (ch4 12.10).
@@ -269,11 +349,15 @@ bool ludo_number_cast(ludo_type_kind from, ludo_type_kind to, uint64_t bits, dou
 
 /* The text of a node's token: a declaration's name, a literal, an operator. */
 const char *ludo_node_text(const ludo_parsed_file *file, ludo_node_id id, size_t *length);
+const char *ludo_program_text(const ludo_checked_program *program, ludo_node_id id, size_t *length);
 
 /* A single ch7 compile/error envelope, without newline or NUL. Returns the
    required size; writes only if capacity suffices (NULL/0 queries the size).
    A NULL entity is omitted, never invented (ch7 7.4), and bytes that are not
-   UTF-8 are written as U+FFFD. The driver owns the stream. */
-size_t ludo_diagnostic_json(const ludo_diagnostic *diagnostic, char *buffer, size_t capacity);
+   UTF-8 are written as U+FFFD. Each location's file is its id with the name the
+   caller parsed it under; a NULL session leaves the name out. The driver owns
+   the stream. */
+size_t ludo_diagnostic_json(const ludo_session *session, const ludo_diagnostic *diagnostic,
+                            char *buffer, size_t capacity);
 
 #endif /* LUDO_FRONTEND_H */

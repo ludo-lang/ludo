@@ -1,5 +1,6 @@
 #include "ludo_interp.h"
 #include "test.h"
+#include "test_program.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -686,7 +687,7 @@ static void check_behaviours(void) {
         const char *source = i < count ? behaviours[i].source : list_source;
         ludo_session *session = NULL;
         const ludo_parsed_file *file = NULL;
-        const ludo_checked_file *checked = NULL;
+        const ludo_checked_program *checked = NULL;
         ludo_stub_state state;
         ludo_host host;
         ludo_host_constants constants;
@@ -695,7 +696,7 @@ static void check_behaviours(void) {
         LUDO_CHECK(ludo_session_create(&session) == LUDO_FRONTEND_OK);
         LUDO_CHECK(ludo_parse_file(session, "t.ludo", source, strlen(source), &file) ==
                    LUDO_FRONTEND_OK);
-        LUDO_CHECK(ludo_check_file(session, file, &checked) == LUDO_FRONTEND_OK);
+        LUDO_CHECK(ludo_check_program(session, file, &checked) == LUDO_FRONTEND_OK);
         LUDO_CHECK(file->diagnostic_count == 0 && checked->diagnostic_count == 0);
         ludo_stub_host(&state, &host, &ludo_stub_answers_quiet);
         ludo_stub_constants(&constants);
@@ -849,23 +850,162 @@ static void check_regions(void) {
     LUDO_CHECK(ludo_coverage_unreached(&ast, executed, &exempt, 2, stack, NULL, NULL) == 0u);
 }
 
+/* ---- Band 4 (#146): the reference program's three modules ---------------- */
+
+static const char *const band4_declarations[] = {
+    "hud.banner_radius",
+    "hud.squared",
+    "vec_utils.length_sq",
+    "vec_utils.shrink",
+};
+
+static void run_band4(ludo_interp *in) {
+    static const char *const names[] = {"r", "theta"};
+    ludo_value result = {0};
+    ludo_value args[2] = {ludo_value_f32(8.0f), ludo_value_f32(0.0f)};
+
+    /* hud builds a Polar and shrinks it through vec_utils, whose root file
+       halves it through its own second file. */
+    LUDO_CHECK(ludo_interp_call(in, "hud.banner_radius", args, 1, &result) == LUDO_INTERP_OK);
+    LUDO_CHECK(as_f32(&result) == 4.0f);
+    args[0] = ludo_value_f32(3.0f);
+    args[1] = ludo_value_f32(4.0f);
+    LUDO_CHECK(ludo_interp_call(in, "hud.squared", args, 2, &result) == LUDO_INTERP_OK);
+    LUDO_CHECK(as_f32(&result) == 25.0f);
+    LUDO_CHECK(ludo_interp_call(in, "vec_utils.length_sq", args, 2, &result) == LUDO_INTERP_OK);
+    LUDO_CHECK(as_f32(&result) == 25.0f);
+
+    /* Both sides of near_zero, against the library's own constant, and Polar's
+       defaults. */
+    ludo_value polar = {0};
+    LUDO_CHECK(ludo_interp_make_struct(in, "vec_utils.Polar", names, args, 0, &polar) ==
+               LUDO_INTERP_OK);
+    LUDO_CHECK(ludo_interp_call(in, "vec_utils.shrink", &polar, 1, &result) == LUDO_INTERP_OK);
+    LUDO_CHECK(result.count == 2 && as_f32(&result.items[0]) == 0.0f);
+    args[0] = ludo_value_f32(0.0004f);
+    LUDO_CHECK(ludo_interp_make_struct(in, "vec_utils.Polar", names, args, 2, &polar) ==
+               LUDO_INTERP_OK);
+    LUDO_CHECK(ludo_interp_call(in, "vec_utils.shrink", &polar, 1, &result) == LUDO_INTERP_OK);
+    LUDO_CHECK(result.count == 2 && as_f32(&result.items[0]) == 0.0002f &&
+               as_f32(&result.items[1]) == 4.0f);
+
+    /* scale is vec_utils' own, and the entry file binds no such name. */
+    LUDO_CHECK(ludo_interp_call(in, "scale.halve", args, 1, &result) == LUDO_INTERP_UNCHECKED);
+}
+
+/* Every module but the entry file ran whole: no region of its own is left. */
+static void check_modules_reached(const ludo_checked_program *checked, const bool *executed,
+                                  const ludo_coverage_exempt *exempt, ludo_node_id *stack) {
+    LUDO_CHECK(checked->module_count == 4);
+    for (size_t m = 0; m + 1 < checked->module_count; m++) {
+        const ludo_module *module = &checked->modules[m];
+        for (ludo_node_id it = 1; it < module->file->ast.count; it++) {
+            LUDO_CHECK(checked->facts[module->base + it].state != LUDO_CHECK_PENDING);
+        }
+        LUDO_CHECK(ludo_coverage_unreached(&module->file->ast, executed + module->base, exempt,
+                                           module->file->ast.root, stack, print_region,
+                                           (void *)&module->file->ast) == 0);
+    }
+}
+
+/* Each position a qualified name can take, checked and run. */
+static void check_qualified_names(void) {
+    static const test_file program[] = {
+        {"main.ludo",
+         "use \"./world.ludo\"\n"
+         "type Pebble = struct\n  at: world.Rock = { radius = 2.0 }\nend\n"
+         "fn rank(v: Pebble) -> f32\n  v.at.radius\nend\n"
+         "impl Pebble: world.Ranked[Pebble]\n"
+         "const ROWS: usize = world.COUNT + 1\n"
+         "fn sum(xs: [ROWS]i32) -> i32\n  xs[0] + xs[2]\nend\n"
+         "fn rows() -> i32\n  sum({ 1, 2, 3 })\nend\n"
+         "fn size(s: world.Shape) -> f32\n  match s do\n    point then\n      return 0.0\n    end\n"
+         "    circle(r) then\n      return r\n    end\n  end\nend\n"
+         "fn sizes() -> f32\n  size(world.Shape.circle(3.0)) + size(world.Shape.point)\nend\n"
+         "fn best() -> f32\n  xs: [2]Pebble = { {}, { at = { radius = 5.0 } } }\n"
+         "  world.top(xs[0..<2])\nend\n"
+         "fn load(n: i32) -> i32 rescue world.Err\n  world.get(n) rescue return\nend\n"
+         "fn loaded(n: i32) -> i32\n  load(n) rescue e then\n    return 0 - 1\n  end\nend\n"
+         "fn apply(f: fn(i32) -> i32) -> i32\n  f(20)\nend\n"
+         "fn passed() -> i32\n  apply(world.double)\nend\n"
+         "fn grown() -> f32\n  rock: !world.Rock = world.Rock{ radius = 7.0 }\n  "
+         "world.widen(rock!)\n"
+         "  rock.radius\nend\n",
+         0},
+        {"world.ludo",
+         "pub const COUNT: usize = 2\n"
+         "pub type Rock = struct\n  radius: f32\nend\n"
+         "pub type Shape = enum\n  point\n  circle(f32)\nend\n"
+         "pub type Err = enum\n  bad\nend\n"
+         "pub type Ranked[T] = interface\n  fn rank(v: T) -> f32\nend\n"
+         "pub fn top[T: Ranked[T]](xs: []T) -> f32\n  best: !f32 = 0.0\n  for x in xs do\n"
+         "    r := rank(x)\n    best = r if r > best\n  end\n  best\nend\n"
+         "pub fn get(n: i32) -> i32 rescue Err\n  return Err.bad if n < 0\n  n\nend\n"
+         "pub fn double(n: i32) -> i32\n  n + n\nend\n"
+         "pub fn widen(r: !Rock)\n  r!.radius += 1.0\nend\n",
+         0},
+    };
+    static const struct {
+        const char *name;
+        double value;
+    } calls[] = {{"rows", 4.0}, {"sizes", 3.0}, {"best", 5.0}, {"passed", 40.0}, {"grown", 8.0}};
+    ludo_session *session = NULL;
+    test_program files;
+    LUDO_CHECK(ludo_session_create(&session) == LUDO_FRONTEND_OK);
+    const ludo_checked_program *checked = test_program_check(session, program, 2, &files);
+    ludo_interp *in = NULL;
+    ludo_stub_state state;
+    ludo_host host;
+    ludo_host_constants constants;
+    ludo_stub_host(&state, &host, &ludo_stub_answers_quiet);
+    ludo_stub_constants(&constants);
+    LUDO_CHECK(checked != NULL && checked->diagnostic_count == 0);
+    if (checked != NULL && checked->diagnostic_count == 0) {
+        LUDO_CHECK(ludo_interp_create(checked, &host, &constants, &in) == LUDO_INTERP_OK);
+        ludo_value result = {0};
+        for (size_t i = 0; i < sizeof calls / sizeof calls[0]; i++) {
+            LUDO_CHECK(ludo_interp_call(in, calls[i].name, NULL, 0, &result) == LUDO_INTERP_OK);
+            double got = result.kind == LUDO_VALUE_FLOAT ? result.as.number
+                                                         : (double)(int64_t)result.as.bits;
+            if (got != calls[i].value) {
+                (void)fprintf(stderr, "%s gave %f\n", calls[i].name, got);
+            }
+            LUDO_CHECK(got == calls[i].value);
+        }
+    }
+    ludo_interp_destroy(in);
+    ludo_session_destroy(session);
+}
+
 static void check_bands(void) {
-    size_t length = 0;
-    char *source = read_text("docs/spec/reference/reference.ludo", &length);
+    static const char *const paths[] = {
+        "reference.ludo", "hud.ludo", "libs/vec-utils/vec-utils.ludo", "libs/vec-utils/scale.ludo"};
+    char *sources[4] = {0};
+    test_file program[4] = {0};
+    test_program files;
     ludo_session *session = NULL;
     const ludo_parsed_file *file = NULL;
-    const ludo_checked_file *checked = NULL;
+    const ludo_checked_program *checked = NULL;
     bool union_bits[1u << 16] = {0};
-    LUDO_CHECK(source != NULL);
-    if (source == NULL) {
-        return;
+    for (size_t i = 0; i < 4; i++) {
+        char path[128];
+        (void)snprintf(path, sizeof path, "docs/spec/reference/%s", paths[i]);
+        program[i].path = paths[i];
+        program[i].source = sources[i] = read_text(path, &program[i].length);
+        LUDO_CHECK(sources[i] != NULL);
+        if (sources[i] == NULL) {
+            goto done;
+        }
     }
     LUDO_CHECK(ludo_session_create(&session) == LUDO_FRONTEND_OK);
-    LUDO_CHECK(ludo_parse_file(session, "reference.ludo", source, length, &file) ==
-               LUDO_FRONTEND_OK);
-    LUDO_CHECK(ludo_check_file(session, file, &checked) == LUDO_FRONTEND_OK);
+    checked = test_program_check(session, program, 4, &files);
+    LUDO_CHECK(checked != NULL);
+    if (checked == NULL) {
+        goto done;
+    }
+    file = checked->file;
     LUDO_CHECK(checked->diagnostic_count == 0);
-    LUDO_CHECK(file->ast.count <= sizeof union_bits / sizeof union_bits[0]);
+    LUDO_CHECK(checked->ast.count <= sizeof union_bits / sizeof union_bits[0]);
 
     for (size_t i = 0; i < sizeof band1_declarations / sizeof band1_declarations[0]; i++) {
         const char *name = band1_declarations[i];
@@ -880,6 +1020,11 @@ static void check_bands(void) {
     }
     for (size_t i = 0; i < sizeof band3_declarations / sizeof band3_declarations[0]; i++) {
         const char *name = band3_declarations[i];
+        ludo_node_id decl = ludo_checked_lookup(checked, name, strlen(name));
+        LUDO_CHECK(decl != 0 && checked->facts[decl].state == LUDO_CHECK_CHECKED);
+    }
+    for (size_t i = 0; i < sizeof band4_declarations / sizeof band4_declarations[0]; i++) {
+        const char *name = band4_declarations[i];
         ludo_node_id decl = ludo_checked_lookup(checked, name, strlen(name));
         LUDO_CHECK(decl != 0 && checked->facts[decl].state == LUDO_CHECK_CHECKED);
     }
@@ -918,12 +1063,13 @@ static void check_bands(void) {
         }
         run_band1(in);
         run_band2(in, checked->facts[rock_decl].type);
-        run_band3(in, file, source);
+        run_band3(in, file, sources[0]);
+        run_band4(in);
         /* The frame is band 6's (#148): the headless run's loop calls it and
            is refused, rather than running an unchecked body. */
         LUDO_CHECK(ludo_interp_frame(in, ludo_stub_frame(&state)) == LUDO_INTERP_UNCHECKED);
         const bool *bits = ludo_interp_executed(in);
-        for (size_t n = 0; n < file->ast.count && n < sizeof union_bits; n++) {
+        for (size_t n = 0; n < checked->ast.count && n < sizeof union_bits; n++) {
             union_bits[n] = union_bits[n] || bits[n];
         }
         ludo_interp_destroy(in);
@@ -952,6 +1098,8 @@ static void check_bands(void) {
         }
     }
 
+    check_modules_reached(checked, union_bits, &exempt, stack);
+
     /* ch5 8.4: a declared asset the host cannot resolve faults at top level. */
     {
         ludo_stub_state state;
@@ -965,8 +1113,11 @@ static void check_bands(void) {
         ludo_interp_destroy(in);
     }
 
+done:
     ludo_session_destroy(session);
-    free(source); /* ludo-allow-malloc */
+    for (size_t i = 0; i < 4; i++) {
+        free(sources[i]); /* ludo-allow-malloc */
+    }
 }
 
 LUDO_TEST_MAIN({
@@ -997,5 +1148,6 @@ LUDO_TEST_MAIN({
     check_exempt_parse();
     check_regions();
     check_bands();
+    check_qualified_names();
     check_behaviours();
 })

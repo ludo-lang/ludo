@@ -128,7 +128,8 @@ static void diagnostic(parser *p, size_t pos, const char *code, const char *mess
         return;
     }
     p->diagnostics = data;
-    p->diagnostics[p->diagnostic_count++] = (ludo_diagnostic){code, message, span_at(p, pos), NULL};
+    p->diagnostics[p->diagnostic_count++] =
+        (ludo_diagnostic){.code = code, .message = message, .primary = span_at(p, pos)};
 }
 
 static ludo_node_id error(parser *p, const char *message) {

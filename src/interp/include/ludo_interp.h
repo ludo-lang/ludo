@@ -560,7 +560,7 @@ bool ludo_input_button_released(const ludo_frame_input *input, ludo_button butto
 /* The evaluator (#143)                                                    */
 /* ---------------------------------------------------------------------- */
 
-/* A tree walker over a checked file. It runs only what the checker marked
+/* A tree walker over a checked program. It runs only what the checker marked
    CHECKED: a declaration a later band still owns is refused at the call, not
    guessed at, so a band never runs down a path nothing checked (#129's
    slicing, and #134's bitmap counting executed rather than correct).
@@ -625,16 +625,17 @@ typedef enum ludo_fault {
 typedef struct ludo_interp ludo_interp;
 
 /* Loads the program: folds its constants and resolves its extern items
-   against the constants, in declaration order. The checked file, the host and
+   against the constants, module by module. The checked program, the host and
    the constants must outlive the interpreter. A FAULT here is ch5 8.4's: the
    simulation never starts. */
-ludo_interp_status ludo_interp_create(const ludo_checked_file *program, const ludo_host *host,
+ludo_interp_status ludo_interp_create(const ludo_checked_program *program, const ludo_host *host,
                                       const ludo_host_constants *constants, ludo_interp **out);
 void ludo_interp_destroy(ludo_interp *interp);
 
-/* Calls the top-level function called name. A ! parameter takes a REF to the
-   caller's value, which the call may write; a ![]T parameter takes a REF to a
-   view, an array or a List (ch3 6.1). */
+/* Calls the function a name reaches from the entry file, as ludo_checked_lookup
+   reads it: `advance`, or `hud.squared`. Every name below is read that way. A ! parameter takes a
+   REF to the caller's value, which the call may write; a ![]T parameter takes a REF to a view, an
+   array or a List (ch3 6.1). */
 ludo_interp_status ludo_interp_call(ludo_interp *interp, const char *name, const ludo_value *args,
                                     size_t count, ludo_value *result);
 
@@ -678,7 +679,8 @@ ludo_value ludo_value_f32(float value);
 ludo_value ludo_value_vec2(ludo_interp *interp, float x, float y);
 ludo_value ludo_value_ref(ludo_value *place);
 
-/* One bit per node of the checked file, indexed by node id. */
+/* One bit per node of the checked program, indexed by its node id: a module's
+   bits are the run that starts at its base. */
 const bool *ludo_interp_executed(const ludo_interp *interp);
 
 ludo_fault ludo_interp_fault(const ludo_interp *interp);

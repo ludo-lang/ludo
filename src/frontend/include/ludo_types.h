@@ -1,14 +1,13 @@
 /* The type table and the checker's side tables (#130, #143).
 
-   Types are interned in one table per checked file, so two type ids are equal
-   exactly when the types are. The primitives sit at fixed ids, which is what
+   Types are interned in one table per checked program, so two type ids are
+   equal exactly when the types are. The primitives sit at fixed ids, which is what
    lets interp/ and a test mint a primitive value without holding the table.
 
-   Every side table is indexed by the file's node id (#130: types are a side
+   Every side table is indexed by the program's node id (#130: types are a side
    table keyed by node index, so the tree stays the one thing a formatter, an
-   oracle and the interpreter all read). Band 4 turns these into a program-wide
-   table keyed by (source id, node id); with one file, the source id is the
-   file's. */
+   oracle and the interpreter all read). A program node id is its module's base
+   plus the node's id in its own file (ludo_module, #146). */
 #ifndef LUDO_TYPES_H
 #define LUDO_TYPES_H
 
@@ -65,7 +64,7 @@ typedef enum ludo_type_kind {
     LUDO_TYPE_FALLIBLE,  /* inner rescue error: variant 0 is success(inner), 1 is failure(error) */
     LUDO_TYPE_INTERFACE, /* decl is the type-decl; a constraint only, never a value's type */
     LUDO_TYPE_EXTERN,    /* ch1 5.14: an extern item; extern_class says which */
-    LUDO_TYPE_MODULE     /* the name a `use` binds; band 4 gives it members */
+    LUDO_TYPE_MODULE     /* the name a `use` binds: never a value's type */
 } ludo_type_kind;
 
 /* Fixed ids: id N is the primitive of kind N, for every kind up to IVEC2. */
@@ -116,11 +115,11 @@ typedef struct ludo_impl {
 } ludo_impl;
 
 /* Per top-level declaration. Checking is band-local but declaration collection
-   is whole-file (#143): every top-level name is known before any body is
+   is whole-program (#143, #146): every top-level name is known before any body is
    checked, and a body that reaches a construct no band has checked yet is
    PENDING, never an error. */
 typedef enum ludo_check_state {
-    LUDO_CHECK_NOT_A_DECLARATION,
+    LUDO_CHECK_NOT_A_DECLARATION, /* and what a file says of itself: a `use`, a `library` line */
     LUDO_CHECK_CHECKED,
     LUDO_CHECK_PENDING
 } ludo_check_state;
@@ -128,7 +127,10 @@ typedef enum ludo_check_state {
 /* What a node names, as the name table answers it. */
 typedef enum ludo_ref_kind {
     LUDO_REF_NONE,
-    LUDO_REF_DECL,      /* target: a top-level declaration */
+    LUDO_REF_DECL, /* target: a top-level declaration, of any module */
+    /* On a `use`, and on the name it binds where that is written. target: the
+       module node it names. The access through it is a DECL. */
+    LUDO_REF_MODULE,
     LUDO_REF_LOCAL,     /* target: the param or binding node that defines it */
     LUDO_REF_BINDS,     /* this node defines a local (a binding ident, a binding pattern) */
     LUDO_REF_FIELD,     /* target: the field node; index: its position */
@@ -161,6 +163,6 @@ typedef struct ludo_node_fact {
 } ludo_node_fact;
 
 /* Defined in ludo_frontend.h, beside the call that produces it. */
-typedef struct ludo_checked_file ludo_checked_file;
+typedef struct ludo_checked_program ludo_checked_program;
 
 #endif /* LUDO_TYPES_H */

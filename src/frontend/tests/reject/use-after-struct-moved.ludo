@@ -1,6 +1,7 @@
 -- rejects: ch3 §3.2, ch3 §3.3
 -- A struct that holds a `List` moves, and the message has the path.
--- expect: bootstrap:check-moved 15:3-15:4 a
+-- expect: bootstrap:check-moved 16:3-16:4 a
+-- second: 15:8-15:9
 
 type Bag = struct
   items: List[i32]

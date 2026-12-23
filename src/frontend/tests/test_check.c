@@ -3,6 +3,7 @@
    grows the corpus, and these are the cases the band itself introduced. */
 #include "ludo_frontend.h"
 #include "test.h"
+#include "test_program.h"
 
 #include <string.h>
 
@@ -15,7 +16,7 @@ static const char prelude[] = "type Rock = struct\n"
                               "end\n"
                               "type Id = distinct u32\n";
 
-static bool any_pending(const ludo_checked_file *checked) {
+static bool any_pending(const ludo_checked_program *checked) {
     const ludo_ast *ast = &checked->file->ast;
     for (ludo_node_id it = ast->nodes[ast->root].first_child; it != 0;
          it = ast->nodes[it].next_sibling) {
@@ -31,7 +32,7 @@ static bool any_pending(const ludo_checked_file *checked) {
 static const char *verdict(const char *body, bool whole, char *buffer, size_t capacity) {
     ludo_session *session = NULL;
     const ludo_parsed_file *file = NULL;
-    const ludo_checked_file *checked = NULL;
+    const ludo_checked_program *checked = NULL;
     const char *code = "host-failure";
     size_t prelude_length = sizeof prelude - 1;
     size_t length = prelude_length + strlen(body);
@@ -42,7 +43,7 @@ static const char *verdict(const char *body, bool whole, char *buffer, size_t ca
     memcpy(buffer + prelude_length, body, strlen(body) + 1);
     if (ludo_session_create(&session) == LUDO_FRONTEND_OK &&
         ludo_parse_file(session, "case.ludo", buffer, length, &file) == LUDO_FRONTEND_OK &&
-        ludo_check_file(session, file, &checked) == LUDO_FRONTEND_OK) {
+        ludo_check_program(session, file, &checked) == LUDO_FRONTEND_OK) {
         code = file->diagnostic_count != 0      ? "parse-error"
                : checked->diagnostic_count != 0 ? checked->diagnostics[0].code
                : whole && any_pending(checked)  ? "pending"
@@ -1177,6 +1178,118 @@ static void check_band3(void) {
     }
 }
 
+/* Band 4 (#146): the mapping, and a program of more than one module. */
+
+static const char geo_source[] = "library geo\n"
+                                 "pub const SIDES: usize = 4\n"
+                                 "pub fn area() -> f32\n  1.0\nend\n";
+
+static void check_supply(void) {
+    static const test_file program[] = {
+        {"main.ludo", "use \"geo\"\n", 0},
+        {"libs/geo/geo.ludo", geo_source, 0},
+        {"libs/geo-fork/root.ludo", geo_source, 0},
+    };
+    const ludo_diagnostic *refused = NULL;
+    size_t count = 0;
+
+    /* ch4 7.4, 6.5: refused when it is supplied, and both claims are places. */
+    ludo_session *session = NULL;
+    test_program files;
+    LUDO_CHECK(ludo_session_create(&session) == LUDO_FRONTEND_OK);
+    LUDO_CHECK(test_program_parse(session, program, 3, &files));
+    LUDO_CHECK(ludo_session_supply(session, &files.mapping, &refused, &count) ==
+               LUDO_FRONTEND_MISUSE);
+    LUDO_CHECK(count == 1);
+    if (count == 1) {
+        LUDO_CHECK(strcmp(refused[0].code, "bootstrap:check-duplicate-library") == 0);
+        LUDO_CHECK(strcmp(refused[0].entity, "geo") == 0);
+        LUDO_CHECK(refused[0].primary.file == files.files[2]->id);
+        LUDO_CHECK(refused[0].secondary_count == 1 &&
+                   refused[0].secondary[0].span.file == files.files[1]->id);
+    }
+    /* Nothing was supplied, so a mapping without the second claim still can
+       be; a second one after it cannot, and it is the caller's error. */
+    files.mapping.file_count = 2;
+    LUDO_CHECK(ludo_session_supply(session, &files.mapping, &refused, &count) == LUDO_FRONTEND_OK);
+    LUDO_CHECK(refused == NULL && count == 0);
+    LUDO_CHECK(ludo_session_supply(session, &files.mapping, &refused, &count) ==
+               LUDO_FRONTEND_MISUSE);
+    LUDO_CHECK(refused == NULL && count == 0);
+    ludo_session_destroy(session);
+
+    /* A mapping that names a file or a directory it does not hold. */
+    LUDO_CHECK(ludo_session_create(&session) == LUDO_FRONTEND_OK);
+    LUDO_CHECK(test_program_parse(session, program, 2, &files));
+    files.directory_of[1] = 9;
+    LUDO_CHECK(ludo_session_supply(session, &files.mapping, &refused, &count) ==
+               LUDO_FRONTEND_MISUSE);
+    files.directory_of[1] = 2;
+    files.mapping.file_count = 3;
+    LUDO_CHECK(ludo_session_supply(session, &files.mapping, &refused, &count) ==
+               LUDO_FRONTEND_MISUSE);
+    LUDO_CHECK(refused == NULL && count == 0);
+    ludo_session_destroy(session);
+}
+
+static void check_modules(void) {
+    /* ch4 4.5: a `use` cycle is no error, and neither is a file that uses
+       itself. The `library` line may come after the names (ch4 2.2.1). */
+    static const test_file program[] = {
+        {"main.ludo",
+         "use \"geo\"\nuse \"./a.ludo\"\n"
+         "const N: usize = geo.SIDES * 2\n"
+         "fn f(xs: [N]f32, p: a.Pair) -> f32\n  geo := xs[0]\n  geo + p.x\nend\n",
+         0},
+        {"a.ludo",
+         "use \"./b.ludo\"\nuse \"./a.ludo\"\n"
+         "pub type Pair = struct\n  x: f32\nend\n"
+         "pub fn twice(n: i32) -> i32\n  b.next(n) + a.one()\nend\n"
+         "pub fn one() -> i32\n  1\nend\n",
+         0},
+        {"b.ludo", "use \"./a.ludo\"\npub fn next(n: i32) -> i32\n  n + a.one()\nend\n", 0},
+        {"libs/geo/geo.ludo", geo_source, 0},
+        {"libs/unused/unused.ludo", "library unused\nfn broken() -> i32\nend\n", 0},
+    };
+    ludo_session *session = NULL;
+    test_program files;
+    LUDO_CHECK(ludo_session_create(&session) == LUDO_FRONTEND_OK);
+    const ludo_checked_program *checked = test_program_check(session, program, 5, &files);
+    LUDO_CHECK(checked != NULL);
+    if (checked != NULL) {
+        LUDO_CHECK(checked->diagnostic_count == 0);
+
+        /* The program is what the entry file reaches: a module follows those
+           it uses, the entry file is last and its node ids are its own. */
+        LUDO_CHECK(checked->module_count == 4);
+        LUDO_CHECK(checked->modules[0].file == files.files[3]);
+        LUDO_CHECK(checked->modules[1].file == files.files[2]);
+        LUDO_CHECK(checked->modules[2].file == files.files[1]);
+        LUDO_CHECK(checked->modules[3].file == files.files[0] && checked->modules[3].base == 0);
+        LUDO_CHECK(ludo_program_module(checked, checked->ast.count) == NULL);
+
+        /* What #147 and #148 read: a `use` and the name it binds point at the
+           module, and the access through it at the declaration. */
+        ludo_node_id area = ludo_checked_lookup(checked, "geo.area", 8);
+        size_t length = 0;
+        LUDO_CHECK(ludo_program_module(checked, area) == &checked->modules[0]);
+        const char *text = ludo_program_text(checked, area, &length);
+        LUDO_CHECK(length == 4 && memcmp(text, "area", 4) == 0);
+        LUDO_CHECK(ludo_checked_lookup(checked, "area", 4) == 0);
+        LUDO_CHECK(ludo_checked_lookup(checked, "b.next", 6) == 0);
+        ludo_node_id use = checked->ast.nodes[checked->ast.root].first_child;
+        LUDO_CHECK(checked->facts[use].ref == LUDO_REF_MODULE);
+        LUDO_CHECK(ludo_program_module(checked, checked->facts[use].target) ==
+                   &checked->modules[0]);
+        LUDO_CHECK(checked->facts[ludo_checked_lookup(checked, "f", 1)].state ==
+                   LUDO_CHECK_CHECKED);
+    }
+    ludo_session_destroy(session);
+
+    /* A session with no mapping: a library use names nothing (ch4 7.2). */
+    expect("use \"geo\"\n", "bootstrap:check-unknown-library");
+}
+
 LUDO_TEST_MAIN({
     /* ch1 5.6.1: an unannotated const takes its initialiser's type, and a
        bare literal has none. */
@@ -1268,4 +1381,6 @@ LUDO_TEST_MAIN({
     check_band2();
     check_band3();
     check_accepts();
+    check_supply();
+    check_modules();
 })

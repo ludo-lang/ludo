@@ -38,7 +38,9 @@ CUES = re.compile(
 CLAUSE = re.compile(r"(?:#{2,4} |\*\*)(\d+(?:\.\d+[a-z]?)*)\b")
 # The keys ch7 owes on a compile message; `entity` is owed by the checker's.
 OWED = ("version", "producer", "severity", "code", "primary", "message")
-EXPECT = re.compile(r"^-- expect: (\S+) (\d+):(\d+)-(\d+):(\d+)(?: (.+))?$")
+PLACE = r"(?:(\S+):)?(\d+):(\d+)-(\d+):(\d+)"
+EXPECT = re.compile(rf"^-- expect: (\S+) {PLACE}(?: (.+))?$")
+SECOND = re.compile(rf"^-- second: {PLACE}$")
 WAITING = ("band1", "band2", "band3", "band4", "band5", "band6")
 STATUSES = ("case", "none", "unscheduled") + WAITING
 
@@ -82,8 +84,20 @@ def read_index():
     return index, landed
 
 
-def read_case(path):
+def entry_of(name):
+    """The file a case is run on: itself, or the main.ludo of its directory."""
+    path = CORPUS / name
+    return path / "main.ludo" if path.is_dir() else path
+
+
+def place(entry, fields):
+    """(file relative to the entry's directory, l1, c1, l2, c2)."""
+    return (fields[0] or entry.name, *map(int, fields[1:]))
+
+
+def read_case(name):
     """(clauses it rejects, expected diagnostics, whether recovery may add more)."""
+    path = entry_of(name)
     clauses, expected, cascade = [], [], False
     for raw in path.read_bytes().split(b"\n"):
         line = raw.decode("utf-8", "replace")
@@ -96,11 +110,18 @@ def read_case(path):
         elif line.startswith("-- expect"):
             m = EXPECT.match(line)
             if m:
-                expected.append((m[1], tuple(map(int, m.group(2, 3, 4, 5))), m[6]))
+                expected.append((m[1], place(path, m.group(2, 3, 4, 5, 6)), m[7], ()))
             else:
-                finding(f"{path.name}: want `-- expect: CODE L:C-L:C [ENTITY]`: {line}")
+                finding(f"{name}: want `-- expect: CODE [FILE:]L:C-L:C [ENTITY]`: {line}")
+        elif line.startswith("-- second"):
+            m = SECOND.match(line)
+            if m and expected:
+                code, where, entity, others = expected.pop()
+                expected.append((code, where, entity, (*others, place(path, m.groups()))))
+            else:
+                finding(f"{name}: want `-- second: [FILE:]L:C-L:C` after an `expect`: {line}")
     if not clauses or not expected:
-        finding(f"{path.name}: a case opens with `-- rejects:` and `-- expect:` lines")
+        finding(f"{name}: a case opens with `-- rejects:` and `-- expect:` lines")
     return clauses, expected, cascade
 
 
@@ -134,11 +155,25 @@ def line_column(source, offset):
     return before.count(b"\n") + 1, offset - (before.rfind(b"\n") + 1) + 1
 
 
+def written(entry, location):
+    """A JSON location the way a header writes it."""
+    path = pathlib.Path(location["name"])
+    source = path.read_bytes()
+    start, end = location["offset"], location["offset"] + location["length"]
+    file = path.relative_to(entry.parent).as_posix()
+    return (file, *line_column(source, start), *line_column(source, end))
+
+
+def shown(where):
+    file, l1, c1, l2, c2 = where
+    return f"{file}:{l1}:{c1}-{l2}:{c2}"
+
+
 def replay(ludo, name, case):
     """Compare the driver's own stderr, so ch7's rendering is what is tested."""
     _, expected, cascade = case
-    source = (CORPUS / name).read_bytes()
-    run = subprocess.run([ludo, "check", str(CORPUS / name)], capture_output=True, timeout=60)
+    entry = entry_of(name)
+    run = subprocess.run([ludo, "check", str(entry)], capture_output=True, timeout=60)
     if run.returncode != 1:
         finding(f"{name}: exit status {run.returncode}, want 1: {run.stderr[-400:]!r}")
         return
@@ -156,21 +191,24 @@ def replay(ludo, name, case):
         if missing:
             finding(f"{name}: {code} carries no {', '.join(missing)}: {line!r}")
             continue
-        primary = message["primary"]
-        start, length = primary["offset"], primary["length"]
-        where = line_column(source, start) + line_column(source, start + length)
-        got.append((code, where, message.get("entity")))
+        others = message.get("secondary", [])
+        if not all(other.get("note") for other in others):
+            finding(f"{name}: {code} has a second location with no note: {line!r}")
+        got.append((code, written(entry, message["primary"]), message.get("entity"),
+                    tuple(written(entry, other) for other in others)))
     # ch7 1.2: order is not owed, so a case compares sets, with repeats.
     missed, extra = Counter(expected) - Counter(got), Counter(got) - Counter(expected)
     for what, diagnostics in (("not reported", missed), ("unexpected", {} if cascade else extra)):
-        for code, (l1, c1, l2, c2), entity in diagnostics:
-            finding(f"{name}: {what}: {code} {l1}:{c1}-{l2}:{c2} {entity or ''}".rstrip())
+        for code, where, entity, others in diagnostics:
+            seconds = "".join(f", second: {shown(other)}" for other in others)
+            finding(f"{name}: {what}: {code} {shown(where)} {entity or ''}".rstrip() + seconds)
     if missed and cascade:
         finding(f"{name}: reported instead: {sorted(got, key=str)}")
 
 
 def main():
-    cases = {path.name: read_case(path) for path in sorted(CORPUS.glob("*.ludo"))}
+    names = sorted(p.name for p in CORPUS.iterdir() if p.is_dir() or p.suffix == ".ludo")
+    cases = {name: read_case(name) for name in names}
     index = check_index(cases)
     if len(sys.argv) > 1:
         for name, case in cases.items():

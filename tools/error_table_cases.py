@@ -3,7 +3,8 @@
 Each case is (code, message, seen, write). `seen` must make `ludo check` report
 `code` with a message starting `message` as its first diagnostic (a lex code may
 appear anywhere, since lex errors follow the parse errors they cause). `write`
-must check clean. tools/check-error-table.py runs them.
+must check clean. Either is one source, or {path: source} for a program of
+several files, entered at main.ludo. tools/check-error-table.py runs them.
 
 A case whose code is None is a *silence*: the compiler accepts `seen`, and the
 table documents that as a hazard rather than as a row.
@@ -16,6 +17,19 @@ RANKED = ("type Ranked[T] = interface\n  fn rank(v: T) -> f32\nend\n"
           "fn rank(v: Rock) -> f32\n  v.radius\nend\n")
 ERR = "type Err = enum\n  bad\n  worse(i32)\nend\n"
 COUNT = "fn g(n: i32) -> i32 rescue Err\n  return Err.bad if n < 0\n  n\nend\n"
+
+HUD = "pub type Panel = struct\n  w: f32\nend\npub fn width() -> i32\n  1\nend\nfn gap() -> i32\n  2\nend\n"
+MATHS = "library maths\npub fn one() -> i32\n  1\nend\n"
+ONE = 'use "maths"\nfn f() -> i32\n  maths.one()\nend\n'
+
+
+def with_hud(main, hud=HUD):
+    return {"main.ludo": 'use "./hud.ludo"\n' + main, "hud.ludo": hud}
+
+
+def with_maths(main):
+    return {"main.ludo": main, "libs/maths/maths.ludo": MATHS}
+
 
 CASES = [
  # --- lexer ---------------------------------------------------------------
@@ -389,6 +403,35 @@ CASES = [
  ("bootstrap:check-arity", "this returns a different number of values from the signature",
   'fn f() -> i32, i32\n  return 1, 2, 3\nend\n',
   'fn f() -> i32, i32\n  return 1, 2\nend\n'),
+ # --- modules -------------------------------------------------------------
+ ("bootstrap:check-unknown-library", "the mapping has no library of this name",
+  with_maths('use "math"\n'), with_maths(ONE)),
+ ("bootstrap:check-unknown-file", "no file is at this path",
+  'use "./hud.ludo"\n', with_hud("")),
+ ("bootstrap:check-path-form", "a path names a file with its `.ludo` extension",
+  {"main.ludo": 'use "./hud"\n', "hud.ludo": HUD}, with_hud("")),
+ ("bootstrap:check-path-form", "the file's stem is not an identifier, so it cannot be bound",
+  {"main.ludo": 'use "./my-hud.ludo"\n', "my-hud.ludo": HUD},
+  {"main.ludo": 'use "./my_hud.ludo"\n', "my_hud.ludo": HUD}),
+ ("bootstrap:check-library-boundary", "a path stays inside its library: reach a library by its name",
+  with_maths('use "./libs/maths/maths.ludo"\n'), with_maths(ONE)),
+ ("bootstrap:check-unknown-name", "this module declares no such name",
+  with_hud("fn f() -> i32\n  hud.widht()\nend\n"), with_hud("fn f() -> i32\n  hud.width()\nend\n")),
+ ("bootstrap:check-private", "this is not `pub`, so only the module that declares it can name it",
+  with_hud("fn f() -> i32\n  hud.gap()\nend\n"),
+  with_hud("fn f() -> i32\n  hud.gap()\nend\n", HUD.replace("fn gap", "pub fn gap"))),
+ ("bootstrap:check-unknown-module", "a type is qualified by a module this file uses",
+  {"main.ludo": "fn f(p: hud.Panel)\nend\n", "hud.ludo": HUD}, with_hud("fn f(p: hud.Panel)\nend\n")),
+ ("bootstrap:check-not-a-type", "this names a module, not a type",
+  with_hud("fn f(p: hud)\nend\n"), with_hud("fn f(p: hud.Panel)\nend\n")),
+ ("bootstrap:check-not-a-value", "this names a module, not a value",
+  with_hud("fn f() -> i32\n  hud\nend\n"), with_hud("fn f() -> i32\n  hud.width()\nend\n")),
+ ("bootstrap:check-duplicate-library",
+  "two libraries claim this name, and in one program a name is one library",
+  {**with_maths(ONE), "libs/copy/maths.ludo": MATHS}, with_maths(ONE)),
+ ("bootstrap:check-second-library", "a directory carries one `library` line, and this is its second",
+  {**with_maths(ONE), "libs/maths/scale.ludo": "library scale\n"},
+  {**with_maths(ONE), "libs/maths/scale.ludo": "pub const HALF: f32 = 0.5\n"}),
  # --- silences: accepted programs the table warns about --------------------
  (None, "a misspelled variant in the last arm, standing for the one uncovered variant (#162)",
   P + 'fn f(s: Shape) -> f32\n  match s do\n    circle(r) then\n      return r\n    end\n    pont then\n      return 0.0\n    end\n  end\nend\n',
