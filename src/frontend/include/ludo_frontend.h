@@ -244,12 +244,26 @@ ludo_node_id ludo_checked_lookup(const ludo_checked_file *checked, const char *n
 bool ludo_literal_integer(const ludo_parsed_file *file, ludo_node_id id, uint64_t *value);
 double ludo_literal_float(const ludo_parsed_file *file, ludo_node_id id);
 
+/* One integer operation at a primitive integer type (ch2 8.3), shared by the
+   constant folder and the evaluator so the two cannot disagree (ch4 12.10).
+   Operands and *out are the value's bits, sign-extended for a signed type;
+   op is an arithmetic, bitwise or shift token. */
+typedef enum ludo_integer_status {
+    LUDO_INTEGER_OK,
+    LUDO_INTEGER_OVERFLOW,
+    LUDO_INTEGER_DIVISION_BY_ZERO
+} ludo_integer_status;
+
+ludo_integer_status ludo_integer_op(ludo_type_kind kind, ludo_token_kind op, uint64_t a, uint64_t b,
+                                    uint64_t *out);
+
 /* The text of a node's token: a declaration's name, a literal, an operator. */
 const char *ludo_node_text(const ludo_parsed_file *file, ludo_node_id id, size_t *length);
 
 /* A single ch7 compile/error envelope, without newline or NUL. Returns the
    required size; writes only if capacity suffices (NULL/0 queries the size).
-   Lex/parse errors have no named entity. The driver owns the stream. */
+   A NULL entity is omitted, never invented (ch7 7.4), and bytes that are not
+   UTF-8 are written as U+FFFD. The driver owns the stream. */
 size_t ludo_diagnostic_json(const ludo_diagnostic *diagnostic, char *buffer, size_t capacity);
 
 #endif /* LUDO_FRONTEND_H */

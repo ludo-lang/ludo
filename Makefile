@@ -29,7 +29,7 @@ LDLIBS = -lm
 # into the build or CI until it does (#131).
 FRONTEND_SRC = src/frontend/frontend.c src/frontend/lexer.c src/frontend/arena.c \
                src/frontend/parser.c src/frontend/ast.c src/frontend/diagnostic.c \
-               src/frontend/check.c
+               src/frontend/check.c src/frontend/integer.c
 INTERP_SRC = src/interp/interp.c src/interp/stub_host.c src/interp/eval.c src/interp/coverage.c
 DRIVER_SRC = src/driver/main.c
 

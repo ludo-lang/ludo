@@ -219,83 +219,15 @@ static unsigned width(ludo_type_kind kind) {
 
 static bool is_signed(ludo_type_kind kind) { return kind >= LUDO_TYPE_I8 && kind <= LUDO_TYPE_I64; }
 
-static bool fits(ludo_type_kind kind, int64_t value_signed, uint64_t value_unsigned) {
-    unsigned w = width(kind);
-    if (is_signed(kind)) {
-        if (w == 64) {
-            return true;
-        }
-        int64_t limit = (int64_t)1 << (w - 1);
-        return value_signed >= -limit && value_signed < limit;
-    }
-    return w == 64 || value_unsigned < ((uint64_t)1 << w);
-}
-
+/* The operation itself is the frontend's, shared with the constant folder
+   (ch4 12.10); here an ill-defined one is a fault. */
 static flow int_op(ludo_interp *in, ludo_token_kind op, ludo_type_id type, uint64_t a, uint64_t b,
                    ludo_value *out) {
-    ludo_type_kind kind = tkind(in, type);
-    bool overflow = false;
-    if (is_signed(kind)) {
-        int64_t x = (int64_t)a;
-        int64_t y = (int64_t)b;
-        int64_t r = 0;
-        if ((op == LUDO_TOK_SLASH || op == LUDO_TOK_PERCENT) && y == 0) {
-            return fault(in, LUDO_FAULT_DIVISION_BY_ZERO);
-        }
-        if (op == LUDO_TOK_PLUS) {
-            overflow = __builtin_add_overflow(x, y, &r);
-        } else if (op == LUDO_TOK_MINUS) {
-            overflow = __builtin_sub_overflow(x, y, &r);
-        } else if (op == LUDO_TOK_STAR) {
-            overflow = __builtin_mul_overflow(x, y, &r);
-        } else if (op == LUDO_TOK_SLASH || op == LUDO_TOK_PERCENT) {
-            overflow = x == INT64_MIN && y == -1;
-            r = overflow ? 0 : (op == LUDO_TOK_SLASH ? x / y : x % y);
-        } else if (op == LUDO_TOK_AMP) {
-            r = x & y;
-        } else if (op == LUDO_TOK_PIPE) {
-            r = x | y;
-        } else if (op == LUDO_TOK_TILDE) {
-            r = x ^ y;
-        } else {
-            /* Shifts: a count outside the width is a fault, never a wrap. */
-            overflow = y < 0 || y >= (int64_t)width(kind);
-            r = overflow ? 0
-                         : (op == LUDO_TOK_SHL ? (int64_t)((uint64_t)x << (unsigned)y)
-                                               : x >> (unsigned)y);
-        }
-        if (overflow || !fits(kind, r, 0)) {
-            return fault(in, LUDO_FAULT_OVERFLOW);
-        }
-        *out = integer(type, (uint64_t)r);
-        return FLOW_NORMAL;
-    }
     uint64_t r = 0;
-    if ((op == LUDO_TOK_SLASH || op == LUDO_TOK_PERCENT) && b == 0) {
-        return fault(in, LUDO_FAULT_DIVISION_BY_ZERO);
-    }
-    if (op == LUDO_TOK_PLUS) {
-        overflow = __builtin_add_overflow(a, b, &r);
-    } else if (op == LUDO_TOK_MINUS) {
-        overflow = __builtin_sub_overflow(a, b, &r);
-    } else if (op == LUDO_TOK_STAR) {
-        overflow = __builtin_mul_overflow(a, b, &r);
-    } else if (op == LUDO_TOK_SLASH) {
-        r = a / b;
-    } else if (op == LUDO_TOK_PERCENT) {
-        r = a % b;
-    } else if (op == LUDO_TOK_AMP) {
-        r = a & b;
-    } else if (op == LUDO_TOK_PIPE) {
-        r = a | b;
-    } else if (op == LUDO_TOK_TILDE) {
-        r = a ^ b;
-    } else {
-        overflow = b >= width(kind);
-        r = overflow ? 0 : (op == LUDO_TOK_SHL ? a << b : a >> b);
-    }
-    if (overflow || !fits(kind, 0, r)) {
-        return fault(in, LUDO_FAULT_OVERFLOW);
+    ludo_integer_status status = ludo_integer_op(tkind(in, type), op, a, b, &r);
+    if (status != LUDO_INTEGER_OK) {
+        return fault(in, status == LUDO_INTEGER_OVERFLOW ? LUDO_FAULT_OVERFLOW
+                                                         : LUDO_FAULT_DIVISION_BY_ZERO);
     }
     *out = integer(type, r);
     return FLOW_NORMAL;
