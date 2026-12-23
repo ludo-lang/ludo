@@ -18,15 +18,17 @@ by a human, and is the short list at the end.
 
 ## Scope
 
-Everything under `src/`, with two carve-outs that are not exceptions to the *rules* but to
-where the rules bite:
+Everything under `src/`, `src/platform/` included, with two carve-outs that are not
+exceptions to the *rules* but to where the rules bite:
 
 - **`src/driver/`** owns the filesystem, the terminal and the process (ADR-0020). It may
   call the `printf` family and open files; `frontend/` and `interp/` may not.
 - **Test binaries** (`src/*/tests/`) and `src/test.h` may hold file-scope mutable state and
   print. They are not library code.
 
-`src/platform/` has no code and is not wired into the build or CI until it does.
+`src/platform/` compiles under the same warning set, in targets of its own (`make
+platform-check`) because it needs SDL3's headers. Those are included with `-isystem`: the
+standard is for our code, not SDL's.
 
 ## Banned, and the compiler enforces it
 
@@ -103,9 +105,10 @@ checker (ADR-0051 §6).
 
 `build.yml`, on every PR, merge-queue entry and push to `main`, `ubuntu-latest`: `make check`
 (ASan+UBSan over the suite, `-fno-sanitize-recover=all`, with the token dump), `make
-format-check`, `make standard`, and `make cross` for the macOS and Windows compile-only checks.
-They run only when `src/`, `docs/spec/reference/`, the `Makefile`, `.clang-format`,
-`tools/check-c-standard.py` or `build.yml` changed. The filter is a `changes` job, not a trigger
+format-check`, `make standard`, `make cross` for the macOS and Windows compile-only checks, and
+`make platform-check` under Xvfb, over the pinned SDL3 that `tools/build-sdl3.sh` builds and
+the job caches (#150). They run only when `src/`, `docs/spec/reference/`, the `Makefile`,
+`.clang-format`, `tools/check-c-standard.py`, `tools/build-sdl3.sh` or `build.yml` changed. The filter is a `changes` job, not a trigger
 filter, so `build-ok` always reports and a docs-only PR is not left waiting on it.
 
 `checks.yml`, on the same events: the docs checkers, as `docs-conventions`.

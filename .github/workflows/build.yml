@@ -31,7 +31,7 @@ jobs:
           QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
           PUSH_BEFORE: ${{ github.event.before }}
           # The committed token dump diffs against docs/spec/reference/ (#141).
-          PATHS: '^(src/|docs/spec/reference/)|^(Makefile|\.clang-format|tools/check-c-standard\.py|\.github/workflows/build\.yml)$'
+          PATHS: '^(src/|docs/spec/reference/)|^(Makefile|\.clang-format|tools/check-c-standard\.py|tools/build-sdl3\.sh|\.github/workflows/build\.yml)$'
         run: |
           case "$EVENT" in
             pull_request) base="$PR_BASE" ;;
@@ -75,6 +75,31 @@ jobs:
       - name: Cross-compile macOS and Windows
         run: make cross
 
+  # The SDL3 host, on a real X server (#150). A job of its own, because no other
+  # job may come to need SDL3.
+  platform:
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
+      # Also on a cache hit: SDL loads the X11 libraries at run time.
+      - name: Install SDL3's build dependencies and Xvfb
+        run: sudo apt-get update && sudo apt-get install -y $(tools/build-sdl3.sh --packages) xvfb
+      # The script is the pin (release, checksum, flags), so its hash is the key.
+      # No restore-keys: any other SDL3 is the wrong one.
+      - uses: actions/cache@v4
+        with:
+          path: .deps/sdl3
+          key: sdl3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/build-sdl3.sh') }}
+      - name: Build the pinned SDL3, or accept the cached one
+        run: make sdl3
+      - name: Open a window
+        run: xvfb-run -a make platform-check
+
   conventions:
     needs: changes
     if: needs.changes.outputs.build == 'true'
@@ -96,13 +121,13 @@ jobs:
   # The one required check from this workflow. A skipped build job is a pass
   # only because `changes` succeeded and said nothing relevant changed.
   build-ok:
-    needs: [changes, sanitizers, cross, conventions]
+    needs: [changes, sanitizers, cross, platform, conventions]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - env:
           CHANGES: ${{ needs.changes.result }}
-          RESULTS: ${{ needs.sanitizers.result }} ${{ needs.cross.result }} ${{ needs.conventions.result }}
+          RESULTS: ${{ needs.sanitizers.result }} ${{ needs.cross.result }} ${{ needs.platform.result }} ${{ needs.conventions.result }}
         run: |
           echo "changes=$CHANGES build jobs=$RESULTS"
           [ "$CHANGES" = success ] || exit 1
