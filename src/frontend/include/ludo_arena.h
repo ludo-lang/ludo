@@ -12,6 +12,9 @@ typedef struct ludo_arena {
 } ludo_arena;
 
 void *ludo_arena_alloc(ludo_arena *arena, size_t size);
+/* Room for one more item after the count there are: items itself while they are
+   under *capacity, else a copy with twice the room. NULL when there is none. */
+void *ludo_arena_grow(ludo_arena *arena, void *items, size_t count, size_t *capacity, size_t size);
 void ludo_arena_destroy(ludo_arena *arena);
 
 #endif

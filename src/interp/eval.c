@@ -1133,7 +1133,7 @@ static bool add_bytes(ludo_interp *in, builder *b, const uint8_t *bytes, size_t 
 static bool add_text(ludo_interp *in, builder *b, const uint8_t *bytes, size_t count) {
     for (size_t at_byte = 0; at_byte < count;) {
         uint8_t encoded[4];
-        size_t length = ludo_encode_scalar(ludo_text_decode(bytes, count, &at_byte), encoded);
+        size_t length = ludo_encode_scalar(ludo_utf8_decode(bytes, count, &at_byte), encoded);
         if (!add_bytes(in, b, encoded, length)) {
             return false;
         }
@@ -1228,7 +1228,7 @@ static flow eval_chars(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *o
     size_t count = 0;
     for (size_t at_byte = 0; at_byte < length; count++) {
         made[count] =
-            integer(LUDO_TYPE_ID_OF(LUDO_TYPE_CHAR), ludo_text_decode(bytes, length, &at_byte));
+            integer(LUDO_TYPE_ID_OF(LUDO_TYPE_CHAR), ludo_utf8_decode(bytes, length, &at_byte));
     }
     *out = (ludo_value){
         .kind = LUDO_VALUE_VIEW, .type = in->facts[id].type, .count = count, .items = made};
@@ -1378,10 +1378,9 @@ static flow measured(ludo_interp *in, ludo_type_id type, const ludo_text_metrics
 
 /* ch6 5.7.8: the voice numbers that are bugs, asserted before the host hears
    them. An amplitude above 1.0 is legal (ch6 5.7.9). */
-static bool audible(bool has_frequency, float frequency, bool has_amplitude, float amplitude,
-                    bool has_pan, float pan) {
-    return !(has_frequency && (!isfinite(frequency) || frequency < 0.0f)) &&
-           !(has_amplitude && amplitude < 0.0f) && !(has_pan && isnan(pan));
+static bool audible(const ludo_voice_patch *of) {
+    return !(of->has_frequency && (!isfinite(of->frequency) || of->frequency < 0.0f)) &&
+           !(of->has_amplitude && of->amplitude < 0.0f) && !(of->has_pan && isnan(of->pan));
 }
 
 static flow play(ludo_interp *in, const ludo_value *fields, ludo_type_id type, ludo_value *out) {
@@ -1392,7 +1391,12 @@ static flow play(ludo_interp *in, const ludo_value *fields, ludo_type_id type, l
         .pan = host_float(fields, LUDO_FIELD_PAN),
         .amplitude_envelope = {.sustain = 1.0f}, /* ch6 5.2.8 */
     };
-    if (!audible(true, desc.frequency, true, desc.amplitude, true, desc.pan)) {
+    if (!audible(&(ludo_voice_patch){.has_frequency = true,
+                                     .frequency = desc.frequency,
+                                     .has_amplitude = true,
+                                     .amplitude = desc.amplitude,
+                                     .has_pan = true,
+                                     .pan = desc.pan})) {
         return fault(in, LUDO_FAULT_ASSERT);
     }
     *out = (ludo_value){.kind = LUDO_VALUE_HANDLE,
@@ -1413,8 +1417,7 @@ static flow set_voice(ludo_interp *in, ludo_voice_id voice, const ludo_value *fi
     patch.has_frequency = present(fields, LUDO_FIELD_FREQUENCY, &patch.frequency);
     patch.has_amplitude = present(fields, LUDO_FIELD_AMPLITUDE, &patch.amplitude);
     patch.has_pan = present(fields, LUDO_FIELD_PAN, &patch.pan);
-    if (!audible(patch.has_frequency, patch.frequency, patch.has_amplitude, patch.amplitude,
-                 patch.has_pan, patch.pan)) {
+    if (!audible(&patch)) {
         return fault(in, LUDO_FAULT_ASSERT);
     }
     in->host->set_voice(in->host->context, voice, &patch);

@@ -3,41 +3,17 @@
    as the same value, the same on every machine. */
 #include "text.h"
 
+#include "ludo_frontend.h"
+
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
-
-uint32_t ludo_text_decode(const uint8_t *bytes, size_t length, size_t *at) {
-    static const uint32_t replacement = 0xFFFDu;
-    uint8_t lead = bytes[(*at)++];
-    if (lead < 0x80u) {
-        return lead;
-    }
-    if (lead < 0xC2u || lead > 0xF4u) {
-        return replacement;
-    }
-    unsigned rest = lead < 0xE0u ? 1 : lead < 0xF0u ? 2 : 3;
-    uint32_t scalar = lead & (0x3Fu >> rest);
-    /* The first continuation byte is narrowed where an overlong form, a
-       surrogate or a value past U+10FFFF would start. */
-    uint8_t low = lead == 0xE0u ? 0xA0u : lead == 0xF0u ? 0x90u : 0x80u;
-    uint8_t high = lead == 0xEDu ? 0x9Fu : lead == 0xF4u ? 0x8Fu : 0xBFu;
-    for (unsigned i = 0; i < rest; i++) {
-        if (*at >= length || bytes[*at] < low || bytes[*at] > high) {
-            return replacement;
-        }
-        scalar = (scalar << 6u) | (bytes[(*at)++] & 0x3Fu);
-        low = 0x80u;
-        high = 0xBFu;
-    }
-    return scalar;
-}
 
 size_t ludo_text_fit(const uint8_t *bytes, size_t length, size_t capacity) {
     size_t fits = 0;
     while (fits < length) {
         size_t end = fits;
-        (void)ludo_text_decode(bytes, length, &end);
+        (void)ludo_utf8_decode(bytes, length, &end);
         if (end > capacity) {
             break;
         }

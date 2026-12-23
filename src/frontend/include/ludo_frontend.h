@@ -344,6 +344,10 @@ double ludo_literal_float(const char *text, size_t length);
    than any literal needs. Returns how many were written. */
 size_t ludo_literal_string(const char *text, size_t length, uint8_t *out);
 
+/* The scalar at bytes[*at], which must be in range, stepping *at past it. An
+   invalid sequence reads as one U+FFFD per maximal subpart (ch2 17.8.1). */
+uint32_t ludo_utf8_decode(const uint8_t *bytes, size_t length, size_t *at);
+
 /* A scalar value's UTF-8 (ch1 1.1), into out's four bytes. Returns how many. */
 size_t ludo_encode_scalar(uint32_t scalar, uint8_t *out);
 

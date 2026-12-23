@@ -193,24 +193,9 @@ typedef struct checker {
 /* ---- Memory ------------------------------------------------------------- */
 
 static void *grow(checker *c, void *items, size_t count, size_t *capacity, size_t size) {
-    if (count < *capacity) {
-        return items;
-    }
-    size_t next = *capacity == 0 ? 16 : *capacity * 2;
-    if (next > SIZE_MAX / size) {
-        c->exhausted = true;
-        return NULL;
-    }
-    void *fresh = ludo_arena_alloc(c->arena, next * size);
-    if (fresh == NULL) {
-        c->exhausted = true;
-        return NULL;
-    }
-    if (count != 0) {
-        memcpy(fresh, items, count * size);
-    }
-    *capacity = next;
-    return fresh;
+    void *room = ludo_arena_grow(c->arena, items, count, capacity, size);
+    c->exhausted = c->exhausted || room == NULL;
+    return room;
 }
 
 /* ---- The tree ------------------------------------------------------------ */
@@ -291,14 +276,25 @@ static ludo_token_kind token_kind(const checker *c, ludo_node_id id) {
    Codes live under bootstrap: until ch7 5.7 assigns the spec's (src/frontend
    AST.md). A message is its fixed text followed by the name it is about. */
 
+/* Text that is not NUL-terminated, as a source's is not. */
+typedef struct words {
+    const char *text;
+    size_t length;
+} words;
+
+static words words_of(const checker *c, ludo_node_id id) {
+    words made = {0};
+    made.text = text_of(c, id, &made.length);
+    return made;
+}
+
 /* subject is quoted in the message; entity is ch7 7.1's field. */
 static void report_text(checker *c, ludo_node_id at_node, const char *code, const char *message,
-                        const char *subject, size_t subject_length, const char *entity,
-                        size_t entity_length) {
+                        words subject, words entity) {
     size_t message_length = strlen(message);
     /* ": `" before the subject, "`" after it, and the terminator. */
-    char *text = ludo_arena_alloc(c->arena, message_length + subject_length + 5);
-    char *name = ludo_arena_alloc(c->arena, entity_length + 1);
+    char *text = ludo_arena_alloc(c->arena, message_length + subject.length + 5);
+    char *name = ludo_arena_alloc(c->arena, entity.length + 1);
     ludo_diagnostic *grown = grow(c, c->diagnostics, c->diagnostic_count, &c->diagnostic_capacity,
                                   sizeof *c->diagnostics);
     if (text == NULL || name == NULL || grown == NULL) {
@@ -307,35 +303,34 @@ static void report_text(checker *c, ludo_node_id at_node, const char *code, cons
     }
     memcpy(text, message, message_length);
     size_t length = message_length;
-    if (subject_length != 0) {
+    if (subject.length != 0) {
         memcpy(text + length, ": `", 3);
         length += 3;
-        memcpy(text + length, subject, subject_length);
-        length += subject_length;
+        memcpy(text + length, subject.text, subject.length);
+        length += subject.length;
         text[length++] = '`';
     }
     text[length] = '\0';
-    if (entity_length != 0) {
-        memcpy(name, entity, entity_length);
+    if (entity.length != 0) {
+        memcpy(name, entity.text, entity.length);
     }
-    name[entity_length] = '\0';
+    name[entity.length] = '\0';
     c->diagnostics = grown;
     c->diagnostics[c->diagnostic_count++] =
         (ludo_diagnostic){.code = code,
                           .message = text,
                           .primary = at(c, at_node)->span,
-                          .entity = entity_length != 0 ? name : NULL};
+                          .entity = entity.length != 0 ? name : NULL};
 }
 
 /* What the mapping calls the module, or its file's name where it says nothing:
    a name is the caller's, and never read for a path. */
-static const char *module_name(const checker *c, const ludo_module *module, size_t *length) {
+static words module_name(const checker *c, const ludo_module *module) {
     const ludo_module_mapping *m = &c->session->mapping;
     size_t file = module->file->id - 1;
     const char *name = m->module_names != NULL && file < m->file_count ? m->module_names[file]
                                                                        : module->file->name;
-    *length = strlen(name);
-    return name;
+    return (words){name, strlen(name)};
 }
 
 /* The subject is a node, quoted by its token; a call is known by its callee.
@@ -347,17 +342,20 @@ static void report(checker *c, ludo_node_id at_node, const char *code, const cha
     while (kind_of(c, subject) == LUDO_AST_CALL || kind_of(c, subject) == LUDO_AST_MARK) {
         subject = first(c, subject);
     }
-    size_t length = 0;
-    size_t entity_length = 0;
-    const char *text = subject != 0 ? text_of(c, subject, &length) : "";
-    ludo_node_id entity = token_kind(c, subject) == LUDO_TOK_IDENT ? subject : c->decl;
-    const char *name =
-        token_kind(c, entity) == LUDO_TOK_IDENT ? text_of(c, entity, &entity_length) : "";
-    const ludo_module *module = ludo_program_module(c->program, at_node);
-    if (entity_length == 0 && module != NULL) {
-        name = module_name(c, module, &entity_length);
+    words text = {0};
+    words name = {0};
+    if (subject != 0) {
+        text = words_of(c, subject);
     }
-    report_text(c, at_node, code, message, text, length, name, entity_length);
+    ludo_node_id entity = token_kind(c, subject) == LUDO_TOK_IDENT ? subject : c->decl;
+    if (token_kind(c, entity) == LUDO_TOK_IDENT) {
+        name = words_of(c, entity);
+    }
+    const ludo_module *module = ludo_program_module(c->program, at_node);
+    if (name.length == 0 && module != NULL) {
+        name = module_name(c, module);
+    }
+    report_text(c, at_node, code, message, text, name);
 }
 
 /* ch7 6.3: the last error reported has a second place, and here it is. */
@@ -455,27 +453,34 @@ static bool is_numeric_distinct(const checker *c, ludo_type_id id) {
            (t->decl == 0 || (at(c, t->decl)->flags & LUDO_AST_NUMERIC) != 0); /* ch6 3.7.1 */
 }
 
-static void append(char *buffer, size_t capacity, size_t *length, const char *text, size_t count) {
-    for (size_t i = 0; i < count && *length < capacity; i++) {
-        buffer[(*length)++] = text[i];
+/* A name put together for a message, cut where the room ends. */
+typedef struct spelling {
+    char text[128];
+    size_t length;
+} spelling;
+
+static words spelled(const spelling *from) { return (words){from->text, from->length}; }
+
+static void append(spelling *out, const char *text, size_t count) {
+    for (size_t i = 0; i < count && out->length < sizeof out->text; i++) {
+        out->text[out->length++] = text[i];
     }
 }
 
-static void append_number(char *buffer, size_t capacity, size_t *length, uint64_t value) {
+static void append_number(spelling *out, uint64_t value) {
     char digits[20]; /* a uint64_t's */
     size_t start = sizeof digits;
     do {
         digits[--start] = (char)('0' + (int)(value % 10));
         value /= 10;
     } while (value != 0);
-    append(buffer, capacity, length, digits + start, sizeof digits - start);
+    append(out, digits + start, sizeof digits - start);
 }
 
-static void append_facade_type(char *buffer, size_t capacity, size_t *length, ludo_facade_type id);
+static void append_facade_type(spelling *out, ludo_facade_type id);
 
 /* A type as a program spells it, cut at the buffer: `?Rock`, `[4]f32`. */
-static void type_name(const checker *c, ludo_type_id id, char *buffer, size_t capacity,
-                      size_t *length) {
+static void type_name(const checker *c, ludo_type_id id, spelling *out) {
     static const char *const fixed[] = {
         "",    "",    "",      "()",  "bool", "i8",   "i16",    "i32",    "i64",     "u8",    "u16",
         "u32", "u64", "usize", "f32", "f64",  "char", "string", "$.vec2", "$.ivec2", "Target"};
@@ -486,54 +491,53 @@ static void type_name(const checker *c, ludo_type_id id, char *buffer, size_t ca
         if (t->kind == LUDO_TYPE_FALLIBLE) {
             error = t->error;
         } else if (t->kind == LUDO_TYPE_ARRAY) {
-            append(buffer, capacity, length, "[", 1);
-            append_number(buffer, capacity, length, t->length);
-            append(buffer, capacity, length, "]", 1);
+            append(out, "[", 1);
+            append_number(out, t->length);
+            append(out, "]", 1);
         } else {
             bool view = t->kind == LUDO_TYPE_VIEW;
-            append(buffer, capacity, length, view ? "[]" : "?", view ? 2 : 1);
+            append(out, view ? "[]" : "?", view ? 2 : 1);
         }
         id = t->inner;
         t = type_at(c, id);
     }
     if (id < LUDO_TYPE_FIXED_COUNT) {
-        append(buffer, capacity, length, fixed[id], strlen(fixed[id]));
+        append(out, fixed[id], strlen(fixed[id]));
     } else if (t->decl != 0) {
         size_t count = 0;
         const char *text = text_of(c, t->decl, &count);
-        append(buffer, capacity, length, text, count);
+        append(out, text, count);
     } else if (t->kind == LUDO_TYPE_FACADE || t->kind == LUDO_TYPE_DISTINCT) {
-        append_facade_type(buffer, capacity, length, t->facade);
+        append_facade_type(out, t->facade);
     } else if (t->kind == LUDO_TYPE_TEXTBUF) {
-        append(buffer, capacity, length, "TextBuf[", 8);
-        append_number(buffer, capacity, length, t->length);
-        append(buffer, capacity, length, "]", 1);
+        append(out, "TextBuf[", 8);
+        append_number(out, t->length);
+        append(out, "]", 1);
     } else if (t->kind == LUDO_TYPE_LIST || t->kind == LUDO_TYPE_HANDLE) {
         bool list = t->kind == LUDO_TYPE_LIST;
-        append(buffer, capacity, length, list ? "List[" : "Handle[", list ? 5 : 7);
-        type_name(c, t->inner, buffer, capacity, length);
-        append(buffer, capacity, length, "]", 1);
+        append(out, list ? "List[" : "Handle[", list ? 5 : 7);
+        type_name(c, t->inner, out);
+        append(out, "]", 1);
     } else {
         const char *text = t->kind == LUDO_TYPE_RANGE       ? "Range"
                            : t->kind == LUDO_TYPE_REV_RANGE ? "RevRange"
                            : t->kind == LUDO_TYPE_FN        ? "fn"
                            : t->kind == LUDO_TYPE_CHARS     ? "Iter[char]"
                                                             : "extern";
-        append(buffer, capacity, length, text, strlen(text));
+        append(out, text, strlen(text));
     }
     if (error != 0) {
-        append(buffer, capacity, length, " rescue ", 8);
-        type_name(c, error, buffer, capacity, length);
+        append(out, " rescue ", 8);
+        type_name(c, error, out);
     }
 }
 
 /* For the clauses that say the error names the type. */
 static void report_type(checker *c, ludo_node_id at_node, const char *code, const char *message,
                         ludo_type_id type) {
-    char buffer[128];
-    size_t length = 0;
-    type_name(c, type, buffer, sizeof buffer, &length);
-    report_text(c, at_node, code, message, buffer, length, buffer, length);
+    spelling buffer = {0};
+    type_name(c, type, &buffer);
+    report_text(c, at_node, code, message, spelled(&buffer), spelled(&buffer));
 }
 
 /* A type with elements in place: what indexes, slices and iterates. */
@@ -879,8 +883,7 @@ static bool move_only(checker *c, ludo_type_id id) {
 }
 
 /* ch3 3.3: the error names the field that makes a struct move, and its path. */
-static void move_path(checker *c, ludo_type_id type, char *buffer, size_t capacity,
-                      size_t *length) {
+static void move_path(checker *c, ludo_type_id type, spelling *out) {
     size_t depth = 0;
     while (tkind(c, type) == LUDO_TYPE_STRUCT && depth++ < 16) {
         ludo_node_id field = first(c, at(c, type_at(c, type)->decl)->last_child);
@@ -892,8 +895,8 @@ static void move_path(checker *c, ludo_type_id type, char *buffer, size_t capaci
         }
         size_t count = 0;
         const char *text = text_of(c, field, &count);
-        append(buffer, capacity, length, ".", 1);
-        append(buffer, capacity, length, text, count);
+        append(out, ".", 1);
+        append(out, text, count);
         type = c->facts[field].type;
     }
 }
@@ -907,38 +910,34 @@ static void report_dead(checker *c, local *entry, ludo_node_id node) {
 }
 
 static void explain_death(checker *c, local *entry, ludo_node_id node) {
-    char buffer[128];
-    size_t length = 0;
-    size_t count = 0;
-    const char *killer = text_of(c, entry->killer, &count);
-    append(buffer, sizeof buffer, &length, killer, count);
-    size_t name_length = entry->length;
-    const char *name = entry->name;
-    if (name_length == 0) { /* the unnamed subject of a loop */
-        name = text_of(c, c->decl, &name_length);
+    spelling buffer = {0};
+    words killer = words_of(c, entry->killer);
+    append(&buffer, killer.text, killer.length);
+    words name = {entry->name, entry->length};
+    if (name.length == 0) { /* the unnamed subject of a loop */
+        name = words_of(c, c->decl);
     }
     entry->reported = true;
     if (entry->dead == DEAD_MOVED && !carries_view(c, entry->type)) {
-        move_path(c, entry->type, buffer, sizeof buffer, &length);
+        move_path(c, entry->type, &buffer);
         report_text(c, node, "bootstrap:check-moved",
-                    "a container moves rather than copies, and this one was moved from", buffer,
-                    length, name, name_length);
+                    "a container moves rather than copies, and this one was moved from",
+                    spelled(&buffer), name);
     } else if (entry->dead == DEAD_MOVED) {
         report_text(c, node, "bootstrap:check-dead-view", "this view died when its origin moved",
-                    buffer, length, name, name_length);
+                    spelled(&buffer), name);
     } else if (entry->dead == DEAD_REBOUND) {
         report_text(c, node, "bootstrap:check-dead-view",
-                    "this view died when its origin was replaced", buffer, length, name,
-                    name_length);
+                    "this view died when its origin was replaced", spelled(&buffer), name);
     } else if (entry->dead == DEAD_OUT_OF_SCOPE) {
         report_text(c, node, "bootstrap:check-dead-view",
-                    "this view outlives the block that declares its origin", buffer, length, name,
-                    name_length);
+                    "this view outlives the block that declares its origin", spelled(&buffer),
+                    name);
     } else {
-        append(buffer, sizeof buffer, &length, "!", 1);
+        append(&buffer, "!", 1);
         report_text(c, node, "bootstrap:check-dead-view",
-                    "this view died at a mark on its origin; take it again after the mark", buffer,
-                    length, name, name_length);
+                    "this view died at a mark on its origin; take it again after the mark",
+                    spelled(&buffer), name);
     }
 }
 
@@ -1378,14 +1377,14 @@ static const struct {
     [LUDO_FIELD_PAN] = {"pan", {LUDO_TYPE_F32, 0}},
 };
 
-static void append_facade_type(char *buffer, size_t capacity, size_t *length, ludo_facade_type id) {
+static void append_facade_type(spelling *out, ludo_facade_type id) {
     const char *module = facade_types[id].module;
     if (module != NULL) {
-        append(buffer, capacity, length, "$.", 2);
-        append(buffer, capacity, length, module, strlen(module));
-        append(buffer, capacity, length, ".", module[0] != '\0' ? 1 : 0);
+        append(out, "$.", 2);
+        append(out, module, strlen(module));
+        append(out, ".", module[0] != '\0' ? 1 : 0);
     }
-    append(buffer, capacity, length, facade_types[id].name, strlen(facade_types[id].name));
+    append(out, facade_types[id].name, strlen(facade_types[id].name));
 }
 
 static ludo_type_id facade_type(checker *c, ludo_facade_type id) {
@@ -3866,24 +3865,23 @@ static bool names_list(checker *c, ludo_node_id id) {
 
 /* The fields between a persist and a node of its initialiser: `.bag.items`.
    False when the node is not under id. */
-static bool literal_path(const checker *c, ludo_node_id id, ludo_node_id target, char *buffer,
-                         size_t capacity, size_t *length) {
-    size_t before = *length;
+static bool literal_path(const checker *c, ludo_node_id id, ludo_node_id target, spelling *out) {
+    size_t before = out->length;
     if (kind_of(c, id) == LUDO_AST_NAMED_ITEM) {
         size_t count = 0;
         const char *text = text_of(c, id, &count);
-        append(buffer, capacity, length, ".", 1);
-        append(buffer, capacity, length, text, count);
+        append(out, ".", 1);
+        append(out, text, count);
     }
     if (id == target) {
         return true;
     }
     for (ludo_node_id it = first(c, id); it != 0; it = next(c, it)) {
-        if (literal_path(c, it, target, buffer, capacity, length)) {
+        if (literal_path(c, it, target, out)) {
             return true;
         }
     }
-    *length = before;
+    out->length = before;
     return false;
 }
 
@@ -3915,16 +3913,14 @@ static ludo_type_id check_list_allocator(checker *c, ludo_node_id id, ludo_node_
         return from;
     }
     /* ch3 9.10, ch5 4.5.7: the code behind it is the reloadable image's. */
-    char path[128];
-    size_t length = 0;
-    size_t name_length = 0;
-    const char *name = text_of(c, c->persist, &name_length);
-    append(path, sizeof path, &length, name, name_length);
-    (void)literal_path(c, c->persist, id, path, sizeof path, &length);
+    spelling path = {0};
+    words name = words_of(c, c->persist);
+    append(&path, name.text, name.length);
+    (void)literal_path(c, c->persist, id, &path);
     report_text(c, allocator, "bootstrap:check-persist-allocator",
                 "a `persist` container is backed by `heap`, not by an allocator of the "
                 "program's own",
-                path, length, name, name_length);
+                spelled(&path), name);
     return simple(LUDO_TYPE_INVALID);
 }
 
@@ -4359,10 +4355,9 @@ static void check_facade_literal(checker *c, ludo_node_id id, ludo_node_id item,
     }
     for (size_t i = 0; i < LUDO_FIELD_COUNT; i++) {
         if ((facade_types[owner].required & ~written & ((uint32_t)1 << i)) != 0) {
-            const char *name = facade_fields[i].name;
+            words field = {facade_fields[i].name, strlen(facade_fields[i].name)};
             report_text(c, id, "bootstrap:check-missing-field",
-                        "this field has no default, so the literal writes it", name, strlen(name),
-                        name, strlen(name));
+                        "this field has no default, so the literal writes it", field, field);
         }
     }
 }
@@ -4741,15 +4736,13 @@ static void check_destructure(checker *c, ludo_node_id bindings, ludo_node_id in
 
 /* Whether a value of this type holds one of kind, and by which fields. A
    type's parts are searched once per search, so a List of itself ends it. */
-static bool reaches(checker *c, ludo_type_id type, ludo_type_kind kind, char *buffer,
-                    size_t capacity, size_t *length) {
+static bool reaches(checker *c, ludo_type_id type, ludo_type_kind kind, spelling *out) {
     const ludo_type *t = type_at(c, type);
     while (t->kind != kind && one_inner(t->kind) && t->kind != LUDO_TYPE_HANDLE) {
         t = type_at(c, t->inner);
     }
     if (t->kind == LUDO_TYPE_FALLIBLE) {
-        return reaches(c, t->inner, kind, buffer, capacity, length) ||
-               reaches(c, t->error, kind, buffer, capacity, length);
+        return reaches(c, t->inner, kind, out) || reaches(c, t->error, kind, out);
     }
     if (t->kind == kind || (t->kind != LUDO_TYPE_STRUCT && t->kind != LUDO_TYPE_ENUM) ||
         c->settled[t->decl].searched == c->searches) {
@@ -4759,45 +4752,40 @@ static bool reaches(checker *c, ludo_type_id type, ludo_type_kind kind, char *bu
     ludo_node_id body = at(c, t->decl)->last_child;
     bool field = kind_of(c, body) == LUDO_AST_STRUCT;
     for (ludo_node_id part = first(c, body); part != 0; part = next(c, part)) {
-        size_t before = *length;
+        size_t before = out->length;
         size_t count = 0;
         const char *text = text_of(c, part, &count);
-        append(buffer, capacity, length, ".", 1);
-        append(buffer, capacity, length, text, count);
+        append(out, ".", 1);
+        append(out, text, count);
         for (ludo_node_id it = field ? part : first(c, part); it != 0;
              it = field ? 0 : next(c, it)) {
-            if (reaches(c, c->facts[it].type, kind, buffer, capacity, length)) {
+            if (reaches(c, c->facts[it].type, kind, out)) {
                 return true;
             }
         }
-        *length = before;
+        out->length = before;
     }
     return false;
 }
 
-/* Whether what name holds reaches one of kind; path is then its field path. */
-static bool holds(checker *c, ludo_node_id name, ludo_type_id type, ludo_type_kind kind, char *path,
-                  size_t capacity, size_t *length) {
-    size_t count = 0;
-    const char *text = text_of(c, name, &count);
-    *length = 0;
-    append(path, capacity, length, text, count);
+/* Whether what name holds reaches one of kind; out is then its field path. */
+static bool holds(checker *c, ludo_node_id name, ludo_type_id type, ludo_type_kind kind,
+                  spelling *out) {
+    words root = words_of(c, name);
+    append(out, root.text, root.length);
     c->searches++;
-    return reaches(c, type, kind, path, capacity, length);
+    return reaches(c, type, kind, out);
 }
 
 /* ch5 3.7: neither a top-level binding nor a persist holds a Target. */
 static ludo_type_id held(checker *c, ludo_node_id at_node, ludo_node_id name, ludo_type_id type) {
-    char path[128];
-    size_t length = 0;
-    size_t count = 0;
-    const char *text = text_of(c, name, &count);
-    if (!holds(c, name, type, LUDO_TYPE_TARGET, path, sizeof path, &length)) {
+    spelling path = {0};
+    if (!holds(c, name, type, LUDO_TYPE_TARGET, &path)) {
         return type;
     }
     report_text(c, at_node, "bootstrap:check-stored-target",
-                "the runner lends a `Target` to one frame, so nothing outside it holds one", path,
-                length, text, count);
+                "the runner lends a `Target` to one frame, so nothing outside it holds one",
+                spelled(&path), words_of(c, name));
     return simple(LUDO_TYPE_INVALID);
 }
 
@@ -5252,7 +5240,8 @@ static void name_uncovered(checker *c, ludo_node_id match, ludo_type_id type, ui
         for (size_t i = 0; i < 2; i++) {
             if ((tags & ((uint64_t)1 << i)) == 0) {
                 report_text(c, match, "bootstrap:check-non-exhaustive",
-                            "the match does not cover a variant", variants[i], 4, variants[i], 4);
+                            "the match does not cover a variant", (words){variants[i], 4},
+                            (words){variants[i], 4});
             }
         }
         return;
@@ -6045,8 +6034,6 @@ static alignment align_of(checker *c, ludo_type_id id) {
 
 /* ch3 8.3.1: the error names the type and the value. */
 static void check_align(checker *c, ludo_node_id decl) {
-    size_t type_length = 0;
-    const char *type_text = text_of(c, decl, &type_length);
     for (ludo_node_id it = first(c, decl); kind_of(c, it) == LUDO_AST_ATTRIBUTE; it = next(c, it)) {
         ludo_node_id value = first(c, it);
         if (!named(c, it, "align")) {
@@ -6056,8 +6043,6 @@ static void check_align(checker *c, ludo_node_id decl) {
             report(c, it, "bootstrap:check-align", "#align takes one constant", decl);
             continue;
         }
-        size_t length = 0;
-        const char *text = text_of(c, value, &length);
         ludo_type_id type = check_constant(c, value, simple(LUDO_TYPE_USIZE));
         folded n = {0};
         if (soft(c, type)) {
@@ -6068,14 +6053,14 @@ static void check_align(checker *c, ludo_node_id decl) {
         }
         if (!n.known || n.bits == 0 || (n.bits & (n.bits - 1)) != 0) {
             report_text(c, it, "bootstrap:check-align", "#align takes a constant power of two",
-                        text, length, type_text, type_length);
+                        words_of(c, value), words_of(c, decl));
             continue;
         }
         alignment natural = align_of(c, c->facts[decl].type);
         if (n.bits < natural.low) {
             report_text(c, it, "bootstrap:check-align",
-                        "#align cannot lower the type's natural alignment", text, length, type_text,
-                        type_length);
+                        "#align cannot lower the type's natural alignment", words_of(c, value),
+                        words_of(c, decl));
         } else if (n.bits < natural.high) {
             (void)pending(c); /* a field whose representation no clause fixes */
         }
@@ -6197,14 +6182,11 @@ static void check_persist(checker *c, ludo_node_id id) {
     ludo_node_id type_node = first(c, id);
     ludo_node_id init = type_node != 0 ? next(c, type_node) : 0;
     ludo_type_id type = held(c, type_node, id, resolve_type(c, type_node));
-    char path[128];
-    size_t length = 0;
-    if (holds(c, id, type, LUDO_TYPE_FN, path, sizeof path, &length)) {
-        size_t count = 0;
-        const char *text = text_of(c, id, &count);
+    spelling path = {0};
+    if (holds(c, id, type, LUDO_TYPE_FN, &path)) {
         report_text(c, type_node, "bootstrap:check-persist-function",
-                    "a `persist` holds no function: a reload replaces the code it points at", path,
-                    length, text, count);
+                    "a `persist` holds no function: a reload replaces the code it points at",
+                    spelled(&path), words_of(c, id));
         type = simple(LUDO_TYPE_INVALID); /* ch5 4.5.3 */
     }
     type = stored(c, type_node, id, type); /* ch3 6.3 */
@@ -6329,11 +6311,9 @@ static void check_imported_item(checker *c, ludo_node_id id) {
                "only the entry file declares a `persist`: take the state as a parameter", id);
         return;
     }
-    size_t length = 0;
-    const char *name = module_name(c, ludo_program_module(c->program, id), &length);
+    words name = module_name(c, ludo_program_module(c->program, id));
     report_text(c, id, "bootstrap:check-module-statement",
-                "a module that is used never runs, so it holds no statement", name, length, name,
-                length);
+                "a module that is used never runs, so it holds no statement", name, name);
 }
 
 static void check_decl(checker *c, ludo_node_id id, pass which) {
@@ -6398,33 +6378,27 @@ static void check_decl(checker *c, ludo_node_id id, pass which) {
 static void collect_use(checker *c, const ludo_session *session, const ludo_module *module,
                         ludo_node_id id) {
     resolved_use use = ludo_resolve_use(session, module->file, id - module->base);
-    size_t length = 0;
-    const char *text = text_of(c, id, &length);
-    const char *key = length >= 2 ? text + 1 : text;
-    size_t key_length = length >= 2 ? length - 2 : length;
-    if (key_length == 0) {
-        key = text; /* `""`: the entity is what was written */
-        key_length = length;
+    words key = words_of(c, id);
+    if (key.length > 2) { /* but of `""`, the entity is what was written */
+        key = (words){key.text + 1, key.length - 2};
     }
     if (use.status == USE_NO_LIBRARY) {
         /* ch4 7.2, 7.8: no second place to look, and no guess at the name. */
         report_text(c, id, "bootstrap:check-unknown-library",
-                    "the mapping has no library of this name", key, key_length, key, key_length);
+                    "the mapping has no library of this name", key, key);
     } else if (use.status == USE_NO_FILE) {
         report_text(c, id, "bootstrap:check-unknown-file", "no file is at this path", key,
-                    key_length, key, key_length); /* ch4 3.5 */
+                    key); /* ch4 3.5 */
     } else if (use.status == USE_NO_EXTENSION) {
         report_text(c, id, "bootstrap:check-path-form",
-                    "a path names a file with its `.ludo` extension", key, key_length, key,
-                    key_length);
+                    "a path names a file with its `.ludo` extension", key, key);
     } else if (use.status == USE_BAD_STEM) {
         report_text(c, id, "bootstrap:check-path-form",
-                    "the file's stem is not an identifier, so it cannot be bound", key, key_length,
-                    key, key_length);
+                    "the file's stem is not an identifier, so it cannot be bound", key, key);
     } else if (use.status == USE_CROSSES_LIBRARY) {
         report_text(c, id, "bootstrap:check-library-boundary",
-                    "a path stays inside its library: reach a library by its name", key, key_length,
-                    key, key_length); /* ch4 3.2 */
+                    "a path stays inside its library: reach a library by its name", key,
+                    key); /* ch4 3.2 */
     }
     if (use.length == 0) {
         return;
@@ -6473,7 +6447,7 @@ static void collect(checker *c, const ludo_session *session, size_t index) {
             if (c->bindings[i].length == last->length &&
                 memcmp(c->bindings[i].name, last->name, last->length) == 0) {
                 report_text(c, it, "bootstrap:check-duplicate", "this name is already declared",
-                            last->name, last->length, last->name, last->length);
+                            (words){last->name, last->length}, (words){last->name, last->length});
                 c->binding_count--;
                 break;
             }

@@ -54,19 +54,7 @@ static load_status exhausted(loader *l) {
 }
 
 static void *grow(loader *l, void *items, size_t count, size_t *capacity, size_t size) {
-    if (count < *capacity) {
-        return items;
-    }
-    size_t wider = *capacity == 0 ? 8 : *capacity * 2;
-    void *fresh =
-        wider <= SIZE_MAX / size ? ludo_arena_alloc(&l->program->arena, wider * size) : NULL;
-    if (fresh != NULL) {
-        if (count != 0) {
-            memcpy(fresh, items, count * size);
-        }
-        *capacity = wider;
-    }
-    return fresh;
+    return ludo_arena_grow(&l->program->arena, items, count, capacity, size);
 }
 
 char *read_file(ludo_arena *arena, const char *path, size_t *length) {

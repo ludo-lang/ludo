@@ -24,25 +24,10 @@ static bool grow(parser *p, void **data, size_t *capacity, size_t count, size_t 
     if (p->exhausted) {
         return false;
     }
-    if (count < *capacity) {
-        return true;
-    }
-    size_t next = *capacity == 0 ? 64 : *capacity * 2;
-    if (next < *capacity || next > SIZE_MAX / element) {
-        p->exhausted = true;
-        return false;
-    }
-    void *buffer = ludo_arena_alloc(&p->unit->arena, next * element);
-    if (buffer == NULL) {
-        p->exhausted = true;
-        return false;
-    }
-    if (count != 0) {
-        memcpy(buffer, *data, count * element);
-    }
-    *data = buffer;
-    *capacity = next;
-    return true;
+    void *room = ludo_arena_grow(&p->unit->arena, *data, count, capacity, element);
+    p->exhausted = room == NULL;
+    *data = room != NULL ? room : *data;
+    return room != NULL;
 }
 
 static ludo_token token_at(const parser *p, size_t pos) { return p->unit->file.tokens[pos]; }
