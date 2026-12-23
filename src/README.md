@@ -412,12 +412,40 @@ its forms, so the reference program is an entry file, `hud.ludo` and the two fil
   its session id.
 
 `hud.ludo` and `vec-utils` need no facade, so the harness runs both files whole, and no
-region of either is unreached. An `extern` declared in an imported module stays pending
-until band 5 resolves assets.
+region of either is unreached.
 
 Three holes were repaired: nothing said how the key `vec-utils` reaches the claim
 `vec_utils` (ch4 §7.2.1), what two `use` lines binding one name mean (§4.4.1), or
 whether two modules may use each other (§4.5: they may).
+
+**Band 5** ([#147](https://github.com/ludo-lang/ludo/issues/147)) adds the entry file's
+top level, `persist`, the `extern` items and the first two calls under `$.` that reach the
+runner. Only the frame is still pending.
+
+- **Top level is one body.** `check_top_level` reads the entry file's statements and
+  `persist` declarations in source order, after every function, with the machinery a
+  function body uses. A `persist` is bound like a local, so views, moves and scope follow
+  the rules that already exist; its references point at the declaration, whose value lives
+  in the interpreter's `globals` and so outlives any frame.
+- **`ludo_interp_create` starts the program** in ch5 §2.4's order: the constants fold, every
+  module's `extern` items resolve, then top level runs with each `persist` initialiser at its
+  own place in it. A fault leaves the interpreter readable and the program stopped.
+- **`ludo_interp_global` lends a `persist` as a place.** That is how a test passes one to a
+  function between two frames and sees it survive, with no frame body to run.
+- **A call under `$.` is a row.** `facade_calls` in `check.c` holds each call's path and
+  signature, and `facade_enums` each closed enum's variants. The callee's fact carries a
+  `ludo_facade_call`, and `eval_facade` has one case per value. The host gained one entry
+  point, `print`; `set_canvas` has none, because the driver reads the style with
+  `ludo_program_style` before the program runs.
+- **An asset is bound by its declaration**, because two modules may each declare a `rock`.
+  A binding with no `decl` names an item of the entry file. The loader reports the
+  directory each asset's path leads to, so a path across a library boundary is refused; it
+  does not look for the asset, and what one is on disk is undecided.
+
+Seven holes were repaired: what `return` means at top level (ch5 §2.2.1), that a `persist` is
+written only with a mark (§4.1.4), who may name one (§4.2.5), that the canvas style is written
+in the call (§9.3.1), that a container never moves out of a `persist` (ch3 §3.1.1), that a
+storage slot is the entry file's (ch6 §8.2.1), and what `$.print` takes (ch6 §12.6).
 
 ## The programs the compiler must refuse are a corpus
 
