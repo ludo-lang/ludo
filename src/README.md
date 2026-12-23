@@ -344,6 +344,43 @@ Three more holes were repaired:
   discharging function (ch2 §5.5.1).
 - Nothing said what a `rescue` handler yields (ch2 §10.8: it diverges).
 
+**Band 3** ([#145](https://github.com/ludo-lang/ludo/issues/145)), lines
+281–467, adds fixed arrays, `List` and `Handle`, literals, views, casts, ranges
+and multiple returns.
+
+- **Constants are checked before types**, because an array length folds from
+  them. The order is `distinct` types, constants, types, signatures, impls,
+  bodies. A length uses the constant folder, not a second one, and the folder
+  now covers floats and casts, over the functions the evaluator calls.
+- **A dead view is found by reading the body once, in textual order.** Each
+  local that holds a view keeps the set of locals it derives from; a mark, a
+  move or a rebinding of one of those kills it. The body leaves a list of
+  events (use, take, block open, block close), and a loop's end reads its part
+  of that list a second time for the next turn (ch3 §7.2.1). There is no alias,
+  range, region or lifetime reasoning, and ch3 §7.8 says none is to be added.
+- **A moved container is the same check**: a dead local with another message.
+- **A returned group is a type inside the compiler only.** `check_expr` rejects
+  it, and the destructuring binding and the `return` call `check_grouped`
+  instead, so no other position can accept one by accident.
+- **The evaluator reads places without copying them.** `locate` yields the cell
+  an expression names, so `rocks[i].radius` copies one number and a view shares
+  its container's items. A local's value has its own cell, so a `!` argument
+  stays valid while the caller's frame grows.
+- **A fault names its node**: the innermost expression that faulted, or an
+  assert's condition, with the message's literal beside it (ch5 §6.5.1). Band 6
+  writes the report from the two.
+- **`List` has the two removals this region calls**, `swap_remove` and
+  `truncate`. `push`, `List.from` and the rest stay pending, as do the writable
+  and pairwise loops, though a structural change inside a writable loop is
+  already refused.
+
+The harness runs band 3 too: nothing before the frame body calls it.
+
+Eleven holes were repaired, listed in
+[`coverage/03-memory.md`](../docs/spec/coverage/03-memory.md) §5.2, where the
+ones left open are named as well. The widest is ch3 §7.2.1: the rule for a dead
+view said *later in the body*, which decides nothing about a loop's next turn.
+
 ## The programs the compiler must refuse are a corpus
 
 [#149](https://github.com/ludo-lang/ludo/issues/149). The reference program proves what the
@@ -367,7 +404,8 @@ destructuring binding, which has no typed form (ch1 §11.3.1).
 
 Every checker diagnostic also now carries ch7 §7.1's named entity.
 
-Constant folding and the evaluator share `ludo_integer_op`, so ch4 §12.10 (a constant never
+Constant folding and the evaluator share `ludo_integer_op`, `ludo_float_op` and
+`ludo_number_cast`, so ch4 §12.10 (a constant never
 differs from the run-time value) does not rest on two copies agreeing.
 
 ## The SDL3 host is Linux first, over one pinned SDL3
