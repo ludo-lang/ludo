@@ -960,7 +960,7 @@ static flow declare_bug(ludo_interp *in, ludo_node_id args_node, const ludo_valu
 }
 
 /* A fallible call's value: its success, or variant 0 of its error set, which
-   is the one variant each of the facades' sets has. */
+   is the only one a call here makes: ch6 8.4.1's oversize, ch3 9.6.3's one. */
 static flow outcome(ludo_interp *in, ludo_type_id type, bool failed, ludo_value success,
                     ludo_value *out) {
     ludo_value *payload = items(in, 1);

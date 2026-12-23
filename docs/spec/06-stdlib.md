@@ -1384,11 +1384,14 @@ $.storage.read(save1)         -> ?[]u8
 
 Two functions under one root name. (ADR-0026 §4.)
 
-**8.4.1** `write`'s error set is `$.storage.WriteError`, whose one variant is
-`oversize`: §8.10's refusal is the only failure a program sees (§8.11). It does
-not absorb `OutOfMemory` (ch3 §9.6.1), because the call allocates nothing from
-the program. (Authored by repair, Band 6 —
-[#148](https://github.com/ludo-lang/ludo/issues/148).)
+**8.4.1** `write`'s error set is `$.storage.WriteError`, whose variants are
+`oversize`, §8.10's refusal, and the `OutOfMemory` every mandated facade error set
+absorbs (ch3 §9.6.1; ADR-0042 §3). The call allocates nothing from the program, so
+no implementation makes the second today and §8.10's refusal is the only failure a
+program sees (§8.11); a `match` over the set names both. (Authored by repair,
+Band 6 — [#148](https://github.com/ludo-lang/ludo/issues/148); corrected by
+[#129](https://github.com/ludo-lang/ludo/issues/129)'s spec review, because it
+said the set does not absorb.)
 
 **8.5** **The payload is `[]u8`, and this specification blesses no serializer.**
 Serialization is a library's job. (ADR-0026 §4; ADR-0014.)

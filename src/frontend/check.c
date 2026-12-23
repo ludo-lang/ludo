@@ -1289,10 +1289,10 @@ static const struct {
     [LUDO_FACADE_WAVEFORM] = {.module = "audio",
                               .name = "Waveform",
                               .variants = {"sine", "square", "triangle", "saw", "noise"}},
-    /* ch6 8.4.1 */
+    /* ch6 8.4.1, ch3 9.6.1; a refused write is variant 0 (interp/) */
     [LUDO_FACADE_WRITE_ERROR] = {.module = "storage",
                                  .name = "WriteError",
-                                 .variants = {"oversize"}},
+                                 .variants = {"oversize", "OutOfMemory"}},
     /* ch3 9.6.3: one value, which only an allocating call makes. No program
        spells it, so the name here is never read. */
     [LUDO_FACADE_OUT_OF_MEMORY] = {.name = "OutOfMemory", .variants = {"OutOfMemory"}},

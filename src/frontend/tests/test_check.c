@@ -2388,6 +2388,10 @@ static const struct {
     const char *code;
     const char *source;
 } band6_cases[] = {
+    /* ch6 8.4.1, ch3 9.6.1: the write's error set absorbs OutOfMemory. */
+    {"", "fn f() -> $.storage.WriteError\n  $.storage.WriteError.OutOfMemory\nend\n"},
+    {"bootstrap:check-unknown-variant",
+     "fn f() -> $.storage.WriteError\n  $.storage.WriteError.full\nend\n"},
     /* ch5 3.2-3.4: one entry, in the entry file, with these two parameters. */
     {"", FRAME("")},
     {"bootstrap:check-duplicate", FRAME("") FRAME("")},

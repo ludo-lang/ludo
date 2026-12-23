@@ -740,9 +740,10 @@ rather than by reading.
 | [#148](https://github.com/ludo-lang/ludo/issues/148) | Three descriptor fields have a stated default and nothing said whether the rest do | §4.5.8 |
 | [#148](https://github.com/ludo-lang/ludo/issues/148) | §5.2.1 plays a `VoiceDesc` whose fields no clause lists | §5.2.8 |
 | [#148](https://github.com/ludo-lang/ludo/issues/148) | §8.4 types `write` `-> !`, which is no type, and names no error set | §8.4.1 |
+| [#129](https://github.com/ludo-lang/ludo/issues/129) | §8.4.1 said `WriteError` does not absorb `OutOfMemory`; ch3 §9.6.1 and ADR-0042 §3 say every mandated facade error set does | §8.4.1, conformed |
 
 `$.print` is a #24 delta of one root name, which §12.1 asks to be counted at
-chapter 8 §9.3 and is. Both rows are repaired in the text without an ADR
+chapter 8 §9.3 and is. Every row is repaired in the text without an ADR
 (ADR-0044 §6). ADR-0052 §5's snippet prints an element of a vector column, which
 §12.6.3 does not admit; the snippet illustrates a view's death and decides no
 signature.
