@@ -772,6 +772,9 @@ place. None reverses a clause or moves a budget, so none has an ADR (ADR-0044
 | §12.2 forbids structural mutation and did not list it | §12.2.0 |
 | §12.3, §12.5.1 and ch1 §7.7.2 give a range the element type `int`, which ch2 §2.1 does not have | §12.3.1 |
 | ch1 §11.3 entry 2 asks an `#explicit` module for a type name an array type does not have | ch1 §11.3.2 |
+| §6.3 bars a view from a struct field, and ch6 §4.5.3 declares `TextDesc` with one ([#148](https://github.com/ludo-lang/ludo/issues/148)) | §6.3.2 |
+| §9.6 names `OutOfMemory` and neither its shape nor who makes one ([#148](https://github.com/ludo-lang/ludo/issues/148)) | §9.6.3 |
+| §9.7 says a `Scratch` never escapes and does not say what that asks of a `List` it allocated ([#148](https://github.com/ludo-lang/ludo/issues/148)) | §9.7.1 |
 
 Open, and left to a ticket: ch1 §3.2 gives a bare literal no type without a
 context and `as` supplies none, while ch2 §2.9.1 casts bare literals (`300 as
@@ -782,3 +785,6 @@ representation, and so the natural alignment (§8.3.1), of `string`, `List`,
 `Handle` and an `extern` item is fixed nowhere; ch7 §6.3 has no field for the
 second place of a two-place error, so §3.2 and §7.1 name the killing mark and do
 not locate it.
+
+Opened by §9.7.1 ([#148](https://github.com/ludo-lang/ludo/issues/148)), and left to a ticket: two containers from one `Scratch`
+cannot be alive together, because the second `scratch!` kills the first.

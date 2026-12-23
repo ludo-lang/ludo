@@ -621,7 +621,7 @@ frame(screen: !Target, scratch: !Scratch)
 
   -- `format` writes into a buffer the caller owns and returns a view of what it
   -- wrote; the format string is a literal the compiler checks (ch2 §17.5).
-  buf: [32]u8 = { [_] = 0 }
+  buf: ![32]u8 = { [_] = 0 }
   line := format(buf!, "{}: {} ({} chars, {} live)", label, secs, glyphs, n)
   $.print(line)
 
@@ -638,7 +638,7 @@ frame(screen: !Target, scratch: !Scratch)
   -- there is no `use` that would help -- non-transitivity is not a resolution
   -- question (ch4 §4.2, §4.3).
   reach := hud.squared(lo.x, lo.y) + vec_utils.EPSILON
-  edge: [32]u8 = { [_] = 0 }
+  edge: ![32]u8 = { [_] = 0 }
   $.print(format(edge!, "reach {} banner {}", reach, hud.banner_radius(reach)))
 
   -- ---------------------------------------------------------------------
@@ -753,7 +753,7 @@ frame(screen: !Target, scratch: !Scratch)
 
   -- The cursor is `SampleFrames`, and converting it takes the device rate as an
   -- argument so a stale-rate division is unspellable (ch6 §5.2.6, §5.2.7).
-  elapsed: Seconds = $.audio.seconds($.audio.cursor(), $.audio.sample_rate())
+  elapsed: $.Seconds = $.audio.seconds($.audio.cursor(), $.audio.sample_rate())
   _ = elapsed
 
   -- A preference the program may read and set but must not cache: the runner can

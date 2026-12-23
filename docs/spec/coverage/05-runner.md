@@ -505,6 +505,7 @@ rather than by reading.
 | [#147](https://github.com/ludo-lang/ludo/issues/147) | §4.1.1 calls `persist` the mutable channel, while ch2 §12.2 makes every binding immutable without `!`; the reference program declared `tick` and `name` without it and its frame writes both | §4.1.4; `reference.ludo` gains the two marks |
 | [#147](https://github.com/ludo-lang/ludo/issues/147) | §2.6 lets a frame entry read top-level bindings and §4.2.3 has a library take state as a parameter; no clause said whether a function of the entry file may name a `persist` or a top-level binding | §4.2.5 |
 | [#147](https://github.com/ludo-lang/ludo/issues/147) | §9.3 gives `set_canvas` a token and §9.4 a site; the window opens before top level runs, and no clause said a computed style or a conditional call cannot reach it | §9.3.1 |
+| [#148](https://github.com/ludo-lang/ludo/issues/148) | §2.6 lets the frame read top-level bindings and no clause said what a mark in one frame does to a view the next one reads | §2.6.1 |
 
 Each row authors a rule over existing forms, or says which of two readings the
 clauses already have. None reverses a clause or moves a budget, so they are

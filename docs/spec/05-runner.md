@@ -119,6 +119,14 @@ view.** A frame entry MAY read them and MUST NOT mutate them. General top-level
 mutable state does not exist; `persist` is the only mutable cross-frame channel
 (§4.1). (#26 call 3.)
 
+**2.6.1** The frame entry runs again and its body is **checked as a loop's is**: a
+top-level view that a mark in the body kills is dead at the top of the next
+frame, so using it anywhere in the body is the error chapter 3 §7 gives. It is not
+a loop for `break` and `continue`, which have none to leave. A move-only
+top-level binding is lent and never moved, for the same reason a `persist` is
+(ch3 §3.1.1). (Authored by repair, Band 6 —
+[#148](https://github.com/ludo-lang/ludo/issues/148).)
+
 **2.7** **Top-level code cannot draw.** No `Target` exists at top level, because
 the target exists only as a parameter of the frame entry (§3.4). A program that
 renders one image and exits is a frame entry that exits, not a top-level

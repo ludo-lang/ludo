@@ -106,6 +106,12 @@ the value being operated on, so `target.fill_rect({...})` and
 is no second name and no overload. The spec teaches the qualified spelling.
 (ADR-0009, *the target arrives at the frame entry*; ADR-0026 §4.)
 
+**1.8 `int` in a signature of this chapter is `i32`.** Chapter 2 has no type of
+that name (ch2 §2.1). It stands in `player: int = 0` (§6.3, §6.4.4), in the
+sample rate (§5.2.1) and wherever else a block prints it. A parameter a block
+prints with `= value` may be left out of a call, last ones first. (Authored by repair, Band 6 —
+[#148](https://github.com/ludo-lang/ludo/issues/148).)
+
 ---
 
 ## 2. The forwarding-function guarantee
@@ -191,6 +197,16 @@ does not ship. **`PxPerSec`, `PxPerTick` and `Ticks` are not in the set.**
 is `Color`; their spellings and the rule that governs a type's spelling under
 `$.` are §12.4's ([#119](https://github.com/ludo-lang/ludo/issues/119); ADR-0016
 §9, which counts them).
+
+**3.7.1 `Seconds` is a `distinct` `f64`, `Radians` a `distinct` `f32` and
+`SampleFrames` a `distinct` `u64`.** ADR-0016 names the three and gives none a
+width, and a `distinct` type has a base (ch2 §3.1). `Seconds` is wide because
+`$.time.now` counts from the program's start: an `f32` of seconds steps by 4 ms
+after nine hours and by 8 ms after eighteen, half a frame, and no error reports
+it. `Radians` is what the `f32` math set takes, and wraps. `SampleFrames` counts
+up from zero and is never negative. A program that wants an `f32` of seconds
+casts twice, `t as f64 as f32`, and the loss is visible. (Authored by repair, Band 6 —
+[#148](https://github.com/ludo-lang/ludo/issues/148).)
 
 **3.8 Alignment is specified on the blessed types**, by the type-level
 `#align(n)` mechanism chapter 3 §8.3 owns. `vec4` is **16-byte aligned by
@@ -329,27 +345,41 @@ alike. `Color` is **not a descriptor field type anywhere**, while remaining a
 `Paint` variant and the return type of `$.rgb8` and `$.rgbf`. (ADR-0010,
 *`Paint` replaces `Color`*.)
 
+**4.3.7.1** The byte constructor is `$.rgb8(r: u8, g: u8, b: u8) -> Color`, and its
+alpha is opaque. (Authored by repair, Band 6 —
+[#148](https://github.com/ludo-lang/ludo/issues/148).)
+
 **4.3.8** There is **no implicit `Color`-to-`Paint` conversion**. (ADR-0010,
 *`Paint` replaces `Color`*.)
+
+**4.3.8.1** **`Paint`'s two variants are the types themselves**, with no
+constructor to name: a `Color` where a `Paint` is expected **is** one, by the rule
+chapter 2 §10.6.1 has for a value and an error. This is construction of a sum by
+the value's static type, and not the conversion §4.3.8 refuses: a `Color` is not
+turned into anything, and nothing goes the other way. A `Paint` read back is
+matched, never used as a `Color`. (Authored by repair, Band 6 —
+[#148](https://github.com/ludo-lang/ludo/issues/148).)
 
 ### 4.4 The mandated call set
 
 **4.4.1** Ten drawing calls:
 
 ```
-$.graphics.fill_rect(target: Target, desc: RectDesc)
-$.graphics.stroke_rect(target: Target, desc: RectStrokeDesc)
-$.graphics.fill_ellipse(target: Target, desc: EllipseDesc)
-$.graphics.stroke_ellipse(target: Target, desc: EllipseStrokeDesc)
-$.graphics.fill_triangle(target: Target, desc: TriangleDesc)
-$.graphics.stroke_triangle(target: Target, desc: TriangleStrokeDesc)
-$.graphics.stroke_line(target: Target, desc: LineDesc)
-$.graphics.fill_sprite(target: Target, desc: SpriteDesc)
-$.graphics.stroke_sprite(target: Target, desc: SpriteStrokeDesc)
-$.graphics.fill_text(target: Target, desc: TextDesc)
+$.graphics.fill_rect(target: !Target, desc: RectDesc)
+$.graphics.stroke_rect(target: !Target, desc: RectStrokeDesc)
+$.graphics.fill_ellipse(target: !Target, desc: EllipseDesc)
+$.graphics.stroke_ellipse(target: !Target, desc: EllipseStrokeDesc)
+$.graphics.fill_triangle(target: !Target, desc: TriangleDesc)
+$.graphics.stroke_triangle(target: !Target, desc: TriangleStrokeDesc)
+$.graphics.stroke_line(target: !Target, desc: LineDesc)
+$.graphics.fill_sprite(target: !Target, desc: SpriteDesc)
+$.graphics.stroke_sprite(target: !Target, desc: SpriteStrokeDesc)
+$.graphics.fill_text(target: !Target, desc: TextDesc)
 ```
 
-(ADR-0010, *the mandated set*.)
+(ADR-0010, *the mandated set*; the mark on `target` by repair, Band 6 —
+[#148](https://github.com/ludo-lang/ludo/issues/148): drawing writes to the
+target, and ADR-0013 §2 marks the frame entry's for that reason.)
 
 **4.4.2** Six further names:
 
@@ -440,6 +470,13 @@ stroke is forbidden by §1.1.6. (ADR-0010, *the mandated set*.)
 `width`** (a `width` is the x component of a `size`), and **`font_size`, not
 `size`** (a `size` is a `Vec2` extent everywhere else). (ADR-0009,
 *descriptors*.)
+
+**4.5.8** **A descriptor field has a default only where this chapter gives one.**
+Those are `blend` (§4.5.3), and in the two sprite descriptors `anchor` and
+`rotation_anchor` (§4.7.1), `paint` (§4.7.3), `angle`, which is zero, and the two
+flips, which are `false`. A literal that leaves out any other field is a compile
+error naming it (ch2 §9.6), `paint` on the other descriptors included. (Authored by repair, Band 6 —
+[#148](https://github.com/ludo-lang/ludo/issues/148).)
 
 ### 4.6 Shapes and strokes
 
@@ -744,6 +781,15 @@ superseding ADR-0007's signature.)
 
 **5.2.7 Conversion from frames to seconds takes the rate as an argument and never
 as a constant**: `$.audio.seconds(frames, rate)`. (ADR-0016 §5.)
+
+**5.2.8** The fields of `VoiceDesc` that every oscillator voice writes are
+`waveform: Waveform`, `frequency: f32`, `amplitude: f32` and `pan: f32`, and
+none of the four has a default. What §5.4 adds to a voice is defaulted to what
+leaves the four alone: an amplitude envelope with no attack, no decay, a sustain
+of 1.0 and no release, no pitch offset, and one-shot. `VoicePatch` has
+`frequency`, `amplitude` and `pan` as `?f32`, each defaulting to `none`. The names
+of the remaining fields are not fixed here. (Authored by repair, Band 6 —
+[#148](https://github.com/ludo-lang/ludo/issues/148).)
 
 ### 5.3 Ramping and stopping
 
@@ -1337,6 +1383,12 @@ $.storage.read(save1)         -> ?[]u8
 ```
 
 Two functions under one root name. (ADR-0026 §4.)
+
+**8.4.1** `write`'s error set is `$.storage.WriteError`, whose one variant is
+`oversize`: §8.10's refusal is the only failure a program sees (§8.11). It does
+not absorb `OutOfMemory` (ch3 §9.6.1), because the call allocates nothing from
+the program. (Authored by repair, Band 6 —
+[#148](https://github.com/ludo-lang/ludo/issues/148).)
 
 **8.5** **The payload is `[]u8`, and this specification blesses no serializer.**
 Serialization is a library's job. (ADR-0026 §4; ADR-0014.)

@@ -277,6 +277,14 @@ not legal in a field. Without this clause an `enum` would carry past the call
 what a struct may not. (Authored by repair, Band 3 —
 [#145](https://github.com/ludo-lang/ludo/issues/145).)
 
+**6.3.2** **`$.graphics.TextDesc` holds a view and is not stored either.** Chapter
+6 §4.5.3 gives it `text: []u8`, which §6.3 refuses a declared struct. It is a
+struct the specification declares, and it is **itself under the view rule**: a
+local, a parameter or a returned value may be one, a field, a payload, an element
+or a `persist` may not, and it dies when its text does (§7). No program can
+declare another. (Authored by repair, Band 6 —
+[#148](https://github.com/ludo-lang/ludo/issues/148).)
+
 **6.4** **A local binding is a legal view position.** #15 Q10's *"parameter
 position only"* means not-stored and not-escaping; it is not a ban on binding a
 view to a local. (ADR-0047 §2.)
@@ -577,6 +585,12 @@ belongs to the allocator, not the language (chapter 2 §10.17). A
 general-purpose allocator MAY abort on exhaustion, which is a bug
 (chapter 2 §8.3). (#10 Q4.)
 
+**9.6.3** **`OutOfMemory` is an error set of one value**, and the prelude names
+it. A signature writes it after `rescue`; only an allocating call makes one, and
+there is no expression that does. Where the error set of a call is `OutOfMemory`,
+§9.6.1 adds nothing to it. (Authored by repair, Band 6 —
+[#148](https://github.com/ludo-lang/ludo/issues/148).)
+
 **9.7 Two types, because one of them must not escape.**
 
 - **`Allocator`** is **storable**: it lives in a struct field, is captured by a
@@ -588,6 +602,23 @@ general-purpose allocator MAY abort on exhaustion, which is a bug
 
 This is a restriction on **positions**, not an analysis of lifetimes: no
 regions, no borrow checker. (ADR-0042 §4, as clarified by ADR-0047 §2 and §10.)
+
+**9.7.1** **What `Scratch` allocated ends with the call, and the checks follow
+from that.** A container made from `scratch!` is derived from `scratch` as a view
+is from its place (§7.1):
+
+- it is held by a local, lent, or passed as a `!` argument or a view;
+- it **MUST NOT** be assigned into another place, stored in an aggregate, pushed
+  into a container or passed by value. Each is a compile error, because the
+  callee or the place could keep it;
+- a function returns one **only where its `Scratch` is the receiver**, the first
+  parameter, which is §6.5's rule.
+
+**Stated cost**: a later `scratch!` is a mark on the origin, so it ends the
+containers made before it (§7.1). A frame that needs two at once makes the second
+one something else. Lifting this needs a rule that allocating does not disturb
+what was allocated, and no clause has one. (Authored by repair, Band 6 —
+[#148](https://github.com/ludo-lang/ludo/issues/148).)
 
 **9.8** **`List[T]` keeps one type parameter.** The allocator kind is inferred
 from the constructor and carried invisibly; the type is **not** respelled

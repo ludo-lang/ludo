@@ -1195,10 +1195,11 @@ module
       let
         bindings
           ident buf
-        array-type
-          literal 32
-          named-type
-            ident u8
+        mutable-type
+          array-type
+            literal 32
+            named-type
+              ident u8
         aggregate
           keyed-item
             discard
@@ -1236,10 +1237,11 @@ module
       let
         bindings
           ident edge
-        array-type
-          literal 32
-          named-type
-            ident u8
+        mutable-type
+          array-type
+            literal 32
+            named-type
+              ident u8
         aggregate
           keyed-item
             discard
@@ -1505,6 +1507,7 @@ module
         bindings
           ident elapsed
         named-type
+          root
           ident Seconds
         call
           member seconds

@@ -1859,6 +1859,7 @@ comment -- `format` writes into a buffer the caller owns and returns a view of w
 comment -- wrote; the format string is a literal the compiler checks (ch2 §17.5).
 ident buf
 :
+!
 [
 int 32
 ]
@@ -1926,6 +1927,7 @@ ident vec_utils
 ident EPSILON
 ident edge
 :
+!
 [
 int 32
 ]
@@ -2408,6 +2410,8 @@ comment -- The cursor is `SampleFrames`, and converting it takes the device rate
 comment -- argument so a stale-rate division is unspellable (ch6 §5.2.6, §5.2.7).
 ident elapsed
 :
+$
+.
 ident Seconds
 =
 $
