@@ -1,4 +1,5 @@
-/* The checker, grown band by band (#129's slicing; #143 is band 1).
+/* The checker, built in the six bands of #129, which cover the reference
+   program whole (#143 to #148).
 
    Two passes over the program's modules. The first collects every top-level
    name and resolves every signature, so a body may name a declaration written
@@ -6,10 +7,9 @@
    checks each body against those signatures. A name is looked up in the module
    it is written in, or through a `use` in the module that names (ch4 4, 5).
 
-   A construct no band has checked yet yields LUDO_TYPE_PENDING. PENDING
-   satisfies every check silently and marks its declaration PENDING, so the
-   bands still to come never produce an error here, and an error here is
-   always about a construct this checker claims to understand. */
+   A construct no band covers yields LUDO_TYPE_PENDING. PENDING satisfies every
+   check silently and marks its declaration PENDING, so an error here is always
+   about a construct this checker claims to understand. */
 #include "session.h"
 
 #include <math.h>
@@ -603,15 +603,17 @@ static bool assignable(checker *c, ludo_type_id from, ludo_type_id to) {
 
 /* ---- Names --------------------------------------------------------------- */
 
-/* Prelude identifiers a later band gives meaning to (ch1 2.6-2.9, ch3 9.11,
-   10.3). Naming one is PENDING; naming an unknown identifier is an error. */
-static const char *const later_prelude[] = {
+/* Prelude identifiers (ch1 2.6-2.9, ch3 9.11, 10.3) that mean something only
+   where a rule here looks for them first, as `List` does in a type. Anywhere
+   else, and for one no rule reads, such as `Map`, naming it is PENDING; naming
+   an unknown identifier is an error. */
+static const char *const unread_prelude[] = {
     "Range", "RevRange", "Allocator", "List", "Map", "TextBuf", "Handle", "Iter", "format", "char",
 };
 
-static bool in_later_prelude(const checker *c, ludo_node_id id) {
-    for (size_t i = 0; i < sizeof later_prelude / sizeof later_prelude[0]; i++) {
-        if (named(c, id, later_prelude[i])) {
+static bool in_unread_prelude(const checker *c, ludo_node_id id) {
+    for (size_t i = 0; i < sizeof unread_prelude / sizeof unread_prelude[0]; i++) {
+        if (named(c, id, unread_prelude[i])) {
             return true;
         }
     }
@@ -1476,7 +1478,7 @@ static ludo_type_id resolve_qualified(checker *c, ludo_node_id id, ludo_node_id 
                                       ludo_node_id name, bool args) {
     const ludo_binding *bound = lookup_binding(c, receiver);
     if (bound == NULL) {
-        if (lookup_decl(c, receiver) == 0 && in_later_prelude(c, receiver)) {
+        if (lookup_decl(c, receiver) == 0 && in_unread_prelude(c, receiver)) {
             return pending(c);
         }
         if (token_kind(c, receiver) == LUDO_TOK_IDENT) {
@@ -1566,7 +1568,7 @@ static ludo_type_id resolve_head(checker *c, ludo_node_id id, ludo_node_id head)
     if (prelude != 0) {
         return prelude;
     }
-    if (in_later_prelude(c, head)) {
+    if (in_unread_prelude(c, head)) {
         return pending(c);
     }
     if (find_facade_type(c, "", 0, head) != 0) {
@@ -2162,7 +2164,7 @@ static ludo_type_id check_ident(checker *c, ludo_node_id id, ludo_type_id expect
                id); /* ch3 9.12, ch5 4.5.8 */
         return simple(LUDO_TYPE_INVALID);
     }
-    if (in_later_prelude(c, id)) {
+    if (in_unread_prelude(c, id)) {
         return pending(c);
     }
     report(c, id, "bootstrap:check-unknown-name", "nothing in scope has this name", id);
@@ -2602,7 +2604,7 @@ static ludo_type_id check_mark(checker *c, ludo_node_id id) {
     }
     local *entry = kind_of(c, operand) == LUDO_AST_IDENT ? lookup_local(c, operand) : NULL;
     if (entry == NULL) {
-        return pending(c); /* persist and other roots are later bands' */
+        return pending(c); /* a mark on a call, say: no rule covers it */
     }
     if (entry->constant) {
         report_constant(c, id, operand);
@@ -4047,7 +4049,7 @@ static ludo_type_id check_call(checker *c, ludo_node_id id, ludo_type_id expecte
         if (decl == 0 && lookup_binding(c, callee) == NULL && named(c, callee, "format")) {
             return check_format(c, id, args);
         }
-        if (decl == 0 && in_later_prelude(c, callee)) {
+        if (decl == 0 && in_unread_prelude(c, callee)) {
             return pending(c);
         }
     }

@@ -120,26 +120,10 @@ give way to spec-assigned codes when those exist:
 | `bootstrap:lex-bad-escape` | unsupported escape or invalid scalar escape |
 | `bootstrap:lex-malformed-number` | numeric token has invalid digits or glued-on text |
 
-The checker's codes (#143) follow the same rule, under `bootstrap:check-`:
-`ambiguous-literal`, `ambiguous-none`, `literal-range`, `mismatch`,
-`operator`, `condition`, `arity`, `unknown-name`, `unknown-type`,
-`unknown-variant`, `not-a-type`, `not-a-value`, `not-callable`,
-`generic-value`, `uninferred`, `optional-as-value`, `immutable`,
-`unmarked-mutation`, `not-a-place`, `non-exhaustive`, `missing-return`,
-`not-constant`, `extern-class`, `duplicate` and `no-loop`. Band 2 (#144) adds
-`interface-as-type`, `not-an-interface`, `unsatisfied`, `orphan-impl`,
-`ambiguous-member`, `no-error-set`, `ambiguous-error-set`, `not-an-error-set`,
-`ambiguous-fallible`, `not-fallible`, `rescue-on-optional`, `or-on-fallible`,
-`propagation`, `error-set-mismatch`, `handler-falls-through` and
-`unused-fallible`. The reject corpus (#149) adds `unknown-field`,
-`misplaced-mark`, `discard-value`, `self-inclusion`, `unknown-attribute`,
-`explicit-binding`, `constant-division`, `constant-overflow` and
-`constant-cycle`. Band 3 (#145) adds `untyped-literal`, `explicit-literal`,
-`missing-field`, `literal-item`, `literal-arity`, `fill-arm`, `list-literal`,
-`value-parameter`, `index`, `cast`, `constant-cast`, `align`, `stored-view`,
-`dead-view`, `temporary-view`, `view-return`, `moved`, `move-out`,
-`structural-iteration`, `no-such-method` and `group`. Each message ends in the
-name it is about.
+The checker's codes follow the same rule, under `bootstrap:check-`. Each code and
+message, with its cause and the repair, is a row of
+`.agents/skills/ludo/references/errors.md`, which `tools/check-error-table.py` holds
+to the source. Each message ends in the name it is about.
 `src/frontend/tests/test_check.c` tests a rule and its accept side in memory;
 `src/frontend/tests/reject/` is one program per clause that rejects one, through
 the driver, and its `INDEX` says which clauses those are and how to add a case.

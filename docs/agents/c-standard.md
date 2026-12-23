@@ -23,8 +23,9 @@ exceptions to the *rules* but to where the rules bite:
 
 - **`src/driver/`** owns the filesystem, the terminal and the process (ADR-0020). It may
   call the `printf` family and open files; `frontend/` and `interp/` may not.
-- **Test binaries** (`src/*/tests/`) and `src/test.h` may hold file-scope mutable state and
-  print. They are not library code.
+- **Test binaries** (`src/*/tests/`) and the headers they share, `src/test.h` and
+  `src/test_program.h`, may hold file-scope mutable state and print. They are not
+  library code.
 
 `src/platform/` compiles under the same warning set, in targets of its own (`make
 platform-check`) because it needs SDL3's headers. Those are included with `-isystem`: the

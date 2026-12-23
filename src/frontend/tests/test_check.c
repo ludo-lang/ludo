@@ -168,7 +168,7 @@ static void check_accepts(void) {
     expect("fn g(a: i32, b: i32 = 1) -> i32\n  a + b\nend\nfn f() -> i32\n  g(1)\nend\n", "");
     expect("fn g(a: i32, b: i32 = 1) -> i32\n  a + b\nend\nfn f() -> i32\n  g()\nend\n",
            "bootstrap:check-arity");
-    /* ch2 13.1: a call through a dot may be UFCS, a later band's. */
+    /* ch2 13.1: a call through a dot may be UFCS. */
     expect("fn grow(r: Rock) -> f32\n  r.radius\nend\nfn f(r: Rock) -> f32\n  r.grow()\nend\n", "");
     /* ch1 12.2: each attribute on the declaration it marks. */
     expect("#align(16)\ntype B = struct\n  x: f32 = 0.0\nend\n#vertex\nfn v()\nend\n"
