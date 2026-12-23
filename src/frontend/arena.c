@@ -1,6 +1,6 @@
 /* The one heap-owning component. Every allocation belongs to an arena and
    dies wholesale; returned addresses have max_align_t alignment. */
-#include "arena.h"
+#include "ludo_arena.h"
 
 #include <stdint.h>
 #include <stdlib.h>

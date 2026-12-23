@@ -3,7 +3,7 @@
 #ifndef LUDO_SESSION_H
 #define LUDO_SESSION_H
 
-#include "arena.h"
+#include "ludo_arena.h"
 #include "ludo_frontend.h"
 
 typedef struct parsed_unit {

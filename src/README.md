@@ -197,7 +197,8 @@ is not designed, because no second consumer exists yet to shape it.
 **No globals, no thread-local state, no internal synchronization, and two sessions on
 two threads never interact** — ADR-0020's *no assumed threads* made checkable, and the
 `wasm32` shape it keeps while deferring the target. The public surface is one umbrella
-header per library, a `ludo_` prefix on everything exported, no varargs and no `errno`.
+header per library, beside `ludo_arena.h`, which the frontend, the interpreter and the
+driver all allocate from, a `ludo_` prefix on everything exported, no varargs and no `errno`.
 The C11 subset, the coding standard and the sanitizer CI are
 [#131](https://github.com/ludo-lang/ludo/issues/131)'s, not this.
 
@@ -390,8 +391,9 @@ its forms, so the reference program is an entry file, `hud.ludo` and the two fil
 - **`driver/load.c` finds the files, and `frontend/modules.c` decides what they mean.**
   The loader scans `libs/` beside the entry file (ch4 §8.1), follows each path
   reference, parses everything, and calls `ludo_session_supply` once, before anything
-  is checked. The mapping it hands over holds no path and no name: directories are
-  indices, and a path reference is the `use` node that wrote it. The frontend reads
+  is checked. The mapping it hands over holds no path: directories are indices, a path
+  reference is the `use` node that wrote it, and each file comes with the name a `use`
+  would bind, which only diagnostics quote. The frontend reads
   each claim from the `library` line itself, and refuses a mapping with two claims on
   one name (ch4 §7.4). `check` and `coverage` load the same way.
 - **A file that is not there is left out of the mapping**, and the frontend reports it

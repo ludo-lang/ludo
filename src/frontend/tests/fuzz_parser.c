@@ -3,7 +3,7 @@
    The checker then runs over whatever tree recovery produced (#143): it must
    terminate, keep its diagnostics inside the source, and never index a node,
    a type or an instance it did not mint. */
-#include "../arena.h"
+#include "ludo_arena.h"
 #include "ludo_frontend.h"
 
 #include <stdint.h>

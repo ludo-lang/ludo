@@ -2307,6 +2307,20 @@ static const struct {
     {"bootstrap:check-extern-path", "extern storage save = \"a\"\n"},
 };
 
+/* A file's name is the caller's: with no mapping to say what the module is
+   called, it is quoted whole and not read as a path. */
+static void check_module_name(void) {
+    ludo_session *session = NULL;
+    const ludo_parsed_file *file = NULL;
+    const ludo_checked_program *checked = NULL;
+    LUDO_CHECK(ludo_session_create(&session) == LUDO_FRONTEND_OK);
+    LUDO_CHECK(ludo_parse_file(session, "a.b/c.d", "return\n", 7, &file) == LUDO_FRONTEND_OK);
+    LUDO_CHECK(ludo_check_program(session, file, &checked) == LUDO_FRONTEND_OK);
+    LUDO_CHECK(checked != NULL && checked->diagnostic_count == 1 &&
+               strcmp(checked->diagnostics[0].entity, "a.b/c.d") == 0);
+    ludo_session_destroy(session);
+}
+
 static void check_band5(void) {
     for (size_t i = 0; i < sizeof band5_cases / sizeof band5_cases[0]; i++) {
         expect_whole(band5_cases[i].source, band5_cases[i].code);
@@ -2696,6 +2710,7 @@ LUDO_TEST_MAIN({
     check_accepts();
     check_supply();
     check_modules();
+    check_module_name();
     check_band5();
     check_band6();
 })

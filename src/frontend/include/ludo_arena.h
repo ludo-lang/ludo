@@ -3,6 +3,9 @@
 
 #include <stddef.h>
 
+/* Memory given back all at once (#130), for the libraries and their driver
+   alike: this is the one place that calls malloc. A zeroed arena is an empty
+   one, and an allocation that has no room is NULL. */
 typedef struct ludo_arena_block ludo_arena_block;
 typedef struct ludo_arena {
     ludo_arena_block *head;

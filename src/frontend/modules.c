@@ -40,7 +40,8 @@ static bool in_range(const ludo_session *session, const ludo_module_mapping *m) 
         }
     }
     for (size_t i = 0; i < m->file_count; i++) {
-        if (m->directory_of[i] > m->directory_count) {
+        if (m->directory_of[i] > m->directory_count ||
+            (m->module_names != NULL && m->module_names[i] == NULL)) {
             return false;
         }
     }

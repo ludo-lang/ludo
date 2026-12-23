@@ -224,10 +224,11 @@ ludo_frontend_status ludo_parse_file(ludo_session *session, const char *name, co
    The caller parses every file the program may reach, then says where each one
    sits and what each path reference names, before anything is checked (ch4
    7.1). The library holds nothing it could open and never sees a path: a
-   directory is an index, and a path reference is the node that wrote it.
+   directory is an index, a path reference is the node that wrote it, and a
+   file's stem, which only a path has, comes as a name.
 
    What a directory claims is read from its files' own `library` lines, so the
-   caller supplies no names and decides no rule. */
+   caller decides no rule. */
 typedef struct ludo_directory {
     size_t parent; /* 1 + the nearest enclosing directory supplied, or 0 */
     bool in_libs;  /* reachable by name, if one of its files claims one (ch4 8.2) */
@@ -252,6 +253,9 @@ typedef struct ludo_module_mapping {
     const ludo_directory *directories;
     size_t directory_count;
     const size_t *directory_of; /* by source id - 1: 1 + the file's directory */
+    /* By source id - 1: what a diagnostic calls the module (ch7 7.1), as a
+       `use` would bind it. NULL: each file's name, as ludo_parse_file had it. */
+    const char *const *module_names;
     size_t file_count;
     const ludo_path_target *paths;
     size_t path_count;

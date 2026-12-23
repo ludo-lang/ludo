@@ -7,7 +7,7 @@
    Memory is one arena for the interpreter's life. Aggregates are copied when
    a value is read out of a place, so a value never aliases a place; a view
    aliases what it reads, which is what a view is (ch3 6). */
-#include "frontend/arena.h"
+#include "ludo_arena.h"
 #include "ludo_interp.h"
 #include "text.h"
 

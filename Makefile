@@ -34,7 +34,7 @@ INTERP_SRC = src/interp/interp.c src/interp/stub_host.c src/interp/eval.c src/in
              src/interp/coverage.c
 DRIVER_SRC = src/driver/main.c src/driver/load.c
 
-FRONTEND_HEADERS = $(wildcard src/frontend/include/*.h) src/frontend/arena.h src/frontend/session.h
+FRONTEND_HEADERS = $(wildcard src/frontend/include/*.h) src/frontend/session.h
 HEADERS = $(FRONTEND_HEADERS) $(wildcard src/interp/include/*.h) src/interp/text.h src/test.h src/test_program.h
 
 LIB_SRC = $(FRONTEND_SRC) $(INTERP_SRC)

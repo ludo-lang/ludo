@@ -138,6 +138,21 @@ static const char *join(ludo_arena *arena, const char *base, const char *rest, s
     return out;
 }
 
+/* The file's name with no directory and no extension, which is what a `use`
+   binds it as (ch4 3.4). */
+static const char *stem_of(ludo_arena *arena, const char *path) {
+    const char *slash = strrchr(path, '/');
+    const char *name = slash != NULL ? slash + 1 : path;
+    const char *dot = strrchr(name, '.');
+    size_t length = dot != NULL ? (size_t)(dot - name) : strlen(name);
+    char *out = ludo_arena_alloc(arena, length + 1);
+    if (out != NULL) {
+        memcpy(out, name, length);
+        out[length] = '\0';
+    }
+    return out;
+}
+
 static const char *parent_of(ludo_arena *arena, const char *path) {
     return join(arena, path, "..", 2);
 }
@@ -425,7 +440,8 @@ static load_status supply(loader *l) {
         ludo_arena_alloc(&program->arena, (l->folder_count + 1) * sizeof *directories);
     size_t *directory_of =
         ludo_arena_alloc(&program->arena, (l->source_count + 1) * sizeof *directory_of);
-    if (directories == NULL || directory_of == NULL) {
+    const char **names = ludo_arena_alloc(&program->arena, (l->source_count + 1) * sizeof *names);
+    if (directories == NULL || directory_of == NULL || names == NULL) {
         return exhausted(l);
     }
     for (size_t i = 0; i < l->folder_count; i++) {
@@ -441,10 +457,15 @@ static load_status supply(loader *l) {
     }
     for (size_t i = 0; i < l->source_count; i++) {
         directory_of[i] = (size_t)(find_folder(l, l->sources[i].directory) - l->folders) + 1;
+        names[i] = stem_of(&program->arena, l->sources[i].path);
+        if (names[i] == NULL) {
+            return exhausted(l);
+        }
     }
     ludo_module_mapping mapping = {.directories = directories,
                                    .directory_count = l->folder_count,
                                    .directory_of = directory_of,
+                                   .module_names = names,
                                    .file_count = l->source_count,
                                    .paths = l->paths,
                                    .path_count = l->path_count,

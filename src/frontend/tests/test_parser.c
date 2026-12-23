@@ -1,4 +1,4 @@
-#include "../arena.h"
+#include "ludo_arena.h"
 #include "ludo_frontend.h"
 #include "test.h"
 

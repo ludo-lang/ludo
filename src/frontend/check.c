@@ -327,14 +327,14 @@ static void report_text(checker *c, ludo_node_id at_node, const char *code, cons
                           .entity = entity_length != 0 ? name : NULL};
 }
 
-/* The module's name, as a `use` binds it: its file's stem (ch4 3.4). */
-static const char *module_name(const ludo_module *module, size_t *length) {
-    const char *name = module->file->name;
-    for (const char *it = name; *it != '\0'; it++) {
-        name = *it == '/' ? it + 1 : name;
-    }
-    const char *dot = strrchr(name, '.');
-    *length = dot != NULL ? (size_t)(dot - name) : strlen(name);
+/* What the mapping calls the module, or its file's name where it says nothing:
+   a name is the caller's, and never read for a path. */
+static const char *module_name(const checker *c, const ludo_module *module, size_t *length) {
+    const ludo_module_mapping *m = &c->session->mapping;
+    size_t file = module->file->id - 1;
+    const char *name = m->module_names != NULL && file < m->file_count ? m->module_names[file]
+                                                                       : module->file->name;
+    *length = strlen(name);
     return name;
 }
 
@@ -355,7 +355,7 @@ static void report(checker *c, ludo_node_id at_node, const char *code, const cha
         token_kind(c, entity) == LUDO_TOK_IDENT ? text_of(c, entity, &entity_length) : "";
     const ludo_module *module = ludo_program_module(c->program, at_node);
     if (entity_length == 0 && module != NULL) {
-        name = module_name(module, &entity_length);
+        name = module_name(c, module, &entity_length);
     }
     report_text(c, at_node, code, message, text, length, name, entity_length);
 }
@@ -6328,7 +6328,7 @@ static void check_imported_item(checker *c, ludo_node_id id) {
         return;
     }
     size_t length = 0;
-    const char *name = module_name(ludo_program_module(c->program, id), &length);
+    const char *name = module_name(c, ludo_program_module(c->program, id), &length);
     report_text(c, id, "bootstrap:check-module-statement",
                 "a module that is used never runs, so it holds no statement", name, length, name,
                 length);

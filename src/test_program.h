@@ -22,6 +22,8 @@ typedef struct test_program {
     const ludo_parsed_file *files[TEST_PROGRAM_ROOM];
     ludo_directory directories[TEST_PROGRAM_ROOM];
     size_t directory_of[TEST_PROGRAM_ROOM];
+    char names[TEST_PROGRAM_ROOM][TEST_PATH_ROOM];
+    const char *module_names[TEST_PROGRAM_ROOM];
     ludo_path_target paths[TEST_PROGRAM_ROOM];
     ludo_module_mapping mapping;
 } test_program;
@@ -65,6 +67,20 @@ static void test_directories(const test_file *files, size_t count, test_program 
     out->mapping.directory_count = known;
 }
 
+/* What a `use` of the path would bind (ch4 3.4). */
+static bool test_stem(const char *path, char *out) {
+    const char *slash = strrchr(path, '/');
+    const char *name = slash != NULL ? slash + 1 : path;
+    const char *dot = strrchr(name, '.');
+    size_t length = dot != NULL ? (size_t)(dot - name) : strlen(name);
+    if (length >= TEST_PATH_ROOM) {
+        return false;
+    }
+    memcpy(out, name, length);
+    out[length] = '\0';
+    return true;
+}
+
 /* The path a reference written in `from` names, or false if it has no room. */
 static bool test_join(const char *from, const char *key, size_t length, char *out) {
     size_t used = test_directory_length(from);
@@ -103,9 +119,11 @@ static bool test_program_parse(ludo_session *session, const test_file *files, si
     for (size_t i = 0; i < count; i++) {
         size_t length = files[i].length != 0 ? files[i].length : strlen(files[i].source);
         if (ludo_parse_file(session, files[i].path, files[i].source, length, &out->files[i]) !=
-            LUDO_FRONTEND_OK) {
+                LUDO_FRONTEND_OK ||
+            !test_stem(files[i].path, out->names[i])) {
             return false;
         }
+        out->module_names[i] = out->names[i];
     }
     test_directories(files, count, out);
     size_t paths = 0;
@@ -136,6 +154,7 @@ static bool test_program_parse(ludo_session *session, const test_file *files, si
     out->mapping.directories = out->directories;
     out->mapping.directory_of = out->directory_of;
     out->mapping.file_count = count;
+    out->mapping.module_names = out->module_names;
     out->mapping.paths = out->paths;
     out->mapping.path_count = paths;
     return true;

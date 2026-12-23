@@ -3,7 +3,7 @@
 #ifndef LUDO_DRIVER_LOAD_H
 #define LUDO_DRIVER_LOAD_H
 
-#include "frontend/arena.h"
+#include "ludo_arena.h"
 #include "ludo_frontend.h"
 
 typedef enum load_status {
