@@ -492,6 +492,21 @@ Still pending, because the program has none: comparing text, voices or colours, 
 facade's enum, the pairwise loop, a descriptor literal in an `#explicit` module, and the
 facade calls the program does not make.
 
+**The review of the six bands** ([#129](https://github.com/ludo-lang/ludo/issues/129))
+closed what probing found the checker accepting:
+
+- **What a value wraps, it moves** (ch3 §3.1.2): `consume` in `check.c` looks through
+  `some(…)`, `or`, `rescue` and groups, and the values of a `return` move in order.
+- **A call is judged whole** (ch3 §7.3.1). Moves, loans and kills are events in the list
+  that already replayed a loop, so a view is checked against what the later arguments do,
+  and a loop's next turn against a view the last one took.
+- **A generic is judged by its signature** (ch3 §6.3.3), and a view does not leave through a
+  `!` parameter (§7.1.3).
+
+Two holes stay open because each needs a decision, with a program for each in
+[`coverage/03-memory.md`](../docs/spec/coverage/03-memory.md) §5.2: a generic body may copy
+a `T` that is a container, and a function type does not say which parameters are marked.
+
 ## The programs the compiler must refuse are a corpus
 
 [#149](https://github.com/ludo-lang/ludo/issues/149). The reference program proves what the
