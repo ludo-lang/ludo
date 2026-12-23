@@ -292,7 +292,7 @@ static void run_band1(ludo_interp *in) {
     LUDO_CHECK(result.kind == LUDO_VALUE_HANDLE && result.as.handle == 3u);
 
     /* A later band's declaration is refused, not guessed at. */
-    LUDO_CHECK(ludo_interp_call(in, "spawn", &view, 1, &result) == LUDO_INTERP_UNCHECKED);
+    LUDO_CHECK(ludo_interp_call(in, "tick", &view, 1, &result) == LUDO_INTERP_UNCHECKED);
 }
 
 /* ---- Band 2 (#144): interfaces, bounded generics and the failure line ---- */
@@ -375,6 +375,375 @@ static void run_band2(ludo_interp *in, ludo_type_id rock) {
     LUDO_CHECK(failed_with(&result, 0));
     LUDO_CHECK(ludo_interp_call(in, "total", &three, 1, &result) == LUDO_INTERP_OK);
     LUDO_CHECK(succeeded_with(&result, 3u));
+}
+
+/* ---- Band 3 (#145): memory, views and container operations ---------------- */
+
+/* Lines 281-467. Again nothing in the program calls them yet. */
+static const char *const band3_declarations[] = {
+    "Bounds",    "Field", "Tracker", "unit_bounds", "cell_of", "integrate", "integrate_live",
+    "positions", "spawn", "despawn", "cull",        "compact", "extremes",
+};
+
+static float component(const ludo_value *vector, size_t index) {
+    return vector->kind == LUDO_VALUE_AGGREGATE && index < vector->count
+               ? as_f32(&vector->items[index])
+               : -1.0f;
+}
+
+static ludo_value usize_value(uint64_t n) {
+    return (ludo_value){
+        .kind = LUDO_VALUE_INT, .type = LUDO_TYPE_ID_OF(LUDO_TYPE_USIZE), .as.bits = n};
+}
+
+/* The source text of the node a fault names. */
+static bool blames(const ludo_interp *in, const ludo_parsed_file *file, const char *source,
+                   const char *text) {
+    ludo_node_id node = ludo_interp_fault_node(in);
+    ludo_span span = file->ast.nodes[node].span;
+    return node != 0 && span.length == strlen(text) &&
+           memcmp(source + span.offset, text, span.length) == 0;
+}
+
+static ludo_value radii_list(ludo_interp *in, const float *radii, size_t count) {
+    ludo_value rocks[8];
+    ludo_value list = {0};
+    for (size_t i = 0; i < count; i++) {
+        rocks[i] = rock_at(in, (float)i, 0.0f, radii[i], false);
+    }
+    LUDO_CHECK(ludo_interp_make_list(in, rocks, count, &list) == LUDO_INTERP_OK);
+    return list;
+}
+
+static void run_band3(ludo_interp *in, const ludo_parsed_file *file, const char *source) {
+    ludo_value result = {0};
+    ludo_value args[4];
+
+    LUDO_CHECK(ludo_interp_call(in, "unit_bounds", NULL, 0, &result) == LUDO_INTERP_OK);
+    LUDO_CHECK(result.count == 2 && component(&result.items[0], 0) == 0.0f &&
+               component(&result.items[1], 1) == 1.0f);
+
+    /* ch2 2.9.2: toward zero, on both sides of it. */
+    args[0] = ludo_value_vec2(in, 17.0f, -17.0f);
+    args[1] = ludo_value_f32(8.0f);
+    LUDO_CHECK(ludo_interp_call(in, "cell_of", args, 2, &result) == LUDO_INTERP_OK);
+    LUDO_CHECK(result.count == 2 && result.type == LUDO_TYPE_ID_OF(LUDO_TYPE_IVEC2) &&
+               result.items[0].as.bits == 2u && (int64_t)result.items[1].as.bits == -2);
+
+    /* ch3 5.10: the two fill arms, MAX_ROCKS items each. */
+    ludo_value field = {0};
+    LUDO_CHECK(ludo_interp_make_struct(in, "Field", NULL, NULL, 0, &field) == LUDO_INTERP_OK);
+    LUDO_CHECK(field.count == 3 && field.items[0].count == 64 && field.items[1].count == 64 &&
+               component(&field.items[0].items[63], 0) == 0.0f && field.items[2].as.bits == 0u);
+
+    /* spawn: the append, and the view it takes again counts it. */
+    args[0] = ludo_value_ref(&field);
+    for (size_t i = 0; i < 3; i++) {
+        args[1] = ludo_value_vec2(in, (float)i, 5.0f);
+        LUDO_CHECK(ludo_interp_call(in, "spawn", args, 2, &result) == LUDO_INTERP_OK);
+        LUDO_CHECK(result.kind == LUDO_VALUE_INT && result.as.bits == i + 1);
+    }
+    LUDO_CHECK(component(&field.items[0].items[2], 0) == 2.0f);
+
+    /* ch3 6.5: the returned view is the caller's own storage, not a copy. */
+    LUDO_CHECK(ludo_interp_call(in, "positions", &field, 1, &result) == LUDO_INTERP_OK);
+    LUDO_CHECK(result.kind == LUDO_VALUE_VIEW && result.count == 3 &&
+               result.items == field.items[0].items);
+
+    /* ch3 6.1, 6.12: the writable sub-view moves the live rocks and no other. */
+    for (size_t i = 0; i < 4; i++) {
+        field.items[1].items[i] = ludo_value_vec2(in, 2.0f, 4.0f);
+    }
+    args[0] = ludo_value_ref(&field.items[0]);
+    args[1] = field.items[1];
+    args[2] = usize_value(3);
+    args[3] = ludo_value_f32(0.5f);
+    LUDO_CHECK(ludo_interp_call(in, "integrate_live", args, 4, &result) == LUDO_INTERP_OK);
+    LUDO_CHECK(component(&field.items[0].items[0], 0) == 1.0f &&
+               component(&field.items[0].items[2], 1) == 7.0f &&
+               component(&field.items[0].items[3], 0) == 0.0f);
+    /* ch3 6.11: one past the length faults, and names the slice. */
+    args[2] = usize_value(65);
+    LUDO_CHECK(ludo_interp_call(in, "integrate_live", args, 4, &result) == LUDO_INTERP_FAULT);
+    LUDO_CHECK(ludo_interp_fault(in) == LUDO_FAULT_OUT_OF_BOUNDS);
+    LUDO_CHECK(blames(in, file, source, "pos![0..<live]"));
+
+    /* despawn: the last live rock fills the hole, and the assert is the
+       caller's bug, with its condition and message (ch5 6.5.1). */
+    args[0] = ludo_value_ref(&field);
+    args[1] = usize_value(0);
+    LUDO_CHECK(ludo_interp_call(in, "despawn", args, 2, &result) == LUDO_INTERP_OK);
+    LUDO_CHECK(field.items[2].as.bits == 2u && component(&field.items[0].items[0], 0) == 3.0f);
+    args[1] = usize_value(2);
+    LUDO_CHECK(ludo_interp_call(in, "despawn", args, 2, &result) == LUDO_INTERP_FAULT);
+    LUDO_CHECK(ludo_interp_fault(in) == LUDO_FAULT_ASSERT);
+    LUDO_CHECK(blames(in, file, source, "i < f.live"));
+    ludo_node_id message = ludo_interp_fault_message(in);
+    LUDO_CHECK(message != 0 && file->ast.nodes[message].kind == LUDO_AST_LITERAL);
+    LUDO_CHECK(field.items[2].as.bits == 2u);
+
+    /* extremes: a group, taken apart by nothing here, from either return. */
+    LUDO_CHECK(ludo_interp_call(in, "extremes", &field, 1, &result) == LUDO_INTERP_OK);
+    LUDO_CHECK(result.count == 2 && component(&result.items[1], 0) == 1.0f);
+    field.items[2] = usize_value(0);
+    LUDO_CHECK(ludo_interp_call(in, "extremes", &field, 1, &result) == LUDO_INTERP_OK);
+    LUDO_CHECK(result.count == 2 && component(&result.items[0], 0) == 0.0f);
+
+    /* A full field is a panic, and writes nothing. */
+    field.items[2] = usize_value(64);
+    args[1] = ludo_value_vec2(in, 9.0f, 9.0f);
+    LUDO_CHECK(ludo_interp_call(in, "spawn", args, 2, &result) == LUDO_INTERP_FAULT);
+    LUDO_CHECK(ludo_interp_fault(in) == LUDO_FAULT_PANIC && ludo_interp_fault_message(in) != 0);
+    LUDO_CHECK(field.items[2].as.bits == 64u);
+
+    /* The descending cull. The last rock is dead and lands in slot 1, which an
+       ascending cursor would have passed (ch3 12.2.1). */
+    static const float dying[] = {3.0f, 0.0f, 5.0f, -1.0f, 0.0f};
+    ludo_value list = radii_list(in, dying, 5);
+    args[0] = ludo_value_ref(&list);
+    LUDO_CHECK(ludo_interp_call(in, "cull", args, 1, &result) == LUDO_INTERP_OK);
+    LUDO_CHECK(list.count == 2 && as_f32(&list.items[0].items[2]) == 3.0f &&
+               as_f32(&list.items[1].items[2]) == 5.0f);
+
+    /* The order-preserving one, and truncate at the length cuts nothing. */
+    static const float mixed[] = {0.0f, 1.0f, 0.0f, 2.0f, 3.0f};
+    list = radii_list(in, mixed, 5);
+    LUDO_CHECK(ludo_interp_call(in, "compact", args, 1, &result) == LUDO_INTERP_OK);
+    LUDO_CHECK(list.count == 3 && as_f32(&list.items[0].items[2]) == 1.0f &&
+               as_f32(&list.items[2].items[2]) == 3.0f);
+    LUDO_CHECK(ludo_interp_call(in, "compact", args, 1, &result) == LUDO_INTERP_OK);
+    LUDO_CHECK(list.count == 3);
+}
+
+/* The rules reference.ludo cannot witness, because it never breaks one or
+   never reads the answer: each program's t() says whether the rule held, or
+   faults. */
+typedef struct behaviour {
+    ludo_fault fault; /* NONE: t() returns true */
+    const char *source;
+} behaviour;
+
+static const behaviour behaviours[] = {
+    /* ch2 2.9.1-2.9.4 */
+    {LUDO_FAULT_NONE, "fn t() -> bool\n"
+                      "  a: i32 = 300\n"
+                      "  b: i32 = -1\n"
+                      "  c: i32 = 200\n"
+                      "  d: u32 = 4294967295\n"
+                      "  _ = $.vec2(0.0, 0.0)\n"
+                      "  return false unless a as u8 == 44\n"
+                      "  return false unless b as u8 == 255\n"
+                      "  return false unless c as i8 == -56\n"
+                      "  return false unless d as i32 == -1\n"
+                      "  return false unless b as i64 == -1\n"
+                      "  b as u64 == 18446744073709551615\n"
+                      "end\n"},
+    {LUDO_FAULT_NONE, "fn t() -> bool\n"
+                      "  big: f64 = 1e300\n"
+                      "  low: f32 = -2.75\n"
+                      "  zero: f64 = 0.0\n"
+                      "  nan := zero / zero\n"
+                      "  odd: i32 = 16777217\n"
+                      "  return false unless big as i32 == 2147483647\n"
+                      "  return false unless (-big) as i32 + 1 == -2147483647\n"
+                      "  return false unless big as u64 == 18446744073709551615\n"
+                      "  return false unless low as i32 == -2\n"
+                      "  return false unless low as u8 == 0\n"
+                      "  return false unless nan as i32 == 0\n"
+                      "  return false unless odd as f32 == 16777216.0\n"
+                      "  big as f32 > 1e38\n"
+                      "end\n"},
+    /* ch3 5.10.5: the fill is evaluated once, after the items, even for none. */
+    {LUDO_FAULT_NONE, "fn next(n: ![1]i32) -> i32\n"
+                      "  n![0] += 1\n"
+                      "  n[0]\n"
+                      "end\n"
+                      "fn t() -> bool\n"
+                      "  n: ![1]i32 = { 0 }\n"
+                      "  a: [4]i32 = { next(n!), [_] = next(n!) }\n"
+                      "  b: [1]i32 = { 0, [_] = next(n!) }\n"
+                      "  return false unless a[0] == 1 and a[1] == 2 and a[3] == 2\n"
+                      "  n[0] == 3 and b[0] == 0\n"
+                      "end\n"},
+    /* An array is a value; a view is a window on one. */
+    {LUDO_FAULT_NONE, "fn t() -> bool\n"
+                      "  a: ![3]i32 = { 1, 2, 3 }\n"
+                      "  b := a\n"
+                      "  v := a[1..<3]\n"
+                      "  a![1] = 9\n"
+                      "  w := a[1..<3]\n"
+                      "  _ = b\n"
+                      "  b[1] == 2 and w[0] == 9\n"
+                      "end\n"},
+    {LUDO_FAULT_NONE, "fn t() -> bool\n"
+                      "  a: ![4]i32 = { 1, 2, 3, 4 }\n"
+                      "  v := a![1..<4]\n"
+                      "  w := v[1..<3]\n"
+                      "  v![1] = 7\n"
+                      "  w.len == 2 and w[0] == 7 and w[1] == 4\n"
+                      "end\n"},
+    /* ch3 12.3: both directions, and an inverted range has no turns. */
+    {LUDO_FAULT_NONE, "fn t() -> bool\n"
+                      "  s: i32 = 0\n"
+                      "  lo: i32 = -2\n"
+                      "  hi: i32 = 3\n"
+                      "  for i in hi>..lo do\n"
+                      "    s = s * 10 + i\n"
+                      "  end\n"
+                      "  for i in hi..<lo do\n"
+                      "    s = 0\n"
+                      "    _ = i\n"
+                      "  end\n"
+                      "  s == 20988\n"
+                      "end\n"},
+    {LUDO_FAULT_NONE, "fn t() -> bool\n"
+                      "  s: i32 = 0\n"
+                      "  a: [3]i32 = { 1, 2, 3 }\n"
+                      "  for x in a do\n"
+                      "    s = s * 10 + x\n"
+                      "  end\n"
+                      "  s == 123\n"
+                      "end\n"},
+    /* ch3 14: destructured, and handed on whole. */
+    {LUDO_FAULT_NONE, "fn two(n: i32) -> i32, ?i32\n"
+                      "  return n, n + 1\n"
+                      "end\n"
+                      "fn again() -> i32, ?i32\n"
+                      "  return two(4)\n"
+                      "end\n"
+                      "fn t() -> bool\n"
+                      "  a, b := again()\n"
+                      "  _, c := two(1)\n"
+                      "  a == 4 and (b or 0) == 5 and (c or 0) == 2\n"
+                      "end\n"},
+    /* ch1 5.3: a default is evaluated where the literal omits it. */
+    {LUDO_FAULT_NONE, "const N: usize = 2\n"
+                      "type T = struct\n"
+                      "  a: ?i32 = 7\n"
+                      "  b: [N + 1]u8 = { [_] = 1 }\n"
+                      "end\n"
+                      "fn mk() -> ?T\n"
+                      "  { a = none }\n"
+                      "end\n"
+                      "fn t() -> bool\n"
+                      "  x := mk()\n"
+                      "  y: T = {}\n"
+                      "  n := x?.b.len or 0\n"
+                      "  n == 3 and (y.a or 0) == 7 and y.b[2] == 1\n"
+                      "end\n"},
+    /* ch3 6.11, 6.11.1 */
+    {LUDO_FAULT_NONE, "fn t() -> bool\n"
+                      "  a: [2]i32 = { 1, 2 }\n"
+                      "  v := a[2..<2]\n"
+                      "  v.len == 0\n"
+                      "end\n"},
+    {LUDO_FAULT_OUT_OF_BOUNDS, "fn t() -> bool\n"
+                               "  a: [2]i32 = { 1, 2 }\n"
+                               "  i := a.len\n"
+                               "  a[i] == 0\n"
+                               "end\n"},
+    {LUDO_FAULT_OUT_OF_BOUNDS, "fn t() -> bool\n"
+                               "  a: [2]i32 = { 1, 2 }\n"
+                               "  v := a[2..<1]\n"
+                               "  v.len == 0\n"
+                               "end\n"},
+    {LUDO_FAULT_OUT_OF_BOUNDS, "fn t() -> bool\n"
+                               "  a: ![2]i32 = { 1, 2 }\n"
+                               "  v := a![0..<1]\n"
+                               "  v![1] = 3\n"
+                               "  true\n"
+                               "end\n"},
+    {LUDO_FAULT_PANIC, "fn t() -> bool\n"
+                       "  $.panic(\"no\")\n"
+                       "end\n"},
+};
+
+/* The programs above, and the two List methods' edges through a caller's list. */
+static void check_behaviours(void) {
+    static const char list_source[] = "fn cut(xs: !List[i32], n: usize)\n"
+                                      "  xs!.truncate(n)\n"
+                                      "end\n"
+                                      "fn drop(xs: !List[i32], i: usize) -> i32\n"
+                                      "  xs!.swap_remove(i)\n"
+                                      "end\n"
+                                      "fn sum(xs: []i32) -> i32\n"
+                                      "  s: i32 = 0\n"
+                                      "  for x in xs do\n"
+                                      "    s += x\n"
+                                      "  end\n"
+                                      "  s\n"
+                                      "end\n"
+                                      "fn later(xs: !List[i32])\n"
+                                      "  for x in xs! do\n"
+                                      "  end\n"
+                                      "end\n"
+                                      "fn t(xs: List[i32]) -> bool\n"
+                                      "  ys := xs\n"
+                                      "  sum(ys) == 6\n"
+                                      "end\n";
+    size_t count = sizeof behaviours / sizeof behaviours[0];
+    for (size_t i = 0; i <= count; i++) {
+        const char *source = i < count ? behaviours[i].source : list_source;
+        ludo_session *session = NULL;
+        const ludo_parsed_file *file = NULL;
+        const ludo_checked_file *checked = NULL;
+        ludo_stub_state state;
+        ludo_host host;
+        ludo_host_constants constants;
+        ludo_interp *in = NULL;
+        ludo_value result = {0};
+        LUDO_CHECK(ludo_session_create(&session) == LUDO_FRONTEND_OK);
+        LUDO_CHECK(ludo_parse_file(session, "t.ludo", source, strlen(source), &file) ==
+                   LUDO_FRONTEND_OK);
+        LUDO_CHECK(ludo_check_file(session, file, &checked) == LUDO_FRONTEND_OK);
+        LUDO_CHECK(file->diagnostic_count == 0 && checked->diagnostic_count == 0);
+        ludo_stub_host(&state, &host, &ludo_stub_answers_quiet);
+        ludo_stub_constants(&constants);
+        LUDO_CHECK(ludo_interp_create(checked, &host, &constants, &in) == LUDO_INTERP_OK);
+        if (in != NULL && i < count) {
+            ludo_interp_status status = ludo_interp_call(in, "t", NULL, 0, &result);
+            bool held =
+                behaviours[i].fault == LUDO_FAULT_NONE
+                    ? status == LUDO_INTERP_OK && result.as.boolean
+                    : status == LUDO_INTERP_FAULT && ludo_interp_fault(in) == behaviours[i].fault;
+            LUDO_CHECK(held);
+            if (!held) {
+                (void)fprintf(stderr, "status %d, fault %d for:\n%s\n", (int)status,
+                              (int)ludo_interp_fault(in), source);
+            }
+        } else if (in != NULL) {
+            ludo_value ints[3];
+            ludo_value list = {0};
+            ludo_value args[2];
+            for (size_t k = 0; k < 3; k++) {
+                ints[k] = (ludo_value){.kind = LUDO_VALUE_INT,
+                                       .type = LUDO_TYPE_ID_OF(LUDO_TYPE_I32),
+                                       .as.bits = k + 1};
+            }
+            LUDO_CHECK(ludo_interp_make_list(in, ints, 3, &list) == LUDO_INTERP_OK);
+            LUDO_CHECK(ludo_interp_call(in, "t", &list, 1, &result) == LUDO_INTERP_OK &&
+                       result.as.boolean);
+            args[0] = ludo_value_ref(&list);
+            /* ch3 11.13.5: a bound past the end cuts nothing. */
+            args[1] = usize_value(9);
+            LUDO_CHECK(ludo_interp_call(in, "cut", args, 2, &result) == LUDO_INTERP_OK);
+            LUDO_CHECK(list.count == 3);
+            /* ch3 11.13.3: an index past the end is a fault. */
+            args[1] = usize_value(3);
+            LUDO_CHECK(ludo_interp_call(in, "drop", args, 2, &result) == LUDO_INTERP_FAULT);
+            LUDO_CHECK(ludo_interp_fault(in) == LUDO_FAULT_OUT_OF_BOUNDS && list.count == 3);
+            args[1] = usize_value(0);
+            LUDO_CHECK(ludo_interp_call(in, "drop", args, 2, &result) == LUDO_INTERP_OK);
+            LUDO_CHECK(result.as.bits == 1u && list.count == 2 && list.items[0].as.bits == 3u);
+            args[1] = usize_value(1);
+            LUDO_CHECK(ludo_interp_call(in, "drop", args, 2, &result) == LUDO_INTERP_OK);
+            LUDO_CHECK(result.as.bits == 2u && list.count == 1);
+            /* A PENDING function is refused, not guessed at. */
+            LUDO_CHECK(ludo_interp_call(in, "later", args, 1, &result) == LUDO_INTERP_UNCHECKED);
+        }
+        ludo_interp_destroy(in);
+        ludo_session_destroy(session);
+    }
 }
 
 /* The exempt list the report reads (#139), so the band tests and the report
@@ -509,6 +878,11 @@ static void check_bands(void) {
         ludo_node_id decl = ludo_checked_lookup(checked, name, strlen(name));
         LUDO_CHECK(decl != 0 && checked->facts[decl].state == LUDO_CHECK_CHECKED);
     }
+    for (size_t i = 0; i < sizeof band3_declarations / sizeof band3_declarations[0]; i++) {
+        const char *name = band3_declarations[i];
+        ludo_node_id decl = ludo_checked_lookup(checked, name, strlen(name));
+        LUDO_CHECK(decl != 0 && checked->facts[decl].state == LUDO_CHECK_CHECKED);
+    }
     /* impl Rock: Ranked[Rock], discharged by rank. */
     ludo_node_id rank_decl = ludo_checked_lookup(checked, "rank", 4);
     LUDO_CHECK(checked->impl_count == 1);
@@ -544,6 +918,7 @@ static void check_bands(void) {
         }
         run_band1(in);
         run_band2(in, checked->facts[rock_decl].type);
+        run_band3(in, file, source);
         /* The frame is band 6's (#148): the headless run's loop calls it and
            is refused, rather than running an unchecked body. */
         LUDO_CHECK(ludo_interp_frame(in, ludo_stub_frame(&state)) == LUDO_INTERP_UNCHECKED);
@@ -557,12 +932,14 @@ static void check_bands(void) {
     ludo_coverage_exempt exempt;
     static ludo_node_id stack[1u << 16];
     LUDO_CHECK(load_exempt(&exempt));
-    static const char *const *const bands[] = {band1_declarations, band2_declarations};
+    static const char *const *const bands[] = {band1_declarations, band2_declarations,
+                                               band3_declarations};
     static const size_t band_sizes[] = {
         sizeof band1_declarations / sizeof band1_declarations[0],
         sizeof band2_declarations / sizeof band2_declarations[0],
+        sizeof band3_declarations / sizeof band3_declarations[0],
     };
-    for (size_t b = 0; b < 2; b++) {
+    for (size_t b = 0; b < 3; b++) {
         for (size_t i = 0; i < band_sizes[b]; i++) {
             const char *name = bands[b][i];
             ludo_node_id decl = ludo_checked_lookup(checked, name, strlen(name));
@@ -620,4 +997,5 @@ LUDO_TEST_MAIN({
     check_exempt_parse();
     check_regions();
     check_bands();
+    check_behaviours();
 })

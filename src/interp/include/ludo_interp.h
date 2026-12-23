@@ -574,10 +574,13 @@ typedef enum ludo_value_kind {
     LUDO_VALUE_BOOL,
     LUDO_VALUE_INT,   /* bits: two's complement, sign-extended from type's width */
     LUDO_VALUE_FLOAT, /* number: an f32's value is exactly representable as one */
-    /* A struct's fields, a variant's payload (tag is the variant), a vec2's two
-       components. Owned: copying the value copies the items. */
+    /* A struct's fields, a variant's payload (tag is the variant), an array's
+       items, a vector's two components, a range's two bounds, a returned
+       group's values. Owned: copying the value copies the items. */
     LUDO_VALUE_AGGREGATE,
+    LUDO_VALUE_LIST,   /* a List's live items; owned, as an AGGREGATE's are */
     LUDO_VALUE_VIEW,   /* items borrowed from whatever the view reads */
+    LUDO_VALUE_STRING, /* node: the literal, whose token holds the text (band 6) */
     LUDO_VALUE_FN,     /* fn: the declaration, a non-capturing pointer (ch2 7.1) */
     LUDO_VALUE_HANDLE, /* an extern item the host resolved */
     LUDO_VALUE_REF     /* a ! parameter's place in its caller (ch1 7.10) */
@@ -594,6 +597,7 @@ typedef struct ludo_value {
         uint64_t bits;
         double number;
         ludo_node_id fn;
+        ludo_node_id node;
         uint32_t handle;
         struct ludo_value *ref;
     } as;
@@ -607,12 +611,15 @@ typedef enum ludo_interp_status {
     LUDO_INTERP_BAD_ARGUMENT
 } ludo_interp_status;
 
-/* ch5's fault enumeration, as far as band 1 reaches it. */
+/* ch5's fault enumeration, as far as the landed bands reach it. */
 typedef enum ludo_fault {
     LUDO_FAULT_NONE,
     LUDO_FAULT_OVERFLOW, /* ch2 8.3: integer overflow is always checked */
     LUDO_FAULT_DIVISION_BY_ZERO,
-    LUDO_FAULT_MISSING_ASSET /* ch5 8.4: at top level, before any frame */
+    LUDO_FAULT_MISSING_ASSET, /* ch5 8.4: at top level, before any frame */
+    LUDO_FAULT_OUT_OF_BOUNDS, /* ch3 6.11: an index, a slice or a removal */
+    LUDO_FAULT_ASSERT,        /* ch6 12.2: $.assert on a false condition */
+    LUDO_FAULT_PANIC          /* ch6 12.2.6 */
 } ludo_fault;
 
 typedef struct ludo_interp ludo_interp;
@@ -626,7 +633,8 @@ ludo_interp_status ludo_interp_create(const ludo_checked_file *program, const lu
 void ludo_interp_destroy(ludo_interp *interp);
 
 /* Calls the top-level function called name. A ! parameter takes a REF to the
-   caller's value, which the call may write. */
+   caller's value, which the call may write; a ![]T parameter takes a REF to a
+   view, an array or a List (ch3 6.1). */
 ludo_interp_status ludo_interp_call(ludo_interp *interp, const char *name, const ludo_value *args,
                                     size_t count, ludo_value *result);
 
@@ -662,6 +670,10 @@ ludo_interp_status ludo_interp_make_view(ludo_interp *interp, const ludo_value *
                                          ludo_value *out);
 ludo_interp_status ludo_interp_function(ludo_interp *interp, const char *name, ludo_value *out);
 
+/* A List the caller owns, whose items are copied in. */
+ludo_interp_status ludo_interp_make_list(ludo_interp *interp, const ludo_value *items, size_t count,
+                                         ludo_value *out);
+
 ludo_value ludo_value_f32(float value);
 ludo_value ludo_value_vec2(ludo_interp *interp, float x, float y);
 ludo_value ludo_value_ref(ludo_value *place);
@@ -670,6 +682,14 @@ ludo_value ludo_value_ref(ludo_value *place);
 const bool *ludo_interp_executed(const ludo_interp *interp);
 
 ludo_fault ludo_interp_fault(const ludo_interp *interp);
+
+/* Where the last call or load faulted: the innermost expression or statement
+   that did, and for an assert its condition, whose source text the report
+   carries (ch5 6.5.1). 0 when it did not fault. */
+ludo_node_id ludo_interp_fault_node(const ludo_interp *interp);
+
+/* The literal an assert's or a panic's message came from, or 0. */
+ludo_node_id ludo_interp_fault_message(const ludo_interp *interp);
 
 /* ---------------------------------------------------------------------- */
 /* The coverage report (#139)                                              */
