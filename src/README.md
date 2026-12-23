@@ -12,10 +12,11 @@ library when it exists.
 says cannot be retrofitted, and it has a build, a coding standard and CI —
 which exist *before* the code they check (#135). There is a **lexer** (#141),
 a **parser with a session-owned AST** (#142), and the first band of a
-**checker and evaluator** grown region by region over `reference.ludo` (#143).
+**checker and evaluator** grown region by region over `reference.ludo` (#143),
+over **every module the program's `use` lines reach** (#146).
 [`frontend/AST.md`](frontend/AST.md) describes the tree and recovery contract;
-`ludo ast FILE` dumps it and `ludo check FILE` checks it, both emitting ch7 JSON
-diagnostics. `make coverage` runs it headless and lists what never executed (#139).
+`ludo ast FILE` dumps it and `ludo check FILE` checks the program FILE enters, both
+emitting ch7 JSON diagnostics. `make coverage` runs it headless and lists what never executed (#139).
 
 ## What this is for
 
@@ -155,8 +156,8 @@ report starts telling the truth the day the body runs.
 Settled by [#130](https://github.com/ludo-lang/ludo/issues/130). The seam above says
 where the boundary is; this says what crosses it.
 
-`frontend/` is entered through a **session**: the caller creates one against a module
-mapping, adds source buffers, and checks it. Per-file parse and the lexer are exposed
+`frontend/` is entered through a **session**: the caller creates one, adds source
+buffers, supplies the module mapping over them, and checks an entry file. Per-file parse and the lexer are exposed
 underneath, because a formatter is a per-file consumer — but a program is not a pile of
 files, and ch8 P6's incremental re-check needs something that can hold one. The session
 is **immutable in the prototype**, with `replace_source` reserved by shape rather than
@@ -180,7 +181,8 @@ leave as ch7 values; one unit renders a message to a **caller-supplied buffer** 
 which is not ambient I/O and is where ch7 §8.1's obligation lands. The newline, the
 stream and the human form are `driver/`'s (ch7 §11.1, §1.2). **Diagnostics are the only
 channel for errors in the program under compilation**; status codes cover allocation
-failure and ch4 §7.4's duplicate root name, and nothing else.
+failure and misuse, and nothing else. Misuse is a mapping that is not one: ch4 §7.4's
+duplicate root name, §2.2.2's second `library` line, or an index out of range.
 
 **`driver/` builds the module mapping.** ch4 §7.1 makes it a required input complete
 before compilation begins, §7.2 forbids the compiler to search, and §8.1 puts the
@@ -288,7 +290,7 @@ code produces no false diagnostic, and every diagnostic is about a construct
 the checker claims to understand. `ludo check` lists the PENDING declarations.
 
 **What the checker learns is a side table, never the tree.** Types are interned
-in one table per file with the primitives at fixed ids; one `ludo_node_fact`
+in one table per program with the primitives at fixed ids; one `ludo_node_fact`
 per node holds the node's type, what it refers to (a declaration, a local, a
 field, a variant) and, for a call to a generic, its **instantiation**. The
 **instantiation cache** is keyed by (declaration, type arguments) — `first[T]`
@@ -381,11 +383,47 @@ Eleven holes were repaired, listed in
 ones left open are named as well. The widest is ch3 §7.2.1: the rule for a dead
 view said *later in the body*, which decides nothing about a loop's next turn.
 
+**Band 4** ([#146](https://github.com/ludo-lang/ludo/issues/146)) adds `use` in both
+its forms, so the reference program is an entry file, `hud.ludo` and the two files of
+`vec_utils`.
+
+- **`driver/load.c` finds the files, and `frontend/modules.c` decides what they mean.**
+  The loader scans `libs/` beside the entry file (ch4 §8.1), follows each path
+  reference, parses everything, and calls `ludo_session_supply` once, before anything
+  is checked. The mapping it hands over holds no path and no name: directories are
+  indices, and a path reference is the `use` node that wrote it. The frontend reads
+  each claim from the `library` line itself, and refuses a mapping with two claims on
+  one name (ch4 §7.4). `check` and `coverage` load the same way.
+- **A file that is not there is left out of the mapping**, and the frontend reports it
+  at the `use`. The loader reports only what it cannot read.
+- **A program's nodes are one table.** Node *n* of a module is node `base + n` of the
+  program, and the entry file's base is 0, so one id names a declaration in any module
+  and every side table, the execution bits included, stays an array. Execution bits per
+  module are the run that starts at its base, and `ludo coverage` reports by file.
+- **Only what a `use` reaches is checked.** A broken library that nothing uses is not
+  reported.
+- **A name is looked up in the module it is written in.** `mod.name` is a fact on the
+  access that points at the declaration, exactly as a bare name's is; the name before
+  the dot points at the module. The evaluator reads the first and never searches.
+- **A `use` that fails is reported once.** The name it would have bound stays bound, to
+  nothing, and what is written through it is not reported again.
+- **A diagnostic can have a second place** (ch7 §6.3): the other claim on a name, and
+  where a dead view or a moved value died. Each location carries the file's name beside
+  its session id.
+
+`hud.ludo` and `vec-utils` need no facade, so the harness runs both files whole, and no
+region of either is unreached. An `extern` declared in an imported module stays pending
+until band 5 resolves assets.
+
+Three holes were repaired: nothing said how the key `vec-utils` reaches the claim
+`vec_utils` (ch4 §7.2.1), what two `use` lines binding one name mean (§4.4.1), or
+whether two modules may use each other (§4.5: they may).
+
 ## The programs the compiler must refuse are a corpus
 
 [#149](https://github.com/ludo-lang/ludo/issues/149). The reference program proves what the
-compiler accepts; `frontend/tests/reject/` proves what it refuses. Each file is one
-ill-formed program with its expected code, position and entity in its header, taken from
+compiler accepts; `frontend/tests/reject/` proves what it refuses. Each file, or
+directory for a program of several, is one ill-formed program with its expected code, position and entity in its header, taken from
 the spec. `make check` runs `ludo check` over each and reads the JSON it writes, so ch7's
 rendering is tested on the path a user gets.
 
