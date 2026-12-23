@@ -67,7 +67,9 @@ not say this in as many words.
 
 Recorded so they are not mistaken for omissions. From #49's scope, which the
 move to one repository does not touch: **codegen of any kind, the platform
-layer, and the runner.** This directory is the prototype #49 describes.
+layer, and the runner.** This directory is the prototype #49 describes. The
+exception since is `platform/`, the SDL3 host the played reference program needs
+([#129](https://github.com/ludo-lang/ludo/issues/129)); see *The SDL3 host* below.
 
 ## This directory holds the toolchain, and there is no second repository
 
@@ -242,8 +244,7 @@ the root `Makefile`, `.clang-format`, `build.yml` and `nightly.yml` — landed u
 [#135](https://github.com/ludo-lang/ludo/issues/135), which is where the map began carrying
 execution. They are the **first code this map produced**, and they landed **before** the code
 they check: a coding standard adopted after the code exists is a migration, not a standard.
-`src/platform/` stays out of the build and out of CI until it has code, which leaves **how CI
-acquires SDL3** open; it waits on *which OS first*.
+`src/platform/` waited on *which OS first* and on how CI acquires SDL3; #150 settled both, below.
 
 ## The lexer is a pull iterator, and its proof is a committed dump
 
@@ -369,6 +370,30 @@ Every checker diagnostic also now carries ch7 §7.1's named entity.
 Constant folding and the evaluator share `ludo_integer_op`, so ch4 §12.10 (a constant never
 differs from the run-time value) does not rest on two copies agreeing.
 
+## The SDL3 host is Linux first, over one pinned SDL3
+
+Settled by [#150](https://github.com/ludo-lang/ludo/issues/150). **Linux is the first
+playable OS**, so that the reference program can be playtested on the machine it is
+developed on. macOS and Windows stay the compile-only checks they were, over everything
+but `platform/`.
+
+**`tools/build-sdl3.sh` is the pin**: the upstream release, its SHA-256 and the build
+flags. It verifies the archive before unpacking it and builds a **static** library into
+`.deps/sdl3`, which git ignores, so the host links one SDL version whatever the
+distribution ships. The script's own hash is both the prefix's stamp and CI's cache key:
+an up-to-date prefix is left alone, and any edit to the pin rebuilds it.
+
+**Every backend SDL would probe for is named in the flags**, on or off, because SDL
+otherwise builds whatever the host's headers allow. On are X11, Vulkan for SDL_GPU, ALSA
+and PulseAudio, and the build fails if one of them is missing. Native Wayland is off, so a
+Wayland desktop runs the host through XWayland.
+
+**Only the `platform-*` targets need any of this.** `make check`, `make cross` and the
+rest build without SDL3, CMake or a network, and CI keeps the SDL3 build in its own job.
+
+What exists is a window that opens and closes. `platform/` does not implement `interp/`'s
+host interface yet, and the `ludo` CLI does not link it.
+
 ## Building it
 
 ```sh
@@ -382,6 +407,8 @@ make tokens     # regenerate the committed token dump after editing reference.lu
 make ast        # and the AST dump
 make reject-corpus  # the ill-formed programs alone; `make check` runs them too
 make fuzz       # libFuzzer over the lexer (FUZZ_CC=clang, FUZZ_TIME=60)
+make sdl3       # download, verify and build the pinned SDL3 (Linux; once)
+make platform-check   # open an SDL3 window under ASan + UBSan; builds SDL3 if needed
 ```
 
 **`zig` 0.15.1 or newer** on a development host, and CI pins that exact version — `zig cc` is
@@ -392,3 +419,14 @@ dependency ADR-0020 calls it; `make cross` is the one target that needs `zig` sp
 `clang-format` — so the `Makefile` fetches the pinned release through `uvx`, which a host
 needs on its path. `make CLANG_FORMAT=clang-format format` uses a local one instead, at the
 risk of formatting differently from CI.
+
+**The SDL3 host needs more**, and only it does: a C compiler as `cc`, CMake, `curl`,
+`pkg-config`, and the X11, ALSA and PulseAudio headers. On Debian or Ubuntu:
+
+```sh
+sudo apt-get install -y $(tools/build-sdl3.sh --packages)
+```
+
+The first `make sdl3` takes a minute or two; `SDL3_JOBS=2` limits its parallelism.
+`make platform-check` opens a real window, so without a display run it as `xvfb-run -a make
+platform-check` (package `xvfb`), which is what CI does. `make clean` leaves `.deps/` alone.

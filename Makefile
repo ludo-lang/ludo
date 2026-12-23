@@ -25,8 +25,8 @@ ALL_CFLAGS = $(STD) $(WARNINGS) $(OPT) $(INCLUDES) $(EXTRA) $(CFLAGS)
 # fmod and fmodf: float % (ch2 16.2) evaluated at the operand's own width.
 LDLIBS = -lm
 
-# platform/ is the SDL3 host and has no code; it is deliberately not wired
-# into the build or CI until it does (#131).
+# platform/, the SDL3 host, is not among these: it needs SDL's headers, and
+# everything built from these lists must build without them (#150).
 FRONTEND_SRC = src/frontend/frontend.c src/frontend/lexer.c src/frontend/arena.c \
                src/frontend/parser.c src/frontend/ast.c src/frontend/diagnostic.c \
                src/frontend/check.c src/frontend/integer.c
@@ -161,7 +161,37 @@ fuzz-parser: $(BUILD)/fuzz_parser
 check:
 	$(MAKE) BUILD="$(BUILD)/san" EXTRA="$(SAN) $(EXTRA)" test
 
-# Compile-only cross checks. ADR-0020's single-binary cross-compilation claim
+# The SDL3 host (#150), apart from everything above so that `make check` needs
+# neither SDL3, cmake nor a network. tools/build-sdl3.sh is the pin; the first
+# `make sdl3` downloads and builds it, and later ones do nothing. The prefix is
+# outside $(BUILD) so that `make clean` does not cost an SDL build.
+SDL3_PREFIX ?= .deps/sdl3
+SDL3_STAMP = $(SDL3_PREFIX)/ludo-sdl3.stamp
+PLATFORM_SRC = src/platform/window.c
+PLATFORM_HEADERS = $(wildcard src/platform/include/*.h)
+# -isystem: our warning set is not SDL's. The libraries are what a static SDL
+# itself needs; X11 and the audio servers are loaded at run time.
+PLATFORM_CFLAGS = -Isrc/platform/include -isystem $(SDL3_PREFIX)/include
+PLATFORM_LDLIBS = $(SDL3_PREFIX)/lib/libSDL3.a -lm -ldl -lpthread
+
+.PHONY: sdl3 platform-test platform-check
+sdl3: $(SDL3_STAMP)
+
+$(SDL3_STAMP): tools/build-sdl3.sh
+	tools/build-sdl3.sh $(SDL3_PREFIX)
+
+$(BUILD)/test_window: src/platform/tests/test_window.c $(PLATFORM_SRC) $(PLATFORM_HEADERS) src/test.h $(SDL3_STAMP) | $(BUILD)
+	$(CC) $(ALL_CFLAGS) $(PLATFORM_CFLAGS) -o $@ src/platform/tests/test_window.c $(PLATFORM_SRC) $(PLATFORM_LDLIBS)
+
+platform-test: $(BUILD)/test_window
+	$(BUILD)/test_window
+
+# Opens a window, so it needs an X server: on a host without a display,
+# `xvfb-run -a make platform-check`, which is what CI runs.
+platform-check:
+	$(MAKE) BUILD="$(BUILD)/san" EXTRA="$(SAN) $(EXTRA)" platform-test
+
+# Compile-only cross checks, of everything but platform/. ADR-0020's single-binary cross-compilation claim
 # is untested without them. zig cc only; a swapped CC will not have --target.
 cross:
 	$(MAKE) cross-each TARGET=aarch64-macos
