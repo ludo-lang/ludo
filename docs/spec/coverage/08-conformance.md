@@ -469,12 +469,12 @@ line is unchanged.**
 | §13 row or clause | Reads |
 |---|---|
 | §13.1, §13.2 (the trusted support) | ADR-0022 §0; ch8 §1.6, §0.4; ch3 §17 |
-| §13.2 (compiler-checked: no property) | ch8 §5.19, last row |
+| §13.2 (compiler-checked: no property) | ch8 §5.19, last two rows |
 | §13.2 (runtime-checked) | ch5 §6; ch8 P2, P4 |
 | §13.2 (structural, on `unsafe` internals) | ch3 §16.4 |
 | No null dereference | ch2 §9.1 |
 | Moves, dangling views, iterators, forgotten close | ch3 §3.2, §7.1, §12.2, §15.3 |
-| `match` exhaustiveness and unreachable arms | ch2 §4.3, §4.5, §4.5.1; hole narrowed by §4.5.3, [#162](https://github.com/ludo-lang/ludo/issues/162) |
+| `match` exhaustiveness and unreachable arms | ch2 §4.3, §4.5, §4.5.1; hole narrowed by §4.5.3, [#162](https://github.com/ludo-lang/ludo/issues/162); property declined at ch8 §5.19 |
 | The bug class faults | ch2 §8.3; ch3 §1.4; ch5 §6.1.1 |
 | Stale handle | ch3 §1.3, §10.2; ch5 §6.1.3 |
 | Double free | ch3 §9.4, §16.4; gap ch8 §11.2 |
@@ -493,3 +493,9 @@ doesn't take their absence as an omission.
 
 **The reference program is unchanged by §13**, for §11's reason: an index of
 supports has no line a program can write.
+
+**§5.19's `match` row was added after §13 landed**, to answer #162's proposal of a
+property for unreachable arms. It is declined for the reason the chapter already
+gives for compile-time rules: ch2 §4.3 and §4.5.1 make the violation a compile
+error, so a property would restate the diagnostic. §5.18's list stays closed at
+P17, and no ADR is needed because nothing is minted or reversed.

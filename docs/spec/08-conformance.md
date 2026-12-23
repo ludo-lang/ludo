@@ -635,6 +635,7 @@ which fixed the requirement to record.)
 | The passive-segment MUST | Already covered by P1, which fails if a reload overwrites `persist`. A second property would test the mechanism rather than the observable. (ADR-0041 §9.) |
 | The admission test | Binds spec authorship, not implementations — §8. A conformance clause here would be a second statement of criterion 4. (ADR-0028 §10.) |
 | The display the runner reopens on | Runner-owned state the program cannot see, so there is nothing a program-driven test can observe. (ADR-0040.) |
+| `match` exhaustiveness and unreachable arms | Compile-time rules whose violation is a compile error ch2 §4.3 and §4.5.1 already mandate, so a property would restate a diagnostic. The silent case, a misspelled variant still accepted as a binding, is a hole in the rule, not a missing test (§13.5). (#162; ch2 §19.7.) |
 | Const evaluation, generic integer parameters, view derivation, allocator shape, string representation, removal costs | Compile-time rules whose violation is a compile error chapters 1–4 already mandate. A property would restate a diagnostic. (ADR-0045; ADR-0047; ADR-0042; ADR-0043; ADR-0048; ADR-0050.) |
 
 ---
@@ -1025,7 +1026,7 @@ a combination the row states:
 |---|---|---|---|
 | No null dereference | Structural | There is no null (ch2 §9.1) | — (no spelling to test) |
 | No use of a moved-from value, a dangling view, or an invalidated iterator; no forgotten close | Compiler-checked | ch3 §3.2, §7.1, §12.2, §15.3 | The suite's corpus (§10.1); no property (§5.19) |
-| `match` is exhaustive, has no unreachable arm, and adding a variant breaks a `match` that enumerated the old ones | Compiler-checked | ch2 §4.3, §4.5, §4.5.1 | The suite's corpus; no property. **Known hole:** §13.5 |
+| `match` is exhaustive, has no unreachable arm, and adding a variant breaks a `match` that enumerated the old ones | Compiler-checked | ch2 §4.3, §4.5, §4.5.1 | The suite's corpus; no property (§5.19). **Known hole:** §13.5 |
 | An out-of-bounds index, integer overflow or divide-by-zero, or a failed `$.assert` or `$.panic`, is a fault | Runtime-checked | ch2 §8.3; ch3 §1.4; ch5 §6.1.1 | P4 (no path disables the check); P2 (the fault pauses) |
 | A stale handle reads as absence | Runtime-checked | The generational handle's check (ch3 §1.3, §10.2; ch5 §6.1.3) | No property; ch3 §10's normative text |
 | No double free | Structural, and trusted | No per-allocation `free` in the safe layer (ch3 §9.4); **and** the correctness of the `unsafe` inside any container that releases a buffer (ch3 §9.4, §16.4) | No property. **Open:** §11.2 |
