@@ -1,0 +1,7 @@
+-- rejects: ch3 §5.10.3
+-- `[_]` is legal in a fill arm and nowhere else.
+-- expect: bootstrap:check-discard-value 6:6-6:7 f
+
+fn f(xs: []i32) -> i32
+  xs[_]
+end

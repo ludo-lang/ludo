@@ -30,7 +30,7 @@
 # ...). A clause that only says "There is no `X`" is not demanded here; it is
 # listed when it has a case, so look for those by reading.
 
-landed frontend band1 band2
+landed frontend band1 band2 band3
 
 # Chapter 1
 ch1 1.1     case        utf8-in-comment.ludo utf8-in-string.ludo
@@ -45,14 +45,14 @@ ch1 3.3     none        the evaluation of a well-formed literal; a rule for impl
 ch1 3.4     case        character-literal.ludo string-spans-line.ludo unknown-escape.ludo
 ch1 3.5     case        string-from-bytes.ludo
 ch1 3.7     case        nil.ludo
-ch1 3.10    band3       a bare `{...}` with no expected type: aggregates
+ch1 3.10    case        literal-without-type.ludo
 ch1 4.5     case        use-alias.ludo
 ch1 5.6     case        const-calls-fn.ludo
 ch1 5.6.1   case        const-without-type.ludo
 ch1 5.7     case        function-literal.ludo nested-fn.ludo
 ch1 5.8     case        parameter-without-type.ludo return-type-omitted.ludo
 ch1 5.9     case        argument-missing.ludo
-ch1 5.10    band3       a multi-return call outside a destructuring binding or a `return` tail
+ch1 5.10    case        group-bound-to-one-name.ludo
 ch1 5.13    band5       a `persist` without an initialiser
 ch1 5.14    case        extern-class-unknown.ludo extern-fn-renamed.ludo
 ch1 6.1     case        local-const.ludo
@@ -71,8 +71,8 @@ ch1 6.14    unscheduled the statement after a `:=` condition used as a modifier 
 ch1 7.2     case        exponent-operator.ludo floor-division-operator.ludo
 ch1 7.3     case        lua-inequality.ludo
 ch1 7.7     case        inclusive-range.ludo
-ch1 7.7.1   band3       `xs[n>..0]`: slicing by a `RevRange`
-ch1 7.7.3   band3       `xs[n>..0]`: slicing by a `RevRange`
+ch1 7.7.1   case        slice-by-descending-range.ludo
+ch1 7.7.3   case        slice-by-descending-range.ludo
 ch1 7.7.4   none        says an empty range is not an error
 ch1 7.10    case        argument-unmarked.ludo mark-on-field.ludo
 ch1 7.10a   case        mark-on-slice.ludo
@@ -90,11 +90,11 @@ ch1 9.7     case        bang-error-type.ludo
 ch1 9.7.1   none        how the parser resolves an ambiguity without name lookup
 ch1 9.8     none        how the parser resolves an ambiguity without name lookup
 ch1 10.3    case        value-parameter-type.ludo
-ch1 10.4    band3       `[N*2]u8`: array lengths
-ch1 10.9    band3       an integer argument that is not const, not `usize`, or overflows: array lengths
+ch1 10.4    case        length-computes-on-parameter.ludo
+ch1 10.9    case        length-not-const.ludo length-not-usize.ludo length-over-wide.ludo
 ch1 11.1    case        explicit-on-declaration.ludo
 ch1 11.1.1  case        explicit-with-space.ludo
-ch1 11.3    case        explicit-untyped-binding.ludo
+ch1 11.3    case        explicit-bare-literal.ludo explicit-untyped-binding.ludo
 ch1 11.6    case        explicit-untyped-binding.ludo
 ch1 12.2    case        attribute-unknown.ludo explicit-on-declaration.ludo
 ch1 12.3    case        field-level-align.ludo
@@ -107,8 +107,9 @@ ch2 2.2     case        bool-from-integer.ludo
 ch2 2.4     case        isize.ludo
 ch2 2.5     none        float evaluation; a rule for implementations, not programs
 ch2 2.8     case        implicit-widening.ludo mixed-operands.ludo
-ch2 2.9.6   band3       `u32 as char`: casts
-ch2 2.9.7   band3       `true as i32`: casts
+ch2 2.9.6   case        cast-integer-to-char.ludo
+ch2 2.9.7   case        cast-from-bool.ludo
+ch2 2.9.8   case        const-lossy-cast.ludo
 ch2 2.9.7a  unscheduled pointer casts are `unsafe`, in no band's region
 ch2 3.1     case        distinct-arithmetic.ludo
 ch2 3.2     case        quantity-product.ludo
@@ -142,7 +143,7 @@ ch2 9.3     none        a design rejected: no type has a zero value
 ch2 9.4     none        how a type is modelled; the visible errors are ch2 §10.13
 ch2 9.5     case        nested-optional-flattened.ludo
 ch2 9.6     case        binding-without-initialiser.ludo
-ch2 9.6     band3       an omitted aggregate field with no declared default: aggregates
+ch2 9.6     case        literal-omits-field.ludo
 ch2 9.8     case        chain-on-present-value.ludo or-fallback-type.ludo
 ch2 9.10    case        field-of-optional.ludo optional-as-value.ludo
 ch2 10.1    case        propagate-from-infallible.ludo
@@ -177,24 +178,28 @@ ch2 17.5    band6       a wrong hole count or argument type in `format`
 # Chapter 3
 ch3 1.4     none        a rule for implementations, not programs
 ch3 1.5     none        a rule for implementations, not programs
-ch3 2.4     band3       write access stored past the call it was lent to
-ch3 3.2     band3       use of a moved-from binding
-ch3 3.3     band3       a copy of a struct with a move-only field, naming the field path
-ch3 5.3     band3       a bare `{...}` with no expected type: aggregates
-ch3 5.5     band3       a `List` built from a bare literal, with no allocator
-ch3 5.10.1  band3       too few items and no fill arm
-ch3 5.10.3  band3       `_` as an array index outside a fill arm
-ch3 5.10.4  band3       `[_] = v` against a target that is not a fixed array
+ch3 2.4     case        view-kept-past-the-call.ludo
+ch3 3.1.1   case        move-out-of-borrow.ludo
+ch3 3.2     case        use-after-move.ludo use-after-struct-moved.ludo
+ch3 3.3     case        use-after-struct-moved.ludo
+ch3 5.3     case        literal-without-type.ludo
+ch3 5.5     case        list-from-bare-literal.ludo
+ch3 5.10.1  case        array-literal-too-short.ludo fill-arm-not-last.ludo
+ch3 5.10.3  case        discard-as-index.ludo
+ch3 5.10.4  case        fill-arm-on-struct.ludo
 ch3 5.10.5  none        a rule for implementations, not programs
-ch3 6.3     band3       a view stored in a field
+ch3 6.3     case        view-in-container.ludo view-in-field.ludo view-kept-past-the-call.ludo
 ch3 6.3     band5       a view in a `persist`
-ch3 6.5     band3       a view returned by a function with no receiver to derive it from
+ch3 6.3.1   case        view-in-payload.ludo
+ch3 6.5     case        view-of-local-returned.ludo view-without-receiver.ludo
 ch3 6.12    case        mark-on-slice.ludo
-ch3 7.1     band3       use of a dead view
-ch3 7.2     none        how far ch3 §7.1 looks; a rule for implementations, not programs
+ch3 7.1     case        dead-view-other-branch.ludo dead-view.ludo
+ch3 7.2     case        dead-view-other-branch.ludo
+ch3 7.2.1   case        view-in-loop.ludo
+ch3 7.4.3   case        view-of-temporary.ludo
 ch3 8.2     none        a rule for implementations, not programs
 ch3 8.2.2   none        a diagnostic this spec does not mandate
-ch3 8.3.1   band3       an `#align` that is not const, not a power of two, or below the natural alignment
+ch3 8.3.1   case        align-below-natural.ludo align-not-const.ludo align-not-power-of-two.ludo
 ch3 8.5     none        a rule for implementations, not programs
 ch3 9.10    band5       a `persist` container backed by a user-written allocator
 ch3 9.12    band5       `heap` outside a `persist` initialiser in the entry file
@@ -203,9 +208,9 @@ ch3 10.9    unscheduled a columnar pool of a type with a field that is not plain
 ch3 10.10   unscheduled `pool.column!`: pools are in no band's region
 ch3 11.3    none        which types ship, and why
 ch3 11.10   band5       `rescue <fallback>` on an allocation in a `persist` initialiser
-ch3 12.2    band3       structural mutation of an aggregate inside its own writable loop
+ch3 12.2    case        mutate-while-iterating.ludo
 ch3 12.2.2  unscheduled `for x in xs!` over a pool; pools are in no band's region
-ch3 14.2    band3       a multi-return call outside a destructuring binding or a `return` tail
+ch3 14.2    case        group-bound-to-one-name.ludo
 ch3 15.2    none        a design rejected: there are no destructors
 ch3 15.3    case        fallible-unused.ludo
 ch3 15.5    unscheduled a resource type left unconsumed; no resource type is in a band's region
@@ -238,8 +243,7 @@ ch4 12.2    case        const-calls-fn.ludo
 ch4 12.3    none        a rule for implementations, not programs
 ch4 12.3.1  case        const-cycle.ludo
 ch4 12.6    case        const-calls-fn.ludo
-ch4 12.9    case        const-divides-by-zero.ludo const-overflows.ludo
-ch4 12.9    band3       a negative or over-wide array length, and a lossy constant cast
+ch4 12.9    case        const-divides-by-zero.ludo const-overflows.ludo const-lossy-cast.ludo length-negative.ludo length-over-wide.ludo
 ch4 13.2    none        a rule for implementations, not programs
 ch4 13.4    band5       `persist` in a module that is not the entry file
 

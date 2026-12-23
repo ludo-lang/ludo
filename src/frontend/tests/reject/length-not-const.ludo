@@ -1,0 +1,11 @@
+-- rejects: ch1 §10.9
+-- A length folds from constants, and a call is not one.
+-- expect: bootstrap:check-not-constant 10:11-10:17 size
+
+fn size() -> usize
+  4
+end
+
+type Buffer = struct
+  bytes: [size()]u8
+end

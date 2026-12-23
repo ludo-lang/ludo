@@ -1,0 +1,7 @@
+-- rejects: ch3 §2.4, ch3 §6.3
+-- The lent write access would outlive the call that granted it.
+-- expect: bootstrap:check-stored-view 6:3-6:13 xs
+
+type Kept = struct
+  xs: ![]f32
+end

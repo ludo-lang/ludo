@@ -43,13 +43,23 @@ typedef enum ludo_type_kind {
     LUDO_TYPE_F64,
     LUDO_TYPE_CHAR,
     LUDO_TYPE_STRING,
-    LUDO_TYPE_VEC2, /* ch6 3.2: blessed, two f32 components x and y */
+    LUDO_TYPE_VEC2,  /* ch6 3.2: blessed, two f32 components x and y */
+    LUDO_TYPE_IVEC2, /* ch6 12.3: blessed, two i32 components x and y */
 
     LUDO_TYPE_STRUCT,    /* decl is the type-decl */
     LUDO_TYPE_ENUM,      /* decl is the type-decl */
     LUDO_TYPE_DISTINCT,  /* decl is the type-decl; inner is the base */
     LUDO_TYPE_PARAM,     /* decl is the generic-param, opaque in the body (ch2 5.2) */
     LUDO_TYPE_VIEW,      /* []inner */
+    LUDO_TYPE_ARRAY,     /* [length]inner */
+    LUDO_TYPE_LIST,      /* List[inner] */
+    LUDO_TYPE_HANDLE,    /* Handle[inner]: opaque, copyable (ch3 10.3) */
+    LUDO_TYPE_RANGE,     /* what a..<b yields; inner is its bounds' integer type */
+    LUDO_TYPE_REV_RANGE, /* what a>..b yields; inner likewise */
+    /* params: what `-> A, B` returns. Not a type of the language (ch3 14.2):
+       no annotation names it and no binding holds it, and the checker lets one
+       reach only a destructuring binding or a return. */
+    LUDO_TYPE_GROUP,
     LUDO_TYPE_OPTIONAL,  /* ?inner: variant 0 is none, variant 1 is some(inner) */
     LUDO_TYPE_FN,        /* params; inner is the result, UNIT when none is written */
     LUDO_TYPE_FALLIBLE,  /* inner rescue error: variant 0 is success(inner), 1 is failure(error) */
@@ -58,9 +68,9 @@ typedef enum ludo_type_kind {
     LUDO_TYPE_MODULE     /* the name a `use` binds; band 4 gives it members */
 } ludo_type_kind;
 
-/* Fixed ids: id N is the primitive of kind N, for every kind up to VEC2. */
+/* Fixed ids: id N is the primitive of kind N, for every kind up to IVEC2. */
 #define LUDO_TYPE_ID_OF(kind) ((ludo_type_id)(kind))
-#define LUDO_TYPE_FIXED_COUNT ((size_t)LUDO_TYPE_VEC2 + 1u)
+#define LUDO_TYPE_FIXED_COUNT ((size_t)LUDO_TYPE_IVEC2 + 1u)
 
 typedef enum ludo_extern_class {
     LUDO_EXTERN_IMAGE,
@@ -74,8 +84,9 @@ typedef struct ludo_type {
     ludo_node_id decl;
     ludo_type_id inner;
     ludo_type_id error;         /* FALLIBLE only: the error set, an ENUM */
-    const ludo_type_id *params; /* FN only */
+    const ludo_type_id *params; /* FN and GROUP */
     size_t param_count;
+    uint64_t length;                /* ARRAY only */
     ludo_extern_class extern_class; /* EXTERN only */
 } ludo_type;
 
@@ -121,16 +132,23 @@ typedef enum ludo_ref_kind {
     LUDO_REF_LOCAL,     /* target: the param or binding node that defines it */
     LUDO_REF_BINDS,     /* this node defines a local (a binding ident, a binding pattern) */
     LUDO_REF_FIELD,     /* target: the field node; index: its position */
-    LUDO_REF_COMPONENT, /* a vec2 component; index: 0 for x, 1 for y */
+    LUDO_REF_COMPONENT, /* a vec2 or ivec2 component; index: 0 for x, 1 for y */
     LUDO_REF_VARIANT,   /* target: the variant node, 0 for none/some; index: its tag */
     LUDO_REF_GENERIC,   /* target: the generic-param */
     LUDO_REF_VEC2_NEW,  /* $.vec2, the positional constructor (ch6 3.5) */
+    LUDO_REF_IVEC2_NEW, /* $.ivec2, likewise (ch6 12.3) */
+    LUDO_REF_PANIC,     /* $.panic (ch6 12.2.6) */
+    LUDO_REF_ASSERT,    /* $.assert (ch6 12.2) */
     /* A constraint member called in a generic body (ch2 5.5.1). target: the
        constraint's named-type, whose facts name the interface; index: the
        member's position in the interface body. */
     LUDO_REF_MEMBER,
-    LUDO_REF_LEN /* a view's .len (ch3 6.10) */
+    LUDO_REF_LEN,        /* .len of a view, an array or a List (ch3 6.10) */
+    LUDO_REF_LIST_METHOD /* index: a ludo_list_method (ch3 11.13) */
 } ludo_ref_kind;
+
+/* The List methods the checker types and the evaluator runs. */
+typedef enum ludo_list_method { LUDO_LIST_SWAP_REMOVE, LUDO_LIST_TRUNCATE } ludo_list_method;
 
 /* One record per node. Absent fields are 0. */
 typedef struct ludo_node_fact {

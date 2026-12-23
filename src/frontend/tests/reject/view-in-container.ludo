@@ -1,0 +1,6 @@
+-- rejects: ch3 §6.3
+-- A container captures no view.
+-- expect: bootstrap:check-stored-view 5:15-5:20 f
+
+fn f(xs: List[[]i32])
+end

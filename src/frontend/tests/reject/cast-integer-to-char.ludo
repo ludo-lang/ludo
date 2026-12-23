@@ -1,0 +1,7 @@
+-- rejects: ch2 §2.9.6
+-- Not every `u32` is a scalar value.
+-- expect: bootstrap:check-cast 6:3-6:12 u32
+
+fn f(n: u32) -> char
+  n as char
+end

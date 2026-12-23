@@ -1,0 +1,7 @@
+-- rejects: ch2 §2.9.7
+-- A `bool` is not a number.
+-- expect: bootstrap:check-cast 6:3-6:12 bool
+
+fn f(on: bool) -> i32
+  on as i32
+end

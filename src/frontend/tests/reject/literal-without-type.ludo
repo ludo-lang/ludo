@@ -1,0 +1,7 @@
+-- rejects: ch1 §3.10, ch3 §5.3
+-- Nothing says what the braces build, and there is no default.
+-- expect: bootstrap:check-untyped-literal 6:7-6:15 f
+
+fn f()
+  _ = { 1, 2 }
+end

@@ -1,0 +1,16 @@
+-- rejects: ch3 §3.2, ch3 §3.3
+-- A struct that holds a `List` moves, and the message has the path.
+-- expect: bootstrap:check-moved 15:3-15:4 a
+
+type Bag = struct
+  items: List[i32]
+end
+
+type Chest = struct
+  bag: Bag
+end
+
+fn f(a: Chest) -> usize
+  b := a
+  a.bag.items.len + b.bag.items.len
+end

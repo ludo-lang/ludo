@@ -57,7 +57,7 @@ case in front of you.
 | `bootstrap:check-duplicate` — this name is already declared | Two declarations with one name in one module; there is no overloading. | Rename one: `fn g() -> i32` |
 | `bootstrap:check-not-callable` — this is not a function | A call on something that is not a `fn`, such as `N()` on a `const`. | `N` |
 | `bootstrap:check-unknown-field` — the type declares no such field | A misspelled field, a field of a nested struct reached without naming it (ch2 §1.5: composition is a named field), or any field of a type parameter. | `e.transform.x`, not `e.x` |
-| `bootstrap:check-self-inclusion` — this type contains itself by value | A struct, enum or `distinct` type holds itself directly, through `?T`, or through another type (ch2 §14.1). Each type on the cycle is reported. | Hold a view: `children: []Node` |
+| `bootstrap:check-self-inclusion` — this type contains itself by value | A struct, enum or `distinct` type holds itself directly, through `?T`, or through another type (ch2 §14.1). Each type on the cycle is reported. | Hold a `List`: `children: List[Node]` |
 | `bootstrap:check-unknown-attribute` — no attribute of this name marks this declaration | The attributes are a closed set (ch1 §12.2): `#align(n)` on a `type`, `#vertex` and `#fragment` on a `fn`, and `#explicit` as the file's first line only. | `#align(16)` above the `type` |
 | `bootstrap:check-explicit-binding` — an #explicit module writes every binding's type | `x := …` in a file marked `#explicit` (ch1 §11.3). | `x: i32 = 1` |
 | `bootstrap:check-discard-value` — `_` discards a value and is never one | `_` read as a value; it is only a binding target or a pattern (ch1 §2.2). | Name the value: `x: i32 = n` |
@@ -166,6 +166,74 @@ A **misspelled variant name can still raise nothing** in two places (ch2 §4.5.3
 
 The match then runs as intended, but the name is a binding, not the variant. Compare each
 bare pattern name against the type's declaration.
+
+## Arrays, literals and casts
+
+| Seen | Cause | Write |
+|---|---|---|
+| `bootstrap:check-untyped-literal` — nothing here fixes what this literal builds; annotate the binding | A bare `{…}` where no annotation, parameter, field or return type says what it is (ch3 §5.3). | `a: [2]i32 = { 1, 2 }` |
+| `bootstrap:check-explicit-literal` — an #explicit module writes a struct literal's type name | A bare `{…}` building a struct in a file marked `#explicit` (ch1 §11.3). | `Rock{ radius = 1.0 }` |
+| `bootstrap:check-missing-field` — this field has no default, so the literal writes it | A struct literal leaves out a field that declares no default; there is no implicit zero (ch2 §9.6). | Write the field, or give it a default: `x: f32 = 0.0` |
+| `bootstrap:check-duplicate` — this field is already written | One field twice in a struct literal. | Delete one. |
+| `bootstrap:check-literal-item` — a struct literal names each field: `field = value` | Positional items for a struct (ch3 §5.6). | `{ radius = 1.0 }` |
+| `bootstrap:check-literal-item` — an array literal takes bare items and one fill arm `[_] = v` | `[2] = v` or `name = v` in an array literal. | `{ 1, 2, [_] = 0 }` |
+| `bootstrap:check-literal-arity` — the literal does not supply this many items; `[_] = v` fills the rest | A literal for `[N]T` has more or fewer than `N` items and no fill arm (ch3 §5.10). `{}` is no exception. | `{ [_] = 0 }` |
+| `bootstrap:check-fill-arm` — the fill arm `[_] = v` is written once, and last | An item or a second fill arm after `[_] = v` (ch3 §5.10.1). | `{ 1, [_] = 0 }` |
+| `bootstrap:check-fill-arm` — the fill arm `[_] = v` is for a fixed array only | `[_] = v` in a struct literal (ch3 §5.10.4). | Name the fields, or leave out the defaulted ones. |
+| `bootstrap:check-fill-arm` — a container is not copied, so it cannot fill an array | A fill value that is or holds a `List` (ch3 §3.1). | Write each item. |
+| `bootstrap:check-list-literal` — a List needs an allocator: write `List.from(allocator, {...})` | A bare literal for a `List` (ch3 §5.5). `List.from` is not in the bootstrap yet; use an array where the size is fixed. | `a: [2]i32 = { 1, 2 }` |
+| `bootstrap:check-mismatch` — a `{...}` literal cannot build this type | A `{…}` where a number, an enum or another type with no literal is expected. | `n: i32 = 1` |
+| `bootstrap:check-mismatch` — this item does not have the type it fills | A field or array item of another type. | `{ radius = 1.0 }` |
+| `bootstrap:check-mismatch` — an array length is a usize | The constant in `[N]T` has another integer type (ch1 §10.9). | `const N: usize = 4` |
+| `bootstrap:check-not-constant` — an array length folds from literals, constants and operators only | A call, a parameter or a local in `[N]T` (ch1 §10.9). | `const N: usize = 4` then `[N]u8` |
+| `bootstrap:check-value-parameter` — a value parameter is an array length only on its own | `[N * 2]u8` where `N` is a generic value parameter (ch1 §10.4). | `[N]u8` |
+| `bootstrap:check-arity` — this type takes one type argument | `List[A, B]` or `Handle[]`. | `List[i32]` |
+| `bootstrap:check-operator` — a range takes two integers of one type | `a..<b` or `b>..a` over floats, or over two integer types. | `0..<n as usize` |
+| `bootstrap:check-index` — an index is a usize | An index or a slice bound of another integer type (ch2 §2.3). | `xs[i as usize]` |
+| `bootstrap:check-index` — an index is one value | `xs[i, j]`. | `xs[i][j]` |
+| `bootstrap:check-index` — this type has no elements to index | `[…]` after a value that is not an array, a `List` or a view. | `r.radius` |
+| `bootstrap:check-index` — a descending range does not slice | `xs[n>..0]`: `>..` drives a loop and never a slice (ch1 §7.7.3). | `xs[0..<n]` |
+| `bootstrap:check-cast` — no cast exists from this type to that one | `as` converts between numbers, a `distinct` type and its base, and `char` to `u32`. A `bool` has no cast (ch2 §2.9). | `return 1 if on` then `0` |
+| `bootstrap:check-cast` — an integer is not always a char: use `char.from_u32`, which yields ?char | `n as char` (ch2 §2.9.6). | `char.from_u32(n)` |
+| `bootstrap:check-constant-cast` — this cast loses information in a constant | `as` in a `const` whose value does not survive it (ch2 §2.9.8). The same cast at run time is silent. | `const B: i16 = A as i16` |
+| `bootstrap:check-align` — #align takes one constant | `#align` with no argument, or with two. | `#align(16)` |
+| `bootstrap:check-align` — #align takes a constant power of two | `#align(3)`, `#align(0)`, or a name that is no constant (ch3 §8.3.1). | `#align(16)` |
+| `bootstrap:check-align` — #align cannot lower the type's natural alignment | `n` is smaller than the widest field needs; there is no packed layout (ch3 §8.3.1). | `#align(4)`, or no attribute |
+
+## Views
+
+| Seen | Cause | Write |
+|---|---|---|
+| `bootstrap:check-stored-view` — a view is never stored: keep the container, or a handle, and take the view there | `[]T` in a struct field, an enum payload, or as the element of an array, `List` or `Handle` (ch3 §6.3). | `rocks: List[Rock]` |
+| `bootstrap:check-dead-view` — this view died at a mark on its origin; take it again after the mark | The view was taken from `xs`, and `xs!` comes before this use, in any branch or on an earlier turn of the loop (ch3 §7.1). The subject is that mark. | `v = xs[0..<1]` after the mark |
+| `bootstrap:check-dead-view` — this view died when its origin moved | The container the view reads was assigned or passed away by value (ch3 §7.1). | Read the view first, or take one from the new owner. |
+| `bootstrap:check-dead-view` — this view died when its origin was replaced | `xs = …` after the view was taken from `xs` (ch3 §7.1.1). | Take the view after the assignment. |
+| `bootstrap:check-dead-view` — this view outlives the block that declares its origin | A view of a local, assigned to a name outside the local's block (ch3 §7.1.2). | Declare the container outside the block. |
+| `bootstrap:check-temporary-view` — this view reads a value no binding holds; bind the value first | A view of a call's result, bound to a name (ch3 §7.4.3). | `a := make()` then `v := a[0..<1]` |
+| `bootstrap:check-view-return` — a function with no receiver to derive from cannot return a view | `-> []T` on a function with no parameters (ch3 §6.5). | Take the container as the first parameter. |
+| `bootstrap:check-view-return` — a returned view derives from the receiver, the first parameter | The returned view reads a local or a later parameter (ch3 §6.5). | Make its container the first parameter. |
+| `bootstrap:check-view-return` — a returned view is writable when the caller marks the receiver, so drop the ! | `-> ![]T` (ch3 §6.8). | `-> []T`, and call it as `f(xs!)` |
+| `bootstrap:check-unmarked-mutation` — a writable view needs the mark after its origin's name | `v: ![]T = xs[…]` with no mark (ch3 §6.8). | `v: ![]i32 = xs![0..<1]` |
+
+## Moves and containers
+
+| Seen | Cause | Write |
+|---|---|---|
+| `bootstrap:check-moved` — a container moves rather than copies, and this one was moved from | A `List`, or a value holding one, read after it was assigned or passed by value (ch3 §3.2). The subject is the move, with the path of the field that makes it one. | Use the new name, or pass a view: `fn see(xs: []i32)` |
+| `bootstrap:check-move-out` — a container cannot move out of a place this function only borrows | Moving a container out of a `!` parameter or through a view (ch3 §3.1.1). | Take it by value: `fn f(xs: List[i32])` |
+| `bootstrap:check-structural-iteration` — a loop is iterating this container, so its structure cannot change here | `xs!.swap_remove(i)`, `xs = …` or `g(xs!)` inside `for x in xs` (ch3 §12.2). | `for i in xs.len>..0 do` |
+| `bootstrap:check-no-such-method` — List has no such method: cull with `swap_remove`, empty with `truncate(0)` | `clear`, `retain`, `swap` or `with_capacity` (ch3 §11.13). | `xs!.truncate(0)` |
+| `bootstrap:check-unmarked-mutation` — this method changes its receiver: write the mark after the root | `xs.truncate(0)`. | `xs!.truncate(0)` |
+
+## Several return values
+
+| Seen | Cause | Write |
+|---|---|---|
+| `bootstrap:check-group` — a returned group has no type: destructure it, `a, b := f()`, or return it | A call that returns several values, used as one: bound to one name, passed on, discarded with `_ =`, or left as a statement (ch3 §14.2). | `a, _ := two(1)` |
+| `bootstrap:check-group` — destructuring names every returned value, or `_` | `a, b := f()` where `f` returns three values (ch3 §14.3). | `a, b, _ := three()` |
+| `bootstrap:check-group` — this yields one value, so it binds one name | `a, b := n`. | `a := n` |
+| `bootstrap:check-group` — this function returns a group: write every value, or call one that returns it | `return g()` where `g` returns other types, or one value. | `return n, n` |
+| `bootstrap:check-arity` — this returns a different number of values from the signature | `return a, b` against a signature with another number of types. | `return 1, 2` |
 
 ## Generics and interfaces
 

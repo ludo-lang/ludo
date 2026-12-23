@@ -258,6 +258,15 @@ typedef enum ludo_integer_status {
 ludo_integer_status ludo_integer_op(ludo_type_kind kind, ludo_token_kind op, uint64_t a, uint64_t b,
                                     uint64_t *out);
 
+/* Float arithmetic at the type's own width, exactly as written (ch2 2.5). */
+double ludo_float_op(ludo_type_kind kind, ludo_token_kind op, double a, double b);
+
+/* One cast between two primitive numbers (ch2 2.9.1-2.9.4): bits is read or
+   written for an integer, number for a float. Total; the result says whether
+   casting back returns the value, which a constant's must (ch2 2.9.8). */
+bool ludo_number_cast(ludo_type_kind from, ludo_type_kind to, uint64_t bits, double number,
+                      uint64_t *out_bits, double *out_number);
+
 /* The text of a node's token: a declaration's name, a literal, an operator. */
 const char *ludo_node_text(const ludo_parsed_file *file, ludo_node_id id, size_t *length);
 

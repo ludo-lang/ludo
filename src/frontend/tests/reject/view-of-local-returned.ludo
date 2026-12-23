@@ -1,0 +1,8 @@
+-- rejects: ch3 §6.5
+-- The view derives from a local, not from the receiver.
+-- expect: bootstrap:check-view-return 7:3-7:11 f
+
+fn f(xs: []i32) -> []i32
+  a: [2]i32 = { 1, 2 }
+  a[0..<1]
+end

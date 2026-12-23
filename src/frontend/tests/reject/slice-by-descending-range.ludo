@@ -1,0 +1,8 @@
+-- rejects: ch1 §7.7.1, ch1 §7.7.3
+-- A `RevRange` is a cursor and never a slice.
+-- expect: bootstrap:check-index 6:11-6:21 xs
+
+fn f(xs: []i32) -> usize
+  v := xs[xs.len>..0]
+  v.len
+end

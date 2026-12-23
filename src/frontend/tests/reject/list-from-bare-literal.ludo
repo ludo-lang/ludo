@@ -1,0 +1,8 @@
+-- rejects: ch3 §5.5
+-- Growth needs an allocator, and nothing here names one.
+-- expect: bootstrap:check-list-literal 6:18-6:29 List[i32]
+
+fn f() -> usize
+  l: List[i32] = { 1, 2, 3 }
+  l.len
+end

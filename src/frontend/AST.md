@@ -134,7 +134,12 @@ The checker's codes (#143) follow the same rule, under `bootstrap:check-`:
 `unused-fallible`. The reject corpus (#149) adds `unknown-field`,
 `misplaced-mark`, `discard-value`, `self-inclusion`, `unknown-attribute`,
 `explicit-binding`, `constant-division`, `constant-overflow` and
-`constant-cycle`. Each message ends in the name it is about.
+`constant-cycle`. Band 3 (#145) adds `untyped-literal`, `explicit-literal`,
+`missing-field`, `literal-item`, `literal-arity`, `fill-arm`, `list-literal`,
+`value-parameter`, `index`, `cast`, `constant-cast`, `align`, `stored-view`,
+`dead-view`, `temporary-view`, `view-return`, `moved`, `move-out`,
+`structural-iteration`, `no-such-method` and `group`. Each message ends in the
+name it is about.
 `src/frontend/tests/test_check.c` tests a rule and its accept side in memory;
 `src/frontend/tests/reject/` is one program per clause that rejects one, through
 the driver, and its `INDEX` says which clauses those are and how to add a case.

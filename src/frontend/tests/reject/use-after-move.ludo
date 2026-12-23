@@ -1,0 +1,8 @@
+-- rejects: ch3 §3.2
+-- `xs` moved into `ys`, so nothing is left to read.
+-- expect: bootstrap:check-moved 7:3-7:5 xs
+
+fn f(xs: List[i32]) -> usize
+  ys := xs
+  xs.len + ys.len
+end

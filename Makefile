@@ -68,19 +68,19 @@ $(BUILD)/ludo: $(DRIVER_SRC) $(LIB_SRC) $(HEADERS) | $(BUILD)
 	$(CC) $(ALL_CFLAGS) -o $@ $(DRIVER_SRC) $(LIB_SRC) $(LDLIBS)
 
 $(BUILD)/test_frontend: src/frontend/tests/test_frontend.c $(FRONTEND_SRC) $(FRONTEND_HEADERS) src/test.h | $(BUILD)
-	$(CC) $(ALL_CFLAGS) -o $@ src/frontend/tests/test_frontend.c $(FRONTEND_SRC)
+	$(CC) $(ALL_CFLAGS) -o $@ src/frontend/tests/test_frontend.c $(FRONTEND_SRC) $(LDLIBS)
 
 $(BUILD)/test_parser: src/frontend/tests/test_parser.c $(FRONTEND_SRC) $(FRONTEND_HEADERS) src/test.h | $(BUILD)
-	$(CC) $(ALL_CFLAGS) -o $@ src/frontend/tests/test_parser.c $(FRONTEND_SRC)
+	$(CC) $(ALL_CFLAGS) -o $@ src/frontend/tests/test_parser.c $(FRONTEND_SRC) $(LDLIBS)
 
 $(BUILD)/test_check: src/frontend/tests/test_check.c $(FRONTEND_SRC) $(FRONTEND_HEADERS) src/test.h | $(BUILD)
-	$(CC) $(ALL_CFLAGS) -o $@ src/frontend/tests/test_check.c $(FRONTEND_SRC)
+	$(CC) $(ALL_CFLAGS) -o $@ src/frontend/tests/test_check.c $(FRONTEND_SRC) $(LDLIBS)
 
 $(BUILD)/test_interp: src/interp/tests/test_interp.c $(LIB_SRC) $(HEADERS) | $(BUILD)
 	$(CC) $(ALL_CFLAGS) -o $@ src/interp/tests/test_interp.c $(INTERP_SRC) $(FRONTEND_SRC) $(LDLIBS)
 
 $(BUILD)/fuzz_replay: src/frontend/tests/fuzz_replay.c $(FUZZ_SRC) $(FRONTEND_SRC) $(FRONTEND_HEADERS) src/test.h | $(BUILD)
-	$(CC) $(ALL_CFLAGS) -o $@ src/frontend/tests/fuzz_replay.c $(FUZZ_SRC) $(FRONTEND_SRC)
+	$(CC) $(ALL_CFLAGS) -o $@ src/frontend/tests/fuzz_replay.c $(FUZZ_SRC) $(FRONTEND_SRC) $(LDLIBS)
 
 # One binary per library; the exit code is the verdict. The corpus replay and
 # the token dump ride along, so `make check` runs both under the sanitizers.
@@ -99,7 +99,7 @@ ast-check: $(BUILD)/ludo
 	  || { echo "AST dump invalid or out of date: run make ast and review the diff"; exit 1; }
 
 $(BUILD)/fuzz_parser_replay: src/frontend/tests/fuzz_replay.c src/frontend/tests/fuzz_parser.c $(FRONTEND_SRC) $(FRONTEND_HEADERS) | $(BUILD)
-	$(CC) $(ALL_CFLAGS) -o $@ src/frontend/tests/fuzz_replay.c src/frontend/tests/fuzz_parser.c $(FRONTEND_SRC)
+	$(CC) $(ALL_CFLAGS) -o $@ src/frontend/tests/fuzz_replay.c src/frontend/tests/fuzz_parser.c $(FRONTEND_SRC) $(LDLIBS)
 
 # #49's hole-finder (#139): run the reference program headless against every
 # stub table and print what never executed. A report, not a gate, so neither
@@ -134,7 +134,7 @@ FUZZ_CC ?= clang
 FUZZ_TIME ?= 60
 $(BUILD)/fuzz_lexer: $(FUZZ_SRC) $(FRONTEND_SRC) $(FRONTEND_HEADERS) src/test.h | $(BUILD)
 	$(FUZZ_CC) $(STD) $(WARNINGS) -O1 -g $(INCLUDES) -fsanitize=fuzzer,address,undefined \
-	  -fno-sanitize-recover=all -o $@ $(FUZZ_SRC) $(FRONTEND_SRC)
+	  -fno-sanitize-recover=all -o $@ $(FUZZ_SRC) $(FRONTEND_SRC) $(LDLIBS)
 
 fuzz: fuzz-lexer fuzz-parser
 
@@ -145,7 +145,7 @@ fuzz-lexer: $(BUILD)/fuzz_lexer
 
 $(BUILD)/fuzz_parser: src/frontend/tests/fuzz_parser.c $(FRONTEND_SRC) $(FRONTEND_HEADERS) | $(BUILD)
 	$(FUZZ_CC) $(STD) $(WARNINGS) -O1 -g $(INCLUDES) -fsanitize=fuzzer,address,undefined \
-	  -fno-sanitize-recover=all -o $@ src/frontend/tests/fuzz_parser.c $(FRONTEND_SRC)
+	  -fno-sanitize-recover=all -o $@ src/frontend/tests/fuzz_parser.c $(FRONTEND_SRC) $(LDLIBS)
 
 fuzz-parser: $(BUILD)/fuzz_parser
 	mkdir -p $(BUILD)/fuzz-parser-corpus

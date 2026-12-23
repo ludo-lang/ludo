@@ -1,0 +1,9 @@
+-- rejects: ch1 §10.9
+-- A length is a `usize`, and no integer converts by itself.
+-- expect: bootstrap:check-mismatch 8:11-8:12 i32
+
+const N: i32 = 4
+
+type Buffer = struct
+  bytes: [N]u8
+end

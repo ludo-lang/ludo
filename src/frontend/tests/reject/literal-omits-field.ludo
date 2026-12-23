@@ -1,0 +1,12 @@
+-- rejects: ch2 §9.6
+-- `speed` declares no default, and there is no implicit zero.
+-- expect: bootstrap:check-missing-field 11:3-11:19 speed
+
+type Rock = struct
+  radius: f32 = 4.0
+  speed: f32
+end
+
+fn f() -> Rock
+  { radius = 1.0 }
+end

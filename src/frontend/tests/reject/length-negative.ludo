@@ -1,0 +1,7 @@
+-- rejects: ch4 §12.9
+-- Four less eight is no `usize`, so the length would be negative.
+-- expect: bootstrap:check-constant-overflow 6:11-6:16 Buffer
+
+type Buffer = struct
+  bytes: [4 - 8]u8
+end

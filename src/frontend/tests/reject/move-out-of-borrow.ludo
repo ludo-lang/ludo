@@ -1,0 +1,7 @@
+-- rejects: ch3 §3.1.1
+-- The caller still names the list this function was lent.
+-- expect: bootstrap:check-move-out 6:3-6:5 xs
+
+fn f(xs: !List[i32]) -> List[i32]
+  xs
+end
