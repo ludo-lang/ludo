@@ -1,0 +1,10 @@
+-- rejects: ch5 §3.2
+-- A program has one frame entry.
+-- expect: bootstrap:check-duplicate 9:1-10:4 second-frame
+-- second: 6:1-7:4
+
+frame(screen: !Target, scratch: !Scratch)
+end
+
+frame(screen: !Target, scratch: !Scratch)
+end

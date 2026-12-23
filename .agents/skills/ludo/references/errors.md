@@ -129,7 +129,7 @@ reported again, so fix these first.
 | `bootstrap:check-or-on-fallible` — `or` handles absence; a fallible value is handled with `rescue` | `or` on a fallible value. `or` is for `?T` and `rescue` for failure (ch2 §10.13). | `g(n) rescue 0` |
 | `bootstrap:check-rescue-on-optional` — `rescue` handles failure; this is ?T, handled with `or` or a bind | `rescue` on a `?T`. | `n or 0` |
 | `bootstrap:check-not-fallible` — `rescue` applies only where a fallible value is produced | `rescue` on a value that cannot fail. | Delete the `rescue`. |
-| `bootstrap:check-propagation` — `rescue return` propagates the failure, so the function must be fallible | `rescue return` in a function whose signature has no `rescue`. | `fn h(n: i32) -> i32 rescue Err` |
+| `bootstrap:check-propagation` — `rescue return` propagates the failure, so a function that returns a value must be fallible | `rescue return` in a function that returns a value and whose signature has no `rescue`. In one that returns nothing, and in the frame, it leaves and drops the error (ch2 §10.8.1). | `fn h(n: i32) -> i32 rescue Err` |
 | `bootstrap:check-error-set-mismatch` — propagation keeps the error set; convert it explicitly | `rescue return` from a callee whose error set differs from this function's (ch2 §10.7). | Bind and convert: `m := g(n) rescue e then` / `return Other.odd` / `end` |
 | `bootstrap:check-handler-falls-through` — a handler block must diverge: it has no value to yield | A `rescue e then … end` block that can reach its `end`. | End the block in `return`, `break` or `continue`. |
 | `bootstrap:check-mismatch` — the default does not have the success type | `g(n) rescue X` where `X` is not the success type. | `g(n) rescue 0` |
@@ -274,6 +274,27 @@ bare pattern name against the type's declaration.
 | `bootstrap:check-extern-path` — an asset names the file its bytes are in | `extern image rock` with no path. | `extern image rock = "rock.png"` |
 | `bootstrap:check-extern-path` — a storage slot has a name and no path | `extern storage save1 = "…"` (ch6 §8.2). | `extern storage save1` |
 | `bootstrap:check-library-boundary` — an asset's path stays inside its library, which carries its own content | An asset path from a program into a library, or out of one (ch5 §8.2). | Copy the file beside the declaration: `"rock.png"` |
+
+## The frame and the standard library
+
+| Seen | Cause | Write |
+|---|---|---|
+| `bootstrap:check-frame-parameters` — the frame entry takes exactly `screen: !Target, scratch: !Scratch` | A parameter missing, added, renamed, reordered or without its `!` (ch5 §3.4). | `frame(screen: !Target, scratch: !Scratch)` |
+| `bootstrap:check-duplicate` — a program declares one frame entry | A second `frame` (ch5 §3.2). `secondary` is the first. | Merge the two bodies. |
+| `bootstrap:check-module-frame` — only the entry file declares the frame entry | `frame` in a file reached through `use` (ch5 §3.3). | A `pub fn` the entry file's frame calls: `hud.draw(screen!)` |
+| `bootstrap:check-immutable` — a top-level binding is a constant in the frame: keep what changes in a `persist` | `n = 1` or `n!` in the frame, where `n` is a top-level binding (ch5 §2.6). | `persist n: !i32 = 0`, then `n! += 1` |
+| `bootstrap:check-stored-scratch` — the frame's arena is never stored: take it as a parameter | A `Scratch` in a struct field, a payload, a container or a `persist` (ch3 §9.7). | `fn build(scratch: !Scratch)` |
+| `bootstrap:check-scratch-escape` — a container allocated from `Scratch` ends with the call, so nothing else keeps it | A list made from `scratch!` that is assigned into a place, stored, pushed or passed by value (ch3 §9.7.1). | Pass a view, `fn see(xs: []i32)`, or copy the elements out |
+| `bootstrap:check-scratch-escape` — a container allocated from `Scratch` is returned only when that is the receiver, the first parameter | `scratch` is a later parameter, so a caller cannot see what the list derives from (ch3 §9.7.1). | `fn made(scratch: !Scratch, n: i32) -> List[i32] rescue OutOfMemory` |
+| `bootstrap:check-mismatch` — `List.from` allocates from an allocator | Something else before the elements: `List.from(8, { 1 })`. | `List.from(scratch!, { 1 }) rescue return` |
+| `bootstrap:check-immutable` — an element is written through its mark: `x! = value` | `x = 1` inside `for x in xs!` (ch3 §12.2). | `x! = 1` |
+| `bootstrap:check-method-value` — a function value is called directly, `f(a, b)`, and never as a method | `a.cmp(b)` where `cmp` is a parameter or a binding (ch2 §7.5). | `cmp(a, b)` |
+| `bootstrap:check-no-such-method` — the module that declares this type declares no function of this name | `r.area()` finds `area` only in the module that declares the type of `r`, never in the file that calls it (ch2 §13.1, §13.4). | Call it as a function: `area(r)` |
+| `bootstrap:check-arity` — `format` takes a buffer and a format string | `format(buf!)`. | `format(buf!, "{}", n)` |
+| `bootstrap:check-format` — the format string is a literal, so its holes are checked here | A binding or a call as the format string (ch2 §17.5). | `format(buf!, "{}", n)` |
+| `bootstrap:check-format` — the format string has a different number of `{}` holes from the values given | Count the `{}`. A lone `{` or `}` is text, and there is no `{0}` or `{:x}` (ch2 §17.5). | `format(buf!, "{} of {}", n, n)` |
+| `bootstrap:check-format` — a hole takes an integer, a float, a bool, a char or text | A `$.vec2`, a struct, an enum or an optional as a value (ch2 §17.5). | Write its parts: `format(buf!, "{} {}", v.x, v.y)` |
+| `bootstrap:check-unknown-type` — a standard-library type is written with its `$.` path | `Seconds`, `Color`, or another type of chapter 6 written bare (ch6 §12.4.3). | `t: $.Seconds`; a facade's own type has its module too: `$.audio.Voice` |
 
 ## Several return values
 

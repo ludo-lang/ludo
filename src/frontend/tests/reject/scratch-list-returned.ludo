@@ -1,0 +1,8 @@
+-- rejects: ch3 §9.7.1
+-- `scratch` is not the first parameter, so the caller cannot see what the list derives from.
+-- expect: bootstrap:check-scratch-escape 7:3-7:7 f
+
+fn f(n: i32, scratch: !Scratch) -> List[i32] rescue OutOfMemory
+  made: List[i32] = List.from(scratch!, { n }) rescue return
+  made
+end

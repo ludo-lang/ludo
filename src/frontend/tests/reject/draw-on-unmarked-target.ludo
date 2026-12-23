@@ -1,0 +1,11 @@
+-- rejects: ch6 §4.4.1
+-- Drawing writes to the target.
+-- expect: bootstrap:check-unmarked-mutation 6:3-6:9 screen
+
+frame(screen: !Target, scratch: !Scratch)
+  screen.fill_rect({
+    position = $.vec2(0.0, 0.0),
+    size = $.vec2(1.0, 1.0),
+    paint = $.rgb8(0, 0, 0),
+  })
+end

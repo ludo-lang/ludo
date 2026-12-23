@@ -769,9 +769,9 @@ static const band3_case band3_cases[] = {
          "    xs![0] = x\n"
          "  end\n"
          "end\n"},
-    /* writable loop pending */
-    {"pending", "fn f(xs: !List[i32])\n"
-                "  for x in xs! do\n"
+    /* pairwise loop pending */
+    {"pending", "fn f(xs: List[i32])\n"
+                "  for i, x in xs do\n"
                 "  end\n"
                 "end\n"},
     /* structural mutation in writable loop */
@@ -1398,7 +1398,7 @@ static const struct {
                                      "$.graphics.set_canvas(pick())\n"},
     /* the rest of the facades */
     {"pending", "fn f()\n"
-                "  $.graphics.fill_rect(1, 2)\n"
+                "  $.graphics.stroke_line(1, 2)\n"
                 "end\n"},
     /* persist */
     {"", "persist tick: !u64 = 0\n"
@@ -1642,6 +1642,224 @@ static void check_band5(void) {
     }
 }
 
+/* Band 6 (#148): the frame body and what it calls. Each case is a whole entry
+   file; "pending" is one a later ticket still owns. */
+#define FRAME(body) "frame(screen: !Target, scratch: !Scratch)\n" body "end\n"
+
+static const struct {
+    const char *code;
+    const char *source;
+} band6_cases[] = {
+    /* ch5 3.2-3.4: one entry, in the entry file, with these two parameters. */
+    {"", FRAME("")},
+    {"bootstrap:check-duplicate", FRAME("") FRAME("")},
+    {"bootstrap:check-frame-parameters", "frame()\nend\n"},
+    {"bootstrap:check-frame-parameters", "frame(screen: !Target)\nend\n"},
+    {"bootstrap:check-frame-parameters", "frame(screen: Target, scratch: !Scratch)\nend\n"},
+    {"bootstrap:check-frame-parameters", "frame(scratch: !Scratch, screen: !Target)\nend\n"},
+    {"bootstrap:check-frame-parameters", "frame(target: !Target, scratch: !Scratch)\nend\n"},
+    {"bootstrap:check-frame-parameters",
+     "frame(screen: !Target, scratch: !Scratch, dt: f32)\nend\n"},
+    /* ch5 4.2.5: a persist is in scope there, and written through its mark. */
+    {"", "persist n: !i32 = 0\n" FRAME("  n! += 1\n  n! = n * 2\n")},
+    {"bootstrap:check-unmarked-mutation", "persist n: !i32 = 0\n" FRAME("  n += 1\n")},
+    {"bootstrap:check-immutable", "persist n: i32 = 0\n" FRAME("  n! += 1\n")},
+    /* ch5 2.6: a top-level binding is read there and never written. */
+    {"", "k: i32 = 3\n" FRAME("  n := k + 1\n  _ = n\n")},
+    {"bootstrap:check-immutable", "k: i32 = 3\n" FRAME("  k = 4\n")},
+    {"bootstrap:check-immutable", "k: i32 = 3\n" FRAME("  k += 4\n")},
+    {"bootstrap:check-immutable", "k: ![2]i32 = { 1, 2 }\n" FRAME("  k![0] = 4\n")},
+    /* The frame runs again, so what one turn kills the next cannot read. */
+    {"bootstrap:check-dead-view",
+     "persist xs: ![4]i32 = { [_] = 0 }\nv := xs[0..<2]\n" FRAME("  n := v[0]\n  xs![0] = n\n")},
+    {"bootstrap:check-no-loop", FRAME("  break\n")},
+    /* ch2 10.8.1: nothing to hand the failure on to, so the turn ends. */
+    {"",
+     "persist xs: !List[i32] = List.from(heap, { 1 })\n" FRAME("  xs!.push(2) rescue return\n")},
+    {"",
+     "fn f(xs: !List[i32])\n  xs!.reserve(4) rescue return\n  xs!.push(2) rescue return\nend\n"},
+    {"bootstrap:check-propagation",
+     "fn f(xs: !List[i32]) -> i32\n  xs!.push(2) rescue return\n  1\nend\n"},
+    /* ch3 11.6, 11.11: a container call is fallible, with one nominal error. */
+    {"bootstrap:check-unused-fallible", "fn f(xs: !List[i32])\n  xs!.push(2)\nend\n"},
+    {"bootstrap:check-unmarked-mutation",
+     "fn f(xs: !List[i32])\n  xs.push(2) rescue return\nend\n"},
+    {"bootstrap:check-mismatch", "fn f(xs: !List[i32])\n  xs!.push(true) rescue return\nend\n"},
+    {"", "fn f(xs: !List[i32]) -> i32 rescue OutOfMemory\n  xs!.push(2) rescue return\n  1\nend\n"},
+    {"bootstrap:check-error-set-mismatch",
+     "type E = enum\n  bad\nend\nfn f(xs: !List[i32]) -> i32 rescue E\n"
+     "  xs!.push(2) rescue return\n  1\nend\n"},
+    /* ch3 9.7, 11.6: List.from over the frame's arena. */
+    {"", FRAME("  xs: !List[i32] = List.from(scratch!, { 1, 2 }) rescue return\n"
+               "  xs!.push(3) rescue return\n  _ = xs.len\n")},
+    {"bootstrap:check-mismatch", FRAME("  xs: List[i32] = List.from(scratch!, { 1, 2 })\n")},
+    {"bootstrap:check-unmarked-mutation",
+     FRAME("  xs: List[i32] = List.from(scratch, { 1 }) rescue return\n  _ = xs.len\n")},
+    /* ch3 7.5: the next allocation marks the arena, and the list derives from it. */
+    {"bootstrap:check-dead-view",
+     FRAME("  xs: List[i32] = List.from(scratch!, { 1 }) rescue return\n"
+           "  ys: List[i32] = List.from(scratch!, { 1 }) rescue return\n"
+           "  _ = xs.len\n  _ = ys.len\n")},
+    {"bootstrap:check-stored-scratch", "type S = struct\n  arena: Scratch\nend\n"},
+    {"bootstrap:check-stored-scratch", "fn f(xs: List[Scratch])\nend\n"},
+    {"bootstrap:check-scratch-escape",
+     "persist xs: !List[i32] = List.from(heap, { 1 })\n" FRAME(
+         "  ys: List[i32] = List.from(scratch!, { 1 }) rescue return\n  xs! = ys\n")},
+    {"bootstrap:check-scratch-escape",
+     "type Bag = struct\n  items: List[i32]\nend\n" FRAME(
+         "  ys: List[i32] = List.from(scratch!, { 1 }) rescue return\n"
+         "  b: Bag = { items = ys }\n  _ = b.items.len\n")},
+    {"bootstrap:check-scratch-escape",
+     "fn keep(xs: List[i32]) -> usize\n  xs.len\nend\n" FRAME(
+         "  ys: List[i32] = List.from(scratch!, { 1 }) rescue return\n  _ = keep(ys)\n")},
+    {"", "fn make(s: !Scratch) -> List[i32] rescue OutOfMemory\n"
+         "  xs: List[i32] = List.from(s!, { 1 }) rescue return\n  xs\nend\n"},
+    {"bootstrap:check-scratch-escape",
+     "fn make(n: i32, s: !Scratch) -> List[i32] rescue OutOfMemory\n"
+     "  xs: List[i32] = List.from(s!, { n }) rescue return\n  xs\nend\n"},
+    /* ch3 12.2: a writable view per element. */
+    {"", "fn f(xs: !List[i32])\n  for x in xs! do\n    x! = x + 1\n  end\nend\n"},
+    {"", "fn f(rs: !List[Rock])\n  for r in rs! do\n    r!.radius = 1.0\n  end\nend\n"},
+    {"bootstrap:check-immutable",
+     "fn f(xs: !List[i32])\n  for x in xs! do\n    x = 1\n  end\nend\n"},
+    {"bootstrap:check-immutable",
+     "fn f(xs: !List[i32])\n  for x in xs do\n    x! = 1\n  end\nend\n"},
+    {"bootstrap:check-immutable",
+     "fn f(xs: List[i32])\n  for x in xs! do\n    x! = 1\n  end\nend\n"},
+    {"bootstrap:check-structural-iteration",
+     "fn f(xs: !List[i32])\n  for x in xs! do\n    xs!.push(x) rescue return\n  end\nend\n"},
+    {"bootstrap:check-dead-view",
+     "fn f(xs: !List[i32])\n  for x in xs! do\n    xs![0] = 1\n    x! = 2\n  end\nend\n"},
+    {"", "fn f(xs: !List[i32])\n  for x in xs! do\n    x! = 2\n    xs![0] = 1\n  end\nend\n"},
+    /* ch2 17.7: chars yields scalars, of a string or of bytes. */
+    {"", "fn f(b: []u8) -> usize\n  n: usize = 0\n  for c in b.chars() do\n    _ = c\n"
+         "    n += 1\n  end\n  for c in \"abc\".chars() do\n    _ = c\n  end\n  n\nend\n"},
+    {"bootstrap:check-arity", "fn f(b: []u8)\n  for c in b.chars(1) do\n    _ = c\n  end\nend\n"},
+    /* ch2 17.5: the holes are counted and typed here. */
+    {"",
+     "fn f(b: ![]u8, x: f32) -> []u8\n  format(b!, \"{} {}{}{}{}\", x, x > 1.0, \"s\", b, b.len)\n"
+     "end\n"},
+    {"bootstrap:check-format", "fn f(b: ![]u8) -> []u8\n  format(b!, \"{} {}\", b.len)\nend\n"},
+    {"bootstrap:check-format", "fn f(b: ![]u8) -> []u8\n  format(b!, \"{}\", b.len, b.len)\nend\n"},
+    {"bootstrap:check-format", "fn f(b: ![]u8, s: string) -> []u8\n  format(b!, s)\nend\n"},
+    {"bootstrap:check-format", "fn f(b: ![]u8, p: $.vec2) -> []u8\n  format(b!, \"{}\", p)\nend\n"},
+    {"bootstrap:check-format", "fn f(b: ![]u8, r: Rock) -> []u8\n  format(b!, \"{}\", r)\nend\n"},
+    {"bootstrap:check-unmarked-mutation",
+     "fn f(b: ![]u8) -> []u8\n  format(b, \"{}\", b.len)\nend\n"},
+    {"bootstrap:check-mismatch", "fn f(b: ![4]i32)\n  _ = format(b!, \"x\")\nend\n"},
+    {"bootstrap:check-ambiguous-literal", "fn f(b: ![]u8) -> []u8\n  format(b!, \"{}\", 1)\nend\n"},
+    /* ch2 17.10, ch3 7.1: the line derives from the buffer. */
+    {"bootstrap:check-dead-view",
+     FRAME("  b: ![8]u8 = { [_] = 0 }\n  one := format(b!, \"a\")\n  two := format(b!, \"b\")\n"
+           "  $.print(one)\n  $.print(two)\n")},
+    /* ch2 17.6 */
+    {"",
+     "persist t: !TextBuf[8] = {}\n" FRAME("  t!.clear()\n  t!.append(\"abc\")\n  _ = t.len\n")},
+    {"bootstrap:check-unmarked-mutation",
+     "persist t: !TextBuf[8] = {}\n" FRAME("  t.append(\"abc\")\n")},
+    {"bootstrap:check-not-a-place", "persist t: !TextBuf[8] = {}\n" FRAME("  t!.len = 2\n")},
+    /* ch2 13.1, 7.5: a.f(b) is f(a, b) for an f beside a's type. */
+    {"", "fn grown(r: Rock, by: f32) -> f32\n  r.radius + by\nend\n"
+         "fn f(r: Rock) -> f32\n  r.grown(1.0)\nend\n"},
+    {"", "fn grow_by(r: !Rock, by: f32)\n  r!.radius = by\nend\n"
+         "fn f(r: !Rock)\n  r!.grow_by(1.0)\nend\n"},
+    {"bootstrap:check-unmarked-mutation", "fn grow_by(r: !Rock, by: f32)\n  r!.radius = by\nend\n"
+                                          "fn f(r: !Rock)\n  r.grow_by(1.0)\nend\n"},
+    {"bootstrap:check-mismatch", "fn grown(r: Rock, by: f32) -> f32\n  r.radius + by\nend\n"
+                                 "fn f(r: Rock) -> f32\n  r.grown(true)\nend\n"},
+    {"bootstrap:check-arity", "fn grown(r: Rock, by: f32) -> f32\n  r.radius + by\nend\n"
+                              "fn f(r: Rock) -> f32\n  r.grown()\nend\n"},
+    {"bootstrap:check-method-value",
+     "fn f(a: Rock, b: Rock, cmp: fn(Rock, Rock) -> i32) -> i32\n  a.cmp(b)\nend\n"},
+    {"bootstrap:check-no-such-method", "fn f(a: Rock)\n  a.vanish()\nend\n"},
+    /* ch6 4.4.1: the target is marked, and takes the call's own descriptor. */
+    {"", FRAME("  screen!.fill_rect({ position = $.vec2(0.0, 0.0), size = $.graphics.canvas_size,"
+               " paint = $.rgb8(1, 2, 3) })\n"
+               "  $.graphics.fill_rect(screen!, { position = $.vec2(0.0, 0.0),"
+               " size = $.vec2(1.0, 1.0), paint = $.rgb8(1, 2, 3),"
+               " blend = $.graphics.Blend.multiply })\n")},
+    {"bootstrap:check-unmarked-mutation",
+     FRAME("  screen.fill_rect({ position = $.vec2(0.0, 0.0), size = $.vec2(1.0, 1.0),"
+           " paint = $.rgb8(1, 2, 3) })\n")},
+    {"bootstrap:check-missing-field",
+     FRAME("  screen!.fill_rect({ position = $.vec2(0.0, 0.0), size = $.vec2(1.0, 1.0) })\n")},
+    {"bootstrap:check-unknown-field",
+     FRAME("  screen!.fill_rect({ position = $.vec2(0.0, 0.0), size = $.vec2(1.0, 1.0),"
+           " thickness = 1.0, paint = $.rgb8(1, 2, 3) })\n")},
+    {"bootstrap:check-duplicate",
+     FRAME("  screen!.fill_rect({ position = $.vec2(0.0, 0.0), position = $.vec2(1.0, 1.0),"
+           " size = $.vec2(1.0, 1.0), paint = $.rgb8(1, 2, 3) })\n")},
+    {"bootstrap:check-mismatch",
+     FRAME("  screen!.fill_rect({ position = $.vec2(0.0, 0.0), size = $.vec2(1.0, 1.0),"
+           " paint = 3.0 })\n")},
+    {"bootstrap:check-literal-range", FRAME("  _ = $.rgb8(256, 0, 0)\n")},
+    {"bootstrap:check-unknown-variant", FRAME("  _ = $.graphics.Blend.none\n")},
+    /* ch3 6.3.2: a descriptor with text in it is under the view rule. */
+    {"bootstrap:check-dead-view",
+     FRAME("  b: ![8]u8 = { [_] = 0 }\n  line := format(b!, \"a\")\n"
+           "  d: $.graphics.TextDesc = { text = line, font = $.graphics.default_font,"
+           " font_size = 1.0, position = $.vec2(0.0, 0.0), anchor = $.vec2(0.0, 0.0),"
+           " paint = $.rgb8(1, 2, 3) }\n  b![0] = 1\n  screen!.fill_text(d)\n")},
+    {"bootstrap:check-stored-view", "type S = struct\n  d: $.graphics.TextDesc\nend\n"},
+    {"", FRAME("  b: [4]u8 = { [_] = 65 }\n"
+               "  d: $.graphics.TextDesc = { text = b, font = $.graphics.default_font,"
+               " font_size = 1.0, position = $.vec2(0.0, 0.0), anchor = $.vec2(0.0, 0.0),"
+               " paint = $.rgb8(1, 2, 3) }\n"
+               "  w: f32 = $.graphics.measure_text(d).bounds.size.x\n  _ = w\n")},
+    /* ch5 8.1: the asset's name is an Image, and no other class is. */
+    {"", "extern image rock = \"rock.png\"\n" FRAME(
+             "  screen!.fill_sprite({ image = rock, position = $.vec2(0.0, 0.0),"
+             " size = $.vec2(1.0, 1.0) })\n")},
+    {"bootstrap:check-mismatch",
+     "extern storage slot\n" FRAME(
+         "  screen!.fill_sprite({ image = slot, position = $.vec2(0.0, 0.0),"
+         " size = $.vec2(1.0, 1.0) })\n")},
+    /* ch6 5.2, 3.7 */
+    {"", FRAME("  v := $.audio.play({ waveform = $.audio.Waveform.saw, frequency = 1.0,"
+               " amplitude = 1.0, pan = 0.0 })\n  $.audio.set(v, { pan = 0.5 })\n"
+               "  s: $.Seconds = $.audio.seconds($.audio.cursor(), $.audio.sample_rate())\n"
+               "  t := (s + s) as f64\n  _ = t\n")},
+    {"bootstrap:check-missing-field",
+     FRAME("  _ = $.audio.play({ waveform = $.audio.Waveform.saw, frequency = 1.0,"
+           " amplitude = 1.0 })\n")},
+    {"bootstrap:check-mismatch", FRAME("  s: f64 = $.audio.seconds($.audio.cursor(), 48000)\n")},
+    {"bootstrap:check-mismatch",
+     FRAME("  s := $.audio.seconds($.audio.sample_rate(), $.audio.sample_rate())\n")},
+    /* ch6 12.4.3 */
+    {"bootstrap:check-unknown-type", "fn f(s: Seconds)\nend\n"},
+    {"bootstrap:check-unknown-type", "fn f(s: Color)\nend\n"},
+    {"", "fn f(s: $.Seconds, c: $.Color, r: $.Radians)\nend\n"},
+    /* ch6 6: every query's trailing parameters have defaults. */
+    {"", FRAME("  _ = $.input.direction()\n  _ = $.input.direction($.input.Side.right)\n"
+               "  _ = $.input.direction($.input.Side.right, 1)\n"
+               "  _ = $.input.button_pressed($.input.Button.twelve)\n"
+               "  _ = $.input.button_pressed($.input.Button.one, 3)\n")},
+    {"bootstrap:check-arity", FRAME("  _ = $.input.button_pressed()\n")},
+    {"bootstrap:check-arity", FRAME("  _ = $.input.button_pressed($.input.Button.one, 3, 4)\n")},
+    /* ch6 7.12: an argument off the grid is clamped, never refused. */
+    {"",
+     FRAME("  if $.video.render_scale() > 0.5 then\n    $.video.set_render_scale(4.0)\n  end\n")},
+    /* ch6 8.4, 8.10: the write's one failure is a value. */
+    {"", "extern storage slot\n" FRAME("  b: [4]u8 = { [_] = 0 }\n  slot.write(b) rescue return\n"
+                                       "  $.storage.write(slot, b) rescue err then\n"
+                                       "    _ = err\n    return\n  end\n")},
+    {"bootstrap:check-unused-fallible",
+     "extern storage slot\n" FRAME("  b: [4]u8 = { [_] = 0 }\n  slot.write(b)\n")},
+    {"bootstrap:check-mismatch",
+     "extern image rock = \"rock.png\"\n" FRAME(
+         "  b: [4]u8 = { [_] = 0 }\n  $.storage.write(rock, b) rescue return\n")},
+    /* Still later: the calls the program does not make. */
+    {"pending", FRAME("  $.audio.stop_all()\n")},
+    {"pending", FRAME("  _ = $.audio.play({ waveform = $.audio.Waveform.saw, frequency = 1.0,"
+                      " amplitude = 1.0, pan = 0.0, looping = true })\n")},
+};
+
+static void check_band6(void) {
+    for (size_t i = 0; i < sizeof band6_cases / sizeof band6_cases[0]; i++) {
+        expect_whole(band6_cases[i].source, band6_cases[i].code);
+    }
+}
+
 LUDO_TEST_MAIN({
     /* ch1 5.6.1: an unannotated const takes its initialiser's type, and a
        bare literal has none. */
@@ -1736,4 +1954,5 @@ LUDO_TEST_MAIN({
     check_supply();
     check_modules();
     check_band5();
+    check_band6();
 })

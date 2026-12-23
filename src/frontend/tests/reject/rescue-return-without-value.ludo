@@ -1,0 +1,8 @@
+-- rejects: ch2 §10.8.1
+-- The function returns an i32, and `rescue return` has none to give.
+-- expect: bootstrap:check-propagation 6:22-6:28 f
+
+fn f(xs: !List[i32]) -> usize
+  xs!.push(1) rescue return
+  xs.len
+end

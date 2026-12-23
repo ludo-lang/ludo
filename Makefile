@@ -30,11 +30,12 @@ LDLIBS = -lm
 FRONTEND_SRC = src/frontend/frontend.c src/frontend/lexer.c src/frontend/arena.c \
                src/frontend/parser.c src/frontend/ast.c src/frontend/diagnostic.c \
                src/frontend/check.c src/frontend/modules.c src/frontend/integer.c
-INTERP_SRC = src/interp/interp.c src/interp/stub_host.c src/interp/eval.c src/interp/coverage.c
+INTERP_SRC = src/interp/interp.c src/interp/stub_host.c src/interp/eval.c src/interp/text.c \
+             src/interp/coverage.c
 DRIVER_SRC = src/driver/main.c src/driver/load.c
 
 FRONTEND_HEADERS = $(wildcard src/frontend/include/*.h) src/frontend/arena.h src/frontend/session.h
-HEADERS = $(FRONTEND_HEADERS) $(wildcard src/interp/include/*.h) src/test.h src/test_program.h
+HEADERS = $(FRONTEND_HEADERS) $(wildcard src/interp/include/*.h) src/interp/text.h src/test.h src/test_program.h
 
 LIB_SRC = $(FRONTEND_SRC) $(INTERP_SRC)
 

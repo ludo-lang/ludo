@@ -1,0 +1,7 @@
+-- rejects: ch3 §6.3.2
+-- `TextDesc` holds a view, so nothing stores one.
+-- expect: bootstrap:check-stored-view 6:3-6:28 desc
+
+type Label = struct
+  desc: $.graphics.TextDesc
+end

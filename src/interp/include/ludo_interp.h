@@ -342,8 +342,8 @@ typedef struct {
     float render_scale;
 
     /* $.time.now, as Seconds. Carried at double width because the host measures a
-       monotonic clock and the evaluator narrows when it mints the value; a float
-       seconds counter loses its frame resolution after a few hours of uptime. */
+       monotonic clock and Seconds is an f64 (ch6 3.7.1); a float seconds counter
+       loses its frame resolution after a few hours of uptime. */
     double now_seconds;
 } ludo_frame_input;
 
@@ -600,9 +600,11 @@ typedef enum ludo_value_kind {
        items, a vector's two components, a range's two bounds, a returned
        group's values. Owned: copying the value copies the items. */
     LUDO_VALUE_AGGREGATE,
-    LUDO_VALUE_LIST,   /* a List's live items; owned, as an AGGREGATE's are */
+    /* A List's live items; owned, as an AGGREGATE's are. bits is how many the
+       allocation behind items has room for, 0 where nothing said. */
+    LUDO_VALUE_LIST,
     LUDO_VALUE_VIEW,   /* items borrowed from whatever the view reads */
-    LUDO_VALUE_STRING, /* node: the literal, whose token holds the text (band 6) */
+    LUDO_VALUE_STRING, /* node: the literal, whose token holds the text */
     LUDO_VALUE_FN,     /* fn: the declaration, a non-capturing pointer (ch2 7.1) */
     LUDO_VALUE_HANDLE, /* an extern item the host resolved */
     LUDO_VALUE_REF     /* a ! parameter's place in its caller (ch1 7.10) */
@@ -674,9 +676,10 @@ ludo_interp_status ludo_interp_call_instance(ludo_interp *interp, const char *na
                                              ludo_value *result);
 
 /* Runs one turn of the frame entry against the latch driver/ took for it
-   (ch6 6.8.1). UNCHECKED while the frame declaration is a later band's, which
-   is every frame today: band 6 (#148) runs the body. The headless run calls it
-   anyway, so the loop around it is real before the body is. */
+   (ch6 6.8.1). The body reads the top level's bindings and writes its persists
+   (ch5 2.6, 4.1); nothing else it binds outlives the turn. UNCHECKED when the
+   program declares no frame, or one that holds a construct no band covers. A
+   program that faulted runs no more frames: the caller stops (ch5 6.2). */
 ludo_interp_status ludo_interp_frame(ludo_interp *interp, const ludo_frame_input *input);
 
 /* A constant's or an extern item's loaded value; for a persist, a REF to its

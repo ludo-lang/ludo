@@ -1,0 +1,6 @@
+-- rejects: ch5 §3.4
+-- Both marks are required.
+-- expect: bootstrap:check-frame-parameters 5:7-5:21 screen
+
+frame(screen: Target, scratch: !Scratch)
+end

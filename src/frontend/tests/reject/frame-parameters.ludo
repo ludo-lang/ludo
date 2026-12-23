@@ -1,0 +1,6 @@
+-- rejects: ch5 §3.4
+-- `scratch` is missing.
+-- expect: bootstrap:check-frame-parameters 5:1-6:4 frame-parameters
+
+frame(screen: !Target)
+end

@@ -1,0 +1,7 @@
+-- rejects: ch2 §17.5
+-- A hole takes no math type.
+-- expect: bootstrap:check-format 6:22-6:24 $.vec2
+
+fn f(buf: ![]u8, at: $.vec2) -> []u8
+  format(buf!, "{}", at)
+end

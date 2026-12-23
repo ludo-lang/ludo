@@ -340,6 +340,14 @@ double ludo_literal_float(const char *text, size_t length);
    than any literal needs. Returns how many were written. */
 size_t ludo_literal_string(const char *text, size_t length, uint8_t *out);
 
+/* A scalar value's UTF-8 (ch1 1.1), into out's four bytes. Returns how many. */
+size_t ludo_encode_scalar(uint32_t scalar, uint8_t *out);
+
+/* The next `{}` of a format string's bytes at or after *at (ch2 17.5), and
+   false when there is none. The checker counts these and the evaluator fills
+   them, so what a hole is is decided once. */
+bool ludo_format_hole(const uint8_t *text, size_t length, size_t *at);
+
 /* One integer operation at a primitive integer type (ch2 8.3), shared by the
    constant folder and the evaluator so the two cannot disagree (ch4 12.10).
    Operands and *out are the value's bits, sign-extended for a signed type;

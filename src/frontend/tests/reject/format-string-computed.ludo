@@ -1,0 +1,7 @@
+-- rejects: ch2 §17.5
+-- The format string is a literal, so that its holes are checked.
+-- expect: bootstrap:check-format 6:16-6:20 text
+
+fn f(buf: ![]u8, text: string, n: i32) -> []u8
+  format(buf!, text, n)
+end

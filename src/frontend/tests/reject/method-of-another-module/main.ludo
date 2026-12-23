@@ -1,0 +1,13 @@
+-- rejects: ch2 §13.1, ch2 §13.4
+-- `Rock` is declared in rocks.ludo, which declares no `heavy`; the one here does not count.
+-- expect: bootstrap:check-no-such-method 12:3-12:10 heavy
+
+use "./rocks.ludo"
+
+fn heavy(r: rocks.Rock) -> bool
+  r.radius > 1.0
+end
+
+fn f(r: rocks.Rock) -> bool
+  r.heavy()
+end

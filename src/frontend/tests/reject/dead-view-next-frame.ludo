@@ -1,0 +1,12 @@
+-- rejects: ch5 §2.6.1
+-- The mark at the end of one frame kills the view the next one reads.
+-- expect: bootstrap:check-dead-view 10:7-10:11 pair
+-- second: 11:3-11:5
+
+persist xs: !List[i32] = List.from(heap, { 1, 2 })
+pair: []i32 = xs
+
+frame(screen: !Target, scratch: !Scratch)
+  _ = pair.len
+  xs!.truncate(1)
+end

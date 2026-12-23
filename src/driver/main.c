@@ -285,7 +285,8 @@ static bool bindings_resolve(const ludo_checked_program *checked, bindings *b) {
                 (ludo_storage_binding){name, (uint32_t)b->slot_count + 1u, it};
             b->slot_count++;
         }
-        /* Fonts and shaders are band 6's: the evaluator refuses them first. */
+        /* A font or a shader gets no binding, and the evaluator refuses to load
+           one: the reference program declares neither. */
     }
     return true;
 }
@@ -322,6 +323,11 @@ static void print_region(void *context, ludo_node_id id, size_t unreached) {
     r->regions++;
 }
 
+/* Two seconds of frames and one more. One frame cannot tell a persist that
+   survives from one that is re-initialised (#134), and reference.ludo draws
+   once a second: the 61st turn is the first to see what the 60th left. */
+enum { COVERAGE_TURNS = 121 };
+
 /* Runs the program against every stub table and unions what it executed. */
 static bool run_tables(const ludo_checked_program *checked, const bindings *b, bool *executed) {
     size_t nodes = checked->ast.count;
@@ -343,12 +349,14 @@ static bool run_tables(const ludo_checked_program *checked, const bindings *b, b
             (void)putchar('\n');
             return false;
         }
-        /* Two frames, because one cannot tell a persist that survives from one
-           that is re-initialised (#134). */
-        for (int f = 1; status == LUDO_INTERP_OK && f <= 2; f++) {
-            ludo_interp_status turn = ludo_interp_frame(in, ludo_stub_frame(&state));
-            (void)printf("; frame %d %s", f, interp_status_name(turn));
+        int turns = 0;
+        while (status == LUDO_INTERP_OK && turns < COVERAGE_TURNS) {
+            turns++;
+            status = ludo_interp_frame(in, ludo_stub_frame(&state));
             ludo_stub_next_frame(&state);
+        }
+        if (turns != 0) {
+            (void)printf("; %d frames, the last %s", turns, interp_status_name(status));
         }
         (void)putchar('\n');
         const bool *bits = ludo_interp_executed(in);

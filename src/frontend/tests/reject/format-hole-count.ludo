@@ -1,0 +1,7 @@
+-- rejects: ch2 §17.5
+-- Two holes and one value.
+-- expect: bootstrap:check-format 6:3-6:30 format
+
+fn f(buf: ![]u8, n: i32) -> []u8
+  format(buf!, "{} of {}", n)
+end

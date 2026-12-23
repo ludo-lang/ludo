@@ -1,0 +1,12 @@
+-- rejects: ch3 §9.7.1
+-- `keep` would own a list that ends with the caller's frame.
+-- expect: bootstrap:check-scratch-escape 11:12-11:16 made
+
+fn keep(xs: List[i32]) -> usize
+  xs.len
+end
+
+frame(screen: !Target, scratch: !Scratch)
+  made: List[i32] = List.from(scratch!, { 1, 2 }) rescue return
+  _ = keep(made)
+end

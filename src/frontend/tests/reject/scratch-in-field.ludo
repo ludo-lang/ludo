@@ -1,0 +1,7 @@
+-- rejects: ch3 §9.7
+-- The arena is a parameter and is never stored.
+-- expect: bootstrap:check-stored-scratch 6:3-6:17 arena
+
+type World = struct
+  arena: Scratch
+end

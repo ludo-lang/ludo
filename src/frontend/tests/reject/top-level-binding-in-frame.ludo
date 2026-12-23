@@ -1,0 +1,9 @@
+-- rejects: ch5 §2.6
+-- A top-level binding is a constant in the frame.
+-- expect: bootstrap:check-immutable 8:3-8:8 turns
+
+turns: i32 = 0
+
+frame(screen: !Target, scratch: !Scratch)
+  turns += 1
+end

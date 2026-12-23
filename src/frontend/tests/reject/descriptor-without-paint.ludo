@@ -1,0 +1,7 @@
+-- rejects: ch6 §4.5.8
+-- `paint` has no default on a rectangle.
+-- expect: bootstrap:check-missing-field 6:21-6:77 paint
+
+frame(screen: !Target, scratch: !Scratch)
+  screen!.fill_rect({ position = $.vec2(0.0, 0.0), size = $.vec2(1.0, 1.0) })
+end

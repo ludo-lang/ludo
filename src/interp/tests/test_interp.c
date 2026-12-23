@@ -520,11 +520,129 @@ static void run_band3(ludo_interp *in, const ludo_parsed_file *file, const char 
    never reads the answer: each program's t() says whether the rule held, or
    faults. */
 typedef struct behaviour {
-    ludo_fault fault; /* NONE: t() returns true */
+    ludo_fault fault; /* Whether text is exactly these bytes. */
+#define SAME                                                                                       \
+    "fn same(a: []u8, b: []u8) -> bool\n"                                                          \
+    "  return false unless a.len == b.len\n"                                                       \
+    "  for i in 0..<a.len do\n"                                                                    \
+    "    return false unless a[i] == b[i]\n"                                                       \
+    "  end\n"                                                                                      \
+    "  true\n"                                                                                     \
+    "end\n"
+
+    /* NONE: t() returns true */
     const char *source;
 } behaviour;
 
 static const behaviour behaviours[] = {
+    /* Band 6 (#148): text, UFCS and loops over places. */
+    {LUDO_FAULT_NONE, "fn t() -> bool\n"
+                      "  low: i8 = -5\n"
+                      "  high: u64 = 18446744073709551615\n"
+                      "  buf: ![64]u8 = { [_] = 0 }\n"
+                      "  same(format(buf!, \"a {} {} {} {x} }{\", low, high, high > 1), \"a -5 "
+                      "18446744073709551615 true {x} }{\")\n"
+                      "end\n" SAME},
+    {LUDO_FAULT_NONE, "fn t() -> bool\n"
+                      "  low: i64 = -9223372036854775807\n"
+                      "  zero: u8 = 0\n"
+                      "  buf: ![64]u8 = { [_] = 0 }\n"
+                      "  same(format(buf!, \"{} {}\", low - 1, zero), \"-9223372036854775808 0\")\n"
+                      "end\n" SAME},
+    {LUDO_FAULT_NONE, "fn t() -> bool\n"
+                      "  a: f32 = 0.1\n"
+                      "  b: f64 = 0.1\n"
+                      "  zero: f32 = 0.0\n"
+                      "  big: f32 = 16777216.0\n"
+                      "  buf: ![64]u8 = { [_] = 0 }\n"
+                      "  same(format(buf!, \"{} {} {} {} {}\", a, b, 1.0 + a - a, -zero, big), "
+                      "\"0.1 0.1 1.0 -0.0 16777216.0\")\n"
+                      "end\n" SAME},
+    {LUDO_FAULT_NONE, "fn t() -> bool\n"
+                      "  a: f64 = 0.1\n"
+                      "  b: f64 = 0.2\n"
+                      "  c: f64 = 123456789.125\n"
+                      "  d: f64 = 0.000001\n"
+                      "  buf: ![64]u8 = { [_] = 0 }\n"
+                      "  same(format(buf!, \"{} {} {}\", a + b, c, d), \"0.30000000000000004 "
+                      "123456789.125 0.000001\")\n"
+                      "end\n" SAME},
+    {LUDO_FAULT_NONE, "fn t() -> bool\n"
+                      "  big: f32 = 1.0\n"
+                      "  buf: ![64]u8 = { [_] = 0 }\n"
+                      "  same(format(buf!, \"{} {} {}\", big / 0.0, 0.0 - big / 0.0, (big - big) / "
+                      "0.0), \"inf -inf nan\")\n"
+                      "end\n" SAME},
+    {LUDO_FAULT_NONE,
+     "fn t() -> bool\n"
+     "  a: f64 = 100000000000000000000000.0\n"
+     "  b: f64 = 5960464477539063.0\n"
+     "  buf: ![64]u8 = { [_] = 0 }\n"
+     "  same(format(buf!, \"{} {}\", a, b), \"100000000000000000000000.0 5960464477539063.0\")\n"
+     "end\n" SAME},
+    {LUDO_FAULT_NONE, "fn t() -> bool\n"
+                      "  buf: ![4]u8 = { [_] = 9 }\n"
+                      "  n := format(buf!, \"ab{}c\", \"\u{20AC}\").len\n"
+                      "  n == 2 and buf[2] == 9 and buf[3] == 9\n"
+                      "end\n"},
+    {LUDO_FAULT_NONE, "fn t() -> bool\n"
+                      "  buf: ![5]u8 = { [_] = 9 }\n"
+                      "  same(format(buf!, \"ab{}c\", \"\u{20AC}\"), \"ab\u{20AC}\")\n"
+                      "end\n" SAME},
+    {LUDO_FAULT_NONE,
+     "fn t() -> bool\n"
+     "  bad: [5]u8 = { 0xE2, 0x82, 0x41, 0xF0, 0x80 }\n"
+     "  n: usize = 0\n"
+     "  for c in bad.chars() do\n"
+     "    n += 1 if c as u32 == 0xFFFD\n"
+     "    n += 10 if c as u32 == 0x41\n"
+     "  end\n"
+     "  buf: ![16]u8 = { [_] = 0 }\n"
+     "  n == 13 and same(format(buf!, \"{}\", bad), \"\u{FFFD}A\u{FFFD}\u{FFFD}\")\n"
+     "end\n" SAME},
+    {LUDO_FAULT_NONE, "fn t() -> bool\n"
+                      "  n: u32 = 0\n"
+                      "  k: usize = 0\n"
+                      "  for c in \"a\u{E9}\u{1F600}\".chars() do\n"
+                      "    n = c as u32\n"
+                      "    k += 1\n"
+                      "  end\n"
+                      "  n == 0x1F600 and k == 3\n"
+                      "end\n"},
+    {LUDO_FAULT_NONE, "fn t() -> bool\n"
+                      "  b: !TextBuf[4] = {}\n"
+                      "  b!.append(\"ab\")\n"
+                      "  b!.append(\"\u{20AC}\")\n"
+                      "  two := b.len\n"
+                      "  b!.append(\"cd\")\n"
+                      "  four := b.len\n"
+                      "  b!.clear()\n"
+                      "  two == 2 and four == 4 and b.len == 0\n"
+                      "end\n"},
+    {LUDO_FAULT_NONE, "type P = struct\n"
+                      "  x: i32\n"
+                      "end\n"
+                      "fn grow(p: !P, by: i32) -> i32\n"
+                      "  p!.x += by\n"
+                      "  p.x\n"
+                      "end\n"
+                      "fn twice(p: P) -> i32\n"
+                      "  p.x * 2\n"
+                      "end\n"
+                      "fn t() -> bool\n"
+                      "  p: !P = { x = 1 }\n"
+                      "  a := p!.grow(4)\n"
+                      "  a == 5 and p.twice() == 10 and p.x == 5\n"
+                      "end\n"},
+    {LUDO_FAULT_NONE, "fn t() -> bool\n"
+                      "  a: ![3]i32 = { 1, 2, 3 }\n"
+                      "  for x in a! do\n"
+                      "    continue if x == 2\n"
+                      "    x! += 10\n"
+                      "  end\n"
+                      "  a[0] == 11 and a[1] == 2 and a[2] == 13\n"
+                      "end\n"},
+
     /* ch2 2.9.1-2.9.4 */
     {LUDO_FAULT_NONE, "fn t() -> bool\n"
                       "  a: i32 = 300\n"
@@ -674,8 +792,20 @@ static void check_behaviours(void) {
                                       "  end\n"
                                       "  s\n"
                                       "end\n"
-                                      "fn later(xs: !List[i32])\n"
-                                      "  for x in xs! do\n"
+                                      "fn add(xs: !List[i32], n: i32) -> i32\n"
+                                      "  xs!.push(n) rescue e then\n"
+                                      "    return 0\n"
+                                      "  end\n"
+                                      "  xs[xs.len - 1]\n"
+                                      "end\n"
+                                      "fn room(xs: !List[i32], n: usize) -> bool\n"
+                                      "  xs!.reserve(n) rescue e then\n"
+                                      "    return false\n"
+                                      "  end\n"
+                                      "  true\n"
+                                      "end\n"
+                                      "fn later(xs: List[i32])\n"
+                                      "  for i, x in xs do\n"
                                       "  end\n"
                                       "end\n"
                                       "fn t(xs: List[i32]) -> bool\n"
@@ -736,6 +866,23 @@ static void check_behaviours(void) {
             args[1] = usize_value(0);
             LUDO_CHECK(ludo_interp_call(in, "drop", args, 2, &result) == LUDO_INTERP_OK);
             LUDO_CHECK(result.as.bits == 1u && list.count == 2 && list.items[0].as.bits == 3u);
+            /* ch3 11.6, 11.7: a push lands at the end, reserving changes no
+               length, and room that cannot be had is an error, not a fault. */
+            args[1] = usize_value(5);
+            LUDO_CHECK(ludo_interp_call(in, "room", args, 2, &result) == LUDO_INTERP_OK);
+            LUDO_CHECK(result.as.boolean && list.count == 2);
+            const ludo_value *kept = list.items;
+            args[1] = ints[1];
+            for (size_t k = 0; k < 5; k++) {
+                LUDO_CHECK(ludo_interp_call(in, "add", args, 2, &result) == LUDO_INTERP_OK);
+                LUDO_CHECK(result.as.bits == 2u && list.count == 3 + k && list.items == kept);
+            }
+            args[1] = usize_value(SIZE_MAX);
+            LUDO_CHECK(ludo_interp_call(in, "room", args, 2, &result) == LUDO_INTERP_OK);
+            LUDO_CHECK(!result.as.boolean && list.count == 7 && list.items[0].as.bits == 3u);
+            LUDO_CHECK(ludo_interp_call(in, "cut", args, 2, &result) == LUDO_INTERP_OK);
+            args[1] = usize_value(2);
+            LUDO_CHECK(ludo_interp_call(in, "cut", args, 2, &result) == LUDO_INTERP_OK);
             args[1] = usize_value(1);
             LUDO_CHECK(ludo_interp_call(in, "drop", args, 2, &result) == LUDO_INTERP_OK);
             LUDO_CHECK(result.as.bits == 2u && list.count == 1);
@@ -979,34 +1126,217 @@ static void check_qualified_names(void) {
 
 /* ---- Band 5 (#147): top level, persist, and what survives a frame -------- */
 
-/* What the program printed, one line end after each call, as a host adds it. */
-typedef struct printed {
-    char text[256];
+/* What the program asked of its host, one line per call. A printed line is its
+   own bytes, as a host shows it; any other call is its name and its values.
+   Every call goes on to the stub, which answers from its table. */
+typedef struct recorder {
+    char text[4096];
     size_t length;
     size_t calls;
-} printed;
+    ludo_host stub;
+} recorder;
 
-static void record_print(void *context, const uint8_t *bytes, size_t len) {
-    printed *out = context;
-    LUDO_CHECK(out->length + len + 1 < sizeof out->text);
-    if (out->length + len + 1 < sizeof out->text) {
+static void record(recorder *out, const void *bytes, size_t len) {
+    bool fits = out->length + len + 1 < sizeof out->text;
+    LUDO_CHECK(fits);
+    if (fits) {
         if (len != 0) {
             memcpy(out->text + out->length, bytes, len);
         }
         out->length += len;
         out->text[out->length++] = '\n';
+        out->text[out->length] = '\0';
         out->calls++;
     }
 }
 
-/* The stub's answers, except that what is printed is kept. The stub reads no
-   context to discard a line, so the recorder can have it: these programs make
-   no other call. */
-static void recording_host(printed *out, ludo_stub_state *state, ludo_host *host) {
-    *out = (printed){0};
-    ludo_stub_host(state, host, &ludo_stub_answers_quiet);
-    host->context = out;
-    host->print = record_print;
+static void record_line(recorder *out, const char *line) { record(out, line, strlen(line)); }
+
+/* " (x,y)" and the like, at the end of a line being put together. */
+static void add_vec2(char *line, size_t size, ludo_vec2 v) {
+    size_t used = strlen(line);
+    (void)snprintf(line + used, size - used, " (%g,%g)", (double)v.x, (double)v.y);
+}
+
+static void add_paint(char *line, size_t size, const ludo_paint *paint, ludo_blend blend) {
+    static const char *const blends[] = {"alpha", "additive", "multiply"};
+    size_t used = strlen(line);
+    if (paint->kind == LUDO_PAINT_TEXTURE) {
+        (void)snprintf(line + used, size - used, " image %u %s", paint->texture.image,
+                       blends[blend]);
+    } else {
+        (void)snprintf(line + used, size - used, " #%02x%02x%02x%02x %s", paint->color.r,
+                       paint->color.g, paint->color.b, paint->color.a, blends[blend]);
+    }
+}
+
+static void record_print(void *context, const uint8_t *bytes, size_t len) {
+    record(context, bytes, len);
+}
+
+static void record_fill_rect(void *context, ludo_target_id target, const ludo_rect_desc *desc) {
+    char line[256];
+    (void)snprintf(line, sizeof line, "fill_rect %u", target);
+    add_vec2(line, sizeof line, desc->position);
+    add_vec2(line, sizeof line, desc->size);
+    add_paint(line, sizeof line, &desc->paint, desc->blend);
+    record_line(context, line);
+}
+
+static void record_fill_ellipse(void *context, ludo_target_id target,
+                                const ludo_ellipse_desc *desc) {
+    char line[256];
+    (void)snprintf(line, sizeof line, "fill_ellipse %u", target);
+    add_vec2(line, sizeof line, desc->position);
+    add_vec2(line, sizeof line, desc->size);
+    add_paint(line, sizeof line, &desc->paint, desc->blend);
+    record_line(context, line);
+}
+
+static void record_stroke_rect(void *context, ludo_target_id target,
+                               const ludo_rect_stroke_desc *desc) {
+    char line[256];
+    (void)snprintf(line, sizeof line, "stroke_rect %u %g", target, (double)desc->thickness);
+    add_vec2(line, sizeof line, desc->position);
+    add_vec2(line, sizeof line, desc->size);
+    add_paint(line, sizeof line, &desc->paint, desc->blend);
+    record_line(context, line);
+}
+
+static void add_text(char *line, size_t size, const ludo_text_desc *desc) {
+    size_t used = strlen(line);
+    (void)snprintf(line + used, size - used, " '%.*s' font %u %g", (int)desc->text_len,
+                   (const char *)desc->text, desc->font, (double)desc->font_size);
+    add_vec2(line, size, desc->position);
+    add_vec2(line, size, desc->anchor);
+    add_paint(line, size, &desc->paint, desc->blend);
+}
+
+static void record_fill_text(void *context, ludo_target_id target, const ludo_text_desc *desc) {
+    char line[256];
+    (void)snprintf(line, sizeof line, "fill_text %u", target);
+    add_text(line, sizeof line, desc);
+    record_line(context, line);
+}
+
+static ludo_text_metrics record_measure_text(void *context, const ludo_text_desc *desc) {
+    recorder *out = context;
+    char line[256] = "measure_text";
+    add_text(line, sizeof line, desc);
+    record_line(out, line);
+    return out->stub.measure_text(out->stub.context, desc);
+}
+
+static void record_fill_sprite(void *context, ludo_target_id target, const ludo_sprite_desc *desc) {
+    char line[256];
+    (void)snprintf(line, sizeof line, "fill_sprite %u image %u", target, desc->image);
+    add_vec2(line, sizeof line, desc->position);
+    add_vec2(line, sizeof line, desc->size);
+    add_vec2(line, sizeof line, desc->anchor);
+    add_vec2(line, sizeof line, desc->rotation_anchor);
+    size_t used = strlen(line);
+    (void)snprintf(line + used, sizeof line - used, " %g%s%s", (double)desc->angle,
+                   desc->flip_horizontal ? " fliph" : "", desc->flip_vertical ? " flipv" : "");
+    add_paint(line, sizeof line, &desc->paint, desc->blend);
+    record_line(context, line);
+}
+
+static ludo_voice_id record_play(void *context, const ludo_voice_desc *desc) {
+    recorder *out = context;
+    char line[256];
+    (void)snprintf(line, sizeof line, "play wave %d %g Hz %g pan %g adsr %g %g %g %g pitch %g %g%s",
+                   (int)desc->waveform, (double)desc->frequency, (double)desc->amplitude,
+                   (double)desc->pan, (double)desc->amplitude_envelope.attack,
+                   (double)desc->amplitude_envelope.decay, (double)desc->amplitude_envelope.sustain,
+                   (double)desc->amplitude_envelope.release,
+                   (double)desc->pitch_envelope.start_offset, (double)desc->pitch_envelope.time,
+                   desc->looping ? " loop" : "");
+    record_line(out, line);
+    return out->stub.play(out->stub.context, desc);
+}
+
+static void record_stop(void *context, ludo_voice_id voice) {
+    char line[64];
+    (void)snprintf(line, sizeof line, "stop %u", voice);
+    record_line(context, line);
+}
+
+static void record_set_voice(void *context, ludo_voice_id voice, const ludo_voice_patch *patch) {
+    char line[256];
+    (void)snprintf(line, sizeof line, "set_voice %u", voice);
+    const struct {
+        const char *name;
+        bool has;
+        float value;
+    } fields[] = {{"frequency", patch->has_frequency, patch->frequency},
+                  {"amplitude", patch->has_amplitude, patch->amplitude},
+                  {"pan", patch->has_pan, patch->pan}};
+    for (size_t i = 0; i < 3; i++) {
+        size_t used = strlen(line);
+        if (fields[i].has) {
+            (void)snprintf(line + used, sizeof line - used, " %s %g", fields[i].name,
+                           (double)fields[i].value);
+        }
+    }
+    record_line(context, line);
+}
+
+static uint64_t record_audio_cursor(void *context) {
+    recorder *out = context;
+    record_line(out, "cursor");
+    return out->stub.audio_cursor(out->stub.context);
+}
+
+static void record_set_render_scale(void *context, float scale) {
+    recorder *out = context;
+    char line[64];
+    (void)snprintf(line, sizeof line, "set_render_scale %g", (double)scale);
+    record_line(out, line);
+    out->stub.set_render_scale(out->stub.context, scale);
+}
+
+static ludo_host_status record_storage_write(void *context, ludo_storage_id slot,
+                                             const uint8_t *bytes, size_t len) {
+    recorder *out = context;
+    char line[256];
+    size_t text = 0;
+    while (text < len && bytes[text] != 0) {
+        text++;
+    }
+    (void)snprintf(line, sizeof line, "write %u '%.*s' of %zu", slot, (int)text,
+                   (const char *)bytes, len);
+    record_line(out, line);
+    return out->stub.storage_write(out->stub.context, slot, bytes, len);
+}
+
+static void recording_host(recorder *out, ludo_stub_state *state, ludo_host *host,
+                           const ludo_stub_answers *answers) {
+    *out = (recorder){0};
+    ludo_stub_host(state, &out->stub, answers);
+    *host = (ludo_host){.context = out,
+                        .print = record_print,
+                        .fill_rect = record_fill_rect,
+                        .fill_ellipse = record_fill_ellipse,
+                        .stroke_rect = record_stroke_rect,
+                        .fill_text = record_fill_text,
+                        .fill_sprite = record_fill_sprite,
+                        .measure_text = record_measure_text,
+                        .play = record_play,
+                        .stop = record_stop,
+                        .set_voice = record_set_voice,
+                        .audio_cursor = record_audio_cursor,
+                        .set_render_scale = record_set_render_scale,
+                        .storage_write = record_storage_write};
+}
+
+/* The lines since the last call of this, checked and dropped. */
+static void expect_calls(recorder *out, const char *expected) {
+    if (strcmp(out->text, expected) != 0) {
+        (void)fprintf(stderr, "expected:\n%sgot:\n%s", expected, out->text);
+    }
+    LUDO_CHECK(strcmp(out->text, expected) == 0);
+    out->length = 0;
+    out->text[0] = '\0';
 }
 
 static const ludo_value *persist_place(ludo_interp *in, const char *name) {
@@ -1017,8 +1347,7 @@ static const ludo_value *persist_place(ludo_interp *in, const char *name) {
 }
 
 /* The reference program's persists, as top level leaves them, and one turn of
-   the headless loop. The frame is #148's, so a function of the program stands
-   in for what a frame would do with one: advance moves the field's camera. */
+   of what survives: a place a caller was handed is the same one after a frame. */
 static void run_band5(ludo_interp *in, ludo_stub_state *state) {
     static const struct {
         const char *name;
@@ -1033,9 +1362,10 @@ static void run_band5(ludo_interp *in, ludo_stub_state *state) {
         const ludo_value *list = persist_place(in, lists[i].name);
         LUDO_CHECK(list != NULL && list->kind == LUDO_VALUE_LIST && list->count >= lists[i].count);
     }
-    LUDO_CHECK(ludo_interp_frame(in, ludo_stub_frame(state)) == LUDO_INTERP_UNCHECKED);
+    LUDO_CHECK(ludo_interp_frame(in, ludo_stub_frame(state)) == LUDO_INTERP_OK);
     ludo_stub_next_frame(state);
     LUDO_CHECK(persist_place(in, "tick") == tick && persist_place(in, "name") == name);
+    LUDO_CHECK(tick != NULL && tick->as.bits == 1);
 }
 
 /* Checks a program and starts it. The caller destroys both. */
@@ -1076,14 +1406,14 @@ static void check_top_level_run(void) {
          0},
     };
     static const char expected[] = "a\tb\xC3\xA9\ninit\n\nsixteen\nhi\n";
-    printed out;
+    recorder out;
     ludo_stub_state state;
     ludo_host host;
     ludo_host_constants constants;
     ludo_session *session = NULL;
     const ludo_checked_program *checked = NULL;
     ludo_interp *in = NULL;
-    recording_host(&out, &state, &host);
+    recording_host(&out, &state, &host, &ludo_stub_answers_quiet);
     ludo_stub_constants(&constants);
     LUDO_CHECK(start(&session, program, 1, &host, &constants, &checked, &in) == LUDO_INTERP_OK);
     LUDO_CHECK(out.length == sizeof expected - 1 && memcmp(out.text, expected, out.length) == 0);
@@ -1116,14 +1446,14 @@ static void check_top_level_fault(void) {
                                          "$.assert(false, \"no\")\n"
                                          "$.print(\"after\")\n",
                                          0}};
-    printed out;
+    recorder out;
     ludo_stub_state state;
     ludo_host host;
     ludo_host_constants constants;
     ludo_session *session = NULL;
     const ludo_checked_program *checked = NULL;
     ludo_interp *in = NULL;
-    recording_host(&out, &state, &host);
+    recording_host(&out, &state, &host, &ludo_stub_answers_quiet);
     ludo_stub_constants(&constants);
     LUDO_CHECK(start(&session, program, 1, &host, &constants, &checked, &in) == LUDO_INTERP_FAULT);
     LUDO_CHECK(in != NULL && ludo_interp_fault(in) == LUDO_FAULT_ASSERT);
@@ -1139,7 +1469,7 @@ static void check_module_assets(void) {
         {"main.ludo", "use \"./side.ludo\"\nextern image rock = \"a.png\"\n$.print(\"ran\")\n", 0},
         {"side.ludo", "pub extern image rock = \"b.png\"\n", 0},
     };
-    printed out;
+    recorder out;
     ludo_stub_state state;
     ludo_host host;
     ludo_host_constants constants;
@@ -1147,7 +1477,7 @@ static void check_module_assets(void) {
     const ludo_checked_program *checked = NULL;
     ludo_interp *in = NULL;
     ludo_image_binding images[2] = {{.name = "rock", .id = 5u}, {.name = "rock", .id = 6u}};
-    recording_host(&out, &state, &host);
+    recording_host(&out, &state, &host, &ludo_stub_answers_quiet);
     ludo_stub_constants(&constants);
     constants.images = images;
     constants.image_count = 1u;
@@ -1190,17 +1520,341 @@ static void check_program_style(void) {
     };
     for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
         const test_file program[] = {{"main.ludo", cases[i].source, 0}};
-        printed out;
+        recorder out;
         ludo_stub_state state;
         ludo_host host;
         ludo_host_constants constants;
         ludo_session *session = NULL;
         const ludo_checked_program *checked = NULL;
         ludo_interp *in = NULL;
-        recording_host(&out, &state, &host);
+        recording_host(&out, &state, &host, &ludo_stub_answers_quiet);
         ludo_stub_constants(&constants);
         LUDO_CHECK(start(&session, program, 1, &host, &constants, &checked, &in) == LUDO_INTERP_OK);
         LUDO_CHECK(checked != NULL && ludo_program_style(checked) == cases[i].style);
+        ludo_interp_destroy(in);
+        ludo_session_destroy(session);
+    }
+}
+
+/* ---- Band 6 (#148): the frame ---------------------------------------------- */
+
+#define WHITE " #ffffffff alpha\n"
+#define SPRITE_REST " (16,16) (0.5,0.5) (0.5,0.5) 0" WHITE
+#define EDGE "reach 0.0001 banner 0.00005"
+#define LABEL(seconds, live) "elapsed: " seconds ".0 (7 chars, " live " live)"
+
+/* Everything the reference frame asks of the host on a turn that draws, as the
+   table changes it: what is live, where the text's advance puts the sprites,
+   the voice it was given, and whether the render scale is above 0.5. */
+#define DRAWN(seconds, live, ellipses, rock_x, debug_x, voice, scale)                              \
+    LABEL(seconds, live)                                                                           \
+    "\n" EDGE "\n"                                                                                 \
+    "fill_rect 3 (0,0) (1280,720) #0c0c10ff alpha\n" ellipses "stroke_rect 3 2 (0,0) (1,1)" WHITE  \
+    "fill_text 3 '" LABEL(seconds, live) "' font 1 16 (8,8) (0,0)" WHITE "measure_text '" LABEL(   \
+        seconds, live) "' font 1 16 (8,8) (0,0)" WHITE "fill_sprite 3 image 7 (" rock_x            \
+                       ",8)" SPRITE_REST "fill_sprite 3 image 2 (" debug_x ",8)" SPRITE_REST       \
+                       "play wave 1 440 Hz 0.4 pan 0 adsr 0 0 1 0 pitch 0 0\n"                     \
+                       "set_voice " voice " frequency 660\n"                                       \
+                       "cursor\n" scale "write 3 '" EDGE "' of 32\n"
+
+#define ELLIPSE(at) "fill_ellipse 3 " at " (8,8) #dc5a28ff additive\n"
+
+static size_t live_rocks(ludo_interp *in) {
+    /* Field is pos, vel, live. */
+    const ludo_value *field = persist_place(in, "field");
+    for (size_t i = 0; field != NULL && i < field->count; i++) {
+        if (field->items[i].kind == LUDO_VALUE_INT) {
+            return (size_t)field->items[i].as.bits;
+        }
+    }
+    LUDO_CHECK(false);
+    return SIZE_MAX;
+}
+
+static bool is_vec2(const ludo_value *value, double x, double y) {
+    return value->count == 2 && value->items[0].as.number == x && value->items[1].as.number == y;
+}
+
+/* The reference program for two seconds under one table: the two turns that
+   draw are the 60th and the 120th, and every other one asks the host nothing. */
+static void run_band6(const ludo_checked_program *checked, size_t table,
+                      ludo_host_constants *constants) {
+    static const struct {
+        const char *turn60;
+        const char *turn120;
+        size_t spawned;
+        size_t named; /* what `name` holds after: the write's rescue leaves before it */
+        float scale;
+    } expected[LUDO_STUB_TABLE_COUNT] = {
+        {DRAWN("1", "1", ELLIPSE("(8,8)"), "40", "16", "1", ""),
+         DRAWN("2", "1", ELLIPSE("(8,8)"), "40", "16", "2", ""), 1, 7, 0.25f},
+        {DRAWN("1", "1", ELLIPSE("(8,8)") ELLIPSE("(16,0)"), "64", "40", "1",
+               "set_render_scale 0.5\n"),
+         DRAWN("2", "1", ELLIPSE("(8,8)") ELLIPSE("(16,0)"), "64", "40", "2", ""), 2, 7, 0.5f},
+        {DRAWN("1", "1", ELLIPSE("(8,8)") ELLIPSE("(16,0)"), "64", "40", "1",
+               "set_render_scale 0.5\n"),
+         DRAWN("2", "1", ELLIPSE("(8,8)") ELLIPSE("(16,0)"), "64", "40", "2", ""), 2, 0, 0.5f},
+    };
+    static recorder out;
+    ludo_stub_state state;
+    ludo_host host;
+    ludo_interp *in = NULL;
+    recording_host(&out, &state, &host, ludo_stub_tables[table]);
+    LUDO_CHECK(ludo_interp_create(checked, &host, constants, &in) == LUDO_INTERP_OK);
+    if (in == NULL) {
+        return;
+    }
+    expect_calls(&out, "reference program\n");
+    const ludo_value *tick = persist_place(in, "tick");
+    const ludo_value *name = persist_place(in, "name");
+    const ludo_value *trail = persist_place(in, "trail");
+    const ludo_value *marks = persist_place(in, "marks");
+    const ludo_value *rocks = persist_place(in, "rocks");
+    for (size_t turn = 1; turn <= 121; turn++) {
+        LUDO_CHECK(ludo_interp_frame(in, ludo_stub_frame(&state)) == LUDO_INTERP_OK);
+        ludo_stub_next_frame(&state);
+        expect_calls(&out, turn == 60    ? expected[table].turn60
+                           : turn == 120 ? expected[table].turn120
+                                         : "");
+        size_t second = turn / 60;
+        /* Refilled each turn, never grown. */
+        LUDO_CHECK(tick->as.bits == turn && marks->count == 2 && rocks->count == 1);
+        LUDO_CHECK(is_vec2(&marks->items[0], 0.0, 0.0) && is_vec2(&marks->items[1], 1.0, 1.0));
+        /* Two points a second, each one down with every second it has seen. */
+        LUDO_CHECK(trail->count == 1 + 2 * second);
+        LUDO_CHECK(is_vec2(&trail->items[0], 0.0, (double)second));
+        LUDO_CHECK(second == 0 || is_vec2(&trail->items[2], 1.0, 1.0 + (double)second));
+        LUDO_CHECK(name->items[1].as.bits == (second == 0 ? 0 : expected[table].named));
+        /* One despawns on each turn after the one that drew. */
+        size_t gone = turn % 60;
+        LUDO_CHECK(
+            live_rocks(in) ==
+            (second != 0 && gone < expected[table].spawned ? expected[table].spawned - gone : 0));
+        /* ch6 7.11: what the program set, a later turn reads. */
+        LUDO_CHECK(turn < 60 || ludo_stub_frame(&state)->render_scale == expected[table].scale);
+    }
+    for (size_t i = 0; i < expected[table].named; i++) {
+        LUDO_CHECK(name->items[0].items[i].as.bits == (uint64_t) "elapsed"[i]);
+    }
+    ludo_interp_destroy(in);
+}
+
+/* Small programs, each run for some turns under one table: what they ask of
+   the host, and how they stop. */
+static void check_frames(void) {
+    static const char target[] = "frame(screen: !Target, scratch: !Scratch)\n";
+    static const struct {
+        const ludo_stub_answers *table;
+        size_t turns;
+        const char *before; /* top level */
+        const char *body;
+        const char *calls;
+        ludo_fault fault;
+    } cases[] = {
+        /* The latch: sides, players, and one past the last (ch6 6.3.1, 6.4.5). */
+        {&ludo_stub_answers_active, 1, "",
+         "  l := $.input.direction()\n"
+         "  r := $.input.direction($.input.Side.right)\n"
+         "  p := $.input.direction($.input.Side.left, 1)\n"
+         "  $.print(\"moved\") if l.x == 1.0 and r.x == 0.0 and p.x == 0.0\n"
+         "  $.print(\"one\") if $.input.button_pressed($.input.Button.one)\n"
+         "  $.print(\"two\") if $.input.button_pressed($.input.Button.two)\n"
+         "  $.print(\"player 1\") if $.input.button_pressed($.input.Button.one, 1)\n"
+         "  $.print(\"player 9\") if $.input.button_pressed($.input.Button.one, 9)\n"
+         "  $.print(\"player -1\") if $.input.button_pressed($.input.Button.one, -1)\n",
+         "moved\none\n", LUDO_FAULT_NONE},
+        /* A sprite's defaults, the paint its own image, and each written over. */
+        {&ludo_stub_answers_quiet, 1, "",
+         "  half: f32 = 0.5\n"
+         "  screen!.fill_sprite({ image = $.graphics.debug_image, position = $.vec2(1.0, 2.0),\n"
+         "    size = $.vec2(3.0, 4.0) })\n"
+         "  $.graphics.fill_sprite(screen!, { image = $.graphics.debug_image,\n"
+         "    position = $.vec2(1.0, 2.0), size = $.vec2(3.0, 4.0), anchor = $.vec2(0.0, 1.0),\n"
+         "    rotation_anchor = $.vec2(1.0, 0.0), angle = half as $.Radians,\n"
+         "    flip_horizontal = true, flip_vertical = true, paint = $.rgb8(1, 2, 3),\n"
+         "    blend = $.graphics.Blend.multiply })\n",
+         "fill_sprite 3 image 2 (1,2) (3,4) (0.5,0.5) (0.5,0.5) 0 image 2 alpha\n"
+         "fill_sprite 3 image 2 (1,2) (3,4) (0,1) (1,0) 0.5 fliph flipv #010203ff multiply\n",
+         LUDO_FAULT_NONE},
+        /* A handle that persists, a patch of one field and of all three. */
+        {&ludo_stub_answers_quiet, 2, "persist voice: !?$.audio.Voice = none\n",
+         "  match voice do\n"
+         "    some(v) then\n"
+         "      v.set({ amplitude = 2.0, pan = 1.0, frequency = 0.0 })\n"
+         "      return\n"
+         "    end\n"
+         "    none then\n"
+         "    end\n"
+         "  end\n"
+         "  made := $.audio.play({ waveform = $.audio.Waveform.noise, frequency = 1.0,\n"
+         "    amplitude = 1.0, pan = -1.0 })\n"
+         "  made.set({ pan = 0.5 })\n"
+         "  voice! = made\n",
+         "play wave 4 1 Hz 1 pan -1 adsr 0 0 1 0 pitch 0 0\n"
+         "set_voice 1 pan 0.5\n"
+         "set_voice 1 frequency 0 amplitude 2 pan 1\n",
+         LUDO_FAULT_NONE},
+        /* ch6 5.7.8: a bug faults before the host hears of it. */
+        {&ludo_stub_answers_quiet, 1, "",
+         "  _ = $.audio.play({ waveform = $.audio.Waveform.sine, frequency = 0.0 / 0.0,\n"
+         "    amplitude = 1.0, pan = 0.0 })\n",
+         "", LUDO_FAULT_ASSERT},
+        {&ludo_stub_answers_quiet, 1, "",
+         "  _ = $.audio.play({ waveform = $.audio.Waveform.sine, frequency = 1.0,\n"
+         "    amplitude = -0.5, pan = 0.0 })\n",
+         "", LUDO_FAULT_ASSERT},
+        {&ludo_stub_answers_quiet, 1, "",
+         "  v := $.audio.play({ waveform = $.audio.Waveform.sine, frequency = 1.0,\n"
+         "    amplitude = 0.5, pan = 0.0 })\n"
+         "  v.set({ frequency = -1.0 })\n",
+         "play wave 0 1 Hz 0.5 pan 0 adsr 0 0 1 0 pitch 0 0\n", LUDO_FAULT_ASSERT},
+        /* The cursor moves with the frames, and becomes seconds by the rate. */
+        {&ludo_stub_answers_active, 3, "",
+         "  at := $.audio.seconds($.audio.cursor(), $.audio.sample_rate())\n"
+         "  buf: ![32]u8 = { [_] = 0 }\n"
+         "  $.print(format(buf!, \"{}\", at as f64))\n",
+         "cursor\n0.0\ncursor\n0.016666666666666666\ncursor\n0.03333333333333333\n",
+         LUDO_FAULT_NONE},
+        /* What the metrics say, both quantities. */
+        {&ludo_stub_answers_active, 1, "",
+         "  buf: ![64]u8 = { [_] = 0 }\n"
+         "  desc: $.graphics.TextDesc = { text = buf[0..<0], font = $.graphics.default_font,\n"
+         "    font_size = 8.0, position = $.vec2(0.0, 0.0), anchor = $.vec2(0.0, 0.0),\n"
+         "    paint = $.rgb8(0, 0, 0) }\n"
+         "  m := $.graphics.measure_text(desc)\n"
+         "  out: ![64]u8 = { [_] = 0 }\n"
+         "  $.print(format(out!, \"{} {} {}\", m.advance, m.bounds.position.y, m.bounds.size.x))\n",
+         "measure_text '' font 1 8 (0,0) (0,0) #000000ff alpha\n24.0 -12.0 24.0\n",
+         LUDO_FAULT_NONE},
+        /* ch6 7.12, 7.11: clamped, quantised, and read back a frame later. */
+        {&ludo_stub_answers_quiet, 3, "",
+         "  buf: ![32]u8 = { [_] = 0 }\n"
+         "  $.print(format(buf!, \"{}\", $.video.render_scale()))\n"
+         "  if $.video.render_scale() == 1.0 then\n"
+         "    $.video.set_render_scale(0.3)\n"
+         "  else\n"
+         "    $.video.set_render_scale(4.0)\n"
+         "  end\n",
+         "0.25\nset_render_scale 4\n1.0\nset_render_scale 0.3\n0.3125\nset_render_scale 4\n",
+         LUDO_FAULT_NONE},
+        /* ch6 8.10: the error is a value; ch2 10.8.1: or the frame leaves,
+           keeping what it had done. */
+        {&ludo_stub_answers_oversize, 2, "extern storage save\npersist done: !i32 = 0\n",
+         "  save.write(\"abc\") rescue e then\n"
+         "    _ = e\n"
+         "    $.print(\"too big\")\n"
+         "    done! += 1\n"
+         "    if done > 1 then\n"
+         "      $.storage.write(save, \"d\") rescue return\n"
+         "      $.print(\"never\")\n"
+         "    end\n"
+         "    return\n"
+         "  end\n"
+         "  $.print(\"fits\")\n",
+         "write 9 'abc' of 3\ntoo big\nwrite 9 'abc' of 3\ntoo big\nwrite 9 'd' of 1\n",
+         LUDO_FAULT_NONE},
+        {&ludo_stub_answers_quiet, 1, "extern storage save\n",
+         "  save.write(\"abc\") rescue return\n"
+         "  $.print(\"fits\")\n",
+         "write 9 'abc' of 3\nfits\n", LUDO_FAULT_NONE},
+        /* ch5 2.6: the frame reads the top level's bindings; its own are made
+           again each turn. */
+        {&ludo_stub_answers_quiet, 2, "hello: i32 = 41\npersist n: !i32 = hello\n",
+         "  turn: i32 = 0\n"
+         "  turn += 1\n"
+         "  n! += turn\n"
+         "  buf: ![32]u8 = { [_] = 0 }\n"
+         "  $.print(format(buf!, \"{} {} {}\", hello, turn, n))\n",
+         "41 1 42\n41 1 43\n", LUDO_FAULT_NONE},
+        /* ch3 9.9, 9.11: a list from the frame arena, grown and walked. */
+        {&ludo_stub_answers_quiet, 2, "",
+         "  xs: !List[i32] = List.from(scratch!, { 1, 2 }) rescue return\n"
+         "  xs!.push(3) rescue return\n"
+         "  for x in xs! do\n"
+         "    x! = x * 2\n"
+         "  end\n"
+         "  buf: ![32]u8 = { [_] = 0 }\n"
+         "  $.print(format(buf!, \"{} {} {} of {}\", xs[0], xs[1], xs[2], xs.len))\n",
+         "2 4 6 of 3\n2 4 6 of 3\n", LUDO_FAULT_NONE},
+        /* A fault stops the turn where it is. */
+        {&ludo_stub_answers_quiet, 1, "persist n: !i32 = 0\n",
+         "  n! = 5\n  $.print(\"before\")\n  $.assert(n == 4, \"no\")\n  $.print(\"after\")\n",
+         "before\n", LUDO_FAULT_ASSERT},
+    };
+    static const ludo_storage_binding slots[] = {{.name = "save", .id = 9u}};
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        static recorder out;
+        char source[2048];
+        (void)snprintf(source, sizeof source, "%s%s%send\n", cases[i].before, target,
+                       cases[i].body);
+        const test_file program[] = {{"main.ludo", source, 0}};
+        ludo_stub_state state;
+        ludo_host host;
+        ludo_host_constants constants;
+        ludo_session *session = NULL;
+        const ludo_checked_program *checked = NULL;
+        ludo_interp *in = NULL;
+        recording_host(&out, &state, &host, cases[i].table);
+        ludo_stub_constants(&constants);
+        constants.storage_slots = slots;
+        constants.storage_slot_count = 1u;
+        LUDO_CHECK(start(&session, program, 1, &host, &constants, &checked, &in) == LUDO_INTERP_OK);
+        for (size_t turn = 0; in != NULL && turn < cases[i].turns; turn++) {
+            ludo_interp_status status = ludo_interp_frame(in, ludo_stub_frame(&state));
+            LUDO_CHECK(status ==
+                       (cases[i].fault == LUDO_FAULT_NONE ? LUDO_INTERP_OK : LUDO_INTERP_FAULT));
+            LUDO_CHECK(ludo_interp_fault(in) == cases[i].fault);
+            LUDO_CHECK(cases[i].fault == LUDO_FAULT_NONE || ludo_interp_fault_node(in) != 0);
+            ludo_stub_next_frame(&state);
+        }
+        if (in == NULL) {
+            (void)fprintf(stderr, "refused:\n%s\n", source);
+        }
+        expect_calls(&out, cases[i].calls);
+        ludo_interp_destroy(in);
+        ludo_session_destroy(session);
+    }
+}
+
+/* A program with no frame has none to run. */
+static void check_no_frame(void) {
+    static const test_file program[] = {{"main.ludo", "$.print(\"once\")\n", 0}};
+    recorder out;
+    ludo_stub_state state;
+    ludo_host host;
+    ludo_host_constants constants;
+    ludo_session *session = NULL;
+    const ludo_checked_program *checked = NULL;
+    ludo_interp *in = NULL;
+    recording_host(&out, &state, &host, &ludo_stub_answers_quiet);
+    ludo_stub_constants(&constants);
+    LUDO_CHECK(start(&session, program, 1, &host, &constants, &checked, &in) == LUDO_INTERP_OK);
+    LUDO_CHECK(in != NULL &&
+               ludo_interp_frame(in, ludo_stub_frame(&state)) == LUDO_INTERP_UNCHECKED);
+    ludo_interp_destroy(in);
+    ludo_session_destroy(session);
+}
+
+/* Nothing is latched while top level runs, and nothing is made up for it. */
+static void check_no_latch(void) {
+    static const char *const reads[] = {
+        "_ = $.input.direction()\n",
+        "_ = $.input.button_pressed($.input.Button.one)\n",
+        "_ = $.video.render_scale()\n",
+    };
+    for (size_t i = 0; i < sizeof reads / sizeof reads[0]; i++) {
+        const test_file program[] = {{"main.ludo", reads[i], 0}};
+        recorder out;
+        ludo_stub_state state;
+        ludo_host host;
+        ludo_host_constants constants;
+        ludo_session *session = NULL;
+        const ludo_checked_program *checked = NULL;
+        ludo_interp *in = NULL;
+        recording_host(&out, &state, &host, &ludo_stub_answers_active);
+        ludo_stub_constants(&constants);
+        LUDO_CHECK(start(&session, program, 1, &host, &constants, &checked, &in) ==
+                   LUDO_INTERP_UNCHECKED);
         ludo_interp_destroy(in);
         ludo_session_destroy(session);
     }
@@ -1226,6 +1880,44 @@ static void check_top_level_reached(const ludo_checked_program *checked, const b
         }
     }
     LUDO_CHECK(seen == 10);
+}
+
+/* The frame body (#148): every node of it ran but what an allocation that fails
+   leads to. That is not a host's answer, so no table reaches it, and the
+   reference program's lists are too short to run out. */
+typedef struct frame_gaps {
+    const ludo_ast *ast;
+    size_t tails; /* the lone `return` of a `rescue return` */
+    size_t others;
+} frame_gaps;
+
+static void count_region(void *context, ludo_node_id id, size_t unreached) {
+    frame_gaps *gaps = context;
+    if (gaps->ast->nodes[id].kind == LUDO_AST_RETURN && unreached == 1) {
+        gaps->tails++;
+    } else {
+        gaps->others++;
+        print_region((void *)gaps->ast, id, unreached);
+    }
+}
+
+static void check_frame_reached(const ludo_checked_program *checked, const bool *executed,
+                                const ludo_coverage_exempt *exempt, ludo_node_id *stack) {
+    const ludo_ast *ast = &checked->file->ast;
+    size_t frames = 0;
+    for (ludo_node_id it = ast->nodes[ast->root].first_child; it != 0;
+         it = ast->nodes[it].next_sibling) {
+        if (ast->nodes[it].kind != LUDO_AST_FRAME) {
+            continue;
+        }
+        frame_gaps gaps = {.ast = ast};
+        frames++;
+        LUDO_CHECK(checked->facts[it].state == LUDO_CHECK_CHECKED);
+        LUDO_CHECK(ludo_coverage_unreached(ast, executed, exempt, it, stack, count_region, &gaps) ==
+                   6);
+        LUDO_CHECK(gaps.tails == 6 && gaps.others == 0);
+    }
+    LUDO_CHECK(frames == 1);
 }
 
 static void check_bands(void) {
@@ -1317,14 +2009,17 @@ static void check_bands(void) {
         run_band3(in, file, sources[0]);
         run_band4(in);
         run_band5(in, &state);
-        /* The frame is band 6's (#148): the headless run's loop calls it and
-           is refused, rather than running an unchecked body. */
-        LUDO_CHECK(ludo_interp_frame(in, ludo_stub_frame(&state)) == LUDO_INTERP_UNCHECKED);
+        /* Two seconds, so that a turn follows each one that draws. */
+        for (size_t turn = 1; turn < 121; turn++) {
+            LUDO_CHECK(ludo_interp_frame(in, ludo_stub_frame(&state)) == LUDO_INTERP_OK);
+            ludo_stub_next_frame(&state);
+        }
         const bool *bits = ludo_interp_executed(in);
         for (size_t n = 0; n < checked->ast.count && n < sizeof union_bits; n++) {
             union_bits[n] = union_bits[n] || bits[n];
         }
         ludo_interp_destroy(in);
+        run_band6(checked, t, &constants);
     }
 
     ludo_coverage_exempt exempt;
@@ -1352,6 +2047,7 @@ static void check_bands(void) {
 
     check_modules_reached(checked, union_bits, &exempt, stack);
     check_top_level_reached(checked, union_bits, &exempt, stack);
+    check_frame_reached(checked, union_bits, &exempt, stack);
 
     /* ch5 8.4: a declared asset the host cannot resolve faults at top level. */
     {
@@ -1412,4 +2108,7 @@ LUDO_TEST_MAIN({
     check_top_level_fault();
     check_module_assets();
     check_program_style();
+    check_frames();
+    check_no_frame();
+    check_no_latch();
 })
