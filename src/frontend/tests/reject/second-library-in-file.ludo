@@ -1,0 +1,7 @@
+-- rejects: ch4 §2.2.2
+-- The same two claims, in one file.
+-- expect: bootstrap:check-second-library 7:1-7:14 round
+-- second: 6:1-6:13
+
+library flat
+library round

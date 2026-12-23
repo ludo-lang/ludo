@@ -1,0 +1,9 @@
+-- rejects: ch4 §4.2
+-- `physics` uses `vec-utils`; this file does not, so the name is not here.
+-- expect: bootstrap:check-unknown-name 8:3-8:12 vec_utils
+
+use "physics"
+
+fn f() -> f32
+  vec_utils.half(physics.mass())
+end

@@ -1,0 +1,5 @@
+use "./geo.ludo"
+
+pub fn twice() -> f32
+  geo.area() * 2.0
+end

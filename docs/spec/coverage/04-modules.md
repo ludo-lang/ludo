@@ -416,6 +416,13 @@ in the same commit and which enumerates every repair this chapter made.
 | Ticket | Hole | Repair |
 |---|---|---|
 | [#149](https://github.com/ludo-lang/ludo/issues/149) | §12.3 rests non-termination on the absence of calls, but §12.2 admits other constants, so `const A` and `const B` can name each other and no clause rejected it | §12.3.1 |
+| [#146](https://github.com/ludo-lang/ludo/issues/146) | §4.2 and §7.2 write `use "vec-utils"` and the library claims `vec_utils`; no clause said that key reaches that claim, and an identifier cannot hold `-` | §7.2.1 |
+| [#146](https://github.com/ludo-lang/ludo/issues/146) | §3.4 binds a file's stem and §2.3 a claim, and no clause said what two `use` lines binding one identifier, or a `use` and a declaration of one name, mean | §4.4.1 |
+| [#146](https://github.com/ludo-lang/ludo/issues/146) | No clause said whether two modules may `use` each other; §13.2 and §7.5 leave nothing for a cycle to break, and §12.3.1 never said it reaches across modules | §4.5 |
 
 #149 authors a checking rule over existing forms. It reverses no clause and
 moves no budget, so it is repaired in the text (ADR-0044 §6) without an ADR.
+
+#146's three rows author rules over existing forms, or say which of two readings
+the existing clauses already have. None reverses a clause or moves a budget, so
+they too are repaired in the text without an ADR.

@@ -1,0 +1,9 @@
+-- rejects: ch4 §3.5
+-- One error, at the `use`: what it would have bound is not reported again.
+-- expect: bootstrap:check-unknown-file 5:1-5:25 ./no-such/hud.ludo
+
+use "./no-such/hud.ludo"
+
+fn f(x: hud.Panel) -> i32
+  hud.width(x)
+end

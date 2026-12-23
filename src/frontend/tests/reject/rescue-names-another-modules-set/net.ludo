@@ -1,0 +1,7 @@
+pub type Err = enum
+  bad
+end
+
+pub fn get() -> i32 rescue Err
+  0
+end

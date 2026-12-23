@@ -1,0 +1,6 @@
+-- rejects: ch2 §14.1
+-- Each struct holds the other by value, from the other file.
+-- expect: bootstrap:check-self-inclusion left.ludo:4:3-4:21 Left
+-- expect: bootstrap:check-self-inclusion right.ludo:4:3-4:20 Right
+
+use "./left.ludo"

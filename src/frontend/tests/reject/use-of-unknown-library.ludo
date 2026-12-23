@@ -1,0 +1,9 @@
+-- rejects: ch4 §7.2
+-- A lookup, not a search: one error, and nothing after it about `maths`.
+-- expect: bootstrap:check-unknown-library 5:1-5:12 maths
+
+use "maths"
+
+fn f() -> i32
+  maths.one()
+end

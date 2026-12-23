@@ -1,0 +1,15 @@
+-- rejects: ch2 §6.7.6
+-- The interface and the function are here, and the type is not.
+-- expect: bootstrap:check-orphan-impl 15:6-15:16 Rock
+
+use "./world.ludo"
+
+type Ranked[T] = interface
+  fn rank(v: T) -> f32
+end
+
+fn rank(v: world.Rock) -> f32
+  v.radius
+end
+
+impl world.Rock: Ranked[world.Rock]

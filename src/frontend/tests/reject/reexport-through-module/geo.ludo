@@ -1,0 +1,7 @@
+pub type Point = struct
+  x: f32
+end
+
+pub fn area() -> f32
+  1.0
+end

@@ -178,6 +178,23 @@ program-wide mapping makes every transitively required library resolvable;
 selective-import form, no wildcard form and no alias form. (Chapter 1 §4.5;
 ADR-0014 §3.)
 
+**4.4.1** The identifier a `use` binds is a name of the module that writes it. It
+MUST NOT also be the name another `use` in that file binds, nor the name of a
+declaration in that file; either is a compile error. A local binding MAY shadow
+it, as it may shadow a declaration. §3.4 binds a file's stem, so
+`use "./hud/draw.ludo"` beside `use "./menu/draw.ludo"` is two claims on `draw`,
+and nothing else says which one `draw.f()` would reach. (Authored by repair —
+[#146](https://github.com/ludo-lang/ludo/issues/146).)
+
+**4.5** **References between modules MAY form a cycle.** Two files of one library
+or one program MAY each `use` the other, and a file MAY `use` itself. No
+initialisation order (§13.2) and no lookup (§7.5) depends on the shape of the
+graph, so there is nothing for a cycle to break. The two rules that do refuse a
+cycle hold **across modules** as they do within one: a constant that depends on
+itself (§12.3.1) and a type that contains itself by value (chapter 2 §14.1).
+(Authored by repair —
+[#146](https://github.com/ludo-lang/ludo/issues/146).)
+
 ---
 
 ## 5. Visibility
@@ -256,6 +273,14 @@ directory walk, no parent-directory traversal, no network, and no fallback of
 any kind. `use "vector-math"` is a **lookup, not a search**; if the key is
 absent that is a compile error and there is no second place to try. (ADR-0027
 §1.)
+
+**7.2.1** **A key names the library whose claimed name it spells, with each `-` in
+the key read as `_`.** A claim is an identifier (chapter 1 §4.4) and cannot hold
+`-`, while §4.2 and §7.2 write `use "vec-utils"` for the library claiming
+`vec_utils`. The two spellings are one key, so a mapping cannot hold both, and
+the bound identifier is still the claim (§2.3). No other folding is performed:
+case, and every other character, is compared exactly. (Authored by repair —
+[#146](https://github.com/ludo-lang/ludo/issues/146).)
 
 **7.3** There is **one flat, program-wide mapping**, not a tree of nested ones.
 A library's own dependencies are keys in the same table. (ADR-0027 §4, forced by

@@ -1,0 +1,6 @@
+-- rejects: ch4 §12.3.1
+-- Each file may use the other. The constants may not depend on each other.
+-- expect: bootstrap:check-constant-cycle speed.ludo:3:23-3:31 FAST
+-- expect: bootstrap:check-constant-cycle size.ludo:3:22-3:32 BIG
+
+use "./speed.ludo"

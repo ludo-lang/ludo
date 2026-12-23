@@ -1,0 +1,6 @@
+-- rejects: ch4 §3.2
+-- The `library` line makes the boundary, not `libs/`: this one is under
+-- `vendor/`, and the line is in a file the path does not name.
+-- expect: bootstrap:check-library-boundary 6:1-6:29 ./vendor/geo/area.ludo
+
+use "./vendor/geo/area.ludo"

@@ -1,7 +1,7 @@
 # The reject corpus (#149): which clause of the spec rejects a program, and
 # which file here proves it.
 #
-# Each .ludo file is one ill-formed program, replayed by `make check` through
+# Each .ludo file, and each directory, is one ill-formed program, replayed by `make check` through
 # the sanitized `ludo check`; tools/check-reject-corpus.py compares the JSON
 # the driver writes with the file's header, and this index with the spec.
 #
@@ -15,8 +15,15 @@
 #      after it the entity (ch7 §7.1), which lexer and parser errors omit. One
 #      `expect` line per diagnostic, in any order, and nothing else may be
 #      reported. `-- cascade` lifts that last part, for a syntax error the
-#      parser recovers from by misreading what follows.
-#   2. Give each clause its `case` line below, naming the file.
+#      parser recovers from by misreading what follows. An error about two
+#      places (ch7 §6.3) has the other on the line after its `expect`:
+#        -- second: 9:8-9:10
+#      A program of several files is a directory instead, named for the case.
+#      Its entry file is main.ludo, which holds the header; the other files sit
+#      where its `use` lines look for them, libraries under libs/. A position in
+#      another file starts with its path from main.ludo's directory:
+#        -- expect: bootstrap:check-private libs/geo/geo.ludo:4:3-4:9 area
+#   2. Give each clause its `case` line below, naming the file or directory.
 #   3. A band that lands goes on the `landed` line. Every line still waiting for
 #      it is then a finding: write the case, or say here why there is none.
 #
@@ -30,7 +37,7 @@
 # ...). A clause that only says "There is no `X`" is not demanded here; it is
 # listed when it has a case, so look for those by reading.
 
-landed frontend band1 band2 band3
+landed frontend band1 band2 band3 band4
 
 # Chapter 1
 ch1 1.1     case        utf8-in-comment.ludo utf8-in-string.ludo
@@ -133,7 +140,7 @@ ch2 6.4     case        interface-as-type.ludo
 ch2 6.7.3   case        impl-lists-members.ludo impl-undischarged.ludo impl-wrong-signature.ludo
 ch2 6.7.3.1 case        impl-arguments-omitted.ludo
 ch2 6.7.5   case        pub-impl.ludo
-ch2 6.7.6   case        orphan-impl.ludo
+ch2 6.7.6   case        orphan-impl.ludo impl-for-another-modules-type
 ch2 6.7.7   case        impl-for-fn-type.ludo
 ch2 7.3     case        function-literal.ludo nested-fn.ludo
 ch2 7.5     band6       `a.cmp(b)` where `cmp` is a binding: UFCS
@@ -150,7 +157,7 @@ ch2 10.1    case        propagate-from-infallible.ludo
 ch2 10.4    none        what a callee's change may do; a rule for implementations, not programs
 ch2 10.5    case        universal-error-type.ludo
 ch2 10.6    case        elided-set-ambiguous.ludo
-ch2 10.6.0a case        elided-set-missing.ludo
+ch2 10.6.0a case        elided-set-missing.ludo rescue-names-another-modules-set
 ch2 10.6.1  case        success-is-error-type.ludo
 ch2 10.7    case        propagate-other-set.ludo
 ch2 10.8    case        rescue-default-type.ludo rescue-handler-falls-through.ludo
@@ -166,7 +173,7 @@ ch2 12.2    case        write-unmarked-parameter.ludo
 ch2 12.2.1  case        parameter-rebound.ludo write-without-mark.ludo
 ch2 12.3    case        mutable-element-type.ludo
 ch2 13.2    none        how UFCS resolves; a rule for implementations, not programs
-ch2 14.1    case        self-inclusion-cycle.ludo self-inclusion.ludo
+ch2 14.1    case        self-inclusion-cycle.ludo self-inclusion.ludo type-cycle-across-modules
 ch2 15.3    case        const-calls-fn.ludo
 ch2 16.1    case        struct-operator.ludo vector-product.ludo vector-quotient.ludo
 ch2 16.3    case        and-on-integer.ludo
@@ -220,28 +227,33 @@ ch3 20      none        a closed question; the rule is ch3 §12.2.2
 # Chapter 4
 ch4 1.4     none        a rule for implementations, not programs
 ch4 2.2.1   none        a rule for implementations, not programs
-ch4 2.2.2   band4       two `library` declarations in one directory
-ch4 2.4     band4       a library renamed or re-exported by its consumer
+ch4 2.2.2   case        second-library-in-directory second-library-in-file.ludo
+ch4 2.4     case        use-alias.ludo
 ch4 2.5     none        a rule for implementations, not programs
 ch4 2.6     none        a rule for implementations, not programs
 ch4 2.7     none        a rule for implementations, not programs
-ch4 3.2     band4       a path reference out of or into a library
-ch4 3.4     band4       a path whose stem is not an identifier
-ch4 3.5     band4       a path to a file that does not exist
+ch4 3.2     case        path-into-library path-into-library-elsewhere path-out-of-library
+ch4 3.4     case        path-stem.ludo path-without-extension.ludo
+ch4 3.5     case        path-to-no-file.ludo path-without-extension.ludo
 ch4 3.6     band5       an asset path out of its library
-ch4 4.2     band4       a dependency's dependency named without its own `use`
+ch4 4.2     case        dependency-not-used
+ch4 4.4.1   case        names-from-two-uses
 ch4 5.3     none        a rule for implementations, not programs
-ch4 5.4     band4       another module's declaration re-exported
-ch4 5.5     band4       a reference to another module's declaration that is not `pub`
-ch4 7.2     band4       a `use` whose key the mapping does not hold
-ch4 7.4     band4       two entries for one root name, refused where the mapping is supplied
+ch4 5.4     case        reexport.ludo reexport-through-module
+ch4 5.5     case        private-declaration private-in-library
+ch4 5.5.2   case        private-declaration
+ch4 6.2     case        duplicate-root-name
+ch4 6.5     case        duplicate-root-name
+ch4 7.2     case        use-of-unknown-library.ludo use-of-folder-name
+ch4 7.4     case        duplicate-root-name
 ch4 7.8     none        a rule for implementations, not programs
+ch4 8.4     case        duplicate-root-name
 ch4 8.8     none        a rule for implementations, not programs
-ch4 9.3     band4       a mapping that supplies `$.`
+ch4 9.3     case        library-claims-root.ludo
 ch4 9.4     none        a rule for implementations, not programs
 ch4 12.2    case        const-calls-fn.ludo
 ch4 12.3    none        a rule for implementations, not programs
-ch4 12.3.1  case        const-cycle.ludo
+ch4 12.3.1  case        const-cycle.ludo constant-cycle-across-modules
 ch4 12.6    case        const-calls-fn.ludo
 ch4 12.9    case        const-divides-by-zero.ludo const-overflows.ludo const-lossy-cast.ludo length-negative.ludo length-over-wide.ludo
 ch4 13.2    none        a rule for implementations, not programs
@@ -340,7 +352,7 @@ ch7 3.2     none        what a diagnostic looks like or who owns it; a rule for 
 ch7 5.5     none        what a diagnostic looks like or who owns it; a rule for implementations, not programs
 ch7 5.6.1   none        what a diagnostic looks like or who owns it; a rule for implementations, not programs
 ch7 5.6.4   none        what a diagnostic looks like or who owns it; a rule for implementations, not programs
-ch7 6.3     band4       the rendering of a two-place error: the duplicate root name
+ch7 6.3     case        duplicate-root-name second-library-in-directory
 ch7 7.4     none        what a diagnostic looks like or who owns it; a rule for implementations, not programs
 ch7 8.1     case        utf8-in-string.ludo
 ch7 12.1    none        what a diagnostic looks like or who owns it; a rule for implementations, not programs

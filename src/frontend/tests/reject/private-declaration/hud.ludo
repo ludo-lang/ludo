@@ -1,0 +1,9 @@
+type Panel = struct
+  w: f32
+end
+
+const GAP: f32 = 1.0
+
+fn width() -> f32
+  GAP
+end

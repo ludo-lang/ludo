@@ -1,0 +1,6 @@
+-- rejects: ch4 §5.4
+-- A forwarding `use` has no spelling.
+-- expect: bootstrap:parse-syntax 6:5-6:8
+-- cascade: errors that follow from this one are not listed
+
+pub use "maths"

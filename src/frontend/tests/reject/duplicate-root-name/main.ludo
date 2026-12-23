@@ -1,0 +1,9 @@
+-- rejects: ch4 §6.2, ch4 §6.5, ch4 §7.4, ch4 §8.4, ch7 §6.3
+-- Two libraries claim `maths`. Nothing here uses either: the mapping is refused
+-- when it is supplied, before this file is checked.
+-- expect: bootstrap:check-duplicate-library libs/maths-fork/root.ludo:1:1-1:14 maths
+-- second: libs/maths/maths.ludo:3:1-3:14
+
+fn f() -> i32
+  nothing_checks_this
+end

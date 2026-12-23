@@ -1,0 +1,7 @@
+library maths
+
+use "../../tuning.ludo"
+
+pub fn speed() -> f32
+  tuning.SPEED
+end

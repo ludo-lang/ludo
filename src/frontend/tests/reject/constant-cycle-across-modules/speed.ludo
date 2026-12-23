@@ -1,0 +1,3 @@
+use "./size.ludo"
+
+pub const FAST: i32 = size.BIG

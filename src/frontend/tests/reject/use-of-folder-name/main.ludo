@@ -1,0 +1,5 @@
+-- rejects: ch4 §7.2
+-- The folder is `maths-fork` and the claim is `maths`: the claim is the key.
+-- expect: bootstrap:check-unknown-library 5:1-5:17 maths-fork
+
+use "maths-fork"
