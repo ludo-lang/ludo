@@ -56,6 +56,11 @@ case in front of you.
 | `bootstrap:check-not-a-value` — this names a type, not a value | A type name used as a value. | Build a value of it: `x: Rock = {}` |
 | `bootstrap:check-duplicate` — this name is already declared | Two declarations with one name in one module; there is no overloading. | Rename one: `fn g() -> i32` |
 | `bootstrap:check-not-callable` — this is not a function | A call on something that is not a `fn`, such as `N()` on a `const`. | `N` |
+| `bootstrap:check-unknown-field` — the type declares no such field | A misspelled field, a field of a nested struct reached without naming it (ch2 §1.5: composition is a named field), or any field of a type parameter. | `e.transform.x`, not `e.x` |
+| `bootstrap:check-self-inclusion` — this type contains itself by value | A struct, enum or `distinct` type holds itself directly, through `?T`, or through another type (ch2 §14.1). Each type on the cycle is reported. | Hold a view: `children: []Node` |
+| `bootstrap:check-unknown-attribute` — no attribute of this name marks this declaration | The attributes are a closed set (ch1 §12.2): `#align(n)` on a `type`, `#vertex` and `#fragment` on a `fn`, and `#explicit` as the file's first line only. | `#align(16)` above the `type` |
+| `bootstrap:check-explicit-binding` — an #explicit module writes every binding's type | `x := …` in a file marked `#explicit` (ch1 §11.3). | `x: i32 = 1` |
+| `bootstrap:check-discard-value` — `_` discards a value and is never one | `_` read as a value; it is only a binding target or a pattern (ch1 §2.2). | Name the value: `x: i32 = n` |
 | `bootstrap:check-extern-class` — an extern item is an image, font, shader or storage | The word after `extern` is not one of the four asset classes (ch1 §5.14). | `extern image rock = "art/rock.png"` |
 
 ## Literals and constants
@@ -67,12 +72,15 @@ case in front of you.
 | `bootstrap:check-mismatch` — a float literal where an integer is expected | `1.5` where an integer type is expected. This also fires before an `or` or `rescue` fallback check when the fallback is a float. | `const N: f32 = 1.5` |
 | `bootstrap:check-mismatch` — a numeric literal cannot have this type | A number where a `bool` or other non-numeric type is expected. | `const B: bool = true` |
 | `bootstrap:check-not-constant` — a const initialiser folds from literals, constants and operators only | A `const` calls a function; const evaluation folds expressions and never runs code (ADR-0021). | `const MAX: i32 = ONE + 1` |
+| `bootstrap:check-constant-division` — this constant divides by zero | An integer `/` or `%` by zero in a `const`; it fails the build rather than faulting (ch4 §12.9). | `const N: i32 = 8 / 2` |
+| `bootstrap:check-constant-cycle` — this constant depends on itself | Directly or through other constants (ch4 §12.3.1). Each constant on the cycle is reported. | Give one of them a literal value. |
+| `bootstrap:check-constant-overflow` — this constant overflows its type | An integer operation in a `const` whose result does not fit the type (ch4 §12.9). | `const N: u16 = 200 + 100` |
 
 ## Operators and conditions
 
 | Seen | Cause | Write |
 |---|---|---|
-| `bootstrap:check-operator` — this operator is not defined on these types | Mixed operand types, or arithmetic on a `distinct` type. No conversion is implicit (ch2 §2.9, §3.1). | `a as i64 + b` |
+| `bootstrap:check-operator` — this operator is not defined on these types | Mixed operand types, arithmetic on a `distinct` type, or any operator on a type parameter (ch2 §5.5). No conversion is implicit (ch2 §2.9, §3.1). | `a as i64 + b` |
 | `bootstrap:check-operator` — bitwise operators take matching integers | Bitwise operands of different widths. | `a & b as u32` |
 | `bootstrap:check-operator` — this operator is not defined on this type | A unary operator on the wrong type, such as `-b` on a `bool`. | `not b` |
 | `bootstrap:check-mismatch` — the two sides have different types | A comparison between different types. | `a as f32 < b` |
@@ -114,6 +122,7 @@ case in front of you.
 |---|---|---|
 | `bootstrap:check-unmarked-mutation` — writing into a place needs the mark after its root | A write through a `!` parameter without the mark (ch1 §7.10). | `r!.radius = 1.0` |
 | `bootstrap:check-unmarked-mutation` — a ! parameter takes a marked place: write the mark after the root | Passing a place to a `!` parameter without the mark. | `g(r!)` |
+| `bootstrap:check-misplaced-mark` — the mutation mark belongs on the root, before any other suffix | `r.radius! = 1.0` or `xs[0..<2]!` (ch1 §7.10a). | `r!.radius = 1.0` |
 | `bootstrap:check-immutable` — the mark needs a binding or parameter declared with ! | `r!` where `r` was not declared writable (ch2 §12.2). | `fn f(r: !Rock)` |
 | `bootstrap:check-immutable` — a parameter is never rebound; a ! parameter is written through its mark | `n = 1` on a parameter (ch2 §12.2.1). | Rebind a local copy: `m := n` then `m = 1` |
 | `bootstrap:check-immutable` — only a local binding is rebound | Assignment to a `const` or other non-local name. | `n: i32 = 1` then `n = 2` |
@@ -127,6 +136,7 @@ case in front of you.
 | `bootstrap:check-mismatch` — this is not the function's return type | The tail or `return` value has another type. | Change the value or the signature: `fn f() -> bool` |
 | `bootstrap:check-mismatch` — this function returns a value | A bare `return` in a function with a return type. | `return 0` |
 | `bootstrap:check-arity` — this call passes too many arguments | More arguments than parameters. | `g(1)` |
+| `bootstrap:check-arity` — this call passes too few arguments | A parameter with no default got no argument. | `g(1)` |
 | `bootstrap:check-mismatch` — this argument has the wrong type | An argument of another type than its parameter. | `g(1)` |
 | `bootstrap:check-mismatch` — the initialiser does not have the annotated type | `n: T = v` where `v` is not a `T`. | `n: bool = true` |
 | `bootstrap:check-mismatch` — this call returns nothing to bind | `x := g()` where `g` returns nothing. | `g()` |
@@ -161,7 +171,7 @@ bare pattern name against the type's declaration.
 
 | Seen | Cause | Write |
 |---|---|---|
-| `bootstrap:check-generic-value` — a generic function is a value only with its type arguments | A generic `fn` named as a value with no type arguments (ch2 §5.8). | `g := first[i32]` |
+| `bootstrap:check-generic-value` — a generic function is a value only with its type arguments | A generic `fn` named as a value with no type arguments (ch2 §5.8). The subject is the parameter left without one. | `g := first[i32]` |
 | `bootstrap:check-uninferred` — no argument fixes this type parameter | No argument determines `T`. | `make[i32]()` |
 | `bootstrap:check-mismatch` — this argument does not fit the generic | An argument contradicts the `T` an earlier argument fixed. | `same(a, a)` |
 | `bootstrap:check-unsatisfied` — the type argument does not satisfy this constraint | Satisfaction is declared, never inferred from matching functions (ch2 §5.4). | `impl Rock: Ranked[Rock]` |

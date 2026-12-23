@@ -410,3 +410,12 @@ in the same commit and which enumerates every repair this chapter made.
   miscounted as one.
 - **The relative-path reference** was authored in this chapter at a zero #24
   delta and opened nothing downstream.
+
+## 11. Repairs after the chapter landed
+
+| Ticket | Hole | Repair |
+|---|---|---|
+| [#149](https://github.com/ludo-lang/ludo/issues/149) | §12.3 rests non-termination on the absence of calls, but §12.2 admits other constants, so `const A` and `const B` can name each other and no clause rejected it | §12.3.1 |
+
+#149 authors a checking rule over existing forms. It reverses no clause and
+moves no budget, so it is repaired in the text (ADR-0044 §6) without an ADR.

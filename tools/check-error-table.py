@@ -44,7 +44,7 @@ def emitted():
     """The (code, message) pairs the frontend can emit."""
     pairs = set()
     check = (FRONTEND / "check.c").read_text()
-    for m in re.finditer(r'report\(c,\s*[^,]+,\s*"(bootstrap:[^"]+)",\s*((?:"[^"]*"\s*)+)', check):
+    for m in re.finditer(r'report(?:_type|_text)?\(c,\s*[^,]+,\s*"(bootstrap:[^"]+)",\s*((?:"[^"]*"\s*)+)', check):
         pairs.add((m.group(1), "".join(re.findall(r'"([^"]*)"', m.group(2)))))
     parser = (FRONTEND / "parser.c").read_text()
     for m in re.finditer(r'error\(p, "([^"]+)"\)', parser):

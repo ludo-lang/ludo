@@ -127,6 +127,38 @@ static void check_band2(void) {
     expect(ERR "fn h(n: i32) -> i32 rescue Err\n  return true\nend\n", "bootstrap:check-mismatch");
 }
 
+/* The accept side of the rejections tests/reject/ witnesses (#149): the nearest
+   legal program to each, and what one check must not say about another's. */
+static void check_accepts(void) {
+    /* ch2 14.1: an indirection ends the chain, and so does a signature. */
+    expect("type Node = struct\n  children: []Node\n  visit: fn(Node) -> ?Node\nend\n", "");
+    expect("type A = struct\n  b: ?Rock\n  c: Rock\nend\ntype B = struct\n  a: A\nend\n", "");
+    /* ch4 12.9: the fold agrees with the evaluator at the edges. */
+    expect("const A: u8 = 255 - 0\nconst B: u8 = ~A\nconst C: i32 = -(1 - 3) % 2\n"
+           "const D: u32 = 1 << 31\nconst E: i64 = -9223372036854775807 - 1\n",
+           "");
+    expect("const A: u8 = 1 << 8\n", "bootstrap:check-constant-overflow");
+    expect("const A: i32 = 1 << 31\n", "bootstrap:check-constant-overflow");
+    expect("const A: usize = 3 - 4\n", "bootstrap:check-constant-overflow");
+    expect("const A: i32 = 1 % 0\n", "bootstrap:check-constant-division");
+    expect("const Z: i32 = 0\nconst A: bool = 1 / Z == 2\n", "bootstrap:check-constant-division");
+    /* ch2 2.5: a float quotient by zero is a value. */
+    expect("const A: f32 = 1.0 / 0.0\n", "");
+    /* ch4 12.3.1: reading a constant twice, or a later one, is no cycle. */
+    expect("const A: i32 = B + B\nconst B: i32 = 1\n", "");
+    /* ch1 5.9: a default is what lets a call pass fewer arguments. */
+    expect("fn g(a: i32, b: i32 = 1) -> i32\n  a + b\nend\nfn f() -> i32\n  g(1)\nend\n", "");
+    expect("fn g(a: i32, b: i32 = 1) -> i32\n  a + b\nend\nfn f() -> i32\n  g()\nend\n",
+           "bootstrap:check-arity");
+    /* ch2 13.1: a call through a dot may be UFCS, a later band's. */
+    expect("fn grow(r: Rock) -> f32\n  r.radius\nend\nfn f(r: Rock) -> f32\n  r.grow()\nend\n", "");
+    /* ch1 12.2: each attribute on the declaration it marks. */
+    expect("#align(16)\ntype B = struct\n  x: f32 = 0.0\nend\n#vertex\nfn v()\nend\n"
+           "#fragment\nfn p()\nend\n",
+           "");
+    expect("#vertex\ntype B = struct\n  x: f32 = 0.0\nend\n", "bootstrap:check-unknown-attribute");
+}
+
 LUDO_TEST_MAIN({
     /* ch1 5.6.1: an unannotated const takes its initialiser's type, and a
        bare literal has none. */
@@ -216,4 +248,5 @@ LUDO_TEST_MAIN({
     expect("fn f() -> i32\n  0\nend\nfn f() -> i32\n  1\nend\n", "bootstrap:check-duplicate");
 
     check_band2();
+    check_accepts();
 })

@@ -128,7 +128,7 @@ static void diagnostic(parser *p, size_t pos, const char *code, const char *mess
         return;
     }
     p->diagnostics = data;
-    p->diagnostics[p->diagnostic_count++] = (ludo_diagnostic){code, message, span_at(p, pos)};
+    p->diagnostics[p->diagnostic_count++] = (ludo_diagnostic){code, message, span_at(p, pos), NULL};
 }
 
 static ludo_node_id error(parser *p, const char *message) {
@@ -551,6 +551,9 @@ static ludo_node_id postfix(parser *p) {
         id = leaf(p, kind == LUDO_TOK_IDENT ? LUDO_AST_IDENT : LUDO_AST_ROOT);
         can_name = kind == LUDO_TOK_IDENT;
         root_only = kind == LUDO_TOK_DOLLAR;
+        if (root_only && peek(p) != LUDO_TOK_DOT) {
+            expect(p, LUDO_TOK_DOT, id); /* ch1 2.5: `$` is never a value alone */
+        }
     } else if (kind == LUDO_TOK_UNDERSCORE) {
         id = leaf(p, LUDO_AST_DISCARD);
     } else if (eat(p, LUDO_TOK_LPAREN)) {
@@ -1110,7 +1113,10 @@ static ludo_node_id declaration(parser *p) {
             }
         }
     } else {
+        /* The token itself is the error, not what follows it (`pub impl`). */
+        p->pos = keyword;
         id = error(p, "declaration expected");
+        (void)take(p);
     }
     if (id != 0) {
         if (pub) {

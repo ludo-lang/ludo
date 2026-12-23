@@ -461,6 +461,13 @@ by construction**. An implementation MUST NOT require a step limit, a fuel
 counter or a timeout to evaluate a constant expression. (ADR-0021 §1; #5
 criterion 5, discharged by shape.)
 
+**12.3.1 A constant MUST NOT depend on itself**, directly or through the
+initialisers of other constants. A cycle is a **compile error naming the
+constants on it**. §12.2 admits *other constants* as operands, and no call is
+needed to write `const A: i32 = B` beside `const B: i32 = A`, so §12.3's
+argument from the absence of calls holds only with this rule beside it.
+(Authored by repair — [#149](https://github.com/ludo-lang/ludo/issues/149).)
+
 **12.4 The non-goal, stated so it is not re-litigated.** ludo has **no macro
 system, no comptime blocks, no compile-time code generation, no compile-time
 reflection, and no compile-time function execution**. It folds constant

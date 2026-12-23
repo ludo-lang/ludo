@@ -736,6 +736,11 @@ ADR-0029. The four rejected spellings are:
 
 (ADR-0029 §4.)
 
+**11.3.1** Entry 1 is about a binding of **one name**. A destructuring binding
+(§6.3) has no typed form to be rewritten as, so it is legal in an `#explicit`
+module. (Authored by repair —
+[#149](https://github.com/ludo-lang/ludo/issues/149).)
+
 **11.4** Explicitly permitted in an `#explicit` module, recorded so it is not
 re-litigated: **descriptor field defaults**, **`+=`**, **the implicit tail
 return**, and **`?T`**. None omits a name. (ADR-0029 §4.)

@@ -32,6 +32,26 @@ static void number(json_writer *writer, size_t value) {
     }
 }
 
+/* The length of the UTF-8 sequence at value, or 0 if it is malformed. A lead
+   byte's continuations are checked in order, so the terminator ends the scan. */
+static size_t scalar_length(const char *value) {
+    const unsigned char *b = (const unsigned char *)value;
+    size_t need = b[0] < 0x80                   ? 1
+                  : b[0] >= 0xC2 && b[0] < 0xE0 ? 2
+                  : b[0] >= 0xE0 && b[0] < 0xF0 ? 3
+                  : b[0] >= 0xF0 && b[0] < 0xF5 ? 4
+                                                : 0;
+    for (size_t i = 1; i < need; i++) {
+        if ((b[i] & 0xC0) != 0x80) {
+            return 0;
+        }
+    }
+    bool overlong = (b[0] == 0xE0 && b[1] < 0xA0) || (b[0] == 0xF0 && b[1] < 0x90);
+    bool outside = (b[0] == 0xED && b[1] > 0x9F) || (b[0] == 0xF4 && b[1] > 0x8F);
+    return overlong || outside ? 0 : need;
+}
+
+/* The source may hold anything, and a message may quote it: JSON is UTF-8. */
 static void quoted(json_writer *writer, const char *value) {
     static const char hex[] = "0123456789abcdef";
     put(writer, '"');
@@ -44,8 +64,18 @@ static void quoted(json_writer *writer, const char *value) {
             text(writer, "\\u00");
             put(writer, hex[byte >> 4]);
             put(writer, hex[byte & 15]);
-        } else {
+        } else if (byte < 0x80) {
             put(writer, (char)byte);
+        } else {
+            size_t length = scalar_length(value + i);
+            if (length == 0) {
+                text(writer, "\\ufffd");
+                continue;
+            }
+            for (size_t k = 0; k < length; k++) {
+                put(writer, value[i + k]);
+            }
+            i += length - 1;
         }
     }
     put(writer, '"');
@@ -60,7 +90,12 @@ static void envelope(json_writer *writer, const ludo_diagnostic *diagnostic) {
     number(writer, diagnostic->primary.offset);
     text(writer, ",\"length\":");
     number(writer, diagnostic->primary.length);
-    text(writer, "},\"message\":");
+    put(writer, '}');
+    if (diagnostic->entity != NULL) {
+        text(writer, ",\"entity\":");
+        quoted(writer, diagnostic->entity);
+    }
+    text(writer, ",\"message\":");
     quoted(writer, diagnostic->message);
     put(writer, '}');
 }

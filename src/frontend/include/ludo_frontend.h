@@ -192,6 +192,7 @@ typedef struct ludo_diagnostic {
     const char *code;
     const char *message;
     ludo_span primary;
+    const char *entity; /* ch7 7.1: what the error is about; NULL for lex and parse */
 } ludo_diagnostic;
 
 typedef struct ludo_parsed_file {

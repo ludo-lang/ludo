@@ -272,7 +272,7 @@ static void test_sessions_and_limits(void) {
 }
 
 static void test_json(void) {
-    ludo_diagnostic diagnostic = {"bootstrap:parse-syntax", "a\"b\\c\n", {7, 13, 0}};
+    ludo_diagnostic diagnostic = {"bootstrap:parse-syntax", "a\"b\\c\n", {7, 13, 0}, NULL};
     static const char expected[] =
         "{\"version\":1,\"producer\":\"compile\",\"severity\":\"error\","
         "\"code\":\"bootstrap:parse-syntax\",\"primary\":{\"file\":7,\"offset\":13,\"length\":0},"
@@ -286,6 +286,21 @@ static void test_json(void) {
     LUDO_CHECK(ludo_diagnostic_json(&diagnostic, buffer, size) == size);
     LUDO_CHECK(memcmp(buffer, expected, size) == 0);
     LUDO_CHECK(buffer[size] == 'X');
+
+    /* ch7 7.1, and JSON is UTF-8 whatever the source quoted: a truncated, an
+       overlong and a surrogate sequence each become U+FFFD, a real one stays. */
+    diagnostic = (ludo_diagnostic){"bootstrap:check-mismatch",
+                                   "\xE2\x82|\xC0\xAF|\xED\xA0\x80|\xC3\xA9",
+                                   {1, 2, 3},
+                                   "caf\xE9"};
+    size = ludo_diagnostic_json(&diagnostic, buffer, sizeof buffer);
+    LUDO_CHECK(size < sizeof buffer);
+    buffer[size] = '\0';
+    LUDO_CHECK(strstr(buffer, "\"entity\":\"caf\\ufffd\",") != NULL);
+    LUDO_CHECK(
+        strstr(buffer,
+               "\"message\":\"\\ufffd\\ufffd|\\ufffd\\ufffd|\\ufffd\\ufffd\\ufffd|\xC3\xA9\"") !=
+        NULL);
 }
 
 LUDO_TEST_MAIN({
