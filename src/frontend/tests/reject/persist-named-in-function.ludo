@@ -1,0 +1,9 @@
+-- rejects: ch5 §4.2.5
+-- The signature would not say that `f` reads the state.
+-- expect: bootstrap:check-persist-scope 8:3-8:7 tick
+
+persist tick: !u64 = 0
+
+fn f() -> u64
+  tick
+end

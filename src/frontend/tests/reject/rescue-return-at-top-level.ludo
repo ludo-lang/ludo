@@ -1,0 +1,13 @@
+-- rejects: ch5 §2.2.1
+-- A bare `rescue return` needs a caller to return to.
+-- expect: bootstrap:check-top-level-return 13:20-13:26 n
+
+type Err = enum
+  bad
+end
+
+fn load() -> i32 rescue Err
+  return Err.bad
+end
+
+n := load() rescue return

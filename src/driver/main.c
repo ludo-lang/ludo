@@ -247,10 +247,9 @@ static void bindings_free(bindings *b) {
 }
 
 static bool bindings_resolve(const ludo_checked_program *checked, bindings *b) {
-    const ludo_ast *ast = &checked->file->ast;
+    const ludo_ast *ast = &checked->ast;
     size_t externs = 0;
-    for (ludo_node_id it = ast->nodes[ast->root].first_child; it != 0;
-         it = ast->nodes[it].next_sibling) {
+    for (ludo_node_id it = 1; it < ast->count; it++) {
         externs += ast->nodes[it].kind == LUDO_AST_EXTERN_ITEM ? 1u : 0u;
     }
     *b = (bindings){0};
@@ -261,14 +260,14 @@ static bool bindings_resolve(const ludo_checked_program *checked, bindings *b) {
     if (b->images == NULL || b->slots == NULL || b->names == NULL) {
         return false;
     }
-    for (ludo_node_id it = ast->nodes[ast->root].first_child; it != 0;
-         it = ast->nodes[it].next_sibling) {
+    /* Every module's: any of them may declare an asset (ch5 8.2). */
+    for (ludo_node_id it = 1; it < ast->count; it++) {
         const ludo_node_fact *fact = &checked->facts[it];
         if (ast->nodes[it].kind != LUDO_AST_EXTERN_ITEM || fact->state != LUDO_CHECK_CHECKED) {
             continue;
         }
         size_t length = 0;
-        const char *text = ludo_node_text(checked->file, it, &length);
+        const char *text = ludo_program_text(checked, it, &length);
         char *name = malloc(length + 1); /* ludo-allow-malloc */
         if (name == NULL) {
             return false;
@@ -278,10 +277,12 @@ static bool bindings_resolve(const ludo_checked_program *checked, bindings *b) {
         b->names[b->name_count++] = name;
         ludo_extern_class class_id = checked->types[fact->type].extern_class;
         if (class_id == LUDO_EXTERN_IMAGE) {
-            b->images[b->image_count] = (ludo_image_binding){name, (uint32_t)b->image_count + 1u};
+            b->images[b->image_count] =
+                (ludo_image_binding){name, (uint32_t)b->image_count + 1u, it};
             b->image_count++;
         } else if (class_id == LUDO_EXTERN_STORAGE) {
-            b->slots[b->slot_count] = (ludo_storage_binding){name, (uint32_t)b->slot_count + 1u};
+            b->slots[b->slot_count] =
+                (ludo_storage_binding){name, (uint32_t)b->slot_count + 1u, it};
             b->slot_count++;
         }
         /* Fonts and shaders are band 6's: the evaluator refuses them first. */
@@ -331,6 +332,7 @@ static bool run_tables(const ludo_checked_program *checked, const bindings *b, b
         ludo_interp *in = NULL;
         ludo_stub_host(&state, &host, ludo_stub_tables[t]);
         ludo_stub_constants(&constants);
+        constants.style = ludo_program_style(checked);
         constants.images = b->images;
         constants.image_count = b->image_count;
         constants.storage_slots = b->slots;

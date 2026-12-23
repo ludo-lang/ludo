@@ -38,6 +38,9 @@ typedef struct loader {
     ludo_path_target *paths;
     size_t path_count;
     size_t path_capacity;
+    ludo_asset_target *assets;
+    size_t asset_count;
+    size_t asset_capacity;
 } loader;
 
 static load_status failed(loader *l, const char *message, const char *path) {
@@ -310,27 +313,63 @@ static load_status scan_libs(loader *l, const char *beside, const char *shown) {
     return LOAD_OK;
 }
 
-/* Whether a path crosses into or out of a library (ch4 3.2) turns on the claims
-   of the folders it leaves and enters, so those are read. A path that stays in
-   one folder reads nothing. */
-static load_status scan_between(loader *l, const source *from, const source *to) {
+/* Whether a path crosses into or out of a library (ch4 3.2, 3.6) turns on the
+   claims of the folders it leaves and enters, so those are read. A path that
+   stays in one folder reads nothing. to is the folder the path leads to. */
+static load_status scan_between(loader *l, const source *from, const char *to,
+                                const char *to_shown) {
     ludo_arena *arena = &l->program->arena;
     const char *common = from->directory;
     const char *shown = parent_of(arena, from->shown);
     load_status status = LOAD_OK;
-    while (status == LOAD_OK && common != NULL && !inside(common, to->directory)) {
+    while (status == LOAD_OK && common != NULL && !inside(common, to)) {
         status = scan(l, common, shown);
         common = parent_of(arena, common);
         shown = shown != NULL ? parent_of(arena, shown) : NULL;
     }
-    const char *path = to->directory;
-    shown = parent_of(arena, to->shown);
+    const char *path = to;
+    shown = to_shown;
     while (status == LOAD_OK && common != NULL && path != NULL && strcmp(path, common) != 0) {
         status = scan(l, path, shown);
         path = parent_of(arena, path);
         shown = shown != NULL ? parent_of(arena, shown) : NULL;
     }
     return status == LOAD_OK && (common == NULL || path == NULL) ? exhausted(l) : status;
+}
+
+/* The folder a declared asset's path leads to (ch5 8.2). The asset itself is
+   not looked for: what one is on disk is the runner's. */
+static load_status follow_asset(loader *l, const source *from, ludo_node_id item) {
+    ludo_arena *arena = &l->program->arena;
+    const ludo_ast *ast = &from->parsed->ast;
+    ludo_node_id path = ast->nodes[ast->nodes[item].first_child].next_sibling;
+    size_t length = 0;
+    const char *key = ludo_node_text(from->parsed, path, &length);
+    if (path == 0 || length < 3 || key[0] != '"' || memchr(key, '\0', length) != NULL) {
+        return LOAD_OK; /* a storage slot, or reported by the parser */
+    }
+    const char *beside = parent_of(arena, from->shown);
+    const char *file = join(arena, from->directory, key + 1, length - 2);
+    const char *shown = beside != NULL ? join(arena, beside, key + 1, length - 2) : NULL;
+    const char *directory = file != NULL ? parent_of(arena, file) : NULL;
+    const char *directory_shown = shown != NULL ? parent_of(arena, shown) : NULL;
+    if (directory == NULL || directory_shown == NULL) {
+        return exhausted(l);
+    }
+    load_status status = scan_between(l, from, directory, directory_shown);
+    if (status != LOAD_OK) {
+        return status;
+    }
+    ludo_asset_target *grown =
+        grow(l, l->assets, l->asset_count, &l->asset_capacity, sizeof *l->assets);
+    const folder *found = add_folder(l, directory, directory_shown);
+    if (grown == NULL || found == NULL) {
+        return exhausted(l);
+    }
+    l->assets = grown;
+    l->assets[l->asset_count++] =
+        (ludo_asset_target){from->parsed->id, item, (size_t)(found - l->folders) + 1};
+    return LOAD_OK;
 }
 
 /* The files one file's path references name (ch4 3.4): relative to the file's
@@ -341,6 +380,13 @@ static load_status follow_paths(loader *l, size_t index) {
     ludo_arena *arena = &l->program->arena;
     for (ludo_node_id it = ast->nodes[ast->root].first_child; it != 0;
          it = ast->nodes[it].next_sibling) {
+        if (ast->nodes[it].kind == LUDO_AST_EXTERN_ITEM) {
+            load_status followed = follow_asset(l, &from, it);
+            if (followed != LOAD_OK) {
+                return followed;
+            }
+            continue;
+        }
         size_t length = 0;
         const char *key = ludo_node_text(from.parsed, it, &length);
         if (ast->nodes[it].kind != LUDO_AST_USE || length < 4 || key[1] != '.' ||
@@ -357,7 +403,7 @@ static load_status follow_paths(loader *l, size_t index) {
                                         join(arena, beside, key + 1, length - 2), &target);
         if (status == LOAD_OK && target != SIZE_MAX) {
             source to = l->sources[target];
-            status = scan_between(l, &from, &to);
+            status = scan_between(l, &from, to.directory, parent_of(arena, to.shown));
             ludo_path_target *grown =
                 grow(l, l->paths, l->path_count, &l->path_capacity, sizeof *l->paths);
             if (grown == NULL) {
@@ -401,7 +447,9 @@ static load_status supply(loader *l) {
                                    .directory_of = directory_of,
                                    .file_count = l->source_count,
                                    .paths = l->paths,
-                                   .path_count = l->path_count};
+                                   .path_count = l->path_count,
+                                   .assets = l->assets,
+                                   .asset_count = l->asset_count};
     ludo_frontend_status status = ludo_session_supply(
         program->session, &mapping, &program->diagnostics, &program->diagnostic_count);
     if (status == LUDO_FRONTEND_MISUSE && program->diagnostic_count != 0) {

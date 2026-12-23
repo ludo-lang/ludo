@@ -7,8 +7,8 @@
 #include <string.h>
 
 static void check_constants(void) {
-    static const ludo_image_binding images[] = {{"rock", 7u}};
-    static const ludo_storage_binding slots[] = {{"save1", 3u}};
+    static const ludo_image_binding images[] = {{.name = "rock", .id = 7u}};
+    static const ludo_storage_binding slots[] = {{.name = "save1", .id = 3u}};
     ludo_host_constants constants = {0};
     ludo_host_constants empty = {0};
 
@@ -977,6 +977,257 @@ static void check_qualified_names(void) {
     ludo_session_destroy(session);
 }
 
+/* ---- Band 5 (#147): top level, persist, and what survives a frame -------- */
+
+/* What the program printed, one line end after each call, as a host adds it. */
+typedef struct printed {
+    char text[256];
+    size_t length;
+    size_t calls;
+} printed;
+
+static void record_print(void *context, const uint8_t *bytes, size_t len) {
+    printed *out = context;
+    LUDO_CHECK(out->length + len + 1 < sizeof out->text);
+    if (out->length + len + 1 < sizeof out->text) {
+        if (len != 0) {
+            memcpy(out->text + out->length, bytes, len);
+        }
+        out->length += len;
+        out->text[out->length++] = '\n';
+        out->calls++;
+    }
+}
+
+/* The stub's answers, except that what is printed is kept. The stub reads no
+   context to discard a line, so the recorder can have it: these programs make
+   no other call. */
+static void recording_host(printed *out, ludo_stub_state *state, ludo_host *host) {
+    *out = (printed){0};
+    ludo_stub_host(state, host, &ludo_stub_answers_quiet);
+    host->context = out;
+    host->print = record_print;
+}
+
+static const ludo_value *persist_place(ludo_interp *in, const char *name) {
+    ludo_value ref = {0};
+    LUDO_CHECK(ludo_interp_global(in, name, &ref) == LUDO_INTERP_OK);
+    LUDO_CHECK(ref.kind == LUDO_VALUE_REF);
+    return ref.kind == LUDO_VALUE_REF ? ref.as.ref : NULL;
+}
+
+/* The reference program's persists, as top level leaves them, and one turn of
+   the headless loop. The frame is #148's, so a function of the program stands
+   in for what a frame would do with one: advance moves the field's camera. */
+static void run_band5(ludo_interp *in, ludo_stub_state *state) {
+    static const struct {
+        const char *name;
+        size_t count;
+    } lists[] = {{"trail", 1}, {"rocks", 1}, {"marks", 0}};
+    const ludo_value *tick = persist_place(in, "tick");
+    LUDO_CHECK(tick != NULL && tick->kind == LUDO_VALUE_INT && tick->as.bits == 0);
+    const ludo_value *name = persist_place(in, "name");
+    LUDO_CHECK(name != NULL && name->count == 2 && name->items[0].count == 32 &&
+               name->items[0].items[31].as.bits == 0 && name->items[1].as.bits == 0);
+    for (size_t i = 0; i < sizeof lists / sizeof lists[0]; i++) {
+        const ludo_value *list = persist_place(in, lists[i].name);
+        LUDO_CHECK(list != NULL && list->kind == LUDO_VALUE_LIST && list->count >= lists[i].count);
+    }
+    LUDO_CHECK(ludo_interp_frame(in, ludo_stub_frame(state)) == LUDO_INTERP_UNCHECKED);
+    ludo_stub_next_frame(state);
+    LUDO_CHECK(persist_place(in, "tick") == tick && persist_place(in, "name") == name);
+}
+
+/* Checks a program and starts it. The caller destroys both. */
+static ludo_interp_status start(ludo_session **session, const test_file *program, size_t count,
+                                const ludo_host *host, const ludo_host_constants *constants,
+                                const ludo_checked_program **checked, ludo_interp **in) {
+    test_program files;
+    LUDO_CHECK(ludo_session_create(session) == LUDO_FRONTEND_OK);
+    *checked = test_program_check(*session, program, count, &files);
+    LUDO_CHECK(*checked != NULL && (*checked)->diagnostic_count == 0);
+    *in = NULL;
+    return *checked != NULL && (*checked)->diagnostic_count == 0
+               ? ludo_interp_create(*checked, host, constants, in)
+               : LUDO_INTERP_UNCHECKED;
+}
+
+/* ch5 2.2, 2.4, 4.4: top level runs once and in source order, each persist's
+   initialiser at its own place in it, and what a persist holds is still there
+   on the next frame. */
+static void check_top_level_run(void) {
+    static const test_file program[] = {
+        {"main.ludo",
+         "fn first() -> i32\n  $.print(\"init\")\n  7\nend\n"
+         "fn total(xs: []i32) -> i32\n  s: i32 = 0\n  for x in xs do\n    s += x\n  end\n"
+         "  s\nend\n"
+         "fn step(n: !i32, xs: !List[i32]) -> i32\n  n! += 1\n  xs![0] = n\n"
+         "  n + total(xs)\nend\n"
+         "$.print(\"a\\tb\\u{e9}\")\n"
+         "persist count: !i32 = first()\n"
+         "$.print(\"\")\n"
+         "persist kept: !List[i32] = List.from(heap, { count, 2 })\n"
+         "raised := count + 1\n"
+         "count! = raised * 2\n"
+         "persist after: i32 = count\n"
+         "if after == 16 then\n  $.print(\"sixteen\")\nend\n"
+         "bytes: [2]u8 = { 104, 105 }\n"
+         "$.print(bytes)\n",
+         0},
+    };
+    static const char expected[] = "a\tb\xC3\xA9\ninit\n\nsixteen\nhi\n";
+    printed out;
+    ludo_stub_state state;
+    ludo_host host;
+    ludo_host_constants constants;
+    ludo_session *session = NULL;
+    const ludo_checked_program *checked = NULL;
+    ludo_interp *in = NULL;
+    recording_host(&out, &state, &host);
+    ludo_stub_constants(&constants);
+    LUDO_CHECK(start(&session, program, 1, &host, &constants, &checked, &in) == LUDO_INTERP_OK);
+    LUDO_CHECK(out.length == sizeof expected - 1 && memcmp(out.text, expected, out.length) == 0);
+    if (in != NULL) {
+        static const uint64_t sums[] = {17 + 17 + 2, 18 + 18 + 2};
+        for (size_t turn = 0; turn < 2; turn++) {
+            ludo_value args[2] = {{0}};
+            ludo_value result = {0};
+            LUDO_CHECK(ludo_interp_global(in, "count", &args[0]) == LUDO_INTERP_OK);
+            LUDO_CHECK(ludo_interp_global(in, "kept", &args[1]) == LUDO_INTERP_OK);
+            LUDO_CHECK(ludo_interp_call(in, "step", args, 2, &result) == LUDO_INTERP_OK);
+            LUDO_CHECK(result.as.bits == sums[turn]);
+            (void)ludo_interp_frame(in, ludo_stub_frame(&state));
+            ludo_stub_next_frame(&state);
+        }
+        const ludo_value *count = persist_place(in, "count");
+        const ludo_value *after = persist_place(in, "after");
+        LUDO_CHECK(count != NULL && count->as.bits == 18);
+        LUDO_CHECK(after != NULL && after->as.bits == 16);
+        LUDO_CHECK(out.calls == 5); /* no initialiser and no statement ran again */
+    }
+    ludo_interp_destroy(in);
+    ludo_session_destroy(session);
+}
+
+/* ch5 2.4, 6.2.6: a fault at top level stops the program there. */
+static void check_top_level_fault(void) {
+    static const test_file program[] = {{"main.ludo",
+                                         "$.print(\"before\")\n"
+                                         "$.assert(false, \"no\")\n"
+                                         "$.print(\"after\")\n",
+                                         0}};
+    printed out;
+    ludo_stub_state state;
+    ludo_host host;
+    ludo_host_constants constants;
+    ludo_session *session = NULL;
+    const ludo_checked_program *checked = NULL;
+    ludo_interp *in = NULL;
+    recording_host(&out, &state, &host);
+    ludo_stub_constants(&constants);
+    LUDO_CHECK(start(&session, program, 1, &host, &constants, &checked, &in) == LUDO_INTERP_FAULT);
+    LUDO_CHECK(in != NULL && ludo_interp_fault(in) == LUDO_FAULT_ASSERT);
+    LUDO_CHECK(out.length == 7 && memcmp(out.text, "before\n", 7) == 0);
+    ludo_interp_destroy(in);
+    ludo_session_destroy(session);
+}
+
+/* ch5 8.2, 8.4: every module's assets resolve, each by its own declaration,
+   and one that fails names it and stops the program before its first line. */
+static void check_module_assets(void) {
+    static const test_file program[] = {
+        {"main.ludo", "use \"./side.ludo\"\nextern image rock = \"a.png\"\n$.print(\"ran\")\n", 0},
+        {"side.ludo", "pub extern image rock = \"b.png\"\n", 0},
+    };
+    printed out;
+    ludo_stub_state state;
+    ludo_host host;
+    ludo_host_constants constants;
+    ludo_session *session = NULL;
+    const ludo_checked_program *checked = NULL;
+    ludo_interp *in = NULL;
+    ludo_image_binding images[2] = {{.name = "rock", .id = 5u}, {.name = "rock", .id = 6u}};
+    recording_host(&out, &state, &host);
+    ludo_stub_constants(&constants);
+    constants.images = images;
+    constants.image_count = 1u;
+    /* A bare name is the entry file's, so the module's is missing. */
+    LUDO_CHECK(start(&session, program, 2, &host, &constants, &checked, &in) == LUDO_INTERP_FAULT);
+    if (in != NULL) {
+        ludo_node_id theirs = ludo_checked_lookup(checked, "side.rock", 9);
+        ludo_node_id ours = ludo_checked_lookup(checked, "rock", 4);
+        ludo_value value = {0};
+        LUDO_CHECK(theirs != 0 && ours != 0);
+        LUDO_CHECK(ludo_interp_fault(in) == LUDO_FAULT_MISSING_ASSET);
+        LUDO_CHECK(ludo_interp_fault_node(in) == theirs);
+        LUDO_CHECK(out.calls == 0);
+        ludo_interp_destroy(in);
+        in = NULL;
+
+        images[0].decl = ours;
+        images[1].decl = theirs;
+        constants.image_count = 2u;
+        LUDO_CHECK(ludo_interp_create(checked, &host, &constants, &in) == LUDO_INTERP_OK);
+        LUDO_CHECK(in != NULL && ludo_interp_global(in, "side.rock", &value) == LUDO_INTERP_OK &&
+                   value.as.handle == 6u);
+        LUDO_CHECK(in != NULL && ludo_interp_global(in, "rock", &value) == LUDO_INTERP_OK &&
+                   value.as.handle == 5u);
+        LUDO_CHECK(out.calls == 1);
+    }
+    ludo_interp_destroy(in);
+    ludo_session_destroy(session);
+}
+
+/* ch6 4.2.2: the window opens with the style the program writes, or crisp. */
+static void check_program_style(void) {
+    static const struct {
+        const char *source;
+        ludo_style style;
+    } cases[] = {
+        {"$.graphics.set_canvas($.graphics.Style.smooth)\n", LUDO_STYLE_SMOOTH},
+        {"$.graphics.set_canvas($.graphics.Style.crisp)\n", LUDO_STYLE_CRISP},
+        {"$.print(\"smooth\")\n", LUDO_STYLE_CRISP},
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        const test_file program[] = {{"main.ludo", cases[i].source, 0}};
+        printed out;
+        ludo_stub_state state;
+        ludo_host host;
+        ludo_host_constants constants;
+        ludo_session *session = NULL;
+        const ludo_checked_program *checked = NULL;
+        ludo_interp *in = NULL;
+        recording_host(&out, &state, &host);
+        ludo_stub_constants(&constants);
+        LUDO_CHECK(start(&session, program, 1, &host, &constants, &checked, &in) == LUDO_INTERP_OK);
+        LUDO_CHECK(checked != NULL && ludo_program_style(checked) == cases[i].style);
+        ludo_interp_destroy(in);
+        ludo_session_destroy(session);
+    }
+}
+
+/* The entry file's own top level, statements, persists and extern items: every
+   node of it ran, whichever table was behind it. */
+static void check_top_level_reached(const ludo_checked_program *checked, const bool *executed,
+                                    const ludo_coverage_exempt *exempt, ludo_node_id *stack) {
+    const ludo_ast *ast = &checked->file->ast;
+    size_t seen = 0;
+    for (ludo_node_id it = ast->nodes[ast->root].first_child; it != 0;
+         it = ast->nodes[it].next_sibling) {
+        ludo_ast_kind kind = ast->nodes[it].kind;
+        if (kind == LUDO_AST_PERSIST || kind == LUDO_AST_EXPR_STMT ||
+            kind == LUDO_AST_EXTERN_ITEM) {
+            seen++;
+            LUDO_CHECK(checked->facts[it].state == LUDO_CHECK_CHECKED);
+            LUDO_CHECK(ludo_coverage_unreached(ast, executed, exempt, it, stack, print_region,
+                                               (void *)ast) == 0);
+        } else if (kind != LUDO_AST_FRAME) {
+            LUDO_CHECK(checked->facts[it].state != LUDO_CHECK_PENDING);
+        }
+    }
+    LUDO_CHECK(seen == 10);
+}
+
 static void check_bands(void) {
     static const char *const paths[] = {
         "reference.ludo", "hud.ludo", "libs/vec-utils/vec-utils.ludo", "libs/vec-utils/scale.ludo"};
@@ -1045,8 +1296,8 @@ static void check_bands(void) {
 
     /* #134: every table, and the union of their bits is the coverage. */
     for (size_t t = 0; t < LUDO_STUB_TABLE_COUNT; t++) {
-        static const ludo_image_binding images[] = {{"rock", 7u}};
-        static const ludo_storage_binding slots[] = {{"save1", 3u}};
+        static const ludo_image_binding images[] = {{.name = "rock", .id = 7u}};
+        static const ludo_storage_binding slots[] = {{.name = "save1", .id = 3u}};
         ludo_stub_state state;
         ludo_host host;
         ludo_host_constants constants;
@@ -1065,6 +1316,7 @@ static void check_bands(void) {
         run_band2(in, checked->facts[rock_decl].type);
         run_band3(in, file, sources[0]);
         run_band4(in);
+        run_band5(in, &state);
         /* The frame is band 6's (#148): the headless run's loop calls it and
            is refused, rather than running an unchecked body. */
         LUDO_CHECK(ludo_interp_frame(in, ludo_stub_frame(&state)) == LUDO_INTERP_UNCHECKED);
@@ -1099,6 +1351,7 @@ static void check_bands(void) {
     }
 
     check_modules_reached(checked, union_bits, &exempt, stack);
+    check_top_level_reached(checked, union_bits, &exempt, stack);
 
     /* ch5 8.4: a declared asset the host cannot resolve faults at top level. */
     {
@@ -1110,6 +1363,8 @@ static void check_bands(void) {
         ludo_stub_constants(&constants);
         LUDO_CHECK(ludo_interp_create(checked, &host, &constants, &in) == LUDO_INTERP_FAULT);
         LUDO_CHECK(in != NULL && ludo_interp_fault(in) == LUDO_FAULT_MISSING_ASSET);
+        LUDO_CHECK(in != NULL &&
+                   ludo_interp_fault_node(in) == ludo_checked_lookup(checked, "save1", 5));
         ludo_interp_destroy(in);
     }
 
@@ -1133,6 +1388,9 @@ LUDO_TEST_MAIN({
     LUDO_CHECK(ludo_host_check(&host) == LUDO_HOST_OK);
     host.measure_text = NULL;
     LUDO_CHECK(ludo_host_check(&host) == LUDO_HOST_ERR_INCOMPLETE);
+    ludo_stub_host(&state, &host, &ludo_stub_answers_active);
+    host.print = NULL;
+    LUDO_CHECK(ludo_host_check(&host) == LUDO_HOST_ERR_INCOMPLETE);
     LUDO_CHECK(ludo_host_check(&zeroed) == LUDO_HOST_ERR_INCOMPLETE);
     LUDO_CHECK(ludo_host_check(NULL) == LUDO_HOST_ERR_INCOMPLETE);
 
@@ -1150,4 +1408,8 @@ LUDO_TEST_MAIN({
     check_bands();
     check_qualified_names();
     check_behaviours();
+    check_top_level_run();
+    check_top_level_fault();
+    check_module_assets();
+    check_program_style();
 })

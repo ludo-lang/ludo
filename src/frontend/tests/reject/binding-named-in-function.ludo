@@ -1,0 +1,9 @@
+-- rejects: ch5 §4.2.5
+-- A top-level binding is not in scope in a function.
+-- expect: bootstrap:check-unknown-name 8:3-8:7 size
+
+size: i32 = 4
+
+fn f() -> i32
+  size
+end

@@ -42,8 +42,9 @@ typedef enum ludo_type_kind {
     LUDO_TYPE_F64,
     LUDO_TYPE_CHAR,
     LUDO_TYPE_STRING,
-    LUDO_TYPE_VEC2,  /* ch6 3.2: blessed, two f32 components x and y */
-    LUDO_TYPE_IVEC2, /* ch6 12.3: blessed, two i32 components x and y */
+    LUDO_TYPE_VEC2,   /* ch6 3.2: blessed, two f32 components x and y */
+    LUDO_TYPE_IVEC2,  /* ch6 12.3: blessed, two i32 components x and y */
+    LUDO_TYPE_TARGET, /* ch6 4.2.1: opaque, and only the runner makes one */
 
     LUDO_TYPE_STRUCT,    /* decl is the type-decl */
     LUDO_TYPE_ENUM,      /* decl is the type-decl */
@@ -63,13 +64,15 @@ typedef enum ludo_type_kind {
     LUDO_TYPE_FN,        /* params; inner is the result, UNIT when none is written */
     LUDO_TYPE_FALLIBLE,  /* inner rescue error: variant 0 is success(inner), 1 is failure(error) */
     LUDO_TYPE_INTERFACE, /* decl is the type-decl; a constraint only, never a value's type */
+    LUDO_TYPE_FACADE,    /* a closed enum the facades declare; facade says which */
+    LUDO_TYPE_TEXTBUF,   /* TextBuf[length] (ch2 17.6); inner is its bytes, [length]u8 */
     LUDO_TYPE_EXTERN,    /* ch1 5.14: an extern item; extern_class says which */
     LUDO_TYPE_MODULE     /* the name a `use` binds: never a value's type */
 } ludo_type_kind;
 
-/* Fixed ids: id N is the primitive of kind N, for every kind up to IVEC2. */
+/* Fixed ids: id N is the primitive of kind N, for every kind up to TARGET. */
 #define LUDO_TYPE_ID_OF(kind) ((ludo_type_id)(kind))
-#define LUDO_TYPE_FIXED_COUNT ((size_t)LUDO_TYPE_IVEC2 + 1u)
+#define LUDO_TYPE_FIXED_COUNT ((size_t)LUDO_TYPE_TARGET + 1u)
 
 typedef enum ludo_extern_class {
     LUDO_EXTERN_IMAGE,
@@ -78,6 +81,12 @@ typedef enum ludo_extern_class {
     LUDO_EXTERN_STORAGE
 } ludo_extern_class;
 
+/* The closed enums under `$.` (ch6), one row each in the checker's table. */
+typedef enum ludo_facade_enum { LUDO_FACADE_STYLE } ludo_facade_enum;
+
+/* What `$.graphics.Style`'s variants are numbered (ch6 4.2.2). */
+typedef enum ludo_style_variant { LUDO_VARIANT_CRISP, LUDO_VARIANT_SMOOTH } ludo_style_variant;
+
 typedef struct ludo_type {
     ludo_type_kind kind;
     ludo_node_id decl;
@@ -85,7 +94,8 @@ typedef struct ludo_type {
     ludo_type_id error;         /* FALLIBLE only: the error set, an ENUM */
     const ludo_type_id *params; /* FN and GROUP */
     size_t param_count;
-    uint64_t length;                /* ARRAY only */
+    uint64_t length;                /* ARRAY and TEXTBUF */
+    ludo_facade_enum facade;        /* FACADE only */
     ludo_extern_class extern_class; /* EXTERN only */
 } ludo_type;
 
@@ -145,9 +155,18 @@ typedef enum ludo_ref_kind {
        constraint's named-type, whose facts name the interface; index: the
        member's position in the interface body. */
     LUDO_REF_MEMBER,
-    LUDO_REF_LEN,        /* .len of a view, an array or a List (ch3 6.10) */
-    LUDO_REF_LIST_METHOD /* index: a ludo_list_method (ch3 11.13) */
+    LUDO_REF_LEN,            /* .len of a view, an array or a List (ch3 6.10) */
+    LUDO_REF_LIST_METHOD,    /* index: a ludo_list_method (ch3 11.13) */
+    LUDO_REF_FACADE,         /* the callee of a `$.` call; index: a ludo_facade_call */
+    LUDO_REF_FACADE_VARIANT, /* a variant of a FACADE enum; index: its tag */
+    LUDO_REF_LIST_FROM,      /* List.from in a persist initialiser (ch3 11.10) */
+    LUDO_REF_HEAP            /* the prelude's allocator (ch3 9.12) */
 } ludo_ref_kind;
+
+/* The calls under `$.` that reach a host or the runner. Each is one row in the
+   checker's table and one case in the evaluator's; the node that names it is
+   a LUDO_REF_FACADE. */
+typedef enum ludo_facade_call { LUDO_FACADE_PRINT, LUDO_FACADE_SET_CANVAS } ludo_facade_call;
 
 /* The List methods the checker types and the evaluator runs. */
 typedef enum ludo_list_method { LUDO_LIST_SWAP_REMOVE, LUDO_LIST_TRUNCATE } ludo_list_method;

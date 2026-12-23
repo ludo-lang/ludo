@@ -58,6 +58,11 @@ typedef struct resolved_use {
 resolved_use ludo_resolve_use(const ludo_session *session, const ludo_parsed_file *file,
                               ludo_node_id use);
 
+/* ch4 3.6: whether the path of this extern item leaves the library, or the
+   program, that its file is in. item is the file's own node id. */
+bool ludo_asset_crosses_library(const ludo_session *session, const ludo_parsed_file *file,
+                                ludo_node_id item);
+
 /* ch4 7.2.1: a key spells a claim with `-` where the claim has `_`. */
 bool ludo_key_names(const char *key, size_t key_length, const char *claim, size_t claim_length);
 

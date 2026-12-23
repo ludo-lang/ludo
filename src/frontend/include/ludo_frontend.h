@@ -240,6 +240,14 @@ typedef struct ludo_path_target {
     ludo_source_id target;
 } ludo_path_target;
 
+/* The directory an asset's path leads to (ch5 8.2): 1 + its index. An extern
+   item with no entry is not judged against ch4 3.6. */
+typedef struct ludo_asset_target {
+    ludo_source_id from;
+    ludo_node_id item;
+    size_t directory;
+} ludo_asset_target;
+
 typedef struct ludo_module_mapping {
     const ludo_directory *directories;
     size_t directory_count;
@@ -247,6 +255,8 @@ typedef struct ludo_module_mapping {
     size_t file_count;
     const ludo_path_target *paths;
     size_t path_count;
+    const ludo_asset_target *assets;
+    size_t asset_count;
 } ludo_module_mapping;
 
 /* At most once per session, after its files are parsed and before a check. The
@@ -324,6 +334,11 @@ const ludo_token *ludo_program_token(const ludo_checked_program *program, ludo_n
    float's nearest double, which the caller narrows to the literal's type. */
 bool ludo_literal_integer(const char *text, size_t length, uint64_t *value);
 double ludo_literal_float(const char *text, size_t length);
+
+/* The bytes a string literal denotes (ch1 3.4, 3.5), its escapes read. text is
+   the token's, quotes included; out has room for length bytes, which is more
+   than any literal needs. Returns how many were written. */
+size_t ludo_literal_string(const char *text, size_t length, uint8_t *out);
 
 /* One integer operation at a primitive integer type (ch2 8.3), shared by the
    constant folder and the evaluator so the two cannot disagree (ch4 12.10).

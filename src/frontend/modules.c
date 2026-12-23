@@ -49,6 +49,11 @@ static bool in_range(const ludo_session *session, const ludo_module_mapping *m) 
             return false;
         }
     }
+    for (size_t i = 0; i < m->asset_count; i++) {
+        if (m->assets[i].directory == 0 || m->assets[i].directory > m->directory_count) {
+            return false;
+        }
+    }
     return true;
 }
 
@@ -160,11 +165,11 @@ bool ludo_key_names(const char *key, size_t key_length, const char *claim, size_
     return true;
 }
 
-/* ch4 2.1, 3.2: the library a file is in, whose root is the nearest enclosing
-   directory with a claim, or NULL for a file of the program. */
-static const library *owner(const ludo_session *session, const ludo_parsed_file *file) {
+/* ch4 2.1, 3.2: the library a directory is in, whose root is the nearest
+   enclosing directory with a claim, or NULL for one of the program's own.
+   directory is 1 + its index, or 0. */
+static const library *owner_of(const ludo_session *session, size_t directory) {
     const ludo_module_mapping *m = &session->mapping;
-    size_t directory = file->id <= m->file_count ? m->directory_of[file->id - 1] : 0;
     for (size_t steps = 0; directory != 0 && steps < m->directory_count; steps++) {
         for (size_t i = 0; i < session->library_count; i++) {
             if (session->libraries[i].directory == directory - 1) {
@@ -174,6 +179,22 @@ static const library *owner(const ludo_session *session, const ludo_parsed_file 
         directory = m->directories[directory - 1].parent;
     }
     return NULL;
+}
+
+static const library *owner(const ludo_session *session, const ludo_parsed_file *file) {
+    const ludo_module_mapping *m = &session->mapping;
+    return owner_of(session, file->id <= m->file_count ? m->directory_of[file->id - 1] : 0);
+}
+
+bool ludo_asset_crosses_library(const ludo_session *session, const ludo_parsed_file *file,
+                                ludo_node_id item) {
+    for (size_t i = 0; i < session->mapping.asset_count; i++) {
+        const ludo_asset_target *asset = &session->mapping.assets[i];
+        if (asset->from == file->id && asset->item == item) {
+            return owner(session, file) != owner_of(session, asset->directory);
+        }
+    }
+    return false;
 }
 
 static const ludo_parsed_file *path_target(const ludo_session *session,

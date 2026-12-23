@@ -1,0 +1,7 @@
+-- rejects: ch4 §3.6, ch5 §8.2
+-- The program reaches a library's content by path.
+-- expect: bootstrap:check-library-boundary 7:21-7:42 rock
+
+use "maths"
+
+extern image rock = "libs/maths/rock.png"

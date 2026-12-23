@@ -1,0 +1,6 @@
+-- rejects: ch3 §6.3
+-- A view would outlive the frame that took it.
+-- expect: bootstrap:check-stored-view 6:15-6:20 kept
+
+xs: [2]i32 = { 1, 2 }
+persist kept: []i32 = xs[0..<1]

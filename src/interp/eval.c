@@ -39,13 +39,17 @@ struct ludo_interp {
     const ludo_host *host;
     const ludo_host_constants *constants;
     bool *executed;
-    ludo_value *globals; /* per declaration node: a constant's or extern's value */
+    /* Per declaration node: a constant's or an extern's value, and a persist's
+       place, which is what survives from one frame to the next (ch5 4.1). */
+    ludo_value *globals;
     ludo_value returned;
     ludo_type_id result_type;  /* the running function's declared result */
     ludo_interp_status status; /* why the last FLOW_STOP stopped */
     ludo_fault fault;
     ludo_node_id fault_node;
     ludo_node_id fault_message;
+    frame top;            /* the entry file's top-level bindings, kept for the frame (ch5 2.6) */
+    ludo_node_id persist; /* the persist whose initialiser is running, or 0 */
 };
 
 /* ---- Small helpers --------------------------------------------------------- */
@@ -419,7 +423,34 @@ static void lend(ludo_type_id view, ludo_value *value) {
         .kind = LUDO_VALUE_VIEW, .type = view, .count = value->count, .items = value->items};
 }
 
+/* The bytes of a string literal. NULL when there is no memory. */
+static const uint8_t *literal_bytes(ludo_interp *in, ludo_node_id literal, size_t *count) {
+    size_t length = 0;
+    const char *text = ludo_program_text(in->program, literal, &length);
+    uint8_t *bytes = ludo_arena_alloc(&in->arena, length + 1);
+    *count = bytes != NULL ? ludo_literal_string(text, length, bytes) : 0;
+    return bytes;
+}
+
+/* ch2 17.2: a string where a []u8 is expected is a view of its bytes. */
+static flow widen(ludo_interp *in, ludo_type_id view, ludo_value *value) {
+    size_t count = 0;
+    const uint8_t *bytes = literal_bytes(in, value->as.node, &count);
+    ludo_value *made = items(in, count);
+    if (bytes == NULL || (count != 0 && made == NULL)) {
+        return stop(in, LUDO_INTERP_OUT_OF_MEMORY);
+    }
+    for (size_t i = 0; i < count; i++) {
+        made[i] = integer(LUDO_TYPE_ID_OF(LUDO_TYPE_U8), bytes[i]);
+    }
+    *value = (ludo_value){.kind = LUDO_VALUE_VIEW, .type = view, .count = count, .items = made};
+    return FLOW_NORMAL;
+}
+
 static flow coerce(ludo_interp *in, ludo_type_id to, ludo_type_id from, ludo_value *value) {
+    if (tkind(in, to) == LUDO_TYPE_VIEW && value->kind == LUDO_VALUE_STRING) {
+        return widen(in, to, value);
+    }
     if (tkind(in, to) == LUDO_TYPE_VIEW &&
         (value->kind == LUDO_VALUE_LIST || tkind(in, from) == LUDO_TYPE_ARRAY)) {
         lend(to, value);
@@ -465,6 +496,15 @@ static void mark_module(ludo_interp *in, ludo_node_id id) {
     if (kind_of(in, id) == LUDO_AST_MEMBER) {
         in->executed[first(in, id)] = true;
     }
+}
+
+/* A path under `$.` runs whole: the name at its end is what does something. */
+static void mark_path(ludo_interp *in, ludo_node_id id) {
+    while (kind_of(in, id) == LUDO_AST_MEMBER) {
+        in->executed[id] = true;
+        id = first(in, id);
+    }
+    in->executed[id] = true;
 }
 
 static bool is_range(const ludo_interp *in, ludo_type_id type) {
@@ -638,12 +678,33 @@ static flow fill_defaults(ludo_interp *in, ludo_node_id body, ludo_value *made) 
     return FLOW_NORMAL;
 }
 
+/* ch2 17.6: bytes, which are N zeros, and a len of 0. */
+static flow empty_text_buffer(ludo_interp *in, ludo_type_id type, ludo_value *out) {
+    const ludo_type *t = type_at(in, type);
+    ludo_value *fields = items(in, 2);
+    ludo_value *bytes = t->length <= SIZE_MAX ? items(in, (size_t)t->length) : NULL;
+    if (fields == NULL || (t->length != 0 && bytes == NULL)) {
+        return stop(in, LUDO_INTERP_OUT_OF_MEMORY);
+    }
+    for (uint64_t i = 0; i < t->length; i++) {
+        bytes[i] = integer(LUDO_TYPE_ID_OF(LUDO_TYPE_U8), 0);
+    }
+    fields[0] = (ludo_value){
+        .kind = LUDO_VALUE_AGGREGATE, .type = t->inner, .count = (size_t)t->length, .items = bytes};
+    fields[1] = integer(LUDO_TYPE_ID_OF(LUDO_TYPE_USIZE), 0);
+    *out = (ludo_value){.kind = LUDO_VALUE_AGGREGATE, .type = type, .count = 2, .items = fields};
+    return FLOW_NORMAL;
+}
+
 /* ch3 5: a struct's named fields, or an array's items and its fill arm. Items
    are evaluated in the order written. */
 static flow eval_aggregate(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *out) {
     ludo_type_id type = in->facts[id].type;
     const ludo_type *t = type_at(in, type);
     ludo_node_id item = first(in, id);
+    if (t->kind == LUDO_TYPE_TEXTBUF) {
+        return empty_text_buffer(in, type, out);
+    }
     if ((at(in, id)->flags & LUDO_AST_PREFIXED) != 0) {
         in->executed[item] = true;
         mark_module(in, item);
@@ -852,6 +913,63 @@ static flow eval_list_method(ludo_interp *in, frame *f, ludo_node_id callee, lud
     return FLOW_NORMAL;
 }
 
+/* List.from(heap, { ... }) in a persist initialiser. The items are evaluated
+   in place, and a heap that cannot hold them is the one allocation failure
+   that is a fault; it is the declaration's (ch5 4.6.1). */
+static flow eval_list_from(ludo_interp *in, frame *f, ludo_node_id allocator, ludo_value *out) {
+    ludo_node_id literal = next(in, allocator);
+    ludo_type_id type = in->facts[literal].type;
+    size_t count = 0;
+    in->executed[allocator] = true;
+    in->executed[literal] = true;
+    for (ludo_node_id it = first(in, literal); it != 0; it = next(in, it)) {
+        count++;
+    }
+    ludo_value *made = items(in, count);
+    if (count != 0 && made == NULL) {
+        in->fault_node = in->persist;
+        return fault(in, LUDO_FAULT_ALLOCATION);
+    }
+    size_t i = 0;
+    for (ludo_node_id it = first(in, literal); it != 0; it = next(in, it), i++) {
+        flow result = eval_as(in, f, it, type_at(in, type)->inner, &made[i]);
+        if (result != FLOW_NORMAL) {
+            return result;
+        }
+    }
+    *out = (ludo_value){.kind = LUDO_VALUE_LIST, .type = type, .count = count, .items = made};
+    return FLOW_NORMAL;
+}
+
+/* ch6 12.6: one line of the program's output. */
+static flow facade_print(ludo_interp *in, const ludo_value *text) {
+    uint8_t *bytes = ludo_arena_alloc(&in->arena, text->count + 1);
+    if (bytes == NULL) {
+        return stop(in, LUDO_INTERP_OUT_OF_MEMORY);
+    }
+    for (size_t i = 0; i < text->count; i++) {
+        bytes[i] = (uint8_t)text->items[i].as.bits;
+    }
+    in->host->print(in->host->context, bytes, text->count);
+    return FLOW_NORMAL;
+}
+
+/* A call that reaches the host or the runner, its arguments evaluated and of
+   the types the checker's row gives. A new call is a new case. */
+static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_value *args,
+                        ludo_value *out) {
+    *out = unit();
+    switch (which) {
+    case LUDO_FACADE_PRINT:
+        return facade_print(in, &args[0]);
+    case LUDO_FACADE_SET_CANVAS:
+        /* The window opened with it (ludo_program_style); there is no call to
+           make (ch5 9.4). */
+        return FLOW_NORMAL;
+    }
+    return stop(in, LUDO_INTERP_UNCHECKED);
+}
+
 static flow eval_call(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *out) {
     ludo_node_id callee = first(in, id);
     ludo_node_id args_node = next(in, callee);
@@ -861,6 +979,20 @@ static flow eval_call(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *ou
     in->executed[callee] = true;
     if (fact->ref == LUDO_REF_LIST_METHOD) {
         return eval_list_method(in, f, callee, args_node, out);
+    }
+    if (fact->ref == LUDO_REF_LIST_FROM) {
+        in->executed[first(in, callee)] = true;
+        return eval_list_from(in, f, args_node, out);
+    }
+    if (fact->ref == LUDO_REF_FACADE) {
+        mark_path(in, callee);
+        flow result = eval_args(in, f, args_node, 0, false, &args, &count);
+        for (size_t i = 0; result == FLOW_NORMAL && i < count; i++) {
+            /* Every []T a facade takes is a []u8 (ch6 4.8.7, 12.6). */
+            result = args[i].kind == LUDO_VALUE_STRING ? widen(in, 0, &args[i]) : FLOW_NORMAL;
+        }
+        return result == FLOW_NORMAL ? eval_facade(in, (ludo_facade_call)fact->index, args, out)
+                                     : result;
     }
     if (fact->ref == LUDO_REF_VEC2_NEW || fact->ref == LUDO_REF_IVEC2_NEW ||
         fact->ref == LUDO_REF_ASSERT || fact->ref == LUDO_REF_PANIC) {
@@ -947,6 +1079,11 @@ static flow eval_member(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *
     if (fact->ref == LUDO_REF_VARIANT) {
         in->executed[receiver] = true;
         mark_module(in, receiver);
+        *out = (ludo_value){.kind = LUDO_VALUE_AGGREGATE, .type = fact->type, .tag = fact->index};
+        return FLOW_NORMAL;
+    }
+    if (fact->ref == LUDO_REF_FACADE_VARIANT) {
+        mark_path(in, receiver);
         *out = (ludo_value){.kind = LUDO_VALUE_AGGREGATE, .type = fact->type, .tag = fact->index};
         return FLOW_NORMAL;
     }
@@ -1620,25 +1757,17 @@ static flow call(ludo_interp *in, ludo_node_id decl, const ludo_type_id *type_ar
 /* ---- Loading -------------------------------------------------------------------- */
 
 static flow load_extern(ludo_interp *in, ludo_node_id id) {
-    size_t length = 0;
-    const char *text = ludo_program_text(in->program, id, &length);
-    char *name = ludo_arena_alloc(&in->arena, length + 1);
-    if (name == NULL) {
-        return stop(in, LUDO_INTERP_OUT_OF_MEMORY);
-    }
-    memcpy(name, text, length);
-    name[length] = '\0';
     ludo_extern_class class_id = type_at(in, in->facts[id].type)->extern_class;
     uint32_t handle = LUDO_HANDLE_NONE;
     if (class_id == LUDO_EXTERN_IMAGE) {
-        handle = ludo_image_by_name(in->constants, name);
+        handle = ludo_image_of(in->constants, in->program, id);
     } else if (class_id == LUDO_EXTERN_STORAGE) {
-        handle = ludo_storage_by_name(in->constants, name);
+        handle = ludo_storage_of(in->constants, in->program, id);
     } else {
         return stop(in, LUDO_INTERP_UNCHECKED); /* fonts and shaders are band 6's */
     }
     if (handle == LUDO_HANDLE_NONE) {
-        return fault(in, LUDO_FAULT_MISSING_ASSET); /* ch5 8.4 */
+        return blame(in, id, fault(in, LUDO_FAULT_MISSING_ASSET)); /* ch5 8.4 */
     }
     in->executed[id] = true;
     in->executed[first(in, id)] = true;
@@ -1650,23 +1779,70 @@ static flow load_extern(ludo_interp *in, ludo_node_id id) {
     return FLOW_NORMAL;
 }
 
-static flow load_module(ludo_interp *in, ludo_node_id root) {
+static flow load_const(ludo_interp *in, ludo_node_id id) {
     frame f = {0};
-    for (ludo_node_id it = first(in, root); it != 0; it = next(in, it)) {
-        if (in->facts[it].state != LUDO_CHECK_CHECKED) {
+    ludo_node_id init = first(in, id);
+    if (next(in, init) != 0) {
+        init = next(in, init);
+    }
+    in->executed[id] = true;
+    return eval_as(in, &f, init, in->facts[id].type, &in->globals[id]);
+}
+
+/* ch5 4.4.2: the initialiser runs here, at the declaration's site, once. */
+static flow load_persist(ludo_interp *in, ludo_node_id id) {
+    in->executed[id] = true;
+    in->persist = id;
+    flow result =
+        eval_as(in, &in->top, next(in, first(in, id)), in->facts[id].type, &in->globals[id]);
+    in->persist = 0;
+    return result;
+}
+
+/* Every declaration of one kind, module by module: a module comes after those
+   it uses, because a constant may name an earlier one. That is no
+   initialisation order (ch4 13.2): nothing here can observe it. */
+static flow load_each(ludo_interp *in, ludo_ast_kind kind,
+                      flow (*load_one)(ludo_interp *in, ludo_node_id id)) {
+    for (size_t m = 0; m < in->program->module_count; m++) {
+        const ludo_module *module = &in->program->modules[m];
+        for (ludo_node_id it = first(in, module->base + module->file->ast.root); it != 0;
+             it = next(in, it)) {
+            if (kind_of(in, it) != kind || in->facts[it].state != LUDO_CHECK_CHECKED) {
+                continue;
+            }
+            flow result = load_one(in, it);
+            if (result != FLOW_NORMAL) {
+                return result;
+            }
+        }
+    }
+    return FLOW_NORMAL;
+}
+
+static bool is_declaration(ludo_ast_kind kind) {
+    return kind == LUDO_AST_ERROR || kind == LUDO_AST_EXPLICIT || kind == LUDO_AST_LIBRARY ||
+           kind == LUDO_AST_USE || kind == LUDO_AST_ATTRIBUTE || kind == LUDO_AST_TYPE_DECL ||
+           kind == LUDO_AST_CONST || kind == LUDO_AST_FN || kind == LUDO_AST_EXTERN_FN ||
+           kind == LUDO_AST_EXTERN_ITEM || kind == LUDO_AST_FRAME || kind == LUDO_AST_IMPL;
+}
+
+/* ch5 2.2, 2.4: the entry file's statements and persist initialisers, in
+   source order. One that a later band owns stops it, because what follows
+   may read what that would have done. */
+static flow run_top_level(ludo_interp *in) {
+    const ludo_module *entry = &in->program->modules[in->program->module_count - 1];
+    in->result_type = LUDO_TYPE_ID_OF(LUDO_TYPE_UNIT);
+    for (ludo_node_id it = first(in, entry->base + entry->file->ast.root); it != 0;
+         it = next(in, it)) {
+        if (is_declaration(kind_of(in, it))) {
             continue;
         }
-        flow result = FLOW_NORMAL;
-        if (kind_of(in, it) == LUDO_AST_CONST) {
-            ludo_node_id init = first(in, it);
-            if (next(in, init) != 0) {
-                init = next(in, init);
-            }
-            in->executed[it] = true;
-            result = eval_as(in, &f, init, in->facts[it].type, &in->globals[it]);
-        } else if (kind_of(in, it) == LUDO_AST_EXTERN_ITEM) {
-            result = load_extern(in, it);
+        if (in->facts[it].state != LUDO_CHECK_CHECKED) {
+            return stop(in, LUDO_INTERP_UNCHECKED);
         }
+        flow result =
+            kind_of(in, it) == LUDO_AST_PERSIST ? load_persist(in, it) : exec(in, &in->top, it);
         if (result != FLOW_NORMAL) {
             return result;
         }
@@ -1674,17 +1850,14 @@ static flow load_module(ludo_interp *in, ludo_node_id root) {
     return FLOW_NORMAL;
 }
 
-/* ch5 8.3: every declared asset resolves before top level runs; constants
-   fold. In declaration order, and a module after those it uses, because a
-   constant may name an earlier one. That is no initialisation order (ch4
-   13.2): nothing here can observe it. */
+/* ch5 2.4's order: the constants fold, every declared asset of every module
+   resolves, and then top level runs. */
 static flow load(ludo_interp *in) {
-    flow result = FLOW_NORMAL;
-    for (size_t m = 0; m < in->program->module_count && result == FLOW_NORMAL; m++) {
-        const ludo_module *module = &in->program->modules[m];
-        result = load_module(in, module->base + module->file->ast.root);
+    flow result = load_each(in, LUDO_AST_CONST, load_const);
+    if (result == FLOW_NORMAL) {
+        result = load_each(in, LUDO_AST_EXTERN_ITEM, load_extern);
     }
-    return result;
+    return result == FLOW_NORMAL ? run_top_level(in) : result;
 }
 
 /* ---- The public surface ------------------------------------------------------- */
@@ -1821,12 +1994,32 @@ ludo_interp_status ludo_interp_frame(ludo_interp *interp, const ludo_frame_input
 ludo_interp_status ludo_interp_global(ludo_interp *interp, const char *name, ludo_value *out) {
     ludo_node_id decl = ludo_checked_lookup(interp->program, name, strlen(name));
     ludo_ast_kind kind = kind_of(interp, decl);
-    if ((kind != LUDO_AST_CONST && kind != LUDO_AST_EXTERN_ITEM) ||
+    if ((kind != LUDO_AST_CONST && kind != LUDO_AST_EXTERN_ITEM && kind != LUDO_AST_PERSIST) ||
         interp->facts[decl].state != LUDO_CHECK_CHECKED) {
         return LUDO_INTERP_UNCHECKED;
     }
-    *out = interp->globals[decl];
+    *out =
+        kind == LUDO_AST_PERSIST ? ludo_value_ref(&interp->globals[decl]) : interp->globals[decl];
     return LUDO_INTERP_OK;
+}
+
+ludo_style ludo_program_style(const ludo_checked_program *program) {
+    const ludo_module *entry = &program->modules[program->module_count - 1];
+    const ludo_ast_node *nodes = program->ast.nodes;
+    for (ludo_node_id it = nodes[entry->base + entry->file->ast.root].first_child; it != 0;
+         it = nodes[it].next_sibling) {
+        ludo_node_id call = nodes[it].kind == LUDO_AST_EXPR_STMT ? nodes[it].first_child : 0;
+        ludo_node_id callee =
+            call != 0 && nodes[call].kind == LUDO_AST_CALL ? nodes[call].first_child : 0;
+        if (callee != 0 && program->facts[callee].ref == LUDO_REF_FACADE &&
+            program->facts[callee].index == LUDO_FACADE_SET_CANVAS) {
+            ludo_node_id style = nodes[callee].next_sibling;
+            return style != 0 && program->facts[style].index == LUDO_VARIANT_SMOOTH
+                       ? LUDO_STYLE_SMOOTH
+                       : LUDO_STYLE_CRISP;
+        }
+    }
+    return LUDO_STYLE_CRISP; /* ch6 4.2.2 */
 }
 
 static ludo_node_id type_body(ludo_interp *in, const char *type_name, ludo_ast_kind kind) {

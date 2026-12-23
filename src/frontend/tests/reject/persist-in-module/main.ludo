@@ -1,0 +1,5 @@
+-- rejects: ch4 §13.4, ch5 §4.2.1
+-- A module that is not the entry file owns no state between frames.
+-- expect: bootstrap:check-module-persist hud.ludo:1:1-1:24 score
+
+use "./hud.ludo"

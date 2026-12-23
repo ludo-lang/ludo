@@ -1,0 +1,5 @@
+-- rejects: ch6 §8.2.1
+-- A slot is state that outlives the program, so a module takes it as a parameter.
+-- expect: bootstrap:check-module-storage save.ludo:1:1-1:21 save1
+
+use "./save.ludo"

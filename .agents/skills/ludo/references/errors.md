@@ -247,6 +247,34 @@ bare pattern name against the type's declaration.
 | `bootstrap:check-no-such-method` — List has no such method: cull with `swap_remove`, empty with `truncate(0)` | `clear`, `retain`, `swap` or `with_capacity` (ch3 §11.13). | `xs!.truncate(0)` |
 | `bootstrap:check-unmarked-mutation` — this method changes its receiver: write the mark after the root | `xs.truncate(0)`. | `xs!.truncate(0)` |
 
+## Top level, `persist` and declared content
+
+| Seen | Cause | Write |
+|---|---|---|
+| `bootstrap:check-top-level-return` — top level is in no function, so there is nothing to return from | `return` or `rescue return` as a statement of the entry file (ch5 §2.2.1). | Put the work in a function, or give the value a default: `n := load() rescue 0` |
+| `bootstrap:check-module-statement` — a module that is used never runs, so it holds no statement | A call or a binding at the top level of a file reached through `use` (ch5 §2.3). The subject is the module. | `pub const WIDTH: i32 = 1`, or a `pub fn` the entry file calls |
+| `bootstrap:check-module-persist` — only the entry file declares a `persist`: take the state as a parameter | `persist` in a module or a library (ch5 §4.2.1). | `pub fn add(score: !i32)`, with the `persist` in the entry file |
+| `bootstrap:check-module-storage` — a storage slot outlives the program, so only the entry file declares one | `extern storage` in a file reached through `use` (ch6 §8.2.1). An asset may be declared there. | Declare it in the entry file: `extern storage save1` |
+| `bootstrap:check-persist-initialiser` — a `persist` declaration carries an initialiser | `persist tick: !u64` (ch5 §4.3.1). | `persist tick: !u64 = 0` |
+| `bootstrap:check-persist-scope` — a function names no `persist`: take it as a parameter | A function body that names a `persist` (ch5 §4.2.5). A top-level binding named there is `check-unknown-name`. | `fn step(tick: !u64)`, called as `step(tick!)` |
+| `bootstrap:check-persist-scope` — top level runs in order, and this `persist` is declared below | A top-level statement or another initialiser above the declaration (ch5 §4.2.5). | Move the `persist` above its first use. |
+| `bootstrap:check-unmarked-mutation` — a `persist` outlives the frame, so replacing it needs the mark: `name! = value` | `tick = 1`, which is how a local is rebound (ch5 §4.1.4). | `tick! = 1`, on a `persist` whose type carries `!` |
+| `bootstrap:check-move-out` — a container cannot move out of a `persist`, which every frame reads | `mine := trail`, or passing `trail` by value (ch3 §3.1.1). | Pass a view: `fn see(xs: []i32)` |
+| `bootstrap:check-persist-function` — a `persist` holds no function: a reload replaces the code it points at | A `fn` type in a `persist`, at any depth (ch5 §4.5.3). The subject is the path of the field. | Keep an enum, and `match` on it to choose the function. |
+| `bootstrap:check-stored-target` — the runner lends a `Target` to one frame, so nothing outside it holds one | A `Target` in a `persist` or a top-level binding, at any depth (ch5 §3.7). | Take it as a parameter: `fn draw(screen: !Target)` |
+| `bootstrap:check-heap` — `heap` is named only in a `persist` initialiser: take an allocator as a parameter | `heap` in a function, a frame or a top-level binding (ch5 §4.5.8). | `persist trail: !List[i32] = List.from(heap, { 1 })` |
+| `bootstrap:check-persist-allocator` — a `persist` container is backed by `heap`, not by an allocator of the program's own | `List.from(bump, …)` in a `persist` initialiser (ch5 §4.5.7). The subject is the path of the container. | `List.from(heap, { 1 })` |
+| `bootstrap:check-persist-rescue` — an allocation that fails in a `persist` initialiser is a fault, so `rescue` handles nothing here | `List.from(heap, …) rescue {}` (ch5 §4.6.3). | Drop the `rescue`: `List.from(heap, { 1 })` |
+| `bootstrap:check-literal-item` — a List's first elements are bare items, one each | `List.from(heap, { [_] = 0 })`, or a named item: neither has a length to fill. | `List.from(heap, { 0, 0 })` |
+| `bootstrap:check-arity` — `List.from` takes an allocator and the first elements | `List.from(heap)`. | `List.from(heap, { 1 })` |
+| `bootstrap:check-arity` — this type takes one length | `TextBuf[1, 2]`. | `TextBuf[32]` |
+| `bootstrap:check-canvas-site` — the canvas is set by a statement of the entry file's top level, and nowhere else | `$.graphics.set_canvas` in a function, a block, or under a modifier (ch5 §9.3.1, §9.4). | `$.graphics.set_canvas($.graphics.Style.smooth)` on a line of its own |
+| `bootstrap:check-canvas-site` — the canvas is set once | A second `set_canvas` (ch5 §9.4). `secondary` is the first. | Delete one. |
+| `bootstrap:check-canvas-style` — the window opens with this style before top level runs, so write it here | A binding or a call as the argument (ch5 §9.3.1). | `$.graphics.set_canvas($.graphics.Style.crisp)` |
+| `bootstrap:check-extern-path` — an asset names the file its bytes are in | `extern image rock` with no path. | `extern image rock = "rock.png"` |
+| `bootstrap:check-extern-path` — a storage slot has a name and no path | `extern storage save1 = "…"` (ch6 §8.2). | `extern storage save1` |
+| `bootstrap:check-library-boundary` — an asset's path stays inside its library, which carries its own content | An asset path from a program into a library, or out of one (ch5 §8.2). | Copy the file beside the declaration: `"rock.png"` |
+
 ## Several return values
 
 | Seen | Cause | Write |

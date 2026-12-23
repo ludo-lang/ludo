@@ -1,0 +1,7 @@
+-- rejects: ch5 §9.3.1, ch5 §9.4
+-- The window opens before the condition could be known.
+-- expect: bootstrap:check-canvas-site 6:3-6:49 set_canvas
+
+if true then
+  $.graphics.set_canvas($.graphics.Style.smooth)
+end

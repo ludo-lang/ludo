@@ -1,0 +1,5 @@
+-- rejects: ch4 §3.6, ch5 §8.2
+-- A library carries its own content; this path leaves it.
+-- expect: bootstrap:check-library-boundary libs/maths/maths.ludo:3:21-3:37 rock
+
+use "maths"

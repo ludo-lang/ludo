@@ -1,0 +1,9 @@
+-- rejects: ch5 §3.7
+-- The runner lends a target to one frame; this field would keep it.
+-- expect: bootstrap:check-stored-target 9:15-9:19 view
+
+type View = struct
+  screen: ?Target = none
+end
+
+persist view: View = {}

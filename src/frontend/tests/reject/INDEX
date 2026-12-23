@@ -37,7 +37,7 @@
 # ...). A clause that only says "There is no `X`" is not demanded here; it is
 # listed when it has a case, so look for those by reading.
 
-landed frontend band1 band2 band3 band4
+landed frontend band1 band2 band3 band4 band5
 
 # Chapter 1
 ch1 1.1     case        utf8-in-comment.ludo utf8-in-string.ludo
@@ -60,7 +60,7 @@ ch1 5.7     case        function-literal.ludo nested-fn.ludo
 ch1 5.8     case        parameter-without-type.ludo return-type-omitted.ludo
 ch1 5.9     case        argument-missing.ludo
 ch1 5.10    case        group-bound-to-one-name.ludo
-ch1 5.13    band5       a `persist` without an initialiser
+ch1 5.13    case        persist-without-initialiser.ludo
 ch1 5.14    case        extern-class-unknown.ludo extern-fn-renamed.ludo
 ch1 6.1     case        local-const.ludo
 ch1 6.2     case        third-binding-form.ludo
@@ -186,7 +186,7 @@ ch2 17.5    band6       a wrong hole count or argument type in `format`
 ch3 1.4     none        a rule for implementations, not programs
 ch3 1.5     none        a rule for implementations, not programs
 ch3 2.4     case        view-kept-past-the-call.ludo
-ch3 3.1.1   case        move-out-of-borrow.ludo
+ch3 3.1.1   case        move-out-of-borrow.ludo persist-container-moved.ludo
 ch3 3.2     case        use-after-move.ludo use-after-struct-moved.ludo
 ch3 3.3     case        use-after-struct-moved.ludo
 ch3 5.3     case        literal-without-type.ludo
@@ -196,7 +196,7 @@ ch3 5.10.3  case        discard-as-index.ludo
 ch3 5.10.4  case        fill-arm-on-struct.ludo
 ch3 5.10.5  none        a rule for implementations, not programs
 ch3 6.3     case        view-in-container.ludo view-in-field.ludo view-kept-past-the-call.ludo
-ch3 6.3     band5       a view in a `persist`
+ch3 6.3     case        view-in-persist.ludo
 ch3 6.3.1   case        view-in-payload.ludo
 ch3 6.5     case        view-of-local-returned.ludo view-without-receiver.ludo
 ch3 6.12    case        mark-on-slice.ludo
@@ -208,13 +208,13 @@ ch3 8.2     none        a rule for implementations, not programs
 ch3 8.2.2   none        a diagnostic this spec does not mandate
 ch3 8.3.1   case        align-below-natural.ludo align-not-const.ludo align-not-power-of-two.ludo
 ch3 8.5     none        a rule for implementations, not programs
-ch3 9.10    band5       a `persist` container backed by a user-written allocator
-ch3 9.12    band5       `heap` outside a `persist` initialiser in the entry file
+ch3 9.10    case        persist-on-own-allocator.ludo
+ch3 9.12    case        heap-in-function.ludo heap-at-top-level.ludo
 ch3 10.8    none        a design rejected; the writable loop is ch3 §12.2.2
 ch3 10.9    unscheduled a columnar pool of a type with a field that is not plain data; pools are in no band's region
 ch3 10.10   unscheduled `pool.column!`: pools are in no band's region
 ch3 11.3    none        which types ship, and why
-ch3 11.10   band5       `rescue <fallback>` on an allocation in a `persist` initialiser
+ch3 11.10   case        persist-allocation-rescued.ludo
 ch3 12.2    case        mutate-while-iterating.ludo
 ch3 12.2.2  unscheduled `for x in xs!` over a pool; pools are in no band's region
 ch3 14.2    case        group-bound-to-one-name.ludo
@@ -235,7 +235,7 @@ ch4 2.7     none        a rule for implementations, not programs
 ch4 3.2     case        path-into-library path-into-library-elsewhere path-out-of-library
 ch4 3.4     case        path-stem.ludo path-without-extension.ludo
 ch4 3.5     case        path-to-no-file.ludo path-without-extension.ludo
-ch4 3.6     band5       an asset path out of its library
+ch4 3.6     case        asset-out-of-library asset-into-library
 ch4 4.2     case        dependency-not-used
 ch4 4.4.1   case        names-from-two-uses
 ch4 5.3     none        a rule for implementations, not programs
@@ -257,11 +257,12 @@ ch4 12.3.1  case        const-cycle.ludo constant-cycle-across-modules
 ch4 12.6    case        const-calls-fn.ludo
 ch4 12.9    case        const-divides-by-zero.ludo const-overflows.ludo const-lossy-cast.ludo length-negative.ludo length-over-wide.ludo
 ch4 13.2    none        a rule for implementations, not programs
-ch4 13.4    band5       `persist` in a module that is not the entry file
+ch4 13.4    case        persist-in-module persist-in-library
 
 # Chapter 5
 ch5 1.2     none        a rule for implementations, not programs
-ch5 2.3     band5       a statement at the top level of an imported module
+ch5 2.2.1   case        return-at-top-level.ludo rescue-return-at-top-level.ludo
+ch5 2.3     case        statement-in-module binding-in-module
 ch5 2.5     none        a rule for implementations, not programs
 ch5 2.6     band6       a top-level binding mutated in a frame entry
 ch5 2.8     none        a rule for implementations, not programs
@@ -269,16 +270,20 @@ ch5 3.1     none        a rule for implementations, not programs
 ch5 3.2     band6       a second frame entry
 ch5 3.4     band6       any other frame parameter list
 ch5 3.6     none        a rule for implementations, not programs
-ch5 3.7     band5       a `Target` in a `persist` or a top-level binding
+ch5 3.7     case        target-in-persist.ludo target-in-binding.ludo
 ch5 3.8     none        a rule for implementations, not programs
 ch5 3.10    none        the absence of a call to reset `scratch`; there is nothing to name
-ch5 4.2.1   band5       `persist` in a module that is not the entry file
+ch5 4.1.4   case        persist-written-without-mark.ludo persist-not-mutable.ludo
+ch5 4.2.1   case        persist-in-module persist-in-library
+ch5 4.2.3   case        persist-in-library
 ch5 4.2.4   none        a rule for implementations, not programs
-ch5 4.3.1   band5       a `persist` without an initialiser
+ch5 4.2.5   case        persist-named-in-function.ludo persist-named-above.ludo binding-named-in-function.ludo
+ch5 4.3.1   case        persist-without-initialiser.ludo
+ch5 4.5.3   case        persist-holds-function.ludo
 ch5 4.5.4   none        a rule for implementations, not programs
-ch5 4.5.7   band5       a `persist` container backed by a user-written allocator
-ch5 4.5.8   band5       `heap` outside a `persist` initialiser in the entry file
-ch5 4.6.3   band5       `rescue <fallback>` on an allocation in a `persist` initialiser
+ch5 4.5.7   case        persist-on-own-allocator.ludo
+ch5 4.5.8   case        heap-in-function.ludo heap-at-top-level.ludo
+ch5 4.6.3   case        persist-allocation-rescued.ludo
 ch5 5.9     none        a rule for implementations, not programs
 ch5 5.11    none        a rule for implementations, not programs
 ch5 6.1.2   none        points at ch2 §10.11
@@ -291,9 +296,11 @@ ch5 7.7     none        a rule for implementations, not programs
 ch5 7.8     none        a rule for implementations, not programs
 ch5 7.9     none        says these words are ordinary identifiers
 ch5 8.1     none        a rule for implementations, not programs
-ch5 8.2     band5       an asset path out of its library
+ch5 8.1     case        asset-without-path.ludo
+ch5 8.2     case        asset-out-of-library asset-into-library
 ch5 8.4     none        a missing asset is a fault, not a compile error
-ch5 9.4     band5       a second `set_canvas`, or one outside the entry file's top level
+ch5 9.3.1   case        canvas-style-computed.ludo canvas-set-under-condition.ludo
+ch5 9.4     case        canvas-set-twice.ludo canvas-set-in-function.ludo canvas-set-under-condition.ludo
 ch5 9.7     none        a rule for implementations, not programs
 ch5 9.9     none        a rule for implementations, not programs
 ch5 9.14    none        a rule for implementations, not programs
@@ -337,6 +344,8 @@ ch6 7.5     band6       a constant render scale above 1.0, if the clause means t
 ch6 7.7     none        a rule for implementations, not programs
 ch6 7.10    none        a rule for implementations, not programs
 ch6 7.22    none        names the stdlib does not have; using one is the unknown name of ch1 §2.6
+ch6 8.2     case        storage-with-path.ludo
+ch6 8.2.1   case        storage-in-module
 ch6 8.9     none        an over-long write is an error value at run time
 ch6 9.3     unscheduled a shader declaration built without the shader rung; shaders are in no band's region
 ch6 9.13    none        a rule for implementations, not programs
@@ -344,6 +353,7 @@ ch6 9.17    unscheduled a `#vertex` or `#fragment` function called from CPU code
 ch6 9.26    unscheduled a WGSL type ludo cannot name; shaders are in no band's region
 ch6 12.2.3  none        a rule for implementations, not programs
 ch6 12.4.3  band6       a stdlib name written without its `$.` path
+ch6 12.6.3  case        print-number.ludo
 
 # Chapter 7
 ch7 1.2     none        what a diagnostic looks like or who owns it; a rule for implementations, not programs

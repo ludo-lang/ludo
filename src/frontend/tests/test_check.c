@@ -1290,6 +1290,358 @@ static void check_modules(void) {
     expect("use \"geo\"\n", "bootstrap:check-unknown-library");
 }
 
+/* ---- Band 5 (#147): the entry file's top level, and what outlives a frame ----
+   Each case is a whole entry file, and "pending" is one a later band still
+   owns. */
+static const struct {
+    const char *code;
+    const char *source;
+} band5_cases[] = {
+    /* a statement is a program (ch5 2.8) */
+    {"", "$.print(\"hi\")\n"},
+    /* bytes */
+    {"", "type T = struct\n"
+         "  text: [3]u8 = { [_] = 65 }\n"
+         "end\n"
+         "fn show(t: T)\n"
+         "  $.print(t.text)\n"
+         "  $.print(t.text[0..<2])\n"
+         "end\n"},
+    /* print's argument */
+    {"bootstrap:check-mismatch", "$.print(true)\n"},
+    /* print's arity */
+    {"bootstrap:check-arity", "$.print(\"a\", \"b\")\n"},
+    /* a string widens at parameter position (ch2 17.2) */
+    {"", "fn size(text: []u8) -> usize\n"
+         "  text.len\n"
+         "end\n"
+         "n := size(\"four\")\n"},
+    /* a literal's bytes are no one's to kill */
+    {"", "fn same(text: []u8) -> []u8\n"
+         "  text\n"
+         "end\n"
+         "word := \"a\"\n"
+         "view := same(word)\n"
+         "word = \"b\"\n"
+         "$.print(view)\n"},
+    /* statements run in order */
+    {"", "n: i32 = 1\n"
+         "n += 1\n"
+         "while n < 5 do\n"
+         "  n += 1\n"
+         "end\n"
+         "m := n * 2\n"
+         "$.print(\"two\") if m > 2\n"},
+    /* a binding below its use */
+    {"bootstrap:check-unknown-name", "m := n\n"
+                                     "n: i32 = 1\n"},
+    /* a function sees no top-level binding */
+    {"bootstrap:check-unknown-name", "n: i32 = 1\n"
+                                     "fn f() -> i32\n"
+                                     "  n\n"
+                                     "end\n"},
+    /* nothing to return from */
+    {"bootstrap:check-top-level-return", "return\n"},
+    /* nothing to propagate to */
+    {"bootstrap:check-top-level-return", "type Bad = enum\n"
+                                         "  bad\n"
+                                         "end\n"
+                                         "fn get() -> i32 rescue Bad\n"
+                                         "  1\n"
+                                         "end\n"
+                                         "n := get() rescue return\n"},
+    /* the failure handled */
+    {"", "type Bad = enum\n"
+         "  bad\n"
+         "end\n"
+         "fn get() -> i32 rescue Bad\n"
+         "  1\n"
+         "end\n"
+         "n := get() rescue 0\n"
+         "persist m: i32 = get() rescue 2\n"},
+    /* moved at top level */
+    {"bootstrap:check-moved", "fn eat(xs: List[i32]) -> usize\n"
+                              "  xs.len\n"
+                              "end\n"
+                              "fn go(xs: List[i32])\n"
+                              "  a := eat(xs)\n"
+                              "  b := eat(xs)\n"
+                              "end\n"},
+    /* the style */
+    {"", "$.graphics.set_canvas($.graphics.Style.smooth)\n"},
+    /* a style is a value */
+    {"", "fn pick(s: $.graphics.Style) -> $.graphics.Style\n"
+         "  s\n"
+         "end\n"
+         "type T = struct\n"
+         "  style: $.graphics.Style = $.graphics.Style.crisp\n"
+         "end\n"},
+    /* no such style */
+    {"bootstrap:check-unknown-variant", "$.graphics.set_canvas($.graphics.Style.soft)\n"},
+    /* the style twice */
+    {"bootstrap:check-canvas-site", "$.graphics.set_canvas($.graphics.Style.crisp)\n"
+                                    "$.graphics.set_canvas($.graphics.Style.crisp)\n"},
+    /* the style in a function */
+    {"bootstrap:check-canvas-site", "fn f()\n"
+                                    "  $.graphics.set_canvas($.graphics.Style.crisp)\n"
+                                    "end\n"},
+    /* the style in a branch */
+    {"bootstrap:check-canvas-site", "if true then\n"
+                                    "  $.graphics.set_canvas($.graphics.Style.crisp)\n"
+                                    "end\n"},
+    /* the style if */
+    {"bootstrap:check-canvas-site", "$.graphics.set_canvas($.graphics.Style.crisp) if true\n"},
+    /* the style computed */
+    {"bootstrap:check-canvas-style", "fn pick() -> $.graphics.Style\n"
+                                     "  $.graphics.Style.crisp\n"
+                                     "end\n"
+                                     "$.graphics.set_canvas(pick())\n"},
+    /* the rest of the facades */
+    {"pending", "fn f()\n"
+                "  $.graphics.fill_rect(1, 2)\n"
+                "end\n"},
+    /* persist */
+    {"", "persist tick: !u64 = 0\n"
+         "persist name: !TextBuf[32] = {}\n"
+         "persist rock: Rock = { radius = 1.0 }\n"
+         "tick! += 1\n"
+         "rock2 := rock\n"
+         "r := rock.radius\n"},
+    /* persist without ! */
+    {"bootstrap:check-immutable", "persist tick: u64 = 0\n"
+                                  "tick! += 1\n"},
+    /* persist without the mark */
+    {"bootstrap:check-unmarked-mutation", "persist tick: !u64 = 0\n"
+                                          "tick = 1\n"},
+    /* persist without the mark, compound */
+    {"bootstrap:check-unmarked-mutation", "persist tick: !u64 = 0\n"
+                                          "tick += 1\n"},
+    /* persist replaced whole */
+    {"", "persist rock: !Rock = { radius = 1.0 }\n"
+         "rock! = { radius = 2.0 }\n"
+         "rock!.radius = 3.0\n"},
+    /* no initialiser */
+    {"bootstrap:check-persist-initialiser", "persist tick: !u64\n"},
+    /* wrong initialiser */
+    {"bootstrap:check-mismatch", "persist tick: !u64 = true\n"},
+    /* a persist passed on */
+    {"", "persist rock: !Rock = { radius = 1.0 }\n"
+         "fn grow(r: !Rock)\n"
+         "  r!.radius += 1.0\n"
+         "end\n"
+         "grow(rock!)\n"},
+    /* a persist named in a function */
+    {"bootstrap:check-persist-scope", "persist tick: !u64 = 0\n"
+                                      "fn f() -> u64\n"
+                                      "  tick\n"
+                                      "end\n"},
+    /* a persist marked in a function */
+    {"bootstrap:check-persist-scope", "persist tick: !u64 = 0\n"
+                                      "fn f()\n"
+                                      "  tick! += 1\n"
+                                      "end\n"},
+    /* a persist's element in a function */
+    {"bootstrap:check-persist-scope", "persist xs: [2]i32 = { 1, 2 }\n"
+                                      "fn f() -> i32\n"
+                                      "  xs[0]\n"
+                                      "end\n"},
+    /* a persist's method in a function */
+    {"bootstrap:check-persist-scope", "persist xs: !List[i32] = List.from(heap, {})\n"
+                                      "fn f()\n"
+                                      "  xs!.truncate(0)\n"
+                                      "end\n"},
+    /* a persist in a default */
+    {"bootstrap:check-persist-scope", "persist n: i32 = 1\n"
+                                      "type T = struct\n"
+                                      "  n: i32 = n\n"
+                                      "end\n"},
+    /* a persist in a constant */
+    {"bootstrap:check-not-constant", "persist n: i32 = 1\n"
+                                     "const M: i32 = n\n"},
+    /* a parameter of its name */
+    {"", "persist n: i32 = 1\n"
+         "fn f(n: i32) -> i32\n"
+         "  n\n"
+         "end\n"
+         "m := f(n)\n"},
+    /* a persist above its declaration */
+    {"bootstrap:check-persist-scope", "m := n\n"
+                                      "persist n: i32 = 1\n"},
+    /* a persist in its own initialiser */
+    {"bootstrap:check-persist-scope", "persist n: i32 = n\n"},
+    /* a persist from an earlier one */
+    {"", "persist n: i32 = 1\n"
+         "persist m: i32 = n + 1\n"},
+    /* a view in a persist */
+    {"bootstrap:check-stored-view", "persist text: []u8 = \"a\"\n"},
+    /* a function in a persist */
+    {"bootstrap:check-persist-function", "type T = struct\n"
+                                         "  each: ?fn(i32) -> i32 = none\n"
+                                         "end\n"
+                                         "persist all: List[T] = List.from(heap, {})\n"},
+    /* a list that holds itself */
+    {"", "type T = struct\n"
+         "  kids: List[T]\n"
+         "end\n"
+         "persist all: List[T] = List.from(heap, {})\n"},
+    /* a target in a persist */
+    {"bootstrap:check-stored-target", "type T = struct\n"
+                                      "  screen: ?Target = none\n"
+                                      "end\n"
+                                      "persist t: T = {}\n"},
+    /* a target at top level */
+    {"bootstrap:check-stored-target", "t: ?Target = none\n"},
+    /* a target passed on */
+    {"", "fn g(t: Target)\n"
+         "end\n"
+         "fn f(t: Target)\n"
+         "  g(t)\n"
+         "end\n"},
+    /* lists */
+    {"", "persist a: !List[Rock] = List.from(heap, { { radius = 1.0 }, { radius = 2.0 } })\n"
+         "persist b: !List[$.vec2] = List.from(heap, {})\n"
+         "a!.truncate(1)\n"
+         "n := a.len + b.len\n"
+         "r := a[0].radius\n"},
+    /* a list in a struct */
+    {"", "type Bag = struct\n"
+         "  items: List[i32]\n"
+         "end\n"
+         "persist bag: !Bag = { items = List.from(heap, { 1, 2 }) }\n"},
+    /* a list's item */
+    {"bootstrap:check-mismatch", "persist a: List[i32] = List.from(heap, { true })\n"},
+    /* a list's items are bare */
+    {"bootstrap:check-literal-item", "persist a: List[i32] = List.from(heap, { [_] = 1 })\n"},
+    /* a list's arity */
+    {"bootstrap:check-arity", "persist a: List[i32] = List.from(heap)\n"},
+    /* heap at top level */
+    {"bootstrap:check-heap", "xs: List[i32] = List.from(heap, { 1 })\n"},
+    /* heap in a function */
+    {"bootstrap:check-heap", "fn f()\n"
+                             "  h := heap\n"
+                             "end\n"},
+    /* a program's own heap */
+    {"", "fn f(heap: i32) -> i32\n"
+         "  heap\n"
+         "end\n"},
+    /* another allocator */
+    {"bootstrap:check-persist-allocator",
+     "type Pool = struct\n"
+     "  used: usize = 0\n"
+     "end\n"
+     "type Bag = struct\n"
+     "  items: List[i32]\n"
+     "end\n"
+     "persist pool: !Pool = {}\n"
+     "persist bag: Bag = { items = List.from(pool, { 1 }) }\n"},
+    /* an allocation rescued */
+    {"bootstrap:check-persist-rescue",
+     "persist a: List[i32] = List.from(heap, { 1 }) rescue return\n"},
+    /* a list elsewhere */
+    {"pending", "fn f(a: Allocator)\n"
+                "  xs := List.from(a, { 1 as i32 })\n"
+                "end\n"},
+    /* a persist moved out */
+    {"bootstrap:check-move-out", "persist a: !List[i32] = List.from(heap, {})\n"
+                                 "b := a\n"},
+    /* a persist moved out, unmarked */
+    {"bootstrap:check-move-out", "persist a: List[i32] = List.from(heap, {})\n"
+                                 "persist b: List[i32] = a\n"},
+    /* a view of a persist dies at its mark */
+    {"bootstrap:check-dead-view", "persist a: !List[i32] = List.from(heap, { 1 })\n"
+                                  "v := a[0..<1]\n"
+                                  "a!.truncate(0)\n"
+                                  "n := v.len\n"},
+    /* a text buffer's size */
+    {"bootstrap:check-arity", "persist a: TextBuf[1, 2] = {}\n"},
+    /* a text buffer's constant */
+    {"", "const N: usize = 4\n"
+         "persist a: TextBuf[N * 2] = {}\n"},
+    /* a text buffer's size folds */
+    {"bootstrap:check-not-constant", "n: usize = 2\n"
+                                     "persist a: TextBuf[n] = {}\n"},
+    /* text buffers of two sizes */
+    {"bootstrap:check-mismatch", "persist a: TextBuf[4] = {}\n"
+                                 "persist b: TextBuf[8] = a\n"},
+    /* an asset has a path */
+    {"bootstrap:check-extern-path", "extern image rock\n"},
+    /* a slot has none */
+    {"bootstrap:check-extern-path", "extern storage save = \"a\"\n"},
+};
+
+static void check_band5(void) {
+    for (size_t i = 0; i < sizeof band5_cases / sizeof band5_cases[0]; i++) {
+        expect_whole(band5_cases[i].source, band5_cases[i].code);
+    }
+
+    /* ch3 9.10, ch5 4.5.1: the message names the field that is at fault, and the
+       entity is the declaration. */
+    static const struct {
+        const char *source;
+        const char *path;
+        const char *entity;
+    } paths[] = {
+        {"type Bump = struct\n  used: usize = 0\nend\n"
+         "type Bag = struct\n  items: List[i32]\nend\n"
+         "bump: Bump = {}\n"
+         "persist bag: Bag = { items = List.from(bump, { 1 }) }\n",
+         "`bag.items`", "bag"},
+        {"type Hook = struct\n  run: fn(i32) -> i32\nend\n"
+         "type Pair = struct\n  hooks: [2]Hook\nend\n"
+         "fn double(n: i32) -> i32\n  n + n\nend\n"
+         "persist pair: Pair = { hooks = { { run = double }, { run = double } } }\n",
+         "`pair.hooks.run`", "pair"},
+        {"type View = struct\n  screen: ?Target = none\nend\npersist view: View = {}\n",
+         "`view.screen`", "view"},
+        {"return\n", "nothing to return from", "t"},
+    };
+    for (size_t i = 0; i < sizeof paths / sizeof paths[0]; i++) {
+        ludo_session *session = NULL;
+        test_program files;
+        const test_file program[] = {{"t.ludo", paths[i].source, 0}};
+        LUDO_CHECK(ludo_session_create(&session) == LUDO_FRONTEND_OK);
+        const ludo_checked_program *checked = test_program_check(session, program, 1, &files);
+        LUDO_CHECK(checked != NULL && checked->diagnostic_count == 1 &&
+                   strstr(checked->diagnostics[0].message, paths[i].path) != NULL &&
+                   checked->diagnostics[0].entity != NULL &&
+                   strcmp(checked->diagnostics[0].entity, paths[i].entity) == 0);
+        ludo_session_destroy(session);
+    }
+
+    /* ch5 2.3, 4.2.1, 8.2: what an imported module's top level may hold. A slot
+       is the entry file's (ch6 8.2.1). */
+    static const struct {
+        const char *code;
+        const char *source;
+    } imported[] = {
+        {"", "extern image rock = \"rock.png\"\npub fn art() -> i32\n  1\nend\n"},
+        {"bootstrap:check-module-statement", "$.print(\"side\")\n"},
+        {"bootstrap:check-module-statement", "n: i32 = 1\n"},
+        {"bootstrap:check-module-persist", "persist n: i32 = 1\n"},
+        {"bootstrap:check-module-persist", "persist n: i32\n"},
+        {"bootstrap:check-module-storage", "extern storage save1\n"},
+    };
+    for (size_t i = 0; i < sizeof imported / sizeof imported[0]; i++) {
+        test_file program[] = {{"main.ludo", "use \"./side.ludo\"\n", 0},
+                               {"side.ludo", imported[i].source, 0}};
+        ludo_session *session = NULL;
+        test_program files;
+        LUDO_CHECK(ludo_session_create(&session) == LUDO_FRONTEND_OK);
+        const ludo_checked_program *checked = test_program_check(session, program, 2, &files);
+        LUDO_CHECK(checked != NULL);
+        if (checked != NULL && imported[i].code[0] == '\0') {
+            LUDO_CHECK(checked->diagnostic_count == 0 && !any_pending(checked));
+        } else if (checked != NULL) {
+            /* One mistake is one error, in the module that made it. */
+            LUDO_CHECK(checked->diagnostic_count == 1);
+            LUDO_CHECK(checked->diagnostic_count == 1 &&
+                       strcmp(checked->diagnostics[0].code, imported[i].code) == 0 &&
+                       checked->diagnostics[0].primary.file == files.files[1]->id);
+        }
+        ludo_session_destroy(session);
+    }
+}
+
 LUDO_TEST_MAIN({
     /* ch1 5.6.1: an unannotated const takes its initialiser's type, and a
        bare literal has none. */
@@ -1383,4 +1735,5 @@ LUDO_TEST_MAIN({
     check_accepts();
     check_supply();
     check_modules();
+    check_band5();
 })

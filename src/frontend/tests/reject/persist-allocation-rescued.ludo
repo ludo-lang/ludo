@@ -1,0 +1,5 @@
+-- rejects: ch3 §11.10, ch5 §4.6.3
+-- The fallback would start the program against an empty world.
+-- expect: bootstrap:check-persist-rescue 5:29-5:61 trail
+
+persist trail: !List[i32] = List.from(heap, { 1 }) rescue {}

@@ -1,0 +1,5 @@
+-- rejects: ch4 §13.4, ch5 §4.2.1, ch5 §4.2.3
+-- Nor does a library, whose consumer declares the state and passes it.
+-- expect: bootstrap:check-module-persist libs/maths/maths.ludo:3:1-3:24 score
+
+use "maths"
