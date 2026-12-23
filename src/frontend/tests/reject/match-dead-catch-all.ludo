@@ -1,0 +1,22 @@
+-- rejects: ch2 §4.5.2
+-- A last catch-all that covers nothing is unreachable too.
+-- expect: bootstrap:check-unreachable-arm 18:5-18:10 other
+
+type Shape = enum
+  point
+  circle(f32)
+end
+
+fn f(s: Shape) -> f32
+  match s do
+    point then
+      return 0.0
+    end
+    circle(r) then
+      return r
+    end
+    other then
+      return 1.0
+    end
+  end
+end

@@ -1,0 +1,17 @@
+-- rejects: ch2 §10.11, ch3 §15.3
+-- A fallible value is must-use.
+-- expect: bootstrap:check-unused-fallible 15:3-15:7 g
+
+type Err = enum
+  bad
+end
+
+fn g(n: i32) -> i32 rescue Err
+  return Err.bad if n < 0
+  n
+end
+
+fn f(n: i32)
+  g(n)
+  return
+end

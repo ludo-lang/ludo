@@ -1,0 +1,9 @@
+-- rejects: ch2 §3.2
+-- `T * T` does not exist; the error names the type.
+-- expect: bootstrap:check-operator 8:3-8:8 Metres
+
+type Metres = distinct numeric f32
+
+fn f(a: Metres, b: Metres) -> Metres
+  a * b
+end

@@ -1,0 +1,7 @@
+-- rejects: ch2 §16.1
+-- There is no elementwise `*` between two vectors.
+-- expect: bootstrap:check-operator 6:3-6:8 $.vec2
+
+fn f(a: $.vec2, b: $.vec2) -> $.vec2
+  a * b
+end

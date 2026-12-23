@@ -1,0 +1,11 @@
+-- rejects: ch2 §1.8
+-- A name denotes one function.
+-- expect: bootstrap:check-duplicate 9:1-11:4 f
+
+fn f(n: i32) -> i32
+  n
+end
+
+fn f(x: f32) -> f32
+  x
+end

@@ -1,0 +1,9 @@
+-- rejects: ch1 §7.7
+-- There is no inclusive range operator.
+-- expect: bootstrap:parse-syntax 7:14-7:15
+-- cascade: errors that follow from this one are not listed
+
+fn f(n: i32)
+  for i in 0..n do
+  end
+end

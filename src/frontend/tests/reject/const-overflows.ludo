@@ -1,0 +1,5 @@
+-- rejects: ch4 §12.9
+-- It neither wraps nor saturates.
+-- expect: bootstrap:check-constant-overflow 5:15-5:24 N
+
+const N: u8 = 200 + 100 - 100

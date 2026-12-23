@@ -1,0 +1,12 @@
+-- rejects: ch2 §4.6.1
+-- A bare variant name is legal only in a pattern.
+-- expect: bootstrap:check-unknown-name 11:3-11:8 point
+
+type Shape = enum
+  point
+  circle(f32)
+end
+
+fn f() -> Shape
+  point
+end

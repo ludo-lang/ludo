@@ -1,0 +1,7 @@
+-- rejects: ch1 §3.2, ch2 §11.5
+-- Neither side fixes a type, and there is no silent pick.
+-- expect: bootstrap:check-ambiguous-literal 6:3-6:4 f
+
+fn f() -> bool
+  1 < 2
+end

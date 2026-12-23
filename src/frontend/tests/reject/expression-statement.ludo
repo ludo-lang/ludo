@@ -1,0 +1,9 @@
+-- rejects: ch1 §6.5.1
+-- A non-call expression is legal only as a function's tail.
+-- expect: bootstrap:parse-syntax 8:3-8:6
+
+fn f(n: i32)
+  if true then
+    n + 1
+  end
+end

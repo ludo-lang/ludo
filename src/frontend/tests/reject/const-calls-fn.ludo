@@ -1,0 +1,9 @@
+-- rejects: ch1 §5.6, ch2 §15.3, ch4 §12.2, ch4 §12.6
+-- A const expression has no calls, even to a pure function.
+-- expect: bootstrap:check-not-constant 9:16-9:21 N
+
+fn one() -> i32
+  1
+end
+
+const N: i32 = one()

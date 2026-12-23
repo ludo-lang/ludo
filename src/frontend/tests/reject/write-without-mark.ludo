@@ -1,0 +1,11 @@
+-- rejects: ch2 §12.2.1
+-- Writing into a place needs the mark at the site.
+-- expect: bootstrap:check-unmarked-mutation 10:3-10:11 r
+
+type Rock = struct
+  radius: f32 = 4.0
+end
+
+fn f(r: !Rock)
+  r.radius = 1.0
+end

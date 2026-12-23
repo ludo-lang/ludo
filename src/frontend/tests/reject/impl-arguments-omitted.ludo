@@ -1,0 +1,17 @@
+-- rejects: ch2 §6.7.3.1
+-- `impl Rock: Ranked` is not well-formed.
+-- expect: bootstrap:check-arity 17:12-17:18 Ranked
+
+type Rock = struct
+  radius: f32 = 4.0
+end
+
+type Ranked[T] = interface
+  fn rank(v: T) -> f32
+end
+
+fn rank(v: Rock) -> f32
+  v.radius
+end
+
+impl Rock: Ranked

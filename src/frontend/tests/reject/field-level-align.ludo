@@ -1,0 +1,9 @@
+-- rejects: ch1 §12.3
+-- There is no field-level `#align`.
+-- expect: bootstrap:parse-syntax 7:3-7:4
+-- cascade: errors that follow from this one are not listed
+
+type B = struct
+  #align(16)
+  x: f32
+end

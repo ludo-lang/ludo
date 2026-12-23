@@ -1,0 +1,7 @@
+-- rejects: ch2 §2.8
+-- No numeric conversion is implicit, not even a widening one.
+-- expect: bootstrap:check-mismatch 6:3-6:4 n
+
+fn f(n: i32) -> i64
+  n
+end

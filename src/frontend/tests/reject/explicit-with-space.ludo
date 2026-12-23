@@ -1,0 +1,6 @@
+-- rejects: ch1 §11.1.1
+-- `# explicit` is not the marker.
+-- expect: bootstrap:parse-syntax 5:1-5:2
+
+# explicit
+const N: i32 = 1

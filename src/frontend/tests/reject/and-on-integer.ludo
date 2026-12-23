@@ -1,0 +1,7 @@
+-- rejects: ch2 §16.3
+-- `and` takes `bool` operands.
+-- expect: bootstrap:check-condition 6:3-6:10 i32
+
+fn f(a: bool, n: i32) -> bool
+  a and n
+end

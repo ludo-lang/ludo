@@ -1,0 +1,13 @@
+-- rejects: ch2 §6.7.6
+-- An impl lives in its type's declaring module.
+-- expect: bootstrap:check-orphan-impl 13:6-13:9 f32
+
+type Ranked[T] = interface
+  fn rank(v: T) -> f32
+end
+
+fn rank(v: f32) -> f32
+  v
+end
+
+impl f32: Ranked[f32]

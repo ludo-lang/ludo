@@ -1,0 +1,20 @@
+-- rejects: ch2 §14.1
+-- Through a chain of fields; the errors name the cycle.
+-- expect: bootstrap:check-self-inclusion 8:3-8:7 A
+-- expect: bootstrap:check-self-inclusion 13:3-13:12 B
+-- expect: bootstrap:check-self-inclusion 16:19-16:20 C
+
+type A = struct
+  b: B
+end
+
+type B = enum
+  leaf
+  branch(C)
+end
+
+type C = distinct A
+
+type D = struct
+  a: A
+end

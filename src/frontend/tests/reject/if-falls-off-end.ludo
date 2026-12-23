@@ -1,0 +1,9 @@
+-- rejects: ch1 §6.7.2
+-- An `if` with no `else` does not diverge.
+-- expect: bootstrap:check-missing-return 5:1-9:4 f
+
+fn f(x: bool) -> i32
+  if x then
+    return 1
+  end
+end

@@ -1,0 +1,17 @@
+-- rejects: ch2 §6.7.3
+-- The fn matches by name but not by signature.
+-- expect: bootstrap:check-unsatisfied 17:1-17:24 rank
+
+type Rock = struct
+  radius: f32 = 4.0
+end
+
+type Ranked[T] = interface
+  fn rank(v: T) -> f32
+end
+
+fn rank(v: Rock) -> i32
+  1
+end
+
+impl Rock: Ranked[Rock]

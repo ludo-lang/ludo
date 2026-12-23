@@ -23,3 +23,6 @@ jobs:
         run: python3 tools/check-stamps.py
       - name: Absorption stamps (#126)
         run: python3 tools/check-absorption.py
+      # Without a compiler: build.yml replays the cases themselves.
+      - name: Every clause that rejects a program is in the reject index (#149)
+        run: python3 tools/check-reject-corpus.py

@@ -1,0 +1,18 @@
+-- rejects: ch2 §6.7.3
+-- An `impl` has no body and MUST NOT list members.
+-- expect: bootstrap:parse-syntax 18:1-18:4
+-- cascade: errors that follow from this one are not listed
+
+type Rock = struct
+  radius: f32 = 4.0
+end
+
+type Ranked[T] = interface
+  fn rank(v: T) -> f32
+end
+
+impl Rock: Ranked[Rock]
+  fn rank(v: Rock) -> f32
+    v.radius
+  end
+end

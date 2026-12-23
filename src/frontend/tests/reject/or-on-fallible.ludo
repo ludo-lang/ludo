@@ -1,0 +1,16 @@
+-- rejects: ch2 §10.13
+-- `or` handles absence only; the error names the type.
+-- expect: bootstrap:check-or-on-fallible 15:3-15:7 i32 rescue Err
+
+type Err = enum
+  bad
+end
+
+fn g(n: i32) -> i32 rescue Err
+  return Err.bad if n < 0
+  n
+end
+
+fn f(n: i32) -> i32
+  g(n) or 0
+end

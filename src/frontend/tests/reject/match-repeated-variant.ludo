@@ -1,0 +1,22 @@
+-- rejects: ch2 §4.5.1
+-- The first `point` arm already took every value.
+-- expect: bootstrap:check-unreachable-arm 15:5-15:10 point
+
+type Shape = enum
+  point
+  circle(f32)
+end
+
+fn f(s: Shape) -> f32
+  match s do
+    point then
+      return 0.0
+    end
+    point then
+      return 1.0
+    end
+    circle(r) then
+      return r
+    end
+  end
+end

@@ -1,0 +1,10 @@
+-- rejects: ch1 §6.13
+-- There is no block-form `unless`.
+-- expect: bootstrap:parse-syntax 7:3-7:9
+-- cascade: errors that follow from this one are not listed
+
+fn f(x: bool)
+  unless x then
+    return
+  end
+end

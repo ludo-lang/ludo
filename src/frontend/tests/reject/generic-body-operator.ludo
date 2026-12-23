@@ -1,0 +1,7 @@
+-- rejects: ch2 §5.2, ch2 §5.5
+-- Checked once, at the declaration: nothing instantiates this body.
+-- expect: bootstrap:check-operator 6:3-6:8 T
+
+fn sum[T](a: T, b: T) -> T
+  a + b
+end

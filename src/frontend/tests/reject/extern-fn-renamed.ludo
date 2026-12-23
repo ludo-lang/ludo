@@ -1,0 +1,6 @@
+-- rejects: ch1 §5.14
+-- An extern fn names its symbol and MAY NOT rename it.
+-- expect: bootstrap:parse-syntax 6:33-6:34
+-- cascade: errors that follow from this one are not listed
+
+extern "SDL3" fn poll() -> bool = "SDL_Poll"

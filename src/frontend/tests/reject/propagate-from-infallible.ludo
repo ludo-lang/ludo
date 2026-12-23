@@ -1,0 +1,16 @@
+-- rejects: ch2 §10.1
+-- Failure is visible in the signature.
+-- expect: bootstrap:check-propagation 15:15-15:21 f
+
+type Err = enum
+  bad
+end
+
+fn g(n: i32) -> i32 rescue Err
+  return Err.bad if n < 0
+  n
+end
+
+fn f(n: i32) -> i32
+  g(n) rescue return
+end

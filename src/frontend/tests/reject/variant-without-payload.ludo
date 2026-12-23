@@ -1,0 +1,12 @@
+-- rejects: ch2 §4.6.1
+-- A variant with a payload is applied to it.
+-- expect: bootstrap:check-arity 11:3-11:15 circle
+
+type Shape = enum
+  point
+  circle(f32)
+end
+
+fn f() -> Shape
+  Shape.circle
+end

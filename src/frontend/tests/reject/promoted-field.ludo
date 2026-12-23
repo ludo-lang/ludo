@@ -1,0 +1,15 @@
+-- rejects: ch2 §1.5
+-- Composition is a named field; nothing is promoted.
+-- expect: bootstrap:check-unknown-field 14:3-14:11 radius
+
+type Rock = struct
+  radius: f32 = 4.0
+end
+
+type Entity = struct
+  body: Rock
+end
+
+fn f(e: Entity) -> f32
+  e.radius
+end

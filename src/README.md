@@ -343,6 +343,32 @@ Three more holes were repaired:
   discharging function (ch2 §5.5.1).
 - Nothing said what a `rescue` handler yields (ch2 §10.8: it diverges).
 
+## The programs the compiler must refuse are a corpus
+
+[#149](https://github.com/ludo-lang/ludo/issues/149). The reference program proves what the
+compiler accepts; `frontend/tests/reject/` proves what it refuses. Each file is one
+ill-formed program with its expected code, position and entity in its header, taken from
+the spec. `make check` runs `ludo check` over each and reads the JSON it writes, so ch7's
+rendering is tested on the path a user gets.
+
+[`INDEX`](frontend/tests/reject/INDEX) lists every clause whose wording rejects a program,
+with the files that cover it or the band it waits for. `tools/check-reject-corpus.py` fails
+on a clause that is missing, and on one still waiting for a band that has landed. **How a
+band adds a case is at the top of that file.**
+
+Writing it found rejections the landed bands owed and did not make: `_` as a value, a
+mutation mark off the root, a field that does not exist, an operator or a field on a type
+parameter, a type that contains itself, an unknown attribute, an untyped binding in an
+`#explicit` file, a call with too few arguments, a constant that overflows or divides by
+zero, and a bare `$`. It also found two holes, both repaired: nothing rejected a constant
+that depends on itself (ch4 §12.3.1), and nothing said what `#explicit` asks of a
+destructuring binding, which has no typed form (ch1 §11.3.1).
+
+Every checker diagnostic also now carries ch7 §7.1's named entity.
+
+Constant folding and the evaluator share `ludo_integer_op`, so ch4 §12.10 (a constant never
+differs from the run-time value) does not rest on two copies agreeing.
+
 ## Building it
 
 ```sh
@@ -354,6 +380,7 @@ make format     # apply .clang-format
 make standard   # the ban list a grep can see
 make tokens     # regenerate the committed token dump after editing reference.ludo
 make ast        # and the AST dump
+make reject-corpus  # the ill-formed programs alone; `make check` runs them too
 make fuzz       # libFuzzer over the lexer (FUZZ_CC=clang, FUZZ_TIME=60)
 ```
 

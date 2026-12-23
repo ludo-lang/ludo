@@ -1,0 +1,13 @@
+-- rejects: ch2 §6.7.3
+-- No module-level fn is named `rank`.
+-- expect: bootstrap:check-unsatisfied 13:1-13:24 rank
+
+type Rock = struct
+  radius: f32 = 4.0
+end
+
+type Ranked[T] = interface
+  fn rank(v: T) -> f32
+end
+
+impl Rock: Ranked[Rock]

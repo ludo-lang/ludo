@@ -1,0 +1,8 @@
+-- rejects: ch1 §5.7, ch2 §7.3
+-- There is no anonymous function literal.
+-- expect: bootstrap:parse-syntax 7:8-7:10
+-- cascade: errors that follow from this one are not listed
+
+fn f()
+  g := fn(n: i32) -> i32 n end
+end

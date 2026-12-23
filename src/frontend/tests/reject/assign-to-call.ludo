@@ -1,0 +1,11 @@
+-- rejects: ch1 §6.4
+-- An assignment writes to a place.
+-- expect: bootstrap:check-not-a-place 10:3-10:6 g
+
+fn g() -> i32
+  1
+end
+
+fn f()
+  g() = 2
+end

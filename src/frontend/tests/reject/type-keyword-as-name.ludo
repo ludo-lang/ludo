@@ -1,0 +1,7 @@
+-- rejects: ch1 §2.4
+-- So is a type-sublanguage keyword.
+-- expect: bootstrap:parse-syntax 6:4-6:10
+-- cascade: errors that follow from this one are not listed
+
+fn struct()
+end

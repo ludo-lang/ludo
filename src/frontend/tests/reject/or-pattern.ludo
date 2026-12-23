@@ -1,0 +1,16 @@
+-- rejects: ch1 §8.4
+-- There are no or-patterns.
+-- expect: bootstrap:parse-syntax 13:11-13:12
+-- cascade: errors that follow from this one are not listed
+
+type Shape = enum
+  point
+  circle(f32)
+end
+
+fn f(s: Shape)
+  match s do
+    point | circle(_) then
+    end
+  end
+end

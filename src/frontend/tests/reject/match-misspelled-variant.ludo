@@ -1,0 +1,19 @@
+-- rejects: ch2 §4.5.1, ch2 §4.5.3
+-- `pont` binds every value, so the arm after it never runs.
+-- expect: bootstrap:check-unreachable-arm 15:5-15:14 pont
+
+type Shape = enum
+  point
+  circle(f32)
+end
+
+fn f(s: Shape) -> f32
+  match s do
+    pont then
+      return 0.0
+    end
+    circle(r) then
+      return r
+    end
+  end
+end

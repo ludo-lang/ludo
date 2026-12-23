@@ -1,0 +1,16 @@
+-- rejects: ch2 §10.8
+-- The default has the success type.
+-- expect: bootstrap:check-mismatch 15:15-15:19 f
+
+type Err = enum
+  bad
+end
+
+fn g(n: i32) -> i32 rescue Err
+  return Err.bad if n < 0
+  n
+end
+
+fn f(n: i32) -> i32
+  g(n) rescue true
+end

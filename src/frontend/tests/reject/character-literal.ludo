@@ -1,0 +1,6 @@
+-- rejects: ch1 §3.4
+-- There is no character literal.
+-- expect: bootstrap:lex-unexpected-character 6:15-6:16
+-- cascade: errors that follow from this one are not listed
+
+const C: u8 = 'a'

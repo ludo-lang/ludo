@@ -1,0 +1,7 @@
+-- rejects: ch2 §11.5
+-- Nothing fixes which `?T` this is.
+-- expect: bootstrap:check-ambiguous-none 6:8-6:12 none
+
+fn f()
+  x := none
+end

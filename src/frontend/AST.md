@@ -131,9 +131,18 @@ The checker's codes (#143) follow the same rule, under `bootstrap:check-`:
 `ambiguous-member`, `no-error-set`, `ambiguous-error-set`, `not-an-error-set`,
 `ambiguous-fallible`, `not-fallible`, `rescue-on-optional`, `or-on-fallible`,
 `propagation`, `error-set-mismatch`, `handler-falls-through` and
-`unused-fallible`. Each message ends in the name it is about.
-`src/frontend/tests/test_check.c` is the reject side for each rule a band
-introduced.
+`unused-fallible`. The reject corpus (#149) adds `unknown-field`,
+`misplaced-mark`, `discard-value`, `self-inclusion`, `unknown-attribute`,
+`explicit-binding`, `constant-division`, `constant-overflow` and
+`constant-cycle`. Each message ends in the name it is about.
+`src/frontend/tests/test_check.c` tests a rule and its accept side in memory;
+`src/frontend/tests/reject/` is one program per clause that rejects one, through
+the driver, and its `INDEX` says which clauses those are and how to add a case.
+
+Every checker diagnostic carries the entity ch7 §7.1 requires: the name the
+message quotes, the type where a clause says to name the type, and otherwise the
+top-level declaration the error is in. Lexer and parser diagnostics carry none
+(ch7 §7.4).
 
 `ludo_diagnostic_json` writes one version-1 compile/error envelope to the
 caller's buffer, with no newline, no stream, no invented entity and no guessed

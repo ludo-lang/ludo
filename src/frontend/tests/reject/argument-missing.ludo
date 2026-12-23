@@ -1,0 +1,11 @@
+-- rejects: ch1 §5.9
+-- Only a parameter with a default may be left out.
+-- expect: bootstrap:check-arity 10:3-10:7 g
+
+fn g(a: i32, b: i32) -> i32
+  a + b
+end
+
+fn f() -> i32
+  g(1)
+end

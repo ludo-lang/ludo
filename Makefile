@@ -54,9 +54,10 @@ PARSER_INPUTS = $(wildcard src/frontend/tests/corpus/parser/*) $(FUZZ_INPUTS) \
 # without being copied in.
 FUZZ_SRC = src/frontend/tests/fuzz_lexer.c
 FUZZ_CORPUS = src/frontend/tests/corpus/lexer
-FUZZ_INPUTS = $(wildcard $(FUZZ_CORPUS)/*) $(wildcard docs/spec/reference/*.ludo)
+FUZZ_INPUTS = $(wildcard $(FUZZ_CORPUS)/*) $(wildcard docs/spec/reference/*.ludo) \
+              $(wildcard src/frontend/tests/reject/*.ludo)
 
-.PHONY: all test check cross clean format format-check standard tokens tokens-check ast ast-check coverage error-table fuzz fuzz-lexer fuzz-parser
+.PHONY: all test check cross clean format format-check standard tokens tokens-check ast ast-check coverage error-table reject-corpus fuzz fuzz-lexer fuzz-parser
 
 all: $(BUILD)/ludo
 
@@ -83,7 +84,7 @@ $(BUILD)/fuzz_replay: src/frontend/tests/fuzz_replay.c $(FUZZ_SRC) $(FRONTEND_SR
 
 # One binary per library; the exit code is the verdict. The corpus replay and
 # the token dump ride along, so `make check` runs both under the sanitizers.
-test: $(TESTS) $(BUILD)/fuzz_replay $(BUILD)/fuzz_parser_replay tokens-check ast-check error-table
+test: $(TESTS) $(BUILD)/fuzz_replay $(BUILD)/fuzz_parser_replay tokens-check ast-check error-table reject-corpus
 	@for t in $(TESTS); do echo "run $$t"; $$t || exit 1; done
 	@echo "run $(BUILD)/fuzz_replay"; $(BUILD)/fuzz_replay $(FUZZ_INPUTS)
 	@echo "run $(BUILD)/fuzz_parser_replay"; $(BUILD)/fuzz_parser_replay $(PARSER_INPUTS)
@@ -111,6 +112,12 @@ coverage: $(BUILD)/ludo
 # diagnostic, and every verified fix still checks clean (tools/check-error-table.py).
 error-table: $(BUILD)/ludo
 	@python3 tools/check-error-table.py $(BUILD)/ludo
+
+# One ill-formed program per clause that rejects one (#149): the driver's own
+# output against each file's header, and the index against the spec. How to add
+# a case is at the top of src/frontend/tests/reject/INDEX.
+reject-corpus: $(BUILD)/ludo
+	@python3 tools/check-reject-corpus.py $(BUILD)/ludo
 
 tokens: $(BUILD)/ludo
 	$(BUILD)/ludo tokens $(TOKEN_SRC) > $(TOKEN_DUMP)

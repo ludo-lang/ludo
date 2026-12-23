@@ -1,0 +1,7 @@
+-- rejects: ch2 §9.8
+-- In `a or b` with `a: ?T`, `b` is a `T`.
+-- expect: bootstrap:check-mismatch 6:8-6:9 b
+
+fn f(a: ?i32, b: bool) -> i32
+  a or b
+end

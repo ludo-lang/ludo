@@ -1,0 +1,12 @@
+-- rejects: ch1 §9.7
+-- Infix `!` is not the fallible type.
+-- expect: bootstrap:parse-syntax 10:15-10:16
+-- cascade: errors that follow from this one are not listed
+
+type Err = enum
+  bad
+end
+
+fn f() -> i32 ! Err
+  1
+end

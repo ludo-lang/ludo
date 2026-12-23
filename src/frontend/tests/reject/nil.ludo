@@ -1,0 +1,7 @@
+-- rejects: ch1 §3.7, ch2 §9.1
+-- There is no `nil` and no null of any spelling.
+-- expect: bootstrap:check-unknown-name 6:3-6:6 nil
+
+fn f() -> ?i32
+  nil
+end

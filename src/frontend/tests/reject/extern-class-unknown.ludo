@@ -1,0 +1,5 @@
+-- rejects: ch1 §5.14
+-- The classes are image, font, shader and storage.
+-- expect: bootstrap:check-extern-class 5:8-5:15 picture
+
+extern picture rock = "rock.png"

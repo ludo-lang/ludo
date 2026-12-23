@@ -1,0 +1,7 @@
+-- rejects: ch2 §2.2
+-- No integer converts to `bool`.
+-- expect: bootstrap:check-mismatch 6:3-6:4 n
+
+fn f(n: i32) -> bool
+  n
+end

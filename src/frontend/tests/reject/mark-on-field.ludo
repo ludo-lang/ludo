@@ -1,0 +1,11 @@
+-- rejects: ch1 §7.10
+-- The mark sits immediately after the root binding.
+-- expect: bootstrap:check-misplaced-mark 10:3-10:12 r
+
+type Rock = struct
+  radius: f32 = 4.0
+end
+
+fn f(r: !Rock)
+  r.radius! = 1.0
+end

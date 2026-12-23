@@ -1,0 +1,9 @@
+-- rejects: ch2 §3.3
+-- No implicit conversion from the base type.
+-- expect: bootstrap:check-mismatch 8:3-8:4 n
+
+type EntityId = distinct u32
+
+fn f(n: u32) -> EntityId
+  n
+end

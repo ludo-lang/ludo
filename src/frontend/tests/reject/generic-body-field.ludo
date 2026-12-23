@@ -1,0 +1,7 @@
+-- rejects: ch2 §5.5
+-- No constraint provides a field.
+-- expect: bootstrap:check-unknown-field 6:3-6:11 radius
+
+fn size[T](v: T) -> f32
+  v.radius
+end

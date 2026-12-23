@@ -1,0 +1,24 @@
+-- rejects: ch2 §10.6
+-- Two candidates; the errors name both.
+-- expect: bootstrap:check-ambiguous-error-set 22:11-22:21 Err
+-- expect: bootstrap:check-ambiguous-error-set 22:11-22:21 Other
+
+type Err = enum
+  bad
+end
+
+type Other = enum
+  odd
+end
+
+fn a() -> i32 rescue Err
+  return 1
+end
+
+fn b() -> i32 rescue Other
+  return 1
+end
+
+fn f() -> i32 rescue
+  return 1
+end

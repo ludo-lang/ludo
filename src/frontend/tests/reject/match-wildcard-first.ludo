@@ -1,0 +1,19 @@
+-- rejects: ch2 §4.5.2
+-- A wildcard is legal only as the last arm.
+-- expect: bootstrap:check-unreachable-arm 15:5-15:10 point
+
+type Shape = enum
+  point
+  circle(f32)
+end
+
+fn f(s: Shape) -> f32
+  match s do
+    _ then
+      return 0.0
+    end
+    point then
+      return 1.0
+    end
+  end
+end

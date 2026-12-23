@@ -1,0 +1,11 @@
+-- rejects: ch2 §12.2
+-- A parameter is writable only where `!` marks it.
+-- expect: bootstrap:check-immutable 10:3-10:5 r
+
+type Rock = struct
+  radius: f32 = 4.0
+end
+
+fn f(r: Rock)
+  r!.radius = 1.0
+end

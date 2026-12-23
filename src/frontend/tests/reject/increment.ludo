@@ -1,0 +1,9 @@
+-- rejects: ch1 §6.5
+-- There is no `++`.
+-- expect: bootstrap:parse-syntax 8:5-8:6
+-- cascade: errors that follow from this one are not listed
+
+fn f()
+  n: i32 = 0
+  n++
+end

@@ -1,0 +1,11 @@
+-- rejects: ch2 §10.6.0a
+-- No signature names an error set; declaring an enum is not enough.
+-- expect: bootstrap:check-no-error-set 9:11-9:21 f
+
+type Err = enum
+  bad
+end
+
+fn f() -> i32 rescue
+  return 1
+end

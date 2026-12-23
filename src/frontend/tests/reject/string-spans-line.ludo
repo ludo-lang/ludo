@@ -1,0 +1,5 @@
+-- rejects: ch1 §3.4
+-- A string literal MUST NOT span a line.
+-- expect: bootstrap:lex-unterminated-string 5:19-5:23
+
+const S: string = "one

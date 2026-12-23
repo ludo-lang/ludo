@@ -1,0 +1,7 @@
+-- rejects: ch2 §12.2.1
+-- A parameter is never rebound.
+-- expect: bootstrap:check-immutable 6:3-6:4 n
+
+fn f(n: i32)
+  n = 1
+end

@@ -1,0 +1,13 @@
+-- rejects: ch1 §8.4
+-- There are no range patterns.
+-- expect: bootstrap:parse-syntax 8:6-8:9
+-- cascade: errors that follow from this one are not listed
+
+fn f(n: i32)
+  match n do
+    0..<9 then
+    end
+    _ then
+    end
+  end
+end

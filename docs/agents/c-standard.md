@@ -105,7 +105,7 @@ checker (ADR-0051 §6).
 (ASan+UBSan over the suite, `-fno-sanitize-recover=all`, with the token dump), `make
 format-check`, `make standard`, and `make cross` for the macOS and Windows compile-only checks.
 They run only when `src/`, `docs/spec/reference/`, the `Makefile`, `.clang-format`,
-`tools/check-c-standard.py` or `build.yml` changed. The filter is a `changes` job, not a trigger
+`tools/check-c-standard.py`, `tools/check-reject-corpus.py` or `build.yml` changed. The filter is a `changes` job, not a trigger
 filter, so `build-ok` always reports and a docs-only PR is not left waiting on it.
 
 `checks.yml`, on the same events: the docs checkers, as `docs-conventions`.

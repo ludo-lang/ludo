@@ -1,0 +1,8 @@
+-- rejects: ch1 §12.2
+-- The attribute set is closed.
+-- expect: bootstrap:check-unknown-attribute 5:1-5:8 packed
+
+#packed
+type B = struct
+  x: f32
+end

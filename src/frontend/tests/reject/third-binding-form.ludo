@@ -1,0 +1,8 @@
+-- rejects: ch1 §6.2
+-- `:=` and `x: T =` are the only binding forms.
+-- expect: bootstrap:parse-syntax 7:6-7:7
+-- cascade: errors that follow from this one are not listed
+
+fn f()
+  x :: 1
+end
