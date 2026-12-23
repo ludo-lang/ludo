@@ -136,7 +136,7 @@ vector is a test.
 
 Settled by #134, built by [#139](https://github.com/ludo-lang/ludo/issues/139).
 `ludo coverage FILE EXEMPT` (`make coverage`) runs the program against each stub
-table for two frames, unions the evaluator's execution bits, and prints each
+table for 121 frames, two seconds of play, unions the evaluator's execution bits, and prints each
 **maximal unreached region** — one line for an uncalled function, not one per node in
 it — with its position and node count. It exits 0 whatever it finds: there is **no
 threshold, no percentage and no CI gate**, because the destination is *played*.
@@ -147,9 +147,10 @@ per line with its reason. A kind missing from it is counted, so a new AST kind s
 up in the report until someone says why it should not. `test_interp` reads the same
 file, so the band tests and the report cannot disagree about what counts.
 
-The frame is band 6's ([#148](https://github.com/ludo-lang/ludo/issues/148)):
-`ludo_interp_frame` is refused as UNCHECKED today, and the loop calls it anyway, so the
-report starts telling the truth the day the body runs.
+The frame runs since [#148](https://github.com/ludo-lang/ludo/issues/148), which is why
+there are 121 of them: the program spawns and saves on whole seconds. What stays listed is
+true. The program calls none of its band 1 to 3 functions from the frame, and six
+`rescue return` tails follow an allocation, which no host answer can make fail.
 
 ## The frontend's API is a session, and the AST crosses as concrete structs
 
@@ -369,12 +370,11 @@ and multiple returns.
   its container's items. A local's value has its own cell, so a `!` argument
   stays valid while the caller's frame grows.
 - **A fault names its node**: the innermost expression that faulted, or an
-  assert's condition, with the message's literal beside it (ch5 §6.5.1). Band 6
-  writes the report from the two.
+  assert's condition, with the message's literal beside it (ch5 §6.5.1). The
+  report itself is not written yet.
 - **`List` has the two removals this region calls**, `swap_remove` and
-  `truncate`. `push`, `List.from` and the rest stay pending, as do the writable
-  and pairwise loops, though a structural change inside a writable loop is
-  already refused.
+  `truncate`. Band 6 added `push`, `reserve`, `List.from` and the writable loop;
+  the pairwise loop stays pending.
 
 The harness runs band 3 too: nothing before the frame body calls it.
 
@@ -420,7 +420,7 @@ whether two modules may use each other (§4.5: they may).
 
 **Band 5** ([#147](https://github.com/ludo-lang/ludo/issues/147)) adds the entry file's
 top level, `persist`, the `extern` items and the first two calls under `$.` that reach the
-runner. Only the frame is still pending.
+runner.
 
 - **Top level is one body.** `check_top_level` reads the entry file's statements and
   `persist` declarations in source order, after every function, with the machinery a
@@ -446,6 +446,46 @@ Seven holes were repaired: what `return` means at top level (ch5 §2.2.1), that 
 written only with a mark (§4.1.4), who may name one (§4.2.5), that the canvas style is written
 in the call (§9.3.1), that a container never moves out of a `persist` (ch3 §3.1.1), that a
 storage slot is the entry file's (ch6 §8.2.1), and what `$.print` takes (ch6 §12.6).
+
+**Band 6** ([#148](https://github.com/ludo-lang/ludo/issues/148)) adds the frame body, so
+`ludo check` lists no pending declaration in the reference program and
+`ludo_interp_frame` runs it against the host.
+
+- **The frame is checked as a body that runs again** (ch5 §2.6.1), with the machinery loops
+  already had: a view that dies at the end of one turn is dead at the top of the next. A
+  top-level binding is a constant in it.
+- **The five facades are rows, as band 5's two calls were.** `check.c` has a table each for
+  their types, descriptor fields, constant values and calls; `eval_facade` turns a call into
+  one host entry point, with every default filled in. The evaluator decides nothing a host
+  should: colours, angles and units cross as the program wrote them.
+- **What the clauses make a fault, the evaluator faults on, before the host is asked**: an
+  infinite voice amplitude, pan or frequency (ch6 §5.7.8).
+- **UFCS looks in one module**, the one that declares the receiver's type (ch2 §13.1). The
+  receiver is argument zero, marks included, so a method call is checked and run as a call.
+- **`format` writes text the prototype can promise** (ch2 §17.5.1). `interp/text.c` owns it:
+  the shortest float digits that read back, whole scalars or none, U+FFFD for a bad byte.
+- **A container made from `Scratch` is derived from it as a view is** (ch3 §9.7.1), so its
+  escape is caught by the rules for views, and two of them cannot be alive together. The
+  second half is a cost, stated there.
+- **Evaluator memory is one arena for the interpreter's life.** `scratch` is not reset, so a
+  long run grows. That suits a test of 121 frames; a playable build has to reclaim it.
+
+The harness records every call the program makes on the host, as text, and compares two
+whole frames under each table; it checks the `persist` state at each of 121 frames. The
+three host answers that branch the program are each seen both ways: whether a button is
+pressed, whether the render scale is above one half, and whether the save fitted. So are the
+three that arrive in the middle of an expression: `measure_text`, `$.audio.cursor()` and the
+handle `play` returns.
+
+Sixteen holes were repaired, listed in the chapters' ledgers under
+[`coverage/`](../docs/spec/coverage/). The widest are the base types of `Seconds`,
+`Radians` and `SampleFrames` (ch6 §3.7.1), what a hole in `format` writes (ch2 §17.5.1) and
+what may hold a `Scratch` list (ch3 §9.7.1). The reference program changed twice: `buf` and
+`edge` carry the `!` their writes need, and `elapsed` is a `$.Seconds`.
+
+Still pending, because the program has none: comparing text, voices or colours, `match` on a
+facade's enum, the pairwise loop, a descriptor literal in an `#explicit` module, and the
+facade calls the program does not make.
 
 ## The programs the compiler must refuse are a corpus
 
