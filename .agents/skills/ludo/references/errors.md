@@ -227,10 +227,13 @@ bare pattern name against the type's declaration.
 | Seen | Cause | Write |
 |---|---|---|
 | `bootstrap:check-stored-view` — a view is never stored: keep the container, or a handle, and take the view there | `[]T` in a struct field, an enum payload, or as the element of an array, `List` or `Handle` (ch3 §6.3). | `rocks: List[Rock]` |
+| `bootstrap:check-stored-view` — this generic stores its type parameter, and a view is never stored | The type argument is a view, a `TextDesc` or `Scratch`, and the signature puts `T` in an array, a `List` or a `!` parameter (ch3 §6.3.3). The subject is that type. | Pass the container's elements, or a generic that takes `[]T` |
 | `bootstrap:check-dead-view` — this view died at a mark on its origin; take it again after the mark | The view was taken from `xs`, and `xs!` comes before this use, in any branch or on an earlier turn of the loop (ch3 §7.1). The subject is that mark. | `v = xs[0..<1]` after the mark |
 | `bootstrap:check-dead-view` — this view died when its origin moved | The container the view reads was assigned or passed away by value (ch3 §7.1). | Read the view first, or take one from the new owner. |
 | `bootstrap:check-dead-view` — this view died when its origin was replaced | `xs = …` after the view was taken from `xs` (ch3 §7.1.1). | Take the view after the assignment. |
 | `bootstrap:check-dead-view` — this view outlives the block that declares its origin | A view of a local, assigned to a name outside the local's block (ch3 §7.1.2). | Declare the container outside the block. |
+| `bootstrap:check-dead-view` — the same expression hands this container on whole, so nothing else in it reads or writes the container | `g(xs[0..<1], xs!)`, `g(xs!, xs!)`, or a nested call that takes `xs!` as a `!List` beside a view of `xs`, in either order (ch3 §7.3.1). | Bind what the other argument reads first: `n := xs[0]`, then `g(n, xs!)` |
+| `bootstrap:check-view-escape` — the caller keeps what is written through a `!` parameter, so a view written there derives from that parameter | A view of a local or of another parameter written to a `!?[]T` or `!$.graphics.TextDesc` parameter (ch3 §7.1.3). The subject is that parameter. | Return the view from a function that takes its container first |
 | `bootstrap:check-temporary-view` — this view reads a value no binding holds; bind the value first | A view of a call's result, bound to a name (ch3 §7.4.3). | `a := make()` then `v := a[0..<1]` |
 | `bootstrap:check-view-return` — a function with no receiver to derive from cannot return a view | `-> []T` on a function with no parameters (ch3 §6.5). | Take the container as the first parameter. |
 | `bootstrap:check-view-return` — a returned view derives from the receiver, the first parameter | The returned view reads a local or a later parameter (ch3 §6.5). | Make its container the first parameter. |
@@ -241,8 +244,8 @@ bare pattern name against the type's declaration.
 
 | Seen | Cause | Write |
 |---|---|---|
-| `bootstrap:check-moved` — a container moves rather than copies, and this one was moved from | A `List`, or a value holding one, read after it was assigned or passed by value (ch3 §3.2). The subject is the move, with the path of the field that makes it one. | Use the new name, or pass a view: `fn see(xs: []i32)` |
-| `bootstrap:check-move-out` — a container cannot move out of a place this function only borrows | Moving a container out of a `!` parameter or through a view (ch3 §3.1.1). | Take it by value: `fn f(xs: List[i32])` |
+| `bootstrap:check-moved` — a container moves rather than copies, and this one was moved from | A `List`, or a value holding one, read after it was assigned, passed by value, wrapped in `some(…)` or returned earlier in the same `return` (ch3 §3.2, §3.1.2). The subject is the move, with the path of the field that makes it one. | Use the new name, or pass a view: `fn see(xs: []i32)` |
+| `bootstrap:check-move-out` — a container cannot move out of a place this function only borrows | Moving a container out of a `!` parameter, through a view, or out of the first parameter of a function that returns a view (ch3 §3.1.1, §6.5.1). | Take it by value: `fn f(xs: List[i32])` |
 | `bootstrap:check-structural-iteration` — a loop is iterating this container, so its structure cannot change here | `xs!.swap_remove(i)`, `xs = …` or `g(xs!)` inside `for x in xs` (ch3 §12.2). | `for i in xs.len>..0 do` |
 | `bootstrap:check-no-such-method` — List has no such method: cull with `swap_remove`, empty with `truncate(0)` | `clear`, `retain`, `swap` or `with_capacity` (ch3 §11.13). | `xs!.truncate(0)` |
 | `bootstrap:check-unmarked-mutation` — this method changes its receiver: write the mark after the root | `xs.truncate(0)`. | `xs!.truncate(0)` |

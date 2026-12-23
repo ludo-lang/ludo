@@ -42,12 +42,21 @@ typedef struct local {
 
 /* What a body does to its tracked locals, in textual order. A loop's body is
    read again as its own next turn (ch3 7.2.1), and this is what it reads. */
-typedef enum event_kind { EVENT_USE, EVENT_TAKE, EVENT_OPEN, EVENT_CLOSE } event_kind;
+typedef enum event_kind {
+    EVENT_USE,
+    EVENT_TAKE,
+    EVENT_KILL, /* what derives from the local died */
+    EVENT_LEND, /* the container was handed on whole, to be changed (ch3 7.3.1) */
+    EVENT_MOVE, /* the container was moved */
+    EVENT_OPEN,
+    EVENT_CLOSE
+} event_kind;
 
 typedef struct event {
     event_kind kind;
-    ludo_node_id def; /* the local, for USE and TAKE */
+    ludo_node_id def; /* the local, for all but OPEN and CLOSE */
     ludo_node_id node;
+    death why; /* for KILL */
 } event;
 
 /* A rebinding, with what the local was before it: a rebinding inside a block
@@ -335,7 +344,7 @@ static const char *module_name(const ludo_module *module, size_t *length) {
    that is a statement of its top level, which has no name (ch7 7.1, 7.4). */
 static void report(checker *c, ludo_node_id at_node, const char *code, const char *message,
                    ludo_node_id subject) {
-    while (kind_of(c, subject) == LUDO_AST_CALL) {
+    while (kind_of(c, subject) == LUDO_AST_CALL || kind_of(c, subject) == LUDO_AST_MARK) {
         subject = first(c, subject);
     }
     size_t length = 0;
@@ -768,7 +777,7 @@ static void record(checker *c, event_kind kind, ludo_node_id def, ludo_node_id n
     event *grown = grow(c, c->events, c->event_count, &c->event_capacity, sizeof *c->events);
     if (grown != NULL) {
         c->events = grown;
-        c->events[c->event_count++] = (event){kind, def, node};
+        c->events[c->event_count++] = (event){.kind = kind, .def = def, .node = node};
     }
 }
 
@@ -834,6 +843,14 @@ static bool move_only(checker *c, ludo_type_id id) {
     }
     if (t->kind == LUDO_TYPE_FALLIBLE) {
         return move_only(c, t->inner) || move_only(c, t->error);
+    }
+    if (t->kind == LUDO_TYPE_GROUP) {
+        for (size_t i = 0; i < t->param_count; i++) {
+            if (move_only(c, type_at(c, id)->params[i])) {
+                return true;
+            }
+        }
+        return false;
     }
     if (t->kind != LUDO_TYPE_STRUCT && t->kind != LUDO_TYPE_ENUM) {
         return t->kind == LUDO_TYPE_LIST;
@@ -936,6 +953,10 @@ static void use_local(checker *c, local *entry, ludo_node_id node) {
 /* Every view derived from def dies. No view is an origin (derive looks through
    it), so writing through a view kills nothing (ch3 7.4.2). */
 static void kill(checker *c, ludo_node_id def, ludo_node_id node, death why) {
+    record(c, EVENT_KILL, def, node);
+    if (c->event_count != 0) {
+        c->events[c->event_count - 1].why = why;
+    }
     for (size_t i = 0; i < c->local_count; i++) {
         local *entry = &c->locals[i];
         if (entry->dead == ALIVE && contains(entry->origins, entry->origin_count, def)) {
@@ -966,10 +987,67 @@ static void replay(checker *c, size_t from, size_t to, size_t limit) {
                 taken = depth < taken ? 0 : taken;
             } else if (it->def == entry->def && it->kind == EVENT_TAKE) {
                 taken = taken == 0 ? depth : taken;
-            } else if (it->def == entry->def && taken == 0) {
+            } else if (it->def == entry->def && it->kind == EVENT_USE && taken == 0) {
                 report_dead(c, entry, it->node);
                 break;
             }
+        }
+    }
+}
+
+/* ch3 7.2.1: what a mark or a move at the top of a loop's body does to a view
+   the body took further down, which only the next turn shows. Walks the events
+   [from, to) again for a local that is alive now, with the origins it has now:
+   true when that turn leaves it dead, which is left in *entry. */
+static bool dies_next_turn(checker *c, local *entry, size_t from, size_t to) {
+    const size_t body = 2; /* the loop's own scope, and its block's */
+    size_t depth = 1;
+    size_t taken = 0;
+    bool dead = false;
+    for (size_t e = from; e < to; e++) {
+        const event it = c->events[e];
+        if (it.kind == EVENT_OPEN) {
+            depth++;
+        } else if (it.kind == EVENT_CLOSE) {
+            depth -= depth > 1 ? 1u : 0u;
+            taken = depth < taken ? 0 : taken;
+        } else if (it.kind == EVENT_TAKE && it.def == entry->def) {
+            if (depth <= body) {
+                return false; /* every turn takes it again */
+            }
+            taken = taken == 0 ? depth : taken;
+        } else if (it.kind == EVENT_KILL && taken == 0 && !dead &&
+                   contains(entry->origins, entry->origin_count, it.def)) {
+            dead = true;
+            entry->dead = it.why;
+            entry->killer = it.node;
+            entry->dead_at = to;
+        } else if (it.kind == EVENT_USE && it.def == entry->def && dead && taken == 0) {
+            if (!entry->reported) {
+                report_dead(c, entry, it.node);
+            }
+            return true;
+        }
+    }
+    return dead && taken == 0;
+}
+
+/* The end of a turn: at a loop's end, or at a `continue`, which is on one path
+   only, so what dies there is dead after the loop and not after the branch. */
+static void end_turn(checker *c, bool jumps) {
+    size_t end = c->event_count;
+    replay(c, c->turn.start, end, c->turn.locals);
+    for (size_t i = 0; i < c->turn.locals; i++) {
+        local after = c->locals[i];
+        if (after.dead != ALIVE || after.origin_count == 0) {
+            continue;
+        }
+        bool dies = dies_next_turn(c, &after, c->turn.start, end);
+        c->locals[i].reported = after.reported;
+        if (dies && jumps) {
+            (void)remember(c, &c->exits, &c->exit_count, &c->exit_capacity, i, &after);
+        } else if (dies) {
+            c->locals[i] = after;
         }
     }
 }
@@ -1016,7 +1094,7 @@ static loop enter_loop(checker *c) {
 }
 
 static void leave_loop(checker *c, loop enclosing) {
-    replay(c, c->turn.start, c->event_count, c->turn.locals);
+    end_turn(c, false);
     while (c->exit_count > c->turn.exits) {
         const take *left = &c->exits[--c->exit_count];
         local *entry = &c->locals[left->index];
@@ -1037,7 +1115,7 @@ static void check_jump(checker *c, ludo_node_id id) {
         return;
     }
     if (kind_of(c, id) == LUDO_AST_CONTINUE) {
-        replay(c, c->turn.start, c->event_count, c->turn.locals);
+        end_turn(c, true);
         return;
     }
     for (size_t i = 0; i < c->turn.locals; i++) {
@@ -2536,25 +2614,6 @@ static ludo_type_id check_mark(checker *c, ludo_node_id id) {
     return type;
 }
 
-/* The place an expression reads out of, with no call on the way: the local at
-   its root, and whether a view stands between them. */
-static local *owned_place(checker *c, ludo_node_id id, ludo_node_id *root, bool *through_view) {
-    *through_view = false;
-    for (;;) {
-        ludo_ast_kind kind = kind_of(c, id);
-        *root = id;
-        *through_view = *through_view || carries_view(c, c->facts[id].type);
-        if (kind == LUDO_AST_IDENT) {
-            return lookup_local(c, id);
-        }
-        if (kind != LUDO_AST_MARK && kind != LUDO_AST_MEMBER && kind != LUDO_AST_BRACKET &&
-            kind != LUDO_AST_OPTIONAL_MEMBER && kind != LUDO_AST_GROUP) {
-            return NULL;
-        }
-        id = first(c, id);
-    }
-}
-
 /* ch3 12.2: a loop is iterating this container. */
 static void check_lent(checker *c, ludo_node_id at_node, const local *entry) {
     if (entry != NULL && contains(c->lent, c->lent_count, entry->def)) {
@@ -2564,52 +2623,89 @@ static void check_lent(checker *c, ludo_node_id at_node, const local *entry) {
     }
 }
 
-/* ch3 3.1.1: a container-holding value read out of a place moves, and the
-   place's root goes with it. leaves: the value leaves the function here, so
-   nothing after it in the body reads what it leaves behind. */
-static void consume(checker *c, ludo_node_id id, ludo_type_id want, bool leaves) {
-    ludo_ast_kind kind = kind_of(c, id);
-    if (kind == LUDO_AST_GROUP) {
-        consume(c, first(c, id), want, leaves);
-        return;
-    }
-    if (kind == LUDO_AST_RESCUE) {
-        consume(c, next(c, first(c, id)), want, leaves);
-        return;
-    }
-    if (kind == LUDO_AST_BINARY && token_kind(c, id) == LUDO_TOK_KW_OR) {
-        consume(c, first(c, id), want, leaves);
-        consume(c, next(c, first(c, id)), want, leaves);
-        return;
-    }
-    if (!move_only(c, c->facts[id].type) || (want != 0 && carries_view(c, want))) {
-        return;
-    }
-    ludo_node_id root = 0;
-    bool through_view = false;
-    local *entry = owned_place(c, id, &root, &through_view);
+/* What a rescue yields when the operand fails; not a value when it leaves. */
+static bool yields(const checker *c, ludo_node_id tail) {
+    ludo_ast_kind kind = kind_of(c, tail);
+    return kind != LUDO_AST_RETURN && kind != LUDO_AST_BREAK && kind != LUDO_AST_CONTINUE &&
+           kind != LUDO_AST_HANDLER;
+}
+
+/* `some(x)`: x, wrapped (ch2 9.2, 9.11). */
+static bool is_some(const checker *c, ludo_node_id id) {
+    ludo_node_id callee = first(c, id);
+    return kind_of(c, id) == LUDO_AST_CALL && c->facts[callee].ref == LUDO_REF_VARIANT &&
+           kind_of(c, callee) == LUDO_AST_IDENT;
+}
+
+/* The local at the root of a value read out of a place, moved. */
+static void move_out(checker *c, ludo_node_id at_node, ludo_node_id root, bool through_view,
+                     bool leaves) {
+    local *entry = lookup_local(c, root);
     if (entry == NULL) {
         return;
     }
     if (entry->persistent && !through_view) {
-        report(c, id, "bootstrap:check-move-out",
+        report(c, at_node, "bootstrap:check-move-out",
                "a container cannot move out of a `persist`, which every frame reads", entry->def);
         return;
     }
-    if (through_view || entry->constant || (entry->parameter && entry->mutable_place)) {
-        report(c, id, "bootstrap:check-move-out",
+    /* ch3 3.1.1: a call that returns a view reads its first argument where it is. */
+    bool lender = entry->def == c->receiver && carries_view(c, c->result);
+    if (through_view || entry->constant || lender || (entry->parameter && entry->mutable_place)) {
+        report(c, at_node, "bootstrap:check-move-out",
                "a container cannot move out of a place this function only borrows", entry->def);
         return;
     }
-    if (leaves) {
-        return;
+    if (!leaves) {
+        check_lent(c, at_node, entry);
     }
-    check_lent(c, id, entry);
+    record(c, EVENT_MOVE, entry->def, root);
     if (entry->dead == ALIVE) {
         entry->dead = DEAD_MOVED;
         entry->killer = root;
         entry->dead_at = c->event_count;
         kill(c, entry->def, root, DEAD_MOVED);
+    }
+}
+
+/* Every place a value may be read out of: through the suffixes, and through
+   each form that hands its operand on (`some`, `or`, `rescue`). */
+static void move_places(checker *c, ludo_node_id at_node, ludo_node_id id, bool through_view,
+                        bool leaves) {
+    for (;;) {
+        ludo_ast_kind kind = kind_of(c, id);
+        through_view = through_view || carries_view(c, c->facts[id].type);
+        if (kind == LUDO_AST_IDENT) {
+            move_out(c, at_node, id, through_view, leaves);
+            return;
+        }
+        ludo_node_id operand = first(c, id);
+        if (kind == LUDO_AST_RESCUE ||
+            (kind == LUDO_AST_BINARY && token_kind(c, id) == LUDO_TOK_KW_OR)) {
+            ludo_node_id other = next(c, operand);
+            if (kind == LUDO_AST_BINARY || yields(c, other)) {
+                move_places(c, at_node == id ? other : at_node, other, through_view, leaves);
+            }
+            at_node = at_node == id ? operand : at_node;
+            id = operand;
+        } else if (is_some(c, id)) {
+            at_node = at_node == id ? next(c, operand) : at_node;
+            id = next(c, operand);
+        } else if (kind == LUDO_AST_MARK || kind == LUDO_AST_MEMBER || kind == LUDO_AST_BRACKET ||
+                   kind == LUDO_AST_OPTIONAL_MEMBER || kind == LUDO_AST_GROUP) {
+            id = operand;
+        } else {
+            return;
+        }
+    }
+}
+
+/* ch3 3.1.1: a container-holding value read out of a place moves, and the
+   place's root goes with it. leaves: the value leaves the function here, so a
+   loop that iterates the container does not go on. */
+static void consume(checker *c, ludo_node_id id, ludo_type_id want, bool leaves) {
+    if (move_only(c, c->facts[id].type) && !(want != 0 && carries_view(c, want))) {
+        move_places(c, id, id, false, leaves);
     }
 }
 
@@ -2679,6 +2775,9 @@ static origins derive(checker *c, ludo_node_id id) {
     if (kind != LUDO_AST_CALL) {
         return (origins){0};
     }
+    if (is_some(c, id)) {
+        return derive(c, next(c, child));
+    }
     arguments args = call_arguments(c, id);
     ludo_node_id receiver = first_argument(args);
     if (c->facts[child].ref == LUDO_REF_LIST_FROM ||
@@ -2721,6 +2820,9 @@ static origins arenas(checker *c, origins from) {
 static void check_scratch_escape(checker *c, ludo_node_id value, ludo_type_id want) {
     if (move_only(c, c->facts[value].type) && !carries_view(c, want) &&
         arenas(c, derive(c, value)).count != 0) {
+        while (is_some(c, value)) {
+            value = next(c, first(c, value));
+        }
         report(c, value, "bootstrap:check-scratch-escape",
                "a container allocated from `Scratch` ends with the call, so nothing else keeps it",
                value);
@@ -2759,7 +2861,11 @@ static void pass_argument(checker *c, ludo_node_id arg, ludo_type_id want, bool 
                    "a ! parameter takes a marked place: write the mark after the root", arg);
         }
         if (move_only(c, want)) {
-            check_lent(c, arg, root != 0 ? lookup_local(c, root) : NULL);
+            const local *entry = root != 0 ? lookup_local(c, root) : NULL;
+            check_lent(c, arg, entry);
+            if (entry != NULL) {
+                record(c, EVENT_LEND, entry->def, root); /* ch3 7.3.1 */
+            }
         }
     } else if (!view_source) {
         check_scratch_escape(c, arg, want);
@@ -2771,14 +2877,92 @@ static bool marked_parameter(const checker *c, ludo_node_id param) {
     return kind_of(c, first(c, param)) == LUDO_AST_MUTABLE_TYPE;
 }
 
-/* ch3 7.3: a bound view passed beside a mark on its origin is read by the
-   callee after the mark, whichever argument is written first. */
-static void views_at_call(checker *c, arguments args, const size_t *starts) {
+/* ch3 7.3.1: value reads or writes a place under one of from, and events
+   [begin, end) hand a container there on whole. True once reported. lends,
+   moves: which ways of handing it on count. */
+static bool check_handed(checker *c, ludo_node_id value, origins from, size_t begin, size_t end,
+                         bool lends, bool moves) {
+    for (size_t e = begin; e < end; e++) {
+        const event it = c->events[e];
+        if (((it.kind == EVENT_MOVE && moves) || (it.kind == EVENT_LEND && lends)) &&
+            contains(from.ids, from.count, it.def)) {
+            report(c, value, "bootstrap:check-dead-view",
+                   "the same expression hands this container on whole, so nothing else in it reads "
+                   "or writes the container",
+                   it.node);
+            also(c, it.node, "it is handed on here");
+            return true;
+        }
+    }
+    return false;
+}
+
+/* The view a checked expression made, read after what the expression around it
+   evaluated since the event count `since`. */
+static void check_view_kept(checker *c, ludo_node_id value, size_t since) {
+    if (carries_view(c, c->facts[value].type)) {
+        (void)check_handed(c, value, derive(c, value), since, c->event_count, true, true);
+    }
+}
+
+/* What a call did with one argument, as event counts: evaluating it is
+   [start, handed), and giving it to the callee is [handed, the next start). */
+typedef struct handover {
+    size_t start;
+    size_t handed;
+    bool view;   /* the callee reads or writes a place through it */
+    bool marked; /* it is a `!` argument */
+    bool whole;  /* and that place is a container itself */
+} handover;
+
+/* What the argument at it was passed as. */
+static handover pass_to(checker *c, ludo_node_id it, ludo_type_id want, bool marked,
+                        bool view_source, size_t start) {
+    handover made = {.start = start,
+                     .handed = c->event_count,
+                     .view = carries_view(c, want) || carries_view(c, c->facts[it].type) ||
+                             (view_source && move_only(c, want)),
+                     .marked = marked,
+                     .whole = marked && move_only(c, want)};
+    pass_argument(c, it, want, marked, view_source);
+    return made;
+}
+
+/* The callee runs after every argument, whichever is written first. So a bound
+   view beside a mark on its origin is dead (ch3 7.3), and so is an unbound one,
+   or a place lent, beside its container handed on whole (ch3 7.3.1). list ends
+   with one more entry, for the end of the last argument. */
+static void views_at_call(checker *c, arguments args, const handover *list) {
+    size_t count = 0;
+    for (ludo_node_id it = first_argument(args); it != 0; it = next_argument(c, args, it)) {
+        count++;
+    }
     size_t i = 0;
-    for (ludo_node_id it = first_argument(args); it != 0 && i < 16;
-         it = next_argument(c, args, it), i++) {
-        if (carries_view(c, c->facts[it].type)) {
-            replay(c, starts[i], starts[i + 1], c->local_count);
+    for (ludo_node_id it = first_argument(args); it != 0; it = next_argument(c, args, it), i++) {
+        if (!list[i].view && !list[i].marked) {
+            continue;
+        }
+        size_t before = c->diagnostic_count;
+        if (list[i].view) {
+            replay(c, list[i].start, list[i + 1].start, c->local_count);
+        }
+        bool marked = false;
+        ludo_node_id root = list[i].view ? 0 : place_root(c, it, &marked);
+        const local *entry = root != 0 ? lookup_local(c, root) : NULL;
+        origins from = list[i].view    ? derive(c, it)
+                       : entry != NULL ? (origins){&entry->def, 1, false}
+                                       : (origins){0};
+        for (size_t j = 0; j < count && c->diagnostic_count == before; j++) {
+            /* An argument after a move reads what moved, which is reported. */
+            if (j != i &&
+                !check_handed(c, it, from, list[j].handed, list[j + 1].start, true, j > i) &&
+                j > i) {
+                (void)check_handed(c, it, from, list[j].start, list[j].handed, !list[i].whole,
+                                   true);
+            }
+        }
+        if (c->diagnostic_count != before) {
+            return;
         }
     }
 }
@@ -2817,9 +3001,15 @@ static ludo_type_id check_argument(checker *c, arguments args, ludo_node_id it, 
     return it == args.receiver ? c->facts[it].type : check_expr(c, it, want);
 }
 
+/* A `!` argument is the caller's place itself, which nothing converts: only a
+   container lent as a view has another type than its parameter (ch3 6.1). */
+static bool same_place(const checker *c, ludo_type_id got, ludo_type_id want) {
+    return got == want || tkind(c, want) == LUDO_TYPE_VIEW || soft(c, got) || soft(c, want);
+}
+
 static ludo_type_id check_args(checker *c, ludo_node_id call, arguments args, callable to) {
     const ludo_type *fn = to.fn;
-    size_t starts[17] = {0};
+    handover list[17] = {{0}};
     size_t count = 0;
     for (ludo_node_id it = first_argument(args); it != 0; it = next_argument(c, args, it)) {
         count++;
@@ -2835,17 +3025,18 @@ static ludo_type_id check_args(checker *c, ludo_node_id call, arguments args, ca
     size_t i = 0;
     for (ludo_node_id it = first_argument(args); it != 0; it = next_argument(c, args, it), i++) {
         ludo_type_id want = fn->params[i];
-        starts[i] = it == args.receiver ? args.start : c->event_count;
+        size_t start = it == args.receiver ? args.start : c->event_count;
+        bool marked = param != 0 ? marked_parameter(c, param) : i == 0 && to.marked;
         ludo_type_id got = check_argument(c, args, it, want);
-        if (!widens(c, got, want) && !assignable(c, got, want)) {
+        if (!widens(c, got, want) &&
+            (!assignable(c, got, want) || (marked && !same_place(c, got, want)))) {
             report(c, it, "bootstrap:check-mismatch", "this argument has the wrong type", it);
         }
-        pass_argument(c, it, want, param != 0 ? marked_parameter(c, param) : i == 0 && to.marked,
-                      i == 0 && carries_view(c, fn->inner));
+        list[i] = pass_to(c, it, want, marked, i == 0 && carries_view(c, fn->inner), start);
         param = param != 0 ? next(c, param) : 0;
     }
-    starts[i] = c->event_count;
-    views_at_call(c, args, starts);
+    list[i].start = c->event_count;
+    views_at_call(c, args, list);
     return fn->inner;
 }
 
@@ -2986,6 +3177,61 @@ static ludo_type_id check_member_call(checker *c, ludo_node_id call, ludo_node_i
                                  .params = child_of_kind(c, member, LUDO_AST_PARAMS)});
 }
 
+/* A value that ends with the call: a view, or the frame's arena (ch3 6.3, 9.7). */
+static bool transient(const checker *c, ludo_type_id type) {
+    ludo_type_id held = tkind(c, type) == LUDO_TYPE_OPTIONAL ? type_at(c, type)->inner : type;
+    return carries_view(c, type) || is_facade(c, held, LUDO_FACADE_SCRATCH);
+}
+
+/* The bound type a value of this signature type would store, or 0. A parameter
+   passed or returned as itself stores nothing. */
+static ludo_type_id stores_transient(const checker *c, ludo_type_id type, ludo_node_id generics,
+                                     const ludo_type_id *bound, bool stored_here) {
+    const ludo_type *t = type_at(c, type);
+    if (t->kind == LUDO_TYPE_PARAM) {
+        size_t index = generic_index(c, generics, t->decl);
+        return stored_here && index != SIZE_MAX && transient(c, bound[index]) ? bound[index] : 0;
+    }
+    if (t->kind == LUDO_TYPE_GROUP) {
+        ludo_type_id found = 0;
+        for (size_t i = 0; i < t->param_count && found == 0; i++) {
+            found = stores_transient(c, t->params[i], generics, bound, stored_here);
+        }
+        return found;
+    }
+    bool wraps = t->kind == LUDO_TYPE_OPTIONAL || t->kind == LUDO_TYPE_FALLIBLE;
+    return wraps || one_inner(t->kind)
+               ? stores_transient(c, t->inner, generics, bound, stored_here || !wraps)
+               : 0;
+}
+
+/* What the type arguments make of the signature. ch3 6.3.3: a generic stores a
+   view where its signature puts the parameter into an array, a container or a
+   `!` parameter. And a `!` argument has its parameter's own type. */
+static bool check_bound_places(checker *c, ludo_node_id call, arguments args, ludo_node_id decl,
+                               ludo_type_id signature, const ludo_type_id *bound) {
+    ludo_node_id generics = child_of_kind(c, decl, LUDO_AST_GENERIC_PARAMS);
+    ludo_node_id parameter = first(c, child_of_kind(c, decl, LUDO_AST_PARAMS));
+    const ludo_type *written = type_at(c, c->facts[decl].type);
+    ludo_type_id kept = stores_transient(c, written->inner, generics, bound, false);
+    size_t i = 0;
+    for (ludo_node_id it = first_argument(args); it != 0; it = next_argument(c, args, it), i++) {
+        bool marked = marked_parameter(c, parameter);
+        kept = kept != 0 ? kept : stores_transient(c, written->params[i], generics, bound, marked);
+        if (marked && !same_place(c, c->facts[it].type, type_at(c, signature)->params[i])) {
+            report(c, it, "bootstrap:check-mismatch", "this argument has the wrong type", it);
+            return false;
+        }
+        parameter = next(c, parameter);
+    }
+    if (kept != 0) {
+        report_type(c, call, "bootstrap:check-stored-view",
+                    "this generic stores its type parameter, and a view is never stored", kept);
+        return false;
+    }
+    return true;
+}
+
 static ludo_type_id check_generic_call(checker *c, ludo_node_id call, arguments args,
                                        ludo_node_id decl) {
     ludo_node_id generics = child_of_kind(c, decl, LUDO_AST_GENERIC_PARAMS);
@@ -3004,23 +3250,24 @@ static ludo_type_id check_generic_call(checker *c, ludo_node_id call, arguments 
         return simple(LUDO_TYPE_INVALID);
     }
     size_t i = 0;
-    size_t starts[17] = {0};
+    handover list[17] = {{0}};
     ludo_node_id parameter = first(c, child_of_kind(c, decl, LUDO_AST_PARAMS));
     bool view_result = carries_view(c, fn->inner);
     for (ludo_node_id it = first_argument(args); it != 0; it = next_argument(c, args, it), i++) {
         ludo_type_id want = type_at(c, c->facts[decl].type)->params[i];
-        starts[i] = it == args.receiver ? args.start : c->event_count;
+        size_t start = it == args.receiver ? args.start : c->event_count;
         ludo_type_id got = check_argument(c, args, it, mentions_param(c, want) ? 0 : want);
         if (mentions_param(c, want) ? !unify(c, want, got, generics, bound)
                                     : !widens(c, got, want) && !assignable(c, got, want)) {
             report(c, it, "bootstrap:check-mismatch", "this argument does not fit the generic", it);
             return simple(LUDO_TYPE_INVALID);
         }
-        pass_argument(c, it, want, marked_parameter(c, parameter), i == 0 && view_result);
+        list[i] =
+            pass_to(c, it, want, marked_parameter(c, parameter), i == 0 && view_result, start);
         parameter = parameter != 0 ? next(c, parameter) : 0;
     }
-    starts[i] = c->event_count;
-    views_at_call(c, args, starts);
+    list[i].start = c->event_count;
+    views_at_call(c, args, list);
     i = 0;
     for (ludo_node_id it = first(c, generics); it != 0; it = next(c, it), i++) {
         if (bound[i] == 0) {
@@ -3049,6 +3296,9 @@ static ludo_type_id check_generic_call(checker *c, ludo_node_id call, arguments 
         }
     }
     ludo_type_id signature = substitute(c, c->facts[decl].type, generics, bound);
+    if (!check_bound_places(c, call, args, decl, signature, bound)) {
+        return simple(LUDO_TYPE_INVALID);
+    }
     c->facts[call].instance = instantiate(c, decl, bound, count, signature);
     return type_at(c, signature)->inner;
 }
@@ -3384,9 +3634,6 @@ static ludo_type_id check_mandated_method(checker *c, ludo_node_id id, const met
             report(c, args.receiver, "bootstrap:check-unmarked-mutation",
                    "this method changes its receiver: write the mark after the root", root);
         }
-        if (move_only(c, type)) {
-            check_lent(c, id, root != 0 ? lookup_local(c, root) : NULL);
-        }
         ludo_type_id params[] = {method_part_type(c, methods[i].takes, type)};
         ludo_type fn = {.kind = LUDO_TYPE_FN,
                         .inner = method_part_type(c, methods[i].returns, type),
@@ -3394,7 +3641,21 @@ static ludo_type_id check_mandated_method(checker *c, ludo_node_id id, const met
                         .param_count = methods[i].takes == PART_NONE ? 0u : 1u};
         c->facts[callee].ref = ref;
         c->facts[callee].index = (uint32_t)i;
-        return check_args(c, id, (arguments){.rest = args.rest}, (callable){.fn = &fn});
+        const local *entry = move_only(c, type) && root != 0 ? lookup_local(c, root) : NULL;
+        check_lent(c, id, entry);
+        ludo_node_id def = entry != NULL ? entry->def : 0;
+        size_t since = c->event_count;
+        ludo_type_id result =
+            check_args(c, id, (arguments){.rest = args.rest}, (callable){.fn = &fn});
+        if (def != 0) {
+            /* A list inside a container is a place there, which an argument
+               may have replaced. */
+            bool inside = kind_of(c, first(c, args.receiver)) != LUDO_AST_IDENT;
+            (void)check_handed(c, args.receiver, (origins){&def, 1, false}, since, c->event_count,
+                               inside, true);
+            record(c, EVENT_LEND, def, root);
+        }
+        return result;
     }
     return pending(c); /* items, insert, view, format, ...: not in the program */
 }
@@ -3564,8 +3825,15 @@ static ludo_type_id check_format(checker *c, ludo_node_id id, ludo_node_id dst) 
         return bytes;
     }
     size_t values = 0;
+    size_t *ends = ludo_arena_alloc(c->arena, child_count(c, id) * sizeof *ends);
+    if (ends == NULL) {
+        c->exhausted = true;
+        return bytes;
+    }
+    ends[0] = c->event_count;
     for (ludo_node_id it = next(c, text); it != 0; it = next(c, it), values++) {
         ludo_type_id type = check_expr(c, it, 0);
+        ends[values + 1] = c->event_count;
         ludo_type_kind kind = tkind(c, type);
         if (!soft(c, type) && !is_numeric(c, type) && kind != LUDO_TYPE_BOOL &&
             kind != LUDO_TYPE_CHAR && kind != LUDO_TYPE_STRING &&
@@ -3573,6 +3841,11 @@ static ludo_type_id check_format(checker *c, ludo_node_id id, ludo_node_id dst) 
             report_type(c, it, "bootstrap:check-format",
                         "a hole takes an integer, a float, a bool, a char or text", type);
         }
+    }
+    check_view_kept(c, dst, ends[0]);
+    size_t k = 1;
+    for (ludo_node_id it = next(c, text); it != 0; it = next(c, it), k++) {
+        check_view_kept(c, it, ends[k]);
     }
     if (holes != values) {
         report(c, id, "bootstrap:check-format",
@@ -3982,8 +4255,10 @@ static ludo_type_id check_index(checker *c, ludo_node_id id) {
         return simple(LUDO_TYPE_INVALID);
     }
     ludo_type_id place = simple(LUDO_TYPE_USIZE);
+    size_t since = c->event_count;
     ludo_type_id got =
         check_expr(c, index, is_range(c, index) ? wrap(c, LUDO_TYPE_RANGE, place) : place);
+    check_view_kept(c, base, since);
     if (soft(c, got)) {
         return got;
     }
@@ -4048,6 +4323,8 @@ static void check_facade_literal(checker *c, ludo_node_id id, ludo_node_id item,
     ludo_facade_type owner = type_at(c, type)->facade;
     ludo_node_id begin = item;
     uint32_t written = 0;
+    ludo_node_id text = 0; /* the one field that holds a view (ch3 6.3.2) */
+    size_t taken = 0;      /* and the event count when it was read */
     for (; item != 0; item = next(c, item)) {
         uint32_t index = 0;
         ludo_type_id field = 0;
@@ -4070,6 +4347,13 @@ static void check_facade_literal(checker *c, ludo_node_id id, ludo_node_id item,
         c->facts[item].index = index;
         c->facts[item].type = field;
         check_item(c, first(c, item), field);
+        if (carries_view(c, field)) {
+            text = first(c, item);
+            taken = c->event_count;
+        }
+    }
+    if (text != 0) {
+        check_view_kept(c, text, taken);
     }
     for (size_t i = 0; i < LUDO_FIELD_COUNT; i++) {
         if ((facade_types[owner].required & ~written & ((uint32_t)1 << i)) != 0) {
@@ -4703,8 +4987,17 @@ static void check_assign(checker *c, ludo_node_id id) {
     }
     if (entry != NULL && carries_view(c, type)) {
         /* ch3 6.3.2: a descriptor's text, replaced. */
-        origins both = unite(c, (origins){entry->origins, entry->origin_count, false},
-                             bound_origins(c, value, type));
+        origins from = bound_origins(c, value, type);
+        for (size_t i = 0; i < from.count && entry->parameter; i++) {
+            if (from.ids[i] != entry->def) {
+                report(c, value, "bootstrap:check-view-escape",
+                       "the caller keeps what is written through a `!` parameter, so a view "
+                       "written there derives from that parameter",
+                       root); /* ch3 7.1.3 */
+                break;
+            }
+        }
+        origins both = unite(c, (origins){entry->origins, entry->origin_count, false}, from);
         entry->origins = both.ids;
         entry->origin_count = both.count;
     }
@@ -4751,6 +5044,21 @@ static void check_returned_view(checker *c, ludo_node_id value, ludo_type_id wan
     }
 }
 
+/* What a `return` moved is gone with the function: the text after it runs only
+   where it did not return. from: the event count before the return. */
+static void forget_moves(checker *c, size_t from) {
+    for (size_t i = 0; i < c->local_count; i++) {
+        if (c->locals[i].dead == DEAD_MOVED && c->locals[i].dead_at > from) {
+            c->locals[i].dead = ALIVE;
+        }
+    }
+    for (size_t e = from; e < c->event_count; e++) {
+        if (c->events[e].kind == EVENT_KILL && c->events[e].why == DEAD_MOVED) {
+            c->events[e].def = 0;
+        }
+    }
+}
+
 /* The values of a `return`, or a body's tail. */
 static void check_returned(checker *c, ludo_node_id id, ludo_node_id value) {
     if (tkind(c, c->result) == LUDO_TYPE_GROUP && next(c, value) == 0 &&
@@ -4777,6 +5085,8 @@ static void check_returned(checker *c, ludo_node_id id, ludo_node_id value) {
         return;
     }
     size_t i = 0;
+    size_t start = c->event_count;
+    size_t ends[16] = {0}; /* a group has no more (resolve_returns) */
     for (ludo_node_id it = value; it != 0; it = next(c, it), i++) {
         ludo_type_id want = grouped ? type_at(c, c->result)->params[i] : return_hint(c);
         ludo_type_id got = check_expr(c, it, want);
@@ -4786,7 +5096,15 @@ static void check_returned(checker *c, ludo_node_id id, ludo_node_id value) {
         }
         check_returned_view(c, it, want);
         consume(c, it, want, true);
+        ends[i] = c->event_count;
     }
+    i = 0;
+    for (ludo_node_id it = value; it != 0; it = next(c, it), i++) {
+        if (ends[i] != 0) {
+            check_view_kept(c, it, ends[i]);
+        }
+    }
+    forget_moves(c, start);
 }
 
 /* ch5 2.2.1: no function encloses the top level. */

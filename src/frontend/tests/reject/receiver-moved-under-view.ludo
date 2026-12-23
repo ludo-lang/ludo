@@ -1,0 +1,12 @@
+-- rejects: ch3 §6.5.1, ch3 §3.1.1
+-- The caller reads the result out of `xs`, which this function gave away.
+-- expect: bootstrap:check-move-out 10:11-10:13 xs
+
+fn see(xs: List[i32]) -> usize
+  xs.len
+end
+
+fn f(xs: List[i32]) -> []i32
+  _ = see(xs)
+  xs[0..<1]
+end

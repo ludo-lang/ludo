@@ -694,6 +694,12 @@ Injection is **by static type** and it does not flatten (§9.5): a `?T` used whe
 `?(?T)` is expected is a present `?T`. The rule is **authored by this chapter**
 — see §19.5, which authors the same rule for a fallible type.
 
+**9.11.1 A `!` argument is not injected.** The callee writes the caller's own
+place, so the argument's type MUST be the parameter's type: an `!?i32` parameter
+does not take a place of type `i32`, which could not hold the `none` written to
+it. The one exception is a container lent as a view (ch3 §6.1). (Authored by repair, spec review —
+[#129](https://github.com/ludo-lang/ludo/issues/129).)
+
 ---
 
 ## 10. Failure: fallible types and error sets

@@ -775,16 +775,57 @@ place. None reverses a clause or moves a budget, so none has an ADR (ADR-0044
 | §6.3 bars a view from a struct field, and ch6 §4.5.3 declares `TextDesc` with one ([#148](https://github.com/ludo-lang/ludo/issues/148)) | §6.3.2 |
 | §9.6 names `OutOfMemory` and neither its shape nor who makes one ([#148](https://github.com/ludo-lang/ludo/issues/148)) | §9.6.3 |
 | §9.7 says a `Scratch` never escapes and does not say what that asks of a `List` it allocated ([#148](https://github.com/ludo-lang/ludo/issues/148)) | §9.7.1 |
+| §3.1.1 lists what moves and not what a wrapper such as `some(l)` does, nor in what order a `return` moves its values ([#129](https://github.com/ludo-lang/ludo/issues/129)) | §3.1.2 |
+| §6.3 names the places a program writes and not the ones a generic makes of its type argument ([#129](https://github.com/ludo-lang/ludo/issues/129)) | §6.3.3 |
+| §3.1.1 reads the first argument of a view-returning call in place, and nothing stopped the callee moving it away ([#129](https://github.com/ludo-lang/ludo/issues/129)) | §6.5.1 |
+| §6.5 checks a returned view, and a view written through a `!` parameter leaves the function too ([#129](https://github.com/ludo-lang/ludo/issues/129)) | §7.1.3 |
+| §7.3 kills a bound view at a call; it did not say that an unbound one beside its container handed on whole dies too ([#129](https://github.com/ludo-lang/ludo/issues/129)) | §7.3.1 |
 
 Open, and left to a ticket: ch1 §3.2 gives a bare literal no type without a
 context and `as` supplies none, while ch2 §2.9.1 casts bare literals (`300 as
 u8`); no clause says what `for x in xs` binds when an element is move-only
-(§3.1 has it neither copied nor moved out of a borrowed list); a type parameter
-may stand for a move-only type, and a generic body is not checked for it; the
+(§3.1 has it neither copied nor moved out of a borrowed list); the
 representation, and so the natural alignment (§8.3.1), of `string`, `List`,
-`Handle` and an `extern` item is fixed nowhere; ch7 §6.3 has no field for the
-second place of a two-place error, so §3.2 and §7.1 name the killing mark and do
-not locate it.
+`Handle` and an `extern` item is fixed nowhere.
+
+**Open, and unsound: a type parameter may stand for a move-only type, and a
+generic body is not checked for it** ([#129](https://github.com/ludo-lang/ludo/issues/129)).
+This program is accepted, and leaves two owners of one list:
+
+```ludo
+fn dup[T](x: T) -> T, T
+  return x, x
+end
+fn f(l: List[i32]) -> List[i32], List[i32]
+  dup(l)
+end
+```
+
+§3.3 infers move-only inside the signature radius and a signature cannot say it of
+`T`, so no repair in place decides it. Three rules would: a generic body treats
+every `T` as move-only, which refuses `first[T](xs: []T) -> ?T`; the signature
+carries a marker for a `T` that copies, which is grammar; or the body is checked
+again for each instance, which reverses ch2 §5.2. Each is a decision and needs an ADR.
+
+**Open, and unsound: a function type has no mark** ([#129](https://github.com/ludo-lang/ludo/issues/129)).
+Ch1 §9.6 parses `fn(![]i32)` and ch2 §12.1 makes it the type `fn([]i32)`, so a
+function with a `!` parameter is called through its value without one, and writes
+through a view that was lent to be read:
+
+```ludo
+fn zero(xs: ![]i32)
+  xs![0] = 0
+end
+fn f(xs: []i32)
+  g := zero
+  g(xs)
+end
+```
+
+Two rules would close it: a function type records which parameters are marked,
+which gives ch2 §12.3 the conversion question it says does not arise; or a function
+with a `!` parameter has no value, which takes such functions from every
+higher-order call. Each is a decision and needs an ADR.
 
 Opened by §9.7.1 ([#148](https://github.com/ludo-lang/ludo/issues/148)), and left to a ticket: two containers from one `Scratch`
 cannot be alive together, because the second `scratch!` kills the first.

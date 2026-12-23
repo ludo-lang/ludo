@@ -128,6 +128,16 @@ same reason a container is never a fill arm's value (§5.10.5): the arm copies.
 Assigning the whole binding again makes it usable again. (Authored by repair,
 Band 3 — [#145](https://github.com/ludo-lang/ludo/issues/145).)
 
+**3.1.2 A wrapped value moves as itself, and a `return` moves its values in
+order.** What `some(…)` holds, either side of an `or`, the operand and the tail
+of a `rescue`, and each value of a group is read out of its place as if it stood
+alone. So `some(l)` moves `l` and obeys every rule about `l`: §3.1.1's borrowed
+places, §3.2, §7.1's kill and §9.7.1. `return l, l` is a compile error at the
+second `l`, and so is `return l, l.len`; `return l.len, l` reads and then moves.
+What a `return` moved is gone with the function, so text after a `return` in a
+branch still has it. (Authored by repair, spec review —
+[#129](https://github.com/ludo-lang/ludo/issues/129).)
+
 **3.2** **Use of a moved-from binding is a compile error naming the binding and
 the move site.** The check is shallow — *was it moved?* — and is **not lifetime
 tracking**; it is the same shape as must-use (§15.3). (#15 Q14.)
@@ -285,6 +295,16 @@ or a `persist` may not, and it dies when its text does (§7). No program can
 declare another. (Authored by repair, Band 6 —
 [#148](https://github.com/ludo-lang/ludo/issues/148).)
 
+**6.3.3 A generic does not store a view that its type argument brought.** Where a
+type parameter stands for a view, a type that holds one (§6.3.2) or `Scratch`
+(§9.7), the signature MUST name that parameter only as a value of its own: `T`
+or `?T`, as a parameter, a result or a value of a group. An array, a `List` or
+another container of `T`, and a `!` parameter of a type that mentions `T`, are
+places that would keep it, and the call is a compile error that names the bound
+type. `id[T](x: T) -> T` takes a view; `boxed[T](x: T) -> [2]T` does not. The
+rule reads the signature and never the body (§6.6). (Authored by repair, spec review —
+[#129](https://github.com/ludo-lang/ludo/issues/129).)
+
 **6.4** **A local binding is a legal view position.** #15 Q10's *"parameter
 position only"* means not-stored and not-escaping; it is not a ban on binding a
 view to a local. (ADR-0047 §2.)
@@ -293,6 +313,12 @@ view to a local. (ADR-0047 §2.)
 is derived from the call's receiver, or from the runner's constant blob.** A
 function with no receiver to derive from MUST NOT return a view, and doing so is
 a compile error. (ADR-0047 §1.)
+
+**6.5.1 A function whose result carries a view borrows its first parameter.** The
+caller reads the result out of that argument, which §3.1.1 leaves where it is, so
+moving the parameter away in the body is a compile error, as it is for a `!`
+parameter. (Authored by repair, spec review —
+[#129](https://github.com/ludo-lang/ludo/issues/129).)
 
 **6.6** Both sources in §6.5 are visible in the callee's own body, so **the rule
 is checked, not asserted**, and the check requires no whole-program view.
@@ -352,7 +378,7 @@ mark that killed it. (ADR-0047 §3.)
 ```ludo
 v := xs.items()
 xs!.push(e)                 -- the mark kills v
-$.print(v[0])               -- error: v was invalidated by `xs!` above
+$.print(v)                  -- error: v was invalidated by `xs!` above
 ```
 
 **7.1.1** **Replacing the origin kills its views too.** `xs = ...` on a local
@@ -364,6 +390,14 @@ the assignment. (Authored by repair, Band 3 —
 **7.1.2** **A view dies when its origin's block ends.** A view assigned to a
 name declared outside that block is dead after it. (Authored by repair, Band 3
 — [#145](https://github.com/ludo-lang/ludo/issues/145).)
+
+**7.1.3 A view written through a `!` parameter derives from that parameter, or
+from the constant blob.** The caller keeps what is written there, and the callee's
+signature says nothing of where it came from, so any other origin is a compile
+error at the write: a local, whose block ends (§7.1.2), and another parameter
+alike. It is §6.5's rule for the other way out of a function. A parameter of type
+`!?[]T` or `!$.graphics.TextDesc` is such a place. (Authored by repair, spec review —
+[#129](https://github.com/ludo-lang/ludo/issues/129).)
 
 **7.2** **The check is flow-insensitive and spans the function body.** A view is
 dead from the first `!`-use or move of its origin that appears later in the
@@ -390,6 +424,20 @@ The same reading serves §3.2's *was it moved?*. (Authored by repair, Band 3 —
 **7.3** **The kill fires at a call site too**, where the place is handed to a
 function as a `!` operand: `helper(xs!, v)` invalidates `v` at that call.
 (ADR-0047 §3.)
+
+**7.3.1 A container handed on whole is handed on for the whole expression.** The
+callee runs after every argument, so the order of the arguments does not save a
+view. A container is handed on whole by a `!` argument whose parameter is move-only
+(§3.3), by a mutating method of a container, and by a move. In the call that
+receives it, no other argument may be a view of that container or a `!` place
+inside it: `g(l[0..<1], l!)` is a compile error where `g` takes a `!List`, and so
+is `g(l!, l!)`. A view that is waiting while the rest of its expression is
+evaluated dies the same way: the argument before a nested call that hands its
+container on, the operand of an index, a value of a descriptor literal, of
+`format` or of a `return` group. **A `!` argument whose parameter is a view is not
+handed on whole**: it can replace elements and not storage, so
+`h(a[0..<1], a!)` with `![]i32` stays legal, as §7.4 and §7.7 say. (Authored by repair, spec review —
+[#129](https://github.com/ludo-lang/ludo/issues/129).)
 
 **7.4** **There is no exclusivity rule between views.** Any number of views of
 one place MAY co-exist, readable or writable; only `!` or a move on the
@@ -422,7 +470,7 @@ Band 3 — [#145](https://github.com/ludo-lang/ludo/issues/145).)
 place derives from it, and the same mark kills it.** (ADR-0047 §4.)
 
 ```ludo
-l := List.from(scratch, ...)
+l := List.from(scratch!, ...)
 scratch!.reset()
 l!.push(e)                  -- error: l derives from scratch, killed above
 ```

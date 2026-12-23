@@ -1,0 +1,8 @@
+-- rejects: ch3 §7.1.3, ch3 §2.4
+-- `b` ends with this call, and the caller would still hold the view.
+-- expect: bootstrap:check-view-escape 7:11-7:19 seen
+
+fn f(seen: !?[]u8)
+  b: [2]u8 = { 1, 2 }
+  seen! = b[0..<1]
+end
