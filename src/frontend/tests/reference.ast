@@ -926,14 +926,16 @@ module
           member graphics
             root
   persist tick
-    named-type
-      ident u64
+    mutable-type
+      named-type
+        ident u64
     literal 0
   persist name
-    named-type
-      ident TextBuf
-      generic-args
-        literal 32
+    mutable-type
+      named-type
+        ident TextBuf
+        generic-args
+          literal 32
     aggregate
   persist field
     mutable-type

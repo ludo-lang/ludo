@@ -761,6 +761,7 @@ place. None reverses a clause or moves a budget, so none has an ADR (ADR-0044
 | Hole | Repair |
 |---|---|
 | §3.1 says a container moves on assignment; no clause said which other reads move, what a partial move leaves, or whether a borrowed place can be moved out of | §3.1.1 |
+| §3.1.1 named two borrowed places and not a `persist`, which every frame borrows ([#147](https://github.com/ludo-lang/ludo/issues/147)) | §3.1.1 |
 | §6.3 bans a view in a field and named no sum type's payload, which stores one just as long | §6.3.1 |
 | §6.11 gave a slice no failure condition | §6.11.1 |
 | §7.1 names a mark and a move; a whole assignment needs neither (ch2 §12.2.1) and destroys the origin all the same | §7.1.1 |

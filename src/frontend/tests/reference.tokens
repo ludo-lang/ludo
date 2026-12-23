@@ -1422,6 +1422,7 @@ ident crisp
 persist
 ident tick
 :
+!
 ident u64
 =
 int 0
@@ -1435,6 +1436,7 @@ comment -- exhibited by `Field` above.
 persist
 ident name
 :
+!
 ident TextBuf
 [
 int 32

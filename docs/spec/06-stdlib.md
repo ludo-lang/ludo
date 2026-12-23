@@ -1320,6 +1320,13 @@ extern storage save2
 **8.2** **Slot names are fixed at compile time.** There is **no runtime key
 construction, no path, no directory and no string lookup**. (ADR-0026 §3.)
 
+**8.2.1** **Only the entry file declares a slot.** A slot is mutable state that
+outlives the program, so chapter 5 §4.2.1's rule for `persist` is its rule too,
+and chapter 5 §8.2's licence for assets, which are immutable content, is not. An
+`extern storage` in an imported module is a **compile error**; a library takes
+the slot as a parameter. (Authored by repair, Band 5 —
+[#147](https://github.com/ludo-lang/ludo/issues/147).)
+
 **8.3** A program declares as many slots as it wants. (ADR-0026 §3.)
 
 **8.4**
@@ -1622,7 +1629,7 @@ which is what a reader needs.
 
 ## 12. The reserved root, enumerated
 
-**12.1** This section discharges §0.7. The reserved root holds names of **four
+**12.1** This section discharges §0.7. The reserved root holds names of **five
 kinds**, and this section is the list:
 
 1. the **five facade modules** — `$.graphics`, `$.audio`, `$.input`, `$.video`,
@@ -1630,7 +1637,8 @@ kinds**, and this section is the list:
 2. the **blessed math constructors** — §3.5's positional constructors, including
    §12.3's integer widths;
 3. the **blessed types**, which are root names under §12.4;
-4. the **two bug-declaring calls**, `$.assert` and `$.panic` (§12.2).
+4. the **two bug-declaring calls**, `$.assert` and `$.panic` (§12.2);
+5. the **output call**, `$.print` (§12.6).
 
 Nothing else is in the root. A future addition is a #24 delta against chapter 8
 §9.3 and obeys §1.1's naming rules like every name above.
@@ -1761,3 +1769,30 @@ direction and closed. *Agent-friendliness*: #4 measures naming things that do no
 exist as the largest agent failure class, and `ivec2` and `$.assert` are the two
 names an agent is most likely to reach for from prior corpora — both now resolve
 to what the agent expects.
+
+### 12.6 `$.print`
+
+**12.6.1** The signature is:
+
+```
+$.print(text: []u8)
+```
+
+It writes the bytes of `text` and then one line end to the **program's output**.
+A string literal is an argument like any other `[]u8` (ch2 §17.2). ADR-0013 §7
+and ADR-0033 §9 both name the call, and no clause gave it a signature. (Authored by repair, Band 5 —
+[#147](https://github.com/ludo-lang/ludo/issues/147).)
+
+**12.6.2 Where the output goes is the runner's**: standard output for a process,
+the console for a browser (ch5 §1.7). The program cannot choose it or read it
+back, and a write the host loses is not reported to the program, so the call
+returns nothing and has no error to handle. (Authored by repair, Band 5 —
+[#147](https://github.com/ludo-lang/ludo/issues/147).)
+
+**12.6.3 It prints text and nothing else.** A number is written into a buffer
+with `format` (ch2 §17.5) and the view is printed. A `$.print` that took any
+value would be a second formatter with its own rules for every type. (Authored by repair, Band 5 —
+[#147](https://github.com/ludo-lang/ludo/issues/147).)
+
+**12.6.4** It costs `+1` root name and no grammar delta (ch8 §9.3.1.2). (Authored by repair, Band 5 —
+[#147](https://github.com/ludo-lang/ludo/issues/147).)

@@ -478,7 +478,7 @@ $.print("reference program")
 -- would make every fit guarantee conditional (ch5 §9.3, §9.4).
 $.graphics.set_canvas($.graphics.Style.crisp)
 
-persist tick: u64 = 0
+persist tick: !u64 = 0
 
 -- The line ADR-0045 §8 wrote as `persist name: TextBuf[32]`, with the
 -- initialiser chapter 5 §4.3.1 requires. `= {}` is complete because the
@@ -487,7 +487,7 @@ persist tick: u64 = 0
 -- (ch2 §9.6). §17.6 spells that `bytes` default `{ [_] = 0 }`, and a
 -- user-declared type writes its own the same way -- ch3 §5.10.1, issue #116,
 -- exhibited by `Field` above.
-persist name: TextBuf[32] = {}
+persist name: !TextBuf[32] = {}
 
 -- A `persist` declaration holds a plain value with no pointer in it, so it
 -- survives a reload by the same rule a bare `[N]u8` does (ch3 §8.2, ADR-0042

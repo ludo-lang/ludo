@@ -120,7 +120,10 @@ of a call that returns a view is read where it is, because the view derives
 from it (§6.5). **Moving a part moves the whole**: `xs := bag.items` leaves
 `bag` moved from, because no clause gives a half-moved struct a meaning. **Only
 an owner moves out**: moving a container out of a `!` parameter, or through a
-view, is a compile error, because the caller still names that place. For the
+view, is a compile error, because the caller still names that place. So is
+moving one out of a `persist`, marked or not: the next frame still names it, and
+nothing would be there (ch5 §4.1.1;
+[#147](https://github.com/ludo-lang/ludo/issues/147)). For the
 same reason a container is never a fill arm's value (§5.10.5): the arm copies.
 Assigning the whole binding again makes it usable again. (Authored by repair,
 Band 3 — [#145](https://github.com/ludo-lang/ludo/issues/145).)
