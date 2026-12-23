@@ -283,6 +283,12 @@ typedef struct {
     size_t image_count;
     const ludo_storage_binding *storage_slots;
     size_t storage_slot_count;
+
+    /* Which of the program's allocating calls finds no memory, counted from 1 in
+       the order they run; 0, a real host's answer, is none of them. Every such
+       call may fail, whatever was reserved (ch3 11.6), and a test has no other
+       way to see one that does. Only that call fails. */
+    size_t failing_allocation;
 } ludo_host_constants;
 
 /* ---------------------------------------------------------------------- */

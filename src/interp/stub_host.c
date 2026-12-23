@@ -261,6 +261,7 @@ void ludo_stub_constants(ludo_host_constants *constants) {
     constants->debug_image = 2u;
     constants->screen = 3u;
     constants->sample_rate = 48000;
+    constants->failing_allocation = 0u; /* every one has memory */
 
     /* The caller's, from the program's declarations. */
     constants->images = NULL;

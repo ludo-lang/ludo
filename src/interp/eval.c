@@ -51,6 +51,7 @@ struct ludo_interp {
     ludo_node_id fault_node;
     ludo_node_id fault_message;
     frame top;            /* the entry file's top-level bindings, kept for the frame (ch5 2.6) */
+    size_t allocations;   /* the program's allocating calls so far (ch3 11.6) */
     ludo_node_id persist; /* the persist whose initialiser is running, or 0 */
     const ludo_frame_input *input; /* this turn's latch (ch6 6.8.1); NULL outside a frame */
 };
@@ -1004,6 +1005,11 @@ static bool grow(ludo_interp *in, ludo_value *list, uint64_t more) {
     return true;
 }
 
+/* Whether the host has memory for the allocating call that starts here. */
+static bool granted(ludo_interp *in) {
+    return ++in->allocations != in->constants->failing_allocation;
+}
+
 /* ch3 11.6, 11.7, 11.13. swap_remove takes an index and faults outside the
    list; truncate takes a bound, and one past the end cuts nothing; push and
    reserve allocate, so a failure is a value. */
@@ -1026,7 +1032,7 @@ static flow eval_list_method(ludo_interp *in, frame *f, ludo_node_id id, ludo_va
     }
     *out = unit();
     if (method == LUDO_LIST_PUSH || method == LUDO_LIST_RESERVE) {
-        bool fits = grow(in, list, method == LUDO_LIST_PUSH ? 1 : value.as.bits);
+        bool fits = granted(in) && grow(in, list, method == LUDO_LIST_PUSH ? 1 : value.as.bits);
         if (fits && method == LUDO_LIST_PUSH) {
             list->items[list->count++] = value;
         }
@@ -1066,8 +1072,9 @@ static flow eval_list_from(ludo_interp *in, frame *f, ludo_node_id id, ludo_valu
     for (ludo_node_id it = first(in, literal); it != 0; it = next(in, it)) {
         count++;
     }
-    ludo_value *made = items(in, count);
-    if (count != 0 && made == NULL) {
+    bool fits = granted(in);
+    ludo_value *made = fits ? items(in, count) : NULL;
+    if (!fits || (count != 0 && made == NULL)) {
         if (fallible) {
             return outcome(in, in->facts[id].type, true, unit(), out);
         }

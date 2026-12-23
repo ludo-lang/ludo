@@ -16,6 +16,10 @@ static void check_constants(void) {
        the program's and which the caller supplies (#134). */
     ludo_stub_constants(&constants);
     LUDO_CHECK(ludo_constants_check(&constants) == LUDO_HOST_OK);
+    /* It leaves nothing of what was there: a caller need not clear it first. */
+    constants.failing_allocation = 1u;
+    ludo_stub_constants(&constants);
+    LUDO_CHECK(constants.failing_allocation == 0u);
     constants.images = images;
     constants.image_count = 1u;
     constants.storage_slots = slots;
@@ -1927,25 +1931,8 @@ static void check_top_level_reached(const ludo_checked_program *checked, const b
     LUDO_CHECK(seen == 10);
 }
 
-/* The frame body (#148): every node of it ran but what an allocation that fails
-   leads to. That is not a host's answer, so no table reaches it, and the
-   reference program's lists are too short to run out. */
-typedef struct frame_gaps {
-    const ludo_ast *ast;
-    size_t tails; /* the lone `return` of a `rescue return` */
-    size_t others;
-} frame_gaps;
-
-static void count_region(void *context, ludo_node_id id, size_t unreached) {
-    frame_gaps *gaps = context;
-    if (gaps->ast->nodes[id].kind == LUDO_AST_RETURN && unreached == 1) {
-        gaps->tails++;
-    } else {
-        gaps->others++;
-        print_region((void *)gaps->ast, id, unreached);
-    }
-}
-
+/* The frame body (#148): every node of it ran, once an allocation has failed at
+   each call that allocates (run_failing). */
 static void check_frame_reached(const ludo_checked_program *checked, const bool *executed,
                                 const ludo_coverage_exempt *exempt, ludo_node_id *stack) {
     const ludo_ast *ast = &checked->file->ast;
@@ -1955,14 +1942,63 @@ static void check_frame_reached(const ludo_checked_program *checked, const bool 
         if (ast->nodes[it].kind != LUDO_AST_FRAME) {
             continue;
         }
-        frame_gaps gaps = {.ast = ast};
         frames++;
         LUDO_CHECK(checked->facts[it].state == LUDO_CHECK_CHECKED);
-        LUDO_CHECK(ludo_coverage_unreached(ast, executed, exempt, it, stack, count_region, &gaps) ==
-                   6);
-        LUDO_CHECK(gaps.tails == 6 && gaps.others == 0);
+        LUDO_CHECK(ludo_coverage_unreached(ast, executed, exempt, it, stack, print_region,
+                                           (void *)ast) == 0);
     }
     LUDO_CHECK(frames == 1);
+}
+
+/* The reference program, with no memory for its nth allocating call: each of
+   the persists first, then the two pushes every turn makes, then what the 60th
+   turn adds. A failure in a persist is a fault that names it (ch5 4.6.1); in the
+   frame it is a value, whose `rescue return` ends that turn alone. */
+static void run_failing(const ludo_checked_program *checked, ludo_host_constants constants,
+                        bool *executed) {
+    enum { PERSISTS = 3, EACH_TURN = 2, LATE = PERSISTS + 60 * EACH_TURN };
+    static const struct {
+        size_t nth;
+        const char *persist;
+        size_t turn;  /* the turn it ends */
+        size_t marks; /* and what that turn had drawn into: every push but the failed */
+        size_t trail;
+    } cases[] = {
+        {1, "trail", 0, 0, 0},         {2, "rocks", 0, 0, 0},         {3, "marks", 0, 0, 0},
+        {PERSISTS + 1, NULL, 1, 0, 1}, {PERSISTS + 2, NULL, 1, 1, 1}, {LATE + 1, NULL, 60, 2, 1},
+        {LATE + 2, NULL, 60, 2, 1},    {LATE + 3, NULL, 60, 2, 2},    {LATE + 4, NULL, 60, 2, 3},
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        ludo_stub_state state;
+        ludo_host host;
+        ludo_interp *in = NULL;
+        ludo_stub_host(&state, &host, &ludo_stub_answers_quiet);
+        constants.failing_allocation = cases[i].nth;
+        ludo_interp_status status = ludo_interp_create(checked, &host, &constants, &in);
+        if (in != NULL && cases[i].persist != NULL) {
+            const char *name = cases[i].persist;
+            LUDO_CHECK(status == LUDO_INTERP_FAULT);
+            LUDO_CHECK(ludo_interp_fault(in) == LUDO_FAULT_ALLOCATION);
+            LUDO_CHECK(ludo_interp_fault_node(in) ==
+                       ludo_checked_lookup(checked, name, strlen(name)));
+        } else if (in != NULL) {
+            const ludo_value *marks = persist_place(in, "marks");
+            const ludo_value *trail = persist_place(in, "trail");
+            for (size_t turn = 1; turn <= cases[i].turn + 1; turn++) {
+                LUDO_CHECK(ludo_interp_frame(in, ludo_stub_frame(&state)) == LUDO_INTERP_OK);
+                ludo_stub_next_frame(&state);
+                bool failed = turn == cases[i].turn;
+                LUDO_CHECK(marks->count == (failed ? cases[i].marks : 2));
+                LUDO_CHECK(!failed || trail->count == cases[i].trail);
+            }
+        }
+        LUDO_CHECK(in != NULL);
+        const bool *bits = in != NULL ? ludo_interp_executed(in) : executed;
+        for (size_t n = 0; n < checked->ast.count; n++) {
+            executed[n] = executed[n] || bits[n];
+        }
+        ludo_interp_destroy(in);
+    }
 }
 
 static void check_bands(void) {
@@ -2065,6 +2101,9 @@ static void check_bands(void) {
         }
         ludo_interp_destroy(in);
         run_band6(checked, t, &constants);
+        if (t == 0) {
+            run_failing(checked, constants, union_bits);
+        }
     }
 
     ludo_coverage_exempt exempt;

@@ -150,7 +150,10 @@ file, so the band tests and the report cannot disagree about what counts.
 The frame runs since [#148](https://github.com/ludo-lang/ludo/issues/148), which is why
 there are 121 of them: the program spawns and saves on whole seconds. What stays listed is
 true. The program calls none of its band 1 to 3 functions from the frame, and six
-`rescue return` tails follow an allocation, which no host answer can make fail.
+`rescue return` tails follow an allocating call, which no stub table makes fail. The
+tests do: `failing_allocation` in the host's constants names the one call that finds no
+memory, and with it `test_interp` runs every node of the frame, and the fault of a
+`persist` that cannot be allocated (ch5 §4.6.1).
 
 ## The frontend's API is a session, and the AST crosses as concrete structs
 
