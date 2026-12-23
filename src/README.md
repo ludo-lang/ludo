@@ -437,8 +437,8 @@ runner.
   own place in it. A fault leaves the interpreter readable and the program stopped.
 - **`ludo_interp_global` lends a `persist` as a place.** That is how a test passes one to a
   function between two frames and sees it survive, with no frame body to run.
-- **A call under `$.` is a row.** `facade_calls` in `check.c` holds each call's path and
-  signature, and `facade_enums` each closed enum's variants. The callee's fact carries a
+- **A call under `$.` is a row.** `ludo_facade_calls` in `facades.c` holds each call's path
+  and signature, and `ludo_facade_types` each closed enum's variants. The callee's fact carries a
   `ludo_facade_call`, and `eval_facade` has one case per value. The host gained one entry
   point, `print`; `set_canvas` has none, because the driver reads the style with
   `ludo_program_style` before the program runs.
@@ -459,7 +459,7 @@ storage slot is the entry file's (ch6 §8.2.1), and what `$.print` takes (ch6 §
 - **The frame is checked as a body that runs again** (ch5 §2.6.1), with the machinery loops
   already had: a view that dies at the end of one turn is dead at the top of the next. A
   top-level binding is a constant in it.
-- **The five facades are rows, as band 5's two calls were.** `check.c` has a table each for
+- **The five facades are rows, as band 5's two calls were.** `facades.c` has a table each for
   their types, descriptor fields, constant values and calls; `eval_facade` turns a call into
   one host entry point, with every default filled in. The evaluator decides nothing a host
   should: colours, angles and units cross as the program wrote them.

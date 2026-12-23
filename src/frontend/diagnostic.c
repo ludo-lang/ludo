@@ -32,32 +32,6 @@ static void number(json_writer *writer, size_t value) {
     }
 }
 
-uint32_t ludo_utf8_decode(const uint8_t *bytes, size_t length, size_t *at) {
-    static const uint32_t replacement = 0xFFFDu;
-    uint8_t lead = bytes[(*at)++];
-    if (lead < 0x80u) {
-        return lead;
-    }
-    if (lead < 0xC2u || lead > 0xF4u) {
-        return replacement;
-    }
-    unsigned rest = lead < 0xE0u ? 1 : lead < 0xF0u ? 2 : 3;
-    uint32_t scalar = lead & (0x3Fu >> rest);
-    /* The first continuation byte is narrowed where an overlong form, a
-       surrogate or a value past U+10FFFF would start. */
-    uint8_t low = lead == 0xE0u ? 0xA0u : lead == 0xF0u ? 0x90u : 0x80u;
-    uint8_t high = lead == 0xEDu ? 0x9Fu : lead == 0xF4u ? 0x8Fu : 0xBFu;
-    for (unsigned i = 0; i < rest; i++) {
-        if (*at >= length || bytes[*at] < low || bytes[*at] > high) {
-            return replacement;
-        }
-        scalar = (scalar << 6u) | (bytes[(*at)++] & 0x3Fu);
-        low = 0x80u;
-        high = 0xBFu;
-    }
-    return scalar;
-}
-
 /* The source may hold anything, and a message may quote it: JSON is UTF-8. */
 static void quoted(json_writer *writer, const char *value) {
     static const char hex[] = "0123456789abcdef";

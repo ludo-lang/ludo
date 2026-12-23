@@ -10,11 +10,11 @@
    A construct no band covers yields LUDO_TYPE_PENDING. PENDING satisfies every
    check silently and marks its declaration PENDING, so an error here is always
    about a construct this checker claims to understand. */
+#include "facades.h"
 #include "session.h"
 
 #include <math.h>
 #include <stdint.h>
-#include <stdlib.h>
 #include <string.h>
 
 /* Why a local can no longer be read (ch3 3.2, 7.1). */
@@ -1247,148 +1247,20 @@ static ludo_type_id resolve_applied(checker *c, ludo_node_id head, ludo_node_id 
     return soft(c, inner) ? inner : wrap(c, list ? LUDO_TYPE_LIST : LUDO_TYPE_HANDLE, inner);
 }
 
-/* ---- The root (ch6) --------------------------------------------------------
-   What is under `$.` is four tables: the types and the fields of its structs,
-   here; the constants, beside check_facade_value; and the calls, beside
-   check_facade_call. A name in none of them is not built yet, so what adds one
-   adds a row. */
-
-/* A type a facade's signature names: a fixed kind, a FACADE or DISTINCT whose
-   `of` is a ludo_facade_type, an EXTERN whose `of` is its class, a FALLIBLE
-   that yields nothing or the error set `of`, or a kind over the fixed `of`. */
-typedef struct signature_type {
-    ludo_type_kind kind;
-    uint32_t of;
-} signature_type;
-
-#define FIELD_BIT(name) ((uint32_t)1 << (LUDO_FIELD_##name))
-#define BOX_BITS (FIELD_BIT(POSITION) | FIELD_BIT(SIZE))
-
-static const struct {
-    const char *module; /* NULL in the prelude, "" in the root itself */
-    const char *name;
-    const char *variants[13]; /* in the order of the host's enum (ludo_interp.h) */
-    uint32_t required;        /* a struct's fields: those a literal writes, */
-    uint32_t defaulted;       /* and those it may leave out */
-    ludo_type_kind base;      /* a quantity's (ch6 3.7.1) */
-    bool open;                /* the spec gives it more fields than are built */
-} facade_types[LUDO_FACADE_TYPE_COUNT] = {
-    /* ch6 4.2.2 */
-    [LUDO_FACADE_STYLE] = {.module = "graphics", .name = "Style", .variants = {"crisp", "smooth"}},
-    /* ch6 4.4.8 */
-    [LUDO_FACADE_BLEND] = {.module = "graphics",
-                           .name = "Blend",
-                           .variants = {"alpha", "additive", "multiply"}},
-    /* ch6 6.3 */
-    [LUDO_FACADE_SIDE] = {.module = "input", .name = "Side", .variants = {"left", "right"}},
-    /* ch6 6.2.1 */
-    [LUDO_FACADE_BUTTON] = {.module = "input",
-                            .name = "Button",
-                            .variants = {"one", "two", "three", "four", "five", "six", "seven",
-                                         "eight", "nine", "ten", "eleven", "twelve"}},
-    /* ch6 5.4.3 */
-    [LUDO_FACADE_WAVEFORM] = {.module = "audio",
-                              .name = "Waveform",
-                              .variants = {"sine", "square", "triangle", "saw", "noise"}},
-    /* ch6 8.4.1, ch3 9.6.1; a refused write is variant 0 (interp/) */
-    [LUDO_FACADE_WRITE_ERROR] = {.module = "storage",
-                                 .name = "WriteError",
-                                 .variants = {"oversize", "OutOfMemory"}},
-    /* ch3 9.6.3: one value, which only an allocating call makes. No program
-       spells it, so the name here is never read. */
-    [LUDO_FACADE_OUT_OF_MEMORY] = {.name = "OutOfMemory", .variants = {"OutOfMemory"}},
-    /* ch6 4.8.3, 4.5.3 */
-    [LUDO_FACADE_RECT] = {.module = "graphics", .name = "Rect", .required = BOX_BITS},
-    [LUDO_FACADE_RECT_DESC] = {.module = "graphics",
-                               .name = "RectDesc",
-                               .required = BOX_BITS | FIELD_BIT(PAINT),
-                               .defaulted = FIELD_BIT(BLEND)},
-    [LUDO_FACADE_RECT_STROKE_DESC] = {.module = "graphics",
-                                      .name = "RectStrokeDesc",
-                                      .required =
-                                          BOX_BITS | FIELD_BIT(THICKNESS) | FIELD_BIT(PAINT),
-                                      .defaulted = FIELD_BIT(BLEND)},
-    [LUDO_FACADE_ELLIPSE_DESC] = {.module = "graphics",
-                                  .name = "EllipseDesc",
-                                  .required = BOX_BITS | FIELD_BIT(PAINT),
-                                  .defaulted = FIELD_BIT(BLEND)},
-    /* ch6 4.7.1, 4.7.3, 4.5.8 */
-    [LUDO_FACADE_SPRITE_DESC] = {.module = "graphics",
-                                 .name = "SpriteDesc",
-                                 .required = BOX_BITS | FIELD_BIT(IMAGE),
-                                 .defaulted = FIELD_BIT(ANCHOR) | FIELD_BIT(ROTATION_ANCHOR) |
-                                              FIELD_BIT(ANGLE) | FIELD_BIT(FLIP_HORIZONTAL) |
-                                              FIELD_BIT(FLIP_VERTICAL) | FIELD_BIT(PAINT) |
-                                              FIELD_BIT(BLEND)},
-    [LUDO_FACADE_TEXT_DESC] = {.module = "graphics",
-                               .name = "TextDesc",
-                               .required = FIELD_BIT(TEXT) | FIELD_BIT(FONT) |
-                                           FIELD_BIT(FONT_SIZE) | FIELD_BIT(POSITION) |
-                                           FIELD_BIT(ANCHOR) | FIELD_BIT(PAINT),
-                               .defaulted = FIELD_BIT(BLEND)},
-    [LUDO_FACADE_TEXT_METRICS] = {.module = "graphics",
-                                  .name = "TextMetrics",
-                                  .required = FIELD_BIT(ADVANCE) | FIELD_BIT(BOUNDS)},
-    /* ch6 5.2.8 */
-    [LUDO_FACADE_VOICE_DESC] = {.module = "audio",
-                                .name = "VoiceDesc",
-                                .required = FIELD_BIT(WAVEFORM) | FIELD_BIT(FREQUENCY) |
-                                            FIELD_BIT(AMPLITUDE) | FIELD_BIT(PAN),
-                                .open = true},
-    [LUDO_FACADE_VOICE_PATCH] = {.module = "audio",
-                                 .name = "VoicePatch",
-                                 .defaulted =
-                                     FIELD_BIT(FREQUENCY) | FIELD_BIT(AMPLITUDE) | FIELD_BIT(PAN),
-                                 .open = true},
-    [LUDO_FACADE_PAINT] = {.module = "graphics", .name = "Paint"}, /* ch6 4.3.1 */
-    [LUDO_FACADE_COLOR] = {.module = "", .name = "Color"},         /* ch6 12.4.1 */
-    [LUDO_FACADE_VOICE] = {.module = "audio", .name = "Voice"},    /* ch6 5.2.2 */
-    [LUDO_FACADE_SCRATCH] = {.name = "Scratch"},                   /* ch3 9.11 */
-    /* ch6 3.7.1 */
-    [LUDO_FACADE_RADIANS] = {.module = "", .name = "Radians", .base = LUDO_TYPE_F32},
-    [LUDO_FACADE_SECONDS] = {.module = "", .name = "Seconds", .base = LUDO_TYPE_F64},
-    [LUDO_FACADE_SAMPLE_FRAMES] = {.module = "", .name = "SampleFrames", .base = LUDO_TYPE_U64},
-};
-
-/* A VoicePatch's fields are these, each made optional (ch6 5.2.5). */
-static const struct {
-    const char *name;
-    signature_type type;
-} facade_fields[LUDO_FIELD_COUNT] = {
-    [LUDO_FIELD_POSITION] = {"position", {LUDO_TYPE_VEC2, 0}},
-    [LUDO_FIELD_SIZE] = {"size", {LUDO_TYPE_VEC2, 0}},
-    [LUDO_FIELD_THICKNESS] = {"thickness", {LUDO_TYPE_F32, 0}},
-    [LUDO_FIELD_PAINT] = {"paint", {LUDO_TYPE_FACADE, LUDO_FACADE_PAINT}},
-    [LUDO_FIELD_BLEND] = {"blend", {LUDO_TYPE_FACADE, LUDO_FACADE_BLEND}},
-    [LUDO_FIELD_IMAGE] = {"image", {LUDO_TYPE_EXTERN, LUDO_EXTERN_IMAGE}},
-    [LUDO_FIELD_ANCHOR] = {"anchor", {LUDO_TYPE_VEC2, 0}},
-    [LUDO_FIELD_ROTATION_ANCHOR] = {"rotation_anchor", {LUDO_TYPE_VEC2, 0}},
-    [LUDO_FIELD_ANGLE] = {"angle", {LUDO_TYPE_DISTINCT, LUDO_FACADE_RADIANS}},
-    [LUDO_FIELD_FLIP_HORIZONTAL] = {"flip_horizontal", {LUDO_TYPE_BOOL, 0}},
-    [LUDO_FIELD_FLIP_VERTICAL] = {"flip_vertical", {LUDO_TYPE_BOOL, 0}},
-    [LUDO_FIELD_TEXT] = {"text", {LUDO_TYPE_VIEW, LUDO_TYPE_U8}},
-    [LUDO_FIELD_FONT] = {"font", {LUDO_TYPE_EXTERN, LUDO_EXTERN_FONT}},
-    [LUDO_FIELD_FONT_SIZE] = {"font_size", {LUDO_TYPE_F32, 0}},
-    [LUDO_FIELD_ADVANCE] = {"advance", {LUDO_TYPE_F32, 0}},
-    [LUDO_FIELD_BOUNDS] = {"bounds", {LUDO_TYPE_FACADE, LUDO_FACADE_RECT}},
-    [LUDO_FIELD_WAVEFORM] = {"waveform", {LUDO_TYPE_FACADE, LUDO_FACADE_WAVEFORM}},
-    [LUDO_FIELD_FREQUENCY] = {"frequency", {LUDO_TYPE_F32, 0}},
-    [LUDO_FIELD_AMPLITUDE] = {"amplitude", {LUDO_TYPE_F32, 0}},
-    [LUDO_FIELD_PAN] = {"pan", {LUDO_TYPE_F32, 0}},
-};
+/* ---- The root (ch6), whose tables are facades.c ---------------------------- */
 
 static void append_facade_type(spelling *out, ludo_facade_type id) {
-    const char *module = facade_types[id].module;
+    const char *module = ludo_facade_types[id].module;
     if (module != NULL) {
         append(out, "$.", 2);
         append(out, module, strlen(module));
         append(out, ".", module[0] != '\0' ? 1 : 0);
     }
-    append(out, facade_types[id].name, strlen(facade_types[id].name));
+    append(out, ludo_facade_types[id].name, strlen(ludo_facade_types[id].name));
 }
 
 static ludo_type_id facade_type(checker *c, ludo_facade_type id) {
-    ludo_type_kind base = facade_types[id].base;
+    ludo_type_kind base = ludo_facade_types[id].base;
     return intern(
         c, (ludo_type){.kind = base != LUDO_TYPE_NONE ? LUDO_TYPE_DISTINCT : LUDO_TYPE_FACADE,
                        .inner = simple(base),
@@ -1417,11 +1289,11 @@ static ludo_type_id signature_type_of(checker *c, signature_type type) {
 static ludo_type_id find_facade_type(checker *c, const char *module, ludo_node_id module_node,
                                      ludo_node_id name) {
     for (size_t i = 0; i < LUDO_FACADE_TYPE_COUNT; i++) {
-        const char *own = facade_types[i].module;
+        const char *own = ludo_facade_types[i].module;
         bool here = module_node != 0 ? own != NULL && own[0] != '\0' && named(c, module_node, own)
                                      : (own == NULL) == (module == NULL) &&
                                            (own == NULL || strcmp(own, module) == 0);
-        if (here && named(c, name, facade_types[i].name)) {
+        if (here && named(c, name, ludo_facade_types[i].name)) {
             return facade_type(c, (ludo_facade_type)i);
         }
     }
@@ -1431,11 +1303,11 @@ static ludo_type_id find_facade_type(checker *c, const char *module, ludo_node_i
 /* The field of this name in a facade struct, with its type, or false. */
 static bool find_facade_field(checker *c, ludo_facade_type owner, ludo_node_id name,
                               uint32_t *index, ludo_type_id *type) {
-    uint32_t fields = facade_types[owner].required | facade_types[owner].defaulted;
+    uint32_t fields = ludo_facade_types[owner].required | ludo_facade_types[owner].defaulted;
     for (uint32_t i = 0; i < LUDO_FIELD_COUNT; i++) {
-        if ((fields & ((uint32_t)1 << i)) != 0 && named(c, name, facade_fields[i].name)) {
+        if ((fields & ((uint32_t)1 << i)) != 0 && named(c, name, ludo_facade_fields[i].name)) {
             *index = i;
-            *type = signature_type_of(c, facade_fields[i].type);
+            *type = signature_type_of(c, ludo_facade_fields[i].type);
             if (owner == LUDO_FACADE_VOICE_PATCH) {
                 *type = wrap(c, LUDO_TYPE_OPTIONAL, *type);
             }
@@ -1608,7 +1480,7 @@ static ludo_type_id resolve_fallible(checker *c, ludo_node_id id) {
     if (named_set != 0) {
         error = resolve_type(c, named_set);
         bool closed = tkind(c, error) == LUDO_TYPE_FACADE &&
-                      facade_types[type_at(c, error)->facade].variants[0] != NULL;
+                      ludo_facade_types[type_at(c, error)->facade].variants[0] != NULL;
         if (!soft(c, error) && tkind(c, error) != LUDO_TYPE_ENUM && !closed) {
             report(c, named_set, "bootstrap:check-not-an-error-set",
                    "an error set is a declared enum", named_set);
@@ -1941,99 +1813,6 @@ static bool literal_value(const checker *c, ludo_node_id id, uint64_t *value) {
     size_t length = 0;
     const char *text = text_of(c, id, &length);
     return ludo_literal_integer(text, length, value);
-}
-
-bool ludo_literal_integer(const char *text, size_t length, uint64_t *value) {
-    unsigned base = 10;
-    size_t i = 0;
-    if (length > 2 && text[0] == '0' && (text[1] == 'x' || text[1] == 'b')) {
-        base = text[1] == 'x' ? 16u : 2u;
-        i = 2;
-    }
-    uint64_t total = 0;
-    for (; i < length; i++) {
-        char ch = text[i];
-        unsigned digit;
-        if (ch == '_') {
-            continue;
-        }
-        if (ch >= '0' && ch <= '9') {
-            digit = (unsigned)(ch - '0');
-        } else if (ch >= 'a' && ch <= 'f') {
-            digit = (unsigned)(ch - 'a') + 10u;
-        } else {
-            digit = (unsigned)(ch - 'A') + 10u;
-        }
-        if (total > (UINT64_MAX - digit) / base) {
-            return false;
-        }
-        total = total * base + digit;
-    }
-    *value = total;
-    return true;
-}
-
-/* strtod wants a terminated buffer and the source is not one; the digit
-   separators ch1 3.1 admits are dropped on the way. A float literal longer
-   than the buffer reads as infinity, which no literal in a real program is. */
-double ludo_literal_float(const char *text, size_t length) {
-    char buffer[128];
-    size_t used = 0;
-    for (size_t i = 0; i < length; i++) {
-        if (text[i] != '_') {
-            if (used + 1 >= sizeof buffer) {
-                return HUGE_VAL;
-            }
-            buffer[used++] = text[i];
-        }
-    }
-    buffer[used] = '\0';
-    return strtod(buffer, NULL);
-}
-
-static uint32_t digit_of(char ch) {
-    return ch <= '9' ? (uint32_t)(ch - '0') : (uint32_t)((ch | 0x20) - 'a') + 10u;
-}
-
-/* ch1 1.1: a scalar value's UTF-8. */
-size_t ludo_encode_scalar(uint32_t scalar, uint8_t *out) {
-    if (scalar < 0x80u) {
-        out[0] = (uint8_t)scalar;
-        return 1;
-    }
-    size_t rest = scalar < 0x800u ? 1 : scalar < 0x10000u ? 2 : 3;
-    static const uint8_t lead[] = {0, 0xC0u, 0xE0u, 0xF0u};
-    out[0] = (uint8_t)(lead[rest] | (scalar >> (6u * rest)));
-    for (size_t i = 1; i <= rest; i++) {
-        out[i] = (uint8_t)(0x80u | ((scalar >> (6u * (rest - i))) & 0x3Fu));
-    }
-    return rest + 1;
-}
-
-size_t ludo_literal_string(const char *text, size_t length, uint8_t *out) {
-    static const char escapes[] = "n\nt\tr\r0\0\\\\\"\"";
-    size_t used = 0;
-    for (size_t i = 1; i + 1 < length; i++) { /* inside the quotes */
-        if (text[i] != '\\') {
-            out[used++] = (uint8_t)text[i];
-            continue;
-        }
-        i++;
-        if (text[i] == 'u' && text[i + 1] == '{') {
-            uint32_t scalar = 0;
-            for (i += 2; i + 1 < length && text[i] != '}'; i++) {
-                scalar = (scalar << 4) | (digit_of(text[i]) & 0xFu);
-            }
-            used += ludo_encode_scalar(scalar & 0x1FFFFFu, out + used);
-            continue;
-        }
-        for (size_t e = 0; e + 2 < sizeof escapes; e += 2) {
-            if (escapes[e] == text[i]) {
-                out[used++] = (uint8_t)escapes[e + 1];
-            }
-        }
-    }
-    return used;
 }
 
 static uint64_t integer_max(ludo_type_kind kind) {
@@ -2381,7 +2160,7 @@ static ludo_type_id select_member(checker *c, ludo_node_id id, ludo_type_id rece
         c->facts[id].index = index;
         return c->facts[field].type;
     }
-    if (kind == LUDO_TYPE_FACADE && facade_types[type_at(c, receiver)->facade].required != 0) {
+    if (kind == LUDO_TYPE_FACADE && ludo_facade_types[type_at(c, receiver)->facade].required != 0) {
         uint32_t index = 0;
         ludo_type_id type = 0;
         if (find_facade_field(c, type_at(c, receiver)->facade, id, &index, &type)) {
@@ -2389,7 +2168,7 @@ static ludo_type_id select_member(checker *c, ludo_node_id id, ludo_type_id rece
             c->facts[id].index = index;
             return type;
         }
-        if (facade_types[type_at(c, receiver)->facade].open) {
+        if (ludo_facade_types[type_at(c, receiver)->facade].open) {
             return pending(c);
         }
         report(c, id, "bootstrap:check-unknown-field", "the type declares no such field", id);
@@ -2474,27 +2253,17 @@ static bool rooted(const checker *c, ludo_node_id id) {
     return is_root(c, id);
 }
 
-/* The constants under `$.` (ch5 9.2, ch6 4.4.2). */
-static const struct {
-    const char *module;
-    const char *name;
-    signature_type type;
-} facade_values[] = {
-    [LUDO_VALUE_CANVAS_SIZE] = {"graphics", "canvas_size", {LUDO_TYPE_VEC2, 0}},
-    [LUDO_VALUE_DEFAULT_FONT] = {"graphics", "default_font", {LUDO_TYPE_EXTERN, LUDO_EXTERN_FONT}},
-    [LUDO_VALUE_DEBUG_IMAGE] = {"graphics", "debug_image", {LUDO_TYPE_EXTERN, LUDO_EXTERN_IMAGE}},
-};
-
 /* `$.graphics.Style.crisp`, `$.graphics.canvas_size` and `.x` of either. */
 static ludo_type_id check_facade_value(checker *c, ludo_node_id id) {
     ludo_node_id name = first(c, id);
     ludo_node_id module = first(c, name);
     if (is_root(c, module)) { /* `name` is the module, `id` its member */
-        for (uint32_t i = 0; i < sizeof facade_values / sizeof facade_values[0]; i++) {
-            if (named(c, name, facade_values[i].module) && named(c, id, facade_values[i].name)) {
+        for (uint32_t i = 0; i < ludo_facade_value_count; i++) {
+            if (named(c, name, ludo_facade_values[i].module) &&
+                named(c, id, ludo_facade_values[i].name)) {
                 c->facts[id].ref = LUDO_REF_FACADE_VALUE;
                 c->facts[id].index = i;
-                return signature_type_of(c, facade_values[i].type);
+                return signature_type_of(c, ludo_facade_values[i].type);
             }
         }
         return pending(c);
@@ -2503,11 +2272,11 @@ static ludo_type_id check_facade_value(checker *c, ludo_node_id id) {
         return pending(c);
     }
     ludo_type_id type = is_root(c, first(c, module)) ? find_facade_type(c, NULL, module, name) : 0;
-    if (type == 0 || facade_types[type_at(c, type)->facade].variants[0] == NULL) {
+    if (type == 0 || ludo_facade_types[type_at(c, type)->facade].variants[0] == NULL) {
         type = check_expr(c, name, 0);
         return soft(c, type) ? type : select_member(c, id, type);
     }
-    const char *const *variants = facade_types[type_at(c, type)->facade].variants;
+    const char *const *variants = ludo_facade_types[type_at(c, type)->facade].variants;
     for (uint32_t i = 0; variants[i] != NULL; i++) {
         if (named(c, id, variants[i])) {
             c->facts[id].ref = LUDO_REF_FACADE_VARIANT;
@@ -3304,194 +3073,6 @@ static ludo_type_id check_generic_call(checker *c, ludo_node_id call, arguments 
     return type_at(c, signature)->inner;
 }
 
-/* Every call under `$.` that is checked today: its path after the root, what
-   the evaluator is told, and its signature. A row is the whole of what a call
-   needs here, unless a clause says where it may be written. */
-static const struct {
-    const char *module; /* NULL for a name in the root itself */
-    const char *name;
-    ludo_ref_kind ref;
-    uint32_t index; /* with FACADE: the ludo_facade_call */
-    signature_type result;
-    signature_type params[4];
-    size_t count;
-    size_t optional; /* how many of the last parameters have a default */
-    bool marked;     /* the first parameter is a `!` one */
-} facade_calls[] = {
-    /* ch6 3.5, 12.3: positional constructors. */
-    {.module = NULL,
-     .name = "vec2",
-     .ref = LUDO_REF_VEC2_NEW,
-     .result = {LUDO_TYPE_VEC2, 0},
-     .params = {{LUDO_TYPE_F32, 0}, {LUDO_TYPE_F32, 0}},
-     .count = 2},
-    {.module = NULL,
-     .name = "ivec2",
-     .ref = LUDO_REF_IVEC2_NEW,
-     .result = {LUDO_TYPE_IVEC2, 0},
-     .params = {{LUDO_TYPE_I32, 0}, {LUDO_TYPE_I32, 0}},
-     .count = 2},
-    /* ch6 4.3.7.1 */
-    {.module = NULL,
-     .name = "rgb8",
-     .ref = LUDO_REF_FACADE,
-     .index = LUDO_FACADE_RGB8,
-     .result = {LUDO_TYPE_FACADE, LUDO_FACADE_COLOR},
-     .params = {{LUDO_TYPE_U8, 0}, {LUDO_TYPE_U8, 0}, {LUDO_TYPE_U8, 0}},
-     .count = 3},
-    /* ch6 12.2: the message is required. */
-    {.module = NULL,
-     .name = "assert",
-     .ref = LUDO_REF_ASSERT,
-     .result = {LUDO_TYPE_UNIT, 0},
-     .params = {{LUDO_TYPE_BOOL, 0}, {LUDO_TYPE_STRING, 0}},
-     .count = 2},
-    {.module = NULL,
-     .name = "panic",
-     .ref = LUDO_REF_PANIC,
-     .result = {LUDO_TYPE_UNIT, 0},
-     .params = {{LUDO_TYPE_STRING, 0}},
-     .count = 1},
-    /* ch6 12.6 */
-    {.module = NULL,
-     .name = "print",
-     .ref = LUDO_REF_FACADE,
-     .index = LUDO_FACADE_PRINT,
-     .result = {LUDO_TYPE_UNIT, 0},
-     .params = {{LUDO_TYPE_VIEW, LUDO_TYPE_U8}},
-     .count = 1},
-    /* ch5 9.3, ch6 4.2.7 */
-    {.module = "graphics",
-     .name = "set_canvas",
-     .ref = LUDO_REF_FACADE,
-     .index = LUDO_FACADE_SET_CANVAS,
-     .result = {LUDO_TYPE_UNIT, 0},
-     .params = {{LUDO_TYPE_FACADE, LUDO_FACADE_STYLE}},
-     .count = 1},
-    /* ch6 4.4.1: drawing writes to the target. */
-    {.module = "graphics",
-     .name = "fill_rect",
-     .ref = LUDO_REF_FACADE,
-     .index = LUDO_FACADE_FILL_RECT,
-     .result = {LUDO_TYPE_UNIT, 0},
-     .params = {{LUDO_TYPE_TARGET, 0}, {LUDO_TYPE_FACADE, LUDO_FACADE_RECT_DESC}},
-     .count = 2,
-     .marked = true},
-    {.module = "graphics",
-     .name = "fill_ellipse",
-     .ref = LUDO_REF_FACADE,
-     .index = LUDO_FACADE_FILL_ELLIPSE,
-     .result = {LUDO_TYPE_UNIT, 0},
-     .params = {{LUDO_TYPE_TARGET, 0}, {LUDO_TYPE_FACADE, LUDO_FACADE_ELLIPSE_DESC}},
-     .count = 2,
-     .marked = true},
-    {.module = "graphics",
-     .name = "stroke_rect",
-     .ref = LUDO_REF_FACADE,
-     .index = LUDO_FACADE_STROKE_RECT,
-     .result = {LUDO_TYPE_UNIT, 0},
-     .params = {{LUDO_TYPE_TARGET, 0}, {LUDO_TYPE_FACADE, LUDO_FACADE_RECT_STROKE_DESC}},
-     .count = 2,
-     .marked = true},
-    {.module = "graphics",
-     .name = "fill_text",
-     .ref = LUDO_REF_FACADE,
-     .index = LUDO_FACADE_FILL_TEXT,
-     .result = {LUDO_TYPE_UNIT, 0},
-     .params = {{LUDO_TYPE_TARGET, 0}, {LUDO_TYPE_FACADE, LUDO_FACADE_TEXT_DESC}},
-     .count = 2,
-     .marked = true},
-    {.module = "graphics",
-     .name = "fill_sprite",
-     .ref = LUDO_REF_FACADE,
-     .index = LUDO_FACADE_FILL_SPRITE,
-     .result = {LUDO_TYPE_UNIT, 0},
-     .params = {{LUDO_TYPE_TARGET, 0}, {LUDO_TYPE_FACADE, LUDO_FACADE_SPRITE_DESC}},
-     .count = 2,
-     .marked = true},
-    /* ch6 4.8.1 */
-    {.module = "graphics",
-     .name = "measure_text",
-     .ref = LUDO_REF_FACADE,
-     .index = LUDO_FACADE_MEASURE_TEXT,
-     .result = {LUDO_TYPE_FACADE, LUDO_FACADE_TEXT_METRICS},
-     .params = {{LUDO_TYPE_FACADE, LUDO_FACADE_TEXT_DESC}},
-     .count = 1},
-    /* ch6 5.2.1; its `int` is an i32 (ch6 1.8). */
-    {.module = "audio",
-     .name = "play",
-     .ref = LUDO_REF_FACADE,
-     .index = LUDO_FACADE_PLAY,
-     .result = {LUDO_TYPE_FACADE, LUDO_FACADE_VOICE},
-     .params = {{LUDO_TYPE_FACADE, LUDO_FACADE_VOICE_DESC}},
-     .count = 1},
-    {.module = "audio",
-     .name = "set",
-     .ref = LUDO_REF_FACADE,
-     .index = LUDO_FACADE_SET_VOICE,
-     .result = {LUDO_TYPE_UNIT, 0},
-     .params = {{LUDO_TYPE_FACADE, LUDO_FACADE_VOICE}, {LUDO_TYPE_FACADE, LUDO_FACADE_VOICE_PATCH}},
-     .count = 2},
-    {.module = "audio",
-     .name = "cursor",
-     .ref = LUDO_REF_FACADE,
-     .index = LUDO_FACADE_CURSOR,
-     .result = {LUDO_TYPE_DISTINCT, LUDO_FACADE_SAMPLE_FRAMES},
-     .count = 0},
-    {.module = "audio",
-     .name = "sample_rate",
-     .ref = LUDO_REF_FACADE,
-     .index = LUDO_FACADE_SAMPLE_RATE,
-     .result = {LUDO_TYPE_I32, 0},
-     .count = 0},
-    {.module = "audio",
-     .name = "seconds",
-     .ref = LUDO_REF_FACADE,
-     .index = LUDO_FACADE_TO_SECONDS,
-     .result = {LUDO_TYPE_DISTINCT, LUDO_FACADE_SECONDS},
-     .params = {{LUDO_TYPE_DISTINCT, LUDO_FACADE_SAMPLE_FRAMES}, {LUDO_TYPE_I32, 0}},
-     .count = 2},
-    /* ch6 6.3, 6.4.4 */
-    {.module = "input",
-     .name = "direction",
-     .ref = LUDO_REF_FACADE,
-     .index = LUDO_FACADE_DIRECTION,
-     .result = {LUDO_TYPE_VEC2, 0},
-     .params = {{LUDO_TYPE_FACADE, LUDO_FACADE_SIDE}, {LUDO_TYPE_I32, 0}},
-     .count = 2,
-     .optional = 2},
-    {.module = "input",
-     .name = "button_pressed",
-     .ref = LUDO_REF_FACADE,
-     .index = LUDO_FACADE_BUTTON_PRESSED,
-     .result = {LUDO_TYPE_BOOL, 0},
-     .params = {{LUDO_TYPE_FACADE, LUDO_FACADE_BUTTON}, {LUDO_TYPE_I32, 0}},
-     .count = 2,
-     .optional = 1},
-    /* ch6 7.5 */
-    {.module = "video",
-     .name = "render_scale",
-     .ref = LUDO_REF_FACADE,
-     .index = LUDO_FACADE_RENDER_SCALE,
-     .result = {LUDO_TYPE_F32, 0},
-     .count = 0},
-    {.module = "video",
-     .name = "set_render_scale",
-     .ref = LUDO_REF_FACADE,
-     .index = LUDO_FACADE_SET_RENDER_SCALE,
-     .result = {LUDO_TYPE_UNIT, 0},
-     .params = {{LUDO_TYPE_F32, 0}},
-     .count = 1},
-    /* ch6 8.4, 8.4.1 */
-    {.module = "storage",
-     .name = "write",
-     .ref = LUDO_REF_FACADE,
-     .index = LUDO_FACADE_STORAGE_WRITE,
-     .result = {LUDO_TYPE_FALLIBLE, LUDO_FACADE_WRITE_ERROR},
-     .params = {{LUDO_TYPE_EXTERN, LUDO_EXTERN_STORAGE}, {LUDO_TYPE_VIEW, LUDO_TYPE_U8}},
-     .count = 2},
-};
-
 /* ch5 9.3.1, 9.4: once, as a statement of the entry file's top level, with the
    style written there, because the window opens with it before that runs. */
 static void check_set_canvas(checker *c, ludo_node_id id, ludo_node_id callee, ludo_node_id style) {
@@ -3515,25 +3096,25 @@ static void check_set_canvas(checker *c, ludo_node_id id, ludo_node_id callee, l
     }
 }
 
-/* The call of one row of facade_calls. */
+/* The call of one row of ludo_facade_calls. */
 static ludo_type_id check_facade_row(checker *c, ludo_node_id id, size_t row, arguments args) {
     ludo_node_id callee = first(c, id);
     ludo_type_id params[4] = {0};
-    for (size_t k = 0; k < facade_calls[row].count; k++) {
-        params[k] = signature_type_of(c, facade_calls[row].params[k]);
+    for (size_t k = 0; k < ludo_facade_calls[row].count; k++) {
+        params[k] = signature_type_of(c, ludo_facade_calls[row].params[k]);
     }
     ludo_type fn = {.kind = LUDO_TYPE_FN,
-                    .inner = signature_type_of(c, facade_calls[row].result),
+                    .inner = signature_type_of(c, ludo_facade_calls[row].result),
                     .params = params,
-                    .param_count = facade_calls[row].count};
-    c->facts[callee].ref = facade_calls[row].ref;
-    c->facts[callee].index = facade_calls[row].index;
+                    .param_count = ludo_facade_calls[row].count};
+    c->facts[callee].ref = ludo_facade_calls[row].ref;
+    c->facts[callee].index = ludo_facade_calls[row].index;
     ludo_type_id result = check_args(c, id, args,
                                      (callable){.fn = &fn,
-                                                .optional = facade_calls[row].optional,
-                                                .marked = facade_calls[row].marked});
-    if (facade_calls[row].ref == LUDO_REF_FACADE &&
-        facade_calls[row].index == LUDO_FACADE_SET_CANVAS) {
+                                                .optional = ludo_facade_calls[row].optional,
+                                                .marked = ludo_facade_calls[row].marked});
+    if (ludo_facade_calls[row].ref == LUDO_REF_FACADE &&
+        ludo_facade_calls[row].index == LUDO_FACADE_SET_CANVAS) {
         check_set_canvas(c, id, callee, first_argument(args));
     }
     return result;
@@ -3544,9 +3125,9 @@ static ludo_type_id check_facade_call(checker *c, ludo_node_id id, ludo_node_id 
                                       ludo_node_id args) {
     ludo_node_id receiver = first(c, callee);
     bool direct = is_root(c, receiver);
-    for (size_t i = 0; i < sizeof facade_calls / sizeof facade_calls[0]; i++) {
-        const char *module = facade_calls[i].module;
-        if (named(c, callee, facade_calls[i].name) &&
+    for (size_t i = 0; i < ludo_facade_call_count; i++) {
+        const char *module = ludo_facade_calls[i].module;
+        if (named(c, callee, ludo_facade_calls[i].name) &&
             (module == NULL
                  ? direct
                  : !direct && is_root(c, first(c, receiver)) && named(c, receiver, module))) {
@@ -3748,10 +3329,10 @@ static ludo_type_id check_method_call(checker *c, ludo_node_id id, ludo_node_id 
         return wrap(c, LUDO_TYPE_CHARS, simple(LUDO_TYPE_CHAR));
     }
     /* ch6 1.7: a facade's function whose first parameter is this type. */
-    for (size_t i = 0; i < sizeof facade_calls / sizeof facade_calls[0]; i++) {
-        if (facade_calls[i].module != NULL && facade_calls[i].count != 0 &&
-            named(c, callee, facade_calls[i].name) &&
-            signature_type_of(c, facade_calls[i].params[0]) == type) {
+    for (size_t i = 0; i < ludo_facade_call_count; i++) {
+        if (ludo_facade_calls[i].module != NULL && ludo_facade_calls[i].count != 0 &&
+            named(c, callee, ludo_facade_calls[i].name) &&
+            signature_type_of(c, ludo_facade_calls[i].params[0]) == type) {
             c->facts[id].ref = LUDO_REF_UFCS;
             return check_facade_row(c, id, i, args);
         }
@@ -4330,7 +3911,7 @@ static void check_facade_literal(checker *c, ludo_node_id id, ludo_node_id item,
             return;
         }
         if (!find_facade_field(c, owner, item, &index, &field)) {
-            if (facade_types[owner].open) {
+            if (ludo_facade_types[owner].open) {
                 (void)pending(c); /* an envelope, a filter, a clip */
             } else {
                 report(c, item, "bootstrap:check-unknown-field", "the type declares no such field",
@@ -4354,8 +3935,8 @@ static void check_facade_literal(checker *c, ludo_node_id id, ludo_node_id item,
         check_view_kept(c, text, taken);
     }
     for (size_t i = 0; i < LUDO_FIELD_COUNT; i++) {
-        if ((facade_types[owner].required & ~written & ((uint32_t)1 << i)) != 0) {
-            words field = {facade_fields[i].name, strlen(facade_fields[i].name)};
+        if ((ludo_facade_types[owner].required & ~written & ((uint32_t)1 << i)) != 0) {
+            words field = {ludo_facade_fields[i].name, strlen(ludo_facade_fields[i].name)};
             report_text(c, id, "bootstrap:check-missing-field",
                         "this field has no default, so the literal writes it", field, field);
         }
@@ -4475,8 +4056,8 @@ static ludo_type_id check_aggregate(checker *c, ludo_node_id id, ludo_type_id ex
                     "a List needs an allocator: write `List.from(allocator, {...})`", type);
         return simple(LUDO_TYPE_INVALID);
     } else if (kind == LUDO_TYPE_FACADE &&
-               (facade_types[type_at(c, type)->facade].required |
-                facade_types[type_at(c, type)->facade].defaulted) != 0) {
+               (ludo_facade_types[type_at(c, type)->facade].required |
+                ludo_facade_types[type_at(c, type)->facade].defaulted) != 0) {
         if (scope_of(c, id)->explicit_module) {
             return pending(c); /* ch1 11.3 asks for a name the grammar cannot put here */
         }
