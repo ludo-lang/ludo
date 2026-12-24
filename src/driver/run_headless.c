@@ -4,7 +4,7 @@
 
 int run(const char *path, uint64_t frames) {
     (void)frames;
-    (void)fprintf(stderr, "ludo: cannot run %s: built without SDL3; `make play` builds one with it\n",
-                  path);
+    (void)fprintf(
+        stderr, "ludo: cannot run %s: built without SDL3; `make play` builds one with it\n", path);
     return 2;
 }

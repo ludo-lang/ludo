@@ -5,7 +5,7 @@
 #include <stdlib.h>
 
 bool print_diagnostics(const ludo_session *session, const ludo_diagnostic *diagnostics,
-                              size_t count) {
+                       size_t count) {
     for (size_t i = 0; i < count; i++) {
         size_t size = ludo_diagnostic_json(session, &diagnostics[i], NULL, 0);
         char *json = malloc(size); /* ludo-allow-malloc */
@@ -21,7 +21,7 @@ bool print_diagnostics(const ludo_session *session, const ludo_diagnostic *diagn
 }
 
 int load_and_check(const char *path, loaded_program *program,
-                          const ludo_checked_program **checked) {
+                   const ludo_checked_program **checked) {
     load_status status = load_program(path, program);
     if (status == LOAD_REJECTED) {
         return print_diagnostics(program->session, program->diagnostics, program->diagnostic_count)

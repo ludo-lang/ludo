@@ -65,8 +65,8 @@ static bool name_directory(ludo_arena *arena, const char *path, char *out, size_
         hash = (hash ^ (unsigned char)*it) * 1099511628211u;
     }
     const char *stem = stem_of(arena, path);
-    return stem != NULL && snprintf(out, capacity, "%.64s-%016llx", stem,
-                                    (unsigned long long)hash) < (int)capacity;
+    return stem != NULL &&
+           snprintf(out, capacity, "%.64s-%016llx", stem, (unsigned long long)hash) < (int)capacity;
 }
 
 /* ---- What the program declares (ch5 8.3) ------------------------------------------- */
@@ -91,8 +91,7 @@ static const char *asset_path(runner *r, ludo_node_id item) {
     size_t length = 0;
     const char *text = ludo_program_text(r->checked, literal, &length);
     uint8_t *bytes = ludo_arena_alloc(&r->arena, length + 1);
-    const char *beside =
-        parent_of(&r->arena, ludo_program_module(r->checked, item)->file->name);
+    const char *beside = parent_of(&r->arena, ludo_program_module(r->checked, item)->file->name);
     if (bytes == NULL || beside == NULL) {
         return NULL;
     }

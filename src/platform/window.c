@@ -17,10 +17,10 @@ typedef struct memory {
 static bool recall(const char *path, memory *out) {
     size_t length = 0;
     char *text = SDL_LoadFile(path, &length); /* ends in a NUL */
-    int read = text != NULL ? SDL_sscanf(text, "%d %d %d %d %d %127[^\n]", &out->width,
-                                         &out->height, &out->scale, &out->display.x,
-                                         &out->display.y, out->name)
-                            : 0;
+    int read = text != NULL
+                   ? SDL_sscanf(text, "%d %d %d %d %d %127[^\n]", &out->width, &out->height,
+                                &out->scale, &out->display.x, &out->display.y, out->name)
+                   : 0;
     SDL_free(text);
     return read == 6 && out->width > 0 && out->height > 0;
 }

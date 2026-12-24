@@ -223,8 +223,8 @@ bool ludo_fault_diagnose(const ludo_checked_program *program, const ludo_host_co
         return false;
     }
     memcpy(values, fault->values, sizeof fault->values);
-    *report = (ludo_fault_report){
-        .frame = frame, .values = values, .value_count = fault->value_count};
+    *report =
+        (ludo_fault_report){.frame = frame, .values = values, .value_count = fault->value_count};
     *out = (ludo_diagnostic){.primary = program->ast.nodes[fault->node].span,
                              .producer = LUDO_PRODUCER_FAULT,
                              .fault = report};
