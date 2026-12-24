@@ -221,6 +221,24 @@ $(BUILD)/play/ludo: $(DRIVER_SRC) $(RUNNER_SRC) $(DRIVER_HEADERS) $(PLATFORM_SRC
 	mkdir -p $(BUILD)/play
 	$(CC) $(ALL_CFLAGS) $(PLATFORM_CFLAGS) -o $@ $(DRIVER_SRC) $(RUNNER_SRC) $(PLATFORM_SRC) $(LIB_SRC) $(PLATFORM_LDLIBS)
 
+# The same CLI for x86-64 Windows, cross-compiled: one file, with SDL3 inside. zig cc
+# only, as `cross` is. The manifest makes the C library's paths UTF-8, which SDL's are.
+WINDOWS_SDL3_PREFIX ?= .deps/sdl3-windows
+WINDOWS_SDL3_STAMP = $(WINDOWS_SDL3_PREFIX)/ludo-sdl3.stamp
+WINDOWS_CC = $(CC) --target=x86_64-windows-gnu $(ALL_CFLAGS) -Isrc/platform/include -isystem $(WINDOWS_SDL3_PREFIX)/include
+WINDOWS_LDLIBS = $(WINDOWS_SDL3_PREFIX)/lib/libSDL3.a -luser32 -lgdi32 -lwinmm -limm32 -lole32 \
+                 -loleaut32 -lversion -luuid -ladvapi32 -lsetupapi -lshell32
+
+.PHONY: play-windows
+play-windows: $(BUILD)/windows/ludo.exe
+
+$(WINDOWS_SDL3_STAMP): tools/build-sdl3.sh
+	tools/build-sdl3.sh $(WINDOWS_SDL3_PREFIX) windows
+
+$(BUILD)/windows/ludo.exe: $(DRIVER_SRC) $(RUNNER_SRC) $(DRIVER_HEADERS) $(PLATFORM_SRC) $(PLATFORM_HEADERS) $(LIB_SRC) $(HEADERS) src/driver/ludo.rc src/driver/ludo.manifest $(WINDOWS_SDL3_STAMP) | $(BUILD)
+	mkdir -p $(BUILD)/windows
+	$(WINDOWS_CC) -o $@ $(DRIVER_SRC) $(RUNNER_SRC) $(PLATFORM_SRC) $(LIB_SRC) src/driver/ludo.rc $(WINDOWS_LDLIBS)
+
 # The host by itself, and then the CLI over it, as a player would start it.
 platform-test: $(BUILD)/test_platform $(BUILD)/play/ludo
 	$(BUILD)/test_platform $(BUILD)/test_platform.files

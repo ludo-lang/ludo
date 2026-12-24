@@ -11,6 +11,13 @@
 #include <string.h>
 #include <unistd.h>
 
+/* Windows' C library takes _IOLBF and buffers in full. */
+#ifdef _WIN32
+enum { BY_LINE = _IONBF };
+#else
+enum { BY_LINE = _IOLBF };
+#endif
+
 enum { RAN = 0, STOPPED = 1, HOST_FAILED = 2 };
 
 typedef struct runner {
@@ -307,7 +314,7 @@ int run(const char *path, uint64_t frames) {
                      ? STOPPED
                      : exhausted();
     } else if (result == 0) {
-        (void)setvbuf(stdout, NULL, _IOLBF, BUFSIZ); /* $.print is read as it happens */
+        (void)setvbuf(stdout, NULL, BY_LINE, BUFSIZ); /* $.print is read as it happens */
         r.frame = find_frame(r.checked);
         result = open_and_run(&r, frames);
     }

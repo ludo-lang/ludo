@@ -229,7 +229,7 @@ switch helper"**: a `default:` case is precisely what silences `-Wswitch-enum`, 
 does the work and no macro is added. Formatting is `clang-format`, from the same pinned
 toolchain.
 
-**CI is Linux-only and path-filtered to `src/**`**: ASan+UBSan over the whole suite per
+**CI is Linux, but for one job that runs `ludo.exe`, and path-filtered to `src/**`**: ASan+UBSan over the whole suite per
 push (ASan in a job of its own, `make asan`, because `zig cc` drops it silently), Valgrind and a long fuzz run nightly. **MSan is not adopted** — with a session-owned
 arena and no `malloc` ([#130](https://github.com/ludo-lang/ludo/issues/130)) it finds
 little ASan does not — **TSan never**, since it contradicts the no-assumed-threads rule
@@ -553,8 +553,8 @@ differs from the run-time value) does not rest on two copies agreeing.
 
 Settled by [#150](https://github.com/ludo-lang/ludo/issues/150). **Linux is the first
 playable OS**, so that the reference program can be playtested on the machine it is
-developed on. macOS and Windows stay the compile-only checks they were, over everything
-but `platform/`.
+developed on. `make play-windows` cross-compiles the same CLI for Windows (below). macOS stays
+the compile-only check it was, over everything but `platform/`.
 
 **`tools/build-sdl3.sh` is the pin**: the upstream release, its SHA-256 and the build
 flags. It verifies the archive before unpacking it and builds a **static** library into
@@ -619,6 +619,22 @@ latch, `ludo_interp_frame`, present, wait.
 Not built: a reload (ch5 §5), and a key for fullscreen (ch5 §11.9) or the render scale
 (ch6 §7.8), which the spec has a runner offer.
 
+## `ludo.exe` is cross-compiled from Linux
+
+`make play-windows` builds `build/windows/ludo.exe` with `zig cc`, over the same pinned SDL3
+source. It is one file: SDL3 is linked in, and the rest is Windows' own. CI builds it, runs
+`tools/check-play.py` with it on a Windows runner, and keeps it as the artifact `ludo-windows`.
+
+- **It is a console program**: run it from a terminal, or drop a `.ludo` file on it.
+- **`\` and `/` both split a path**, and a diagnostic shows `/`. Letter case is kept, so
+  `Main.ludo` and `main.ludo` are two programs to the folder that holds their saves,
+  `%APPDATA%\ludo`.
+- **Its manifest asks for UTF-8 paths** (Windows 10 1903 and later), because SDL's are. The
+  terminal keeps its own encoding: `chcp 65001` shows accents that `$.print` writes.
+- **`$.print` is unbuffered there**: Windows' C library has no line buffering.
+
+`src/platform/tests/` runs on Linux only, so on Windows the host is tested through the CLI.
+
 ## Building it
 
 ```sh
@@ -635,6 +651,7 @@ make reject-corpus  # the ill-formed programs alone; `make check` runs them too
 make fuzz       # libFuzzer over the lexer (FUZZ_CC=clang, FUZZ_TIME=60)
 make sdl3       # download, verify and build the pinned SDL3 (Linux; once)
 make play       # build/play/ludo, the CLI that runs a program in a window; builds SDL3 if needed
+make play-windows     # build/windows/ludo.exe, the same for x86-64 Windows (zig cc only)
 make platform-check   # test the SDL3 host and that CLI in a window, under UBSan
 ```
 

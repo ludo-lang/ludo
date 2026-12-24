@@ -113,6 +113,43 @@ jobs:
       - name: Test the SDL3 host, and run the reference program for 150 frames
         run: xvfb-run -a make platform-check
 
+  # ludo.exe, cross-compiled here and played there: the artifact is the file a
+  # person can download and run.
+  windows-build:
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
+      - uses: actions/cache@v4
+        with:
+          path: .deps/sdl3-windows
+          key: sdl3-windows-x86_64-${{ env.ZIG_VERSION }}-${{ hashFiles('tools/build-sdl3.sh') }}
+      - name: Cross-compile ludo.exe
+        run: make play-windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ludo-windows
+          path: build/windows/ludo.exe
+          if-no-files-found: error
+
+  windows:
+    needs: windows-build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: ludo-windows
+      - name: Run the reference program and the runner's checks on Windows
+        run: python tools/check-play.py ludo.exe
+
   conventions:
     needs: changes
     if: needs.changes.outputs.build == 'true'
@@ -134,13 +171,13 @@ jobs:
   # The one required check from this workflow. A skipped build job is a pass
   # only because `changes` succeeded and said nothing relevant changed.
   build-ok:
-    needs: [changes, sanitizers, asan, cross, platform, conventions]
+    needs: [changes, sanitizers, asan, cross, platform, windows-build, windows, conventions]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - env:
           CHANGES: ${{ needs.changes.result }}
-          RESULTS: ${{ needs.sanitizers.result }} ${{ needs.asan.result }} ${{ needs.cross.result }} ${{ needs.platform.result }} ${{ needs.conventions.result }}
+          RESULTS: ${{ needs.sanitizers.result }} ${{ needs.asan.result }} ${{ needs.cross.result }} ${{ needs.platform.result }} ${{ needs.windows-build.result }} ${{ needs.windows.result }} ${{ needs.conventions.result }}
         run: |
           echo "changes=$CHANGES build jobs=$RESULTS"
           [ "$CHANGES" = success ] || exit 1

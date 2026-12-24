@@ -465,17 +465,42 @@ static load_status supply(loader *l) {
     return status == LUDO_FRONTEND_OK ? LOAD_OK : exhausted(l);
 }
 
+/* Windows writes `C:\dir`; every path here is split at `/`. */
+static void split_at_slashes(char *path) {
+    for (char *it = path; *it != '\0'; it++) {
+        *it = *it == '\\' ? '/' : *it;
+    }
+}
+
 static const char *working_directory(ludo_arena *arena) {
     enum { LONGEST = 32768 }; /* Windows' own limit, and past what POSIX hosts use */
     char *buffer = ludo_arena_alloc(arena, LONGEST);
     if (buffer == NULL || getcwd(buffer, LONGEST) == NULL) {
         return NULL;
     }
-    /* Windows answers `C:\dir`; every path here is split at `/`. */
-    for (char *it = buffer; buffer[0] != '/' && *it != '\0'; it++) {
-        *it = *it == '\\' ? '/' : *it;
+    if (buffer[0] != '/') {
+        split_at_slashes(buffer);
     }
     return buffer;
+}
+
+/* The entry file as it was typed, except that Windows, whose working directory has a
+   drive and no leading slash, also takes `\` and a path from a drive's root. */
+static const char *entry_from(ludo_arena *arena, const char **here, const char *entry) {
+    if ((*here)[0] == '/') {
+        return entry;
+    }
+    const size_t length = strlen(entry);
+    char *out = ludo_arena_alloc(arena, length + 1);
+    if (out == NULL) {
+        return NULL;
+    }
+    memcpy(out, entry, length + 1);
+    split_at_slashes(out);
+    if (length > 2 && out[1] == ':' && out[2] == '/') {
+        *here = "";
+    }
+    return out;
 }
 
 load_status load_program(const char *entry, loaded_program *out) {
@@ -487,6 +512,10 @@ load_status load_program(const char *entry, loaded_program *out) {
     const char *here = working_directory(&out->arena);
     if (here == NULL) {
         return failed(&l, "cannot name the working directory", NULL);
+    }
+    entry = entry_from(&out->arena, &here, entry);
+    if (entry == NULL) {
+        return exhausted(&l);
     }
     size_t index = 0;
     load_status status =
