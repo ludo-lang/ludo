@@ -1,0 +1,24 @@
+-- rejects: ch2 §4.5.3, ch2 §4.6.3
+-- A qualified name is always a variant, so a misspelling is an error.
+-- expect: bootstrap:check-unknown-variant 17:8-17:18 pont
+
+type Shape = enum
+  point
+  circle(f32)
+end
+type Hit = enum
+  miss
+  far
+  on(Shape)
+end
+
+fn f(h: Hit) -> f32
+  match h do
+    on(Shape.pont) then
+      return 1.0
+    end
+    _ then
+      return 0.0
+    end
+  end
+end

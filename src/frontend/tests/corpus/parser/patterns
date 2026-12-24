@@ -1,0 +1,9 @@
+fn f(h: Hit) -> f32
+  match h do
+    on(Shape.point) then return 1.0 end
+    on(world.Shape.circle(r)) then return r end
+    at({x = $.a.B.c, y = _}) then return 0.0 end
+    on(Shape.) then end
+    $. then end
+  end
+end

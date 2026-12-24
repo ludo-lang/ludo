@@ -474,7 +474,7 @@ line is unchanged.**
 | §13.2 (structural, on `unsafe` internals) | ch3 §16.4 |
 | No null dereference | ch2 §9.1 |
 | Moves, dangling views, iterators, forgotten close | ch3 §3.2, §3.3.1 (ADR-0060), §7.1, §12.2, §15.3 |
-| `match` exhaustiveness and unreachable arms | ch2 §4.3, §4.5, §4.5.1; hole narrowed by §4.5.3, [#162](https://github.com/ludo-lang/ludo/issues/162); property declined at ch8 §5.19 |
+| `match` exhaustiveness and unreachable arms | ch2 §4.3, §4.5, §4.5.1; hole narrowed by §4.5.3, §4.6 (ADR-0062, [#162](https://github.com/ludo-lang/ludo/issues/162)); property declined at ch8 §5.19 |
 | The bug class faults | ch2 §8.3; ch3 §1.4; ch5 §6.1.1 |
 | Stale handle | ch3 §1.3, §10.2; ch5 §6.1.3 |
 | Double free | ch3 §9.4, §16.4; ch5 §6.2.5.2 |
@@ -507,5 +507,6 @@ P17, and no ADR is needed because nothing is minted or reversed.
 |---|---|---|
 | [#147](https://github.com/ludo-lang/ludo/issues/147) | §9.3.1 counted the root without `$.print` | §9.3.1, §9.3.1.2, §9.3.2, §9.3.2.1, §9.3.3 |
 | [#163](https://github.com/ludo-lang/ludo/issues/163) | §11.2 marked the scope of *a program using `unsafe`* as open, so §13 could not state the double-free row as trust | §11.2 closed; §13.3, §13.4 entry 4; §13.5's second entry removed; ch5 §6.2.5–§6.2.5.2 |
+| [#162](https://github.com/ludo-lang/ludo/issues/162) | §13.5's `match` entry listed two ways a misspelled variant could bind | ADR-0062 closes the whole arm; §13.5 and §5.19 now name the one case left |
 
 The rule #147's row follows is chapter 6 §12.6; coverage/06 §19 has the reason.

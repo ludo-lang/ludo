@@ -1,6 +1,6 @@
 -- rejects: ch2 §4.5.2
 -- A last catch-all that covers nothing is unreachable too.
--- expect: bootstrap:check-unreachable-arm 18:5-18:10 other
+-- expect: bootstrap:check-unreachable-arm 18:5-18:6 f
 
 type Shape = enum
   point
@@ -15,7 +15,7 @@ fn f(s: Shape) -> f32
     circle(r) then
       return r
     end
-    other then
+    _ then
       return 1.0
     end
   end

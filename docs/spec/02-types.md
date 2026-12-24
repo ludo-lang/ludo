@@ -267,7 +267,7 @@ form.)
 decidable by inspection of the arm patterns alone, and an implementation MUST
 NOT require any other analysis to decide it. (#11 Q10.)
 
-**4.5** A wildcard or bare-binding arm covers every variant not covered by an
+**4.5** A wildcard arm covers every variant not covered by an
 earlier arm. Adding a variant to a type MUST NOT silently change the behaviour
 of a `match` that enumerated the old variants: with no wildcard, that `match`
 becomes a compile error. **This is the property the whole feature exists for.**
@@ -283,47 +283,61 @@ by the same inspection that decides exhaustiveness.
 **4.5.2** Two consequences follow, and are stated so that neither is read as a
 separate rule:
 
-- **A wildcard or bare-binding arm is legal only as the last arm.** It matches
+- **A wildcard arm is legal only as the last arm.** It matches
   every value, so any arm after it is unreachable.
-- **A last wildcard or bare-binding arm is itself unreachable**, and so an
+- **A last wildcard arm is itself unreachable**, and so an
   error, when the arms before it already cover every variant. A catch-all that
   can never run is the arm §4.5 warns about: it would swallow the next variant
   added to the type.
 
 ([#162](https://github.com/ludo-lang/ludo/issues/162).)
 
-**4.5.3 Why: §4.6 makes a misspelled variant a binding.** Under §4.6 a bare name
-that the scrutinee's type does not declare is a fresh binding, so a misspelled
-variant (`pont` for `point`) matches every value. Without §4.5.1 the `match`
-stays exhaustive, every later arm is silently dead, and §4.5's guarantee fails
-with no diagnostic. §4.5.1 makes that an error whenever **any arm follows the
-misspelling, or the other arms already cover the type**. Two cases remain and
-are recorded rather than closed:
+**4.5.3 A misspelled variant is an error, with one exception.** As a whole arm
+it names no variant (§4.6), and qualified it names none either (§4.6.3). The
+exception is recorded rather than closed: **inside a pattern, a misspelled
+variant written without its type** (`on(pont)` for `on(Shape.point)`) is a
+binding, and matches every payload. Its author has made two mistakes, because
+the correct spelling without the type (`on(point)`) is an error too (§4.6.2).
+(ADR-0062 §3; [#162](https://github.com/ludo-lang/ludo/issues/162).)
 
-- **A misspelling in the last arm that stands for the one uncovered variant**
-  binds a name and matches exactly that variant's values, so the program runs as
-  intended. What remains wrong is a binding nobody meant, which still swallows
-  any variant added later.
-- **A misspelling inside a payload** (`some(nonee)`) with no later arm that it
-  makes unreachable.
-
-Closing both needs a bare pattern name to always mean a variant, which is a
-grammar decision rather than a checking rule, and is left open on
-[#162](https://github.com/ludo-lang/ludo/issues/162).
-
-**4.6** A bare identifier pattern denotes a **nullary variant of the scrutinee's
-type** where the scrutinee's type declares one with that name, and a **fresh
-binding** otherwise. The distinction is made during checking, never during
-parsing (chapter 1 §8.5). (#11 Q10; #22 guarantee 1.)
+**4.6** **What a bare name in a pattern denotes is decided by where it stands.**
+As a **whole arm** it denotes a **nullary variant of the scrutinee's type**, and
+never a binding: a name the type does not declare is a **compile error naming
+it**. This holds for every scrutinee, so over a type with no variants, such as an
+integer, a bare name as a whole arm is an error. The wildcard `_` is therefore the
+only catch-all, and an arm that needs the whole value uses the scrutinee's own
+name. **Inside another pattern** — in a variant's payload or a struct pattern's
+field — it denotes a **fresh binding**. The distinction is made during checking,
+never during parsing (chapter 1 §8.5).
+([ADR-0062](../adr/0062-a-pattern-name-gets-its-meaning-from-its-position.md) §1, which
+reverses #11 Q10's reading; #22 guarantee 1.)
 
 **4.6.1** A variant is **constructed** by qualifying it with its type:
 `Shape.point`, `Shape.circle(3.0)`. A nullary variant is the qualified name; a
 variant with a payload is that name applied to its payload. **A bare variant
-name is legal only in a pattern** (§4.6), where the scrutinee's type supplies the
-qualification. `none` and `some` are the prelude's own unqualified spellings for
+name is legal only as a whole arm of a `match`** (§4.6), where the scrutinee's type
+supplies the qualification. `none` and `some` are the prelude's own unqualified spellings for
 `?T` (chapter 1 §2.7) and are the exception this rule already admits. The
 spelling is **authored by this chapter** — see §19.4; it costs nothing against
 #24, being an existing `PostfixExpr` chain.
+
+**4.6.2** Inside another pattern, a bare name that **equals a variant of the type
+at that place** MUST be a **compile error**, whether or not the variant carries a
+payload. The variant is written qualified (§4.6.3), and a binding takes another
+name. So a variant added later under a binding's name is an error, never a silent
+change of meaning. `none` is a variant of `?T`, which has no name to qualify it
+with, so inside another pattern it is an error too: the value is bound, and
+matched by its own `match`. `some(x)` and `circle(r)` nest as they are, because
+their parentheses already mark a variant. (ADR-0062 §1.)
+
+**4.6.3** `Shape.point` names a nullary variant inside another pattern, and
+`world.Shape.point` one whose type another module declares. The type is written
+without generic arguments, because the place already fixes them. A name its type
+does not declare, or a type that is not the type at that place, is a **compile
+error**. **Each variant has one spelling at each place**, so two forms MUST be
+rejected: a qualified name as a whole arm (`Shape.point then`, written
+`point then`), and a qualified variant with a payload anywhere
+(`Shape.circle(r)`, written `circle(r)`). (ADR-0062 §1.)
 
 **4.7** `match` is a **statement**, so it has no value and no tail position. A
 function whose body ends in a `match` writes `return` in each arm (chapter 1
@@ -1184,7 +1198,7 @@ tag on it.
 **19.4 Variant construction in expression position.** #9, #10 and #11 all
 require sum types and chapter 1 §14.2 authored the *declaration*, but **nothing
 in the corpus writes a variant into an expression** — chapter 1 §8.5 spells the
-bare identifier only in a *pattern*, where the scrutinee supplies the type.
+bare identifier only as an arm's *pattern*, where the scrutinee supplies the type.
 §4.6.1 authors the qualified form `Shape.circle(3.0)` on two grounds: it parses
 as an ordinary `PostfixExpr` chain (`Identifier` `.` `Identifier` `(` `)`) so it
 costs **zero** against chapter 1 §13.6, and qualification is forced in expression
@@ -1222,7 +1236,7 @@ source in the corpus, and this entry records that.
 **19.7 The unreachable-arm rule — authored by repair.** §4.5.1 is a checking
 rule, not a spelling, and it is recorded here because it is authored rather than
 transcribed: no source in the corpus says what an arm after a catch-all means.
-It **reverses nothing**. §4.6's binding reading stands, and no previously
+It **reverses nothing**. No previously
 meaningful program changes meaning, because every program it now rejects
 contains an arm that could never run. It costs **zero** against chapter 1 §13.6,
 since it adds no token or production. So under ADR-0044 §6 it is a repair in the

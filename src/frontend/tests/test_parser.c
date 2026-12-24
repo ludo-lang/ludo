@@ -104,6 +104,23 @@ static void test_surface(ludo_session *session) {
     }
 }
 
+static void test_patterns(ludo_session *session) {
+    /* ch1 8.5.1: the last name is the variant, and what is before it its type. */
+    const ludo_parsed_file *file =
+        parse(session,
+              "fn f() match h do on(world.Shape.point) then end {s = Shape.point} then end"
+              " far($.graphics.Blend.alpha, r) then end on(Shape.circle(r)) then end end end",
+              true);
+    ludo_node_id point = find(file, LUDO_AST_PATTERN_QUALIFIED, "point");
+    ludo_node_id type = ludo_ast_child(&file->ast, point, 0);
+    LUDO_CHECK(ludo_ast_get(&file->ast, type)->kind == LUDO_AST_NAMED_TYPE);
+    LUDO_CHECK(ludo_ast_child(&file->ast, type, 1) != 0);
+    LUDO_CHECK(ludo_ast_child(&file->ast, type, 2) == 0);
+    LUDO_CHECK(ludo_ast_child(&file->ast, point, 1) == 0);
+    LUDO_CHECK(kind_count(file, LUDO_AST_PATTERN_QUALIFIED) == 4);
+    LUDO_CHECK(kind_count(file, LUDO_AST_PATTERN_IDENT) == 2);
+}
+
 static void test_recovery(ludo_session *session) {
     static const char *const invalid[] = {
         "const = 1 const after = 2",
@@ -113,6 +130,10 @@ static void test_recovery(ludo_session *session) {
         "fn f() match x do end end",
         "fn f() match x do V() then end end end",
         "fn f() match x do {} then end end end",
+        "fn f() match x do V(Shape.) then end end end",
+        "fn f() match x do $ then end end end",
+        "fn f() match x do $.point then end end end",
+        "fn f() match x do V(Shape.point()) then end end end",
         "fn f() return (x += 1) end",
         "type X = Box[f().field rescue]",
         "type X = Box[$[0] rescue]",
@@ -308,6 +329,7 @@ LUDO_TEST_MAIN({
     ludo_session *session = NULL;
     LUDO_CHECK(ludo_session_create(&session) == LUDO_FRONTEND_OK);
     test_surface(session);
+    test_patterns(session);
     test_recovery(session);
     test_shape(session);
     test_error_set_boundary(session);

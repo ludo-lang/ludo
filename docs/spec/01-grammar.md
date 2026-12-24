@@ -550,8 +550,8 @@ at without consulting the signature. (#10.)
 form for sum types. Each arm is `<pattern> then <block> end` (`MatchArm`). The
 arm spelling is authored by this chapter — see §14.7.
 
-**8.2** The pattern language is: variants, bindings, nested patterns, struct
-destructuring and literals (`Pattern`). (#11 Q10.)
+**8.2** The pattern language is: variants, qualified variants, bindings, nested patterns, struct
+destructuring and literals (`Pattern`). (#11 Q10; ADR-0062.)
 
 **8.3** **There are no guards.** A condition goes in an `if` inside the arm. A
 guard makes exhaustiveness undecidable, and the wildcard arm it forces is what
@@ -559,15 +559,18 @@ silently swallows the variant added later. (#11 Q10.)
 
 **8.4** **There are no or-patterns and no range patterns.** (#11 Q10.)
 
-**8.5** A bare identifier pattern (`IdentPattern`) is one parse node denoting
-either a fresh binding or a nullary variant of the scrutinee's type. **The
-distinction is a checking question, not a parsing one**, so #22 guarantee 1 —
-parseable without semantic information — holds.
+**8.5** A bare identifier pattern (`IdentPattern`) is one parse node denoting a
+nullary variant of the scrutinee's type where it is a whole arm, and a fresh
+binding where it stands inside another pattern. **What a name denotes is a
+checking question, not a parsing one**, so #22 guarantee 1 — parseable without
+semantic information — holds. (Chapter 2 §4.6;
+[ADR-0062](../adr/0062-a-pattern-name-gets-its-meaning-from-its-position.md).)
 
-**8.5.1** Because a bare name the scrutinee's type does not declare is a
-binding, a misspelled variant matches every value. Chapter 2 §4.5.1 makes any arm
-it leaves unreachable a compile error, and chapter 2 §4.5.3 records the two cases
-that rule does not reach. ([#162](https://github.com/ludo-lang/ludo/issues/162).)
+**8.5.1** A qualified pattern (`QualifiedPattern`) names a variant with its type:
+`Shape.point`, or `world.Shape.point` for a type of another module. The last name
+is the variant. Chapter 2 §4.6.3 says where it is legal. It reuses `.` and the
+parentheses of `VariantPattern`, so it adds no token and §13 does not move.
+(ADR-0062.)
 
 **8.6** Chapter 2 owns exhaustiveness and the compile error a non-exhaustive
 `match` produces. (#11 Q10.)

@@ -1,6 +1,6 @@
--- rejects: ch2 §4.5.1, ch2 §4.5.3
--- `pont` binds every value, so the arm after it never runs.
--- expect: bootstrap:check-unreachable-arm 15:5-15:14 pont
+-- rejects: ch2 §4.5.3, ch2 §4.6
+-- As a whole arm a bare name is a variant: `pont` never binds, even last.
+-- expect: bootstrap:check-unknown-variant 15:5-15:9 pont
 
 type Shape = enum
   point
@@ -9,11 +9,11 @@ end
 
 fn f(s: Shape) -> f32
   match s do
-    pont then
-      return 0.0
-    end
     circle(r) then
       return r
+    end
+    pont then
+      return 0.0
     end
   end
 end
