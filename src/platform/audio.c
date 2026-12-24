@@ -41,8 +41,7 @@ bool ludo_audio_open(ludo_platform *p) {
     platform_audio *a = &p->audio;
     a->mixer = (ludo_mixer){.arena = &p->arena};
     if (!open_device(a)) {
-        (void)fprintf(p->config.log, "ludo: no audio device (%s); running silent\n",
-                      SDL_GetError());
+        ludo_platform_log(p, "no audio device, running silent", SDL_GetError());
         close_device(a);
         (void)SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
         bool opened = open_device(a);

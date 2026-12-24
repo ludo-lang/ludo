@@ -20,8 +20,8 @@ static void text(json_writer *writer, const char *value) {
     }
 }
 
-static void number(json_writer *writer, size_t value) {
-    char digits[3 * sizeof(size_t)];
+static void number(json_writer *writer, uint64_t value) {
+    char digits[20]; /* a uint64_t's */
     size_t count = 0;
     do {
         digits[count++] = (char)('0' + value % 10);
@@ -81,9 +81,70 @@ static void location(json_writer *writer, const ludo_session *session, ludo_span
     number(writer, span.length);
 }
 
+static void optional_text(json_writer *writer, const char *key, const char *value) {
+    if (value != NULL) {
+        text(writer, ",\"");
+        text(writer, key);
+        text(writer, "\":");
+        quoted(writer, value);
+    }
+}
+
+static void integer(json_writer *writer, const ludo_fault_value *value) {
+    uint64_t magnitude = value->bits;
+    if (value->is_signed && (value->bits >> 63) != 0) {
+        put(writer, '-');
+        magnitude = 0 - value->bits;
+    }
+    number(writer, magnitude);
+}
+
+/* ch5 6.5.1. Values are written in full; a reader in a language whose numbers
+   are doubles is the one that has to take care with a u64. */
+static void fault(json_writer *writer, const ludo_session *session, const ludo_fault_report *it) {
+    text(writer, ",\"fault\":{\"kind\":");
+    quoted(writer, it->kind);
+    text(writer, ",\"frame\":");
+    number(writer, it->frame);
+    optional_text(writer, "operation", it->operation);
+    for (size_t i = 0; i < it->value_count; i++) {
+        text(writer, i == 0 ? ",\"values\":{" : ",");
+        quoted(writer, it->values[i].name);
+        put(writer, ':');
+        integer(writer, &it->values[i]);
+        text(writer, i + 1 == it->value_count ? "}" : "");
+    }
+    optional_text(writer, "expression", it->expression);
+    optional_text(writer, "text", it->text);
+    optional_text(writer, "path", it->path);
+    optional_text(writer, "type", it->type);
+    text(writer, ",\"calls\":[");
+    for (size_t i = 0; i < it->call_count; i++) {
+        text(writer, i == 0 ? "{" : ",{");
+        location(writer, session, it->calls[i].span);
+        text(writer, ",\"callee\":");
+        quoted(writer, it->calls[i].callee);
+        put(writer, '}');
+    }
+    text(writer, "],\"persists\":[");
+    for (size_t i = 0; i < it->persist_count; i++) {
+        text(writer, i == 0 ? "{\"name\":" : ",{\"name\":");
+        quoted(writer, it->persists[i].name);
+        text(writer, ",\"type\":");
+        quoted(writer, it->persists[i].type);
+        put(writer, '}');
+    }
+    text(writer, "]}");
+}
+
 static void envelope(json_writer *writer, const ludo_session *session,
                      const ludo_diagnostic *diagnostic) {
-    text(writer, "{\"version\":1,\"producer\":\"compile\",\"severity\":\"error\",\"code\":");
+    static const char *const producers[] = {"compile", "fault", "run"};
+    text(writer, "{\"version\":1,\"producer\":");
+    quoted(writer, producers[diagnostic->producer]);
+    text(writer, ",\"severity\":");
+    text(writer, diagnostic->severity == LUDO_SEVERITY_WARNING ? "\"warning\"" : "\"error\"");
+    text(writer, ",\"code\":");
     quoted(writer, diagnostic->code);
     text(writer, ",\"primary\":{");
     location(writer, session, diagnostic->primary);
@@ -101,6 +162,9 @@ static void envelope(json_writer *writer, const ludo_session *session,
     }
     text(writer, ",\"message\":");
     quoted(writer, diagnostic->message);
+    if (diagnostic->fault != NULL) {
+        fault(writer, session, diagnostic->fault);
+    }
     put(writer, '}');
 }
 

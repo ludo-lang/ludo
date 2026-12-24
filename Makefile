@@ -32,18 +32,24 @@ FRONTEND_SRC = src/frontend/frontend.c src/frontend/lexer.c src/frontend/arena.c
                src/frontend/check.c src/frontend/facades.c src/frontend/literal.c \
                src/frontend/modules.c src/frontend/integer.c
 INTERP_SRC = src/interp/interp.c src/interp/stub_host.c src/interp/eval.c src/interp/text.c \
-             src/interp/coverage.c
-DRIVER_SRC = src/driver/main.c src/driver/load.c
+             src/interp/coverage.c src/interp/fault.c
+DRIVER_SRC = src/driver/main.c src/driver/load.c src/driver/report.c
+# `ludo FILE.ludo` needs the SDL3 host. The CLI most targets build has this in the
+# runner's place, and `make play` builds the one that plays.
+HEADLESS_SRC = src/driver/run_headless.c
+RUNNER_SRC = src/driver/run.c src/driver/turn.c
+DRIVER_HEADERS = $(wildcard src/driver/*.h)
 
 FRONTEND_HEADERS = $(wildcard src/frontend/include/*.h) src/frontend/session.h src/frontend/facades.h
-HEADERS = $(FRONTEND_HEADERS) $(wildcard src/interp/include/*.h) src/interp/text.h src/test.h src/test_program.h
+HEADERS = $(FRONTEND_HEADERS) $(wildcard src/interp/include/*.h) src/interp/text.h src/interp/fault.h src/test.h src/test_program.h
 
 LIB_SRC = $(FRONTEND_SRC) $(INTERP_SRC)
 
 # The one file of platform/ that needs no SDL, so `make check` and `make asan` test it.
 MIXER_SRC = src/platform/mixer.c
 
-TESTS = $(BUILD)/test_frontend $(BUILD)/test_parser $(BUILD)/test_check $(BUILD)/test_interp $(BUILD)/test_mixer
+TESTS = $(BUILD)/test_frontend $(BUILD)/test_parser $(BUILD)/test_check $(BUILD)/test_interp $(BUILD)/test_mixer \
+        $(BUILD)/test_turn
 
 # The lexer's committed token dump (#141). Committed rather than generated so a
 # change to what the lexer reads is a diff someone reviews. After an edit to
@@ -70,8 +76,8 @@ all: $(BUILD)/ludo
 $(BUILD):
 	mkdir -p $(BUILD)
 
-$(BUILD)/ludo: $(DRIVER_SRC) src/driver/load.h $(LIB_SRC) $(HEADERS) | $(BUILD)
-	$(CC) $(ALL_CFLAGS) -o $@ $(DRIVER_SRC) $(LIB_SRC) $(LDLIBS)
+$(BUILD)/ludo: $(DRIVER_SRC) $(HEADLESS_SRC) $(DRIVER_HEADERS) $(LIB_SRC) $(HEADERS) | $(BUILD)
+	$(CC) $(ALL_CFLAGS) -o $@ $(DRIVER_SRC) $(HEADLESS_SRC) $(LIB_SRC) $(LDLIBS)
 
 $(BUILD)/test_frontend: src/frontend/tests/test_frontend.c $(FRONTEND_SRC) $(FRONTEND_HEADERS) src/test.h src/test_program.h | $(BUILD)
 	$(CC) $(ALL_CFLAGS) -o $@ src/frontend/tests/test_frontend.c $(FRONTEND_SRC) $(LDLIBS)
@@ -87,6 +93,9 @@ $(BUILD)/test_interp: src/interp/tests/test_interp.c $(LIB_SRC) $(HEADERS) | $(B
 
 $(BUILD)/test_mixer: src/platform/tests/test_mixer.c $(MIXER_SRC) src/platform/mixer.h src/frontend/arena.c $(HEADERS) | $(BUILD)
 	$(CC) $(ALL_CFLAGS) -o $@ src/platform/tests/test_mixer.c $(MIXER_SRC) src/frontend/arena.c $(LDLIBS)
+
+$(BUILD)/test_turn: src/driver/tests/test_turn.c src/driver/turn.c src/driver/turn.h $(HEADERS) | $(BUILD)
+	$(CC) $(ALL_CFLAGS) -o $@ src/driver/tests/test_turn.c src/driver/turn.c $(LDLIBS)
 
 $(BUILD)/fuzz_replay: src/frontend/tests/fuzz_replay.c $(FUZZ_SRC) $(FRONTEND_SRC) $(FRONTEND_HEADERS) src/test.h src/test_program.h | $(BUILD)
 	$(CC) $(ALL_CFLAGS) -o $@ src/frontend/tests/fuzz_replay.c $(FUZZ_SRC) $(FRONTEND_SRC) $(LDLIBS)
@@ -188,7 +197,7 @@ asan:
 SDL3_PREFIX ?= .deps/sdl3
 SDL3_STAMP = $(SDL3_PREFIX)/ludo-sdl3.stamp
 PLATFORM_SRC = src/platform/platform.c src/platform/draw.c src/platform/input.c \
-               src/platform/storage.c src/platform/font.c src/platform/audio.c \
+               src/platform/storage.c src/platform/font.c src/platform/audio.c src/platform/window.c \
                $(MIXER_SRC)
 PLATFORM_HEADERS = $(wildcard src/platform/include/*.h) src/platform/platform.h src/platform/mixer.h
 # -isystem: our warning set is not SDL's. The libraries are what a static SDL
@@ -196,7 +205,7 @@ PLATFORM_HEADERS = $(wildcard src/platform/include/*.h) src/platform/platform.h 
 PLATFORM_CFLAGS = -Isrc/platform/include -isystem $(SDL3_PREFIX)/include
 PLATFORM_LDLIBS = $(SDL3_PREFIX)/lib/libSDL3.a $(LDLIBS) -ldl -lpthread
 
-.PHONY: sdl3 platform-test platform-check
+.PHONY: sdl3 play platform-test platform-check
 sdl3: $(SDL3_STAMP)
 
 $(SDL3_STAMP): tools/build-sdl3.sh
@@ -205,8 +214,17 @@ $(SDL3_STAMP): tools/build-sdl3.sh
 $(BUILD)/test_platform: src/platform/tests/test_platform.c $(PLATFORM_SRC) $(PLATFORM_HEADERS) $(LIB_SRC) $(HEADERS) $(SDL3_STAMP) | $(BUILD)
 	$(CC) $(ALL_CFLAGS) $(PLATFORM_CFLAGS) -o $@ src/platform/tests/test_platform.c $(PLATFORM_SRC) $(LIB_SRC) $(PLATFORM_LDLIBS)
 
-platform-test: $(BUILD)/test_platform
+# The CLI that plays: build/play/ludo docs/spec/reference/reference.ludo
+play: $(BUILD)/play/ludo
+
+$(BUILD)/play/ludo: $(DRIVER_SRC) $(RUNNER_SRC) $(DRIVER_HEADERS) $(PLATFORM_SRC) $(PLATFORM_HEADERS) $(LIB_SRC) $(HEADERS) $(SDL3_STAMP) | $(BUILD)
+	mkdir -p $(BUILD)/play
+	$(CC) $(ALL_CFLAGS) $(PLATFORM_CFLAGS) -o $@ $(DRIVER_SRC) $(RUNNER_SRC) $(PLATFORM_SRC) $(LIB_SRC) $(PLATFORM_LDLIBS)
+
+# The host by itself, and then the CLI over it, as a player would start it.
+platform-test: $(BUILD)/test_platform $(BUILD)/play/ludo
 	$(BUILD)/test_platform $(BUILD)/test_platform.files
+	python3 tools/check-play.py $(BUILD)/play/ludo
 
 # Opens a window on the gpu renderer, so it needs an X server and a Vulkan driver.
 # On a host without a display, `xvfb-run -a make platform-check`, which is what CI
@@ -223,8 +241,8 @@ cross:
 .PHONY: cross-each
 cross-each:
 	@echo "cross $(TARGET)"
-	@for f in $(DRIVER_SRC) $(LIB_SRC); do \
-	  $(CC) $(STD) $(WARNINGS) $(INCLUDES) --target=$(TARGET) -c $$f -o /dev/null || exit 1; \
+	@for f in $(DRIVER_SRC) $(HEADLESS_SRC) $(RUNNER_SRC) $(LIB_SRC); do \
+	  $(CC) $(STD) $(WARNINGS) $(INCLUDES) -Isrc/platform/include --target=$(TARGET) -c $$f -o /dev/null || exit 1; \
 	done
 
 # clang-format is not shipped by zig, and its output drifts between releases, so

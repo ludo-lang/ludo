@@ -38,6 +38,7 @@ static const char *files = NULL; /* the directory */
 
 static ludo_platform_config config_of(int width, int height, FILE *output, FILE *log) {
     return (ludo_platform_config){.title = "ludo",
+                                  .windowed = true,
                                   .width = width,
                                   .height = height,
                                   .storage_directory = files,
@@ -1166,7 +1167,7 @@ static void a_storage_slot_survives_a_restart(void) {
     LUDO_CHECK(f.host.storage_write(f.host.context, one, big, MIB) == LUDO_HOST_OK);
     LUDO_CHECK(f.host.storage_write(f.host.context, one, big, MIB + 1) == LUDO_HOST_ERR_OVERSIZE);
     LUDO_CHECK(f.host.storage_write(f.host.context, two, big, 0) == LUDO_HOST_OK);
-    LUDO_CHECK(ludo_platform_storage_failure(f.platform) == NULL);
+    LUDO_CHECK(ludo_platform_storage_failure(f.platform, NULL) == NULL);
     close_host(&f); /* with no frame between */
 
     if (!open_host(&f, 160, 90)) {
@@ -1176,7 +1177,7 @@ static void a_storage_slot_survives_a_restart(void) {
     one = ludo_platform_open_slot(f.platform, "save1");
     LUDO_CHECK(holds(&f, one, big, MIB));
     LUDO_CHECK(holds(&f, two, big, 0)); /* written, and empty: not absent */
-    LUDO_CHECK(ludo_platform_storage_failure(f.platform) == NULL);
+    LUDO_CHECK(ludo_platform_storage_failure(f.platform, NULL) == NULL);
     close_host(&f);
 }
 
@@ -1195,7 +1196,9 @@ static void a_write_the_disk_refuses_is_reported_and_not_returned(void) {
         LUDO_CHECK(f.host.storage_write(f.host.context, slot, (const uint8_t *)"x", 1) ==
                    LUDO_HOST_OK);
         turn(&f);
-        const char *failure = ludo_platform_storage_failure(f.platform);
+        ludo_storage_id failed = 99;
+        const char *failure = ludo_platform_storage_failure(f.platform, &failed);
+        LUDO_CHECK(failed == LUDO_HANDLE_NONE); /* the directory, before any slot */
         LUDO_CHECK(failure != NULL && strstr(failure, blocked) != NULL);
 
         /* The disk recovers, and the bytes it is still owed arrive. */
@@ -1207,6 +1210,116 @@ static void a_write_the_disk_refuses_is_reported_and_not_returned(void) {
         LUDO_CHECK(SDL_RemovePath(path) && SDL_RemovePath(blocked));
         close_host(&f);
     }
+}
+
+static bool open_remembered(fixture *f, const char *path) {
+    *f = (fixture){.output = tmpfile(), .log = tmpfile()};
+    ludo_platform_config config = config_of(1, 1, f->output, f->log);
+    config.window_file = path;
+    bool opened = ludo_platform_open(&config, &f->platform);
+    LUDO_CHECK(opened);
+    if (opened) {
+        ludo_platform_wire(f->platform, &f->host, &f->constants);
+        f->window = f->platform->window;
+        f->renderer = f->platform->renderer;
+    }
+    return opened;
+}
+
+static bool window_is(const fixture *f, int width, int height) {
+    int w = 0;
+    int h = 0;
+    (void)SDL_GetWindowSize(f->window, &w, &h);
+    if (w != width || h != height) {
+        (void)fprintf(stderr, "the window is %dx%d; want %dx%d\n", w, h, width, height);
+    }
+    return w == width && h == height;
+}
+
+/* ch5 11.3, 11.5 and ch6 7.16. The display is whatever the X server has, and has no
+   window manager, so no title bar. */
+static void the_window_opens_as_it_was_left(void) {
+    char path[512];
+    fixture f;
+    SDL_Rect area = {0};
+    (void)snprintf(path, sizeof path, "%s/window", files);
+    (void)SDL_RemovePath(path);
+    if (!open_remembered(&f, path)) {
+        return;
+    }
+    LUDO_CHECK(SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &area));
+    int width = SDL_min(area.w, area.h * 16 / 9);
+    LUDO_CHECK(window_is(&f, width, width * 9 / 16)); /* the largest 16:9 */
+    LUDO_CHECK(f.platform->render_scale == 1.0f);
+    LUDO_CHECK(SDL_SetWindowSize(f.window, 300, 400) && SDL_SyncWindow(f.window));
+    f.host.set_render_scale(f.host.context, 0.5f);
+    turn(&f);
+    close_host(&f);
+
+    if (!open_remembered(&f, path)) {
+        return;
+    }
+    LUDO_CHECK(window_is(&f, 300, 400)); /* any aspect (ch5 11.6) */
+    begin(&f);
+    LUDO_CHECK(f.input.render_scale == 0.5f);
+    present(&f);
+    close_host(&f);
+
+    /* Larger than the display there is now, on one that is gone: clamped, and that is
+       what is remembered (ch5 11.5, 11.8). */
+    static const char LARGE[] = "99999 100 16 5000 0 Some Other Display\n";
+    LUDO_CHECK(SDL_SaveFile(path, LARGE, sizeof LARGE - 1));
+    for (int run = 0; run < 2; run++) {
+        if (!open_remembered(&f, path)) {
+            return;
+        }
+        LUDO_CHECK(window_is(&f, area.w, 100));
+        close_host(&f);
+        size_t length = 0;
+        char *kept = SDL_LoadFile(path, &length);
+        LUDO_CHECK(kept != NULL && SDL_strstr(kept, "99999") == NULL);
+        SDL_free(kept);
+    }
+
+    /* A file that is not one is a first launch. */
+    static const char *const broken[] = {"", "300", "-3 100 16 0 0 screen", "a b c"};
+    for (size_t i = 0; i < SDL_arraysize(broken); i++) {
+        LUDO_CHECK(SDL_SaveFile(path, broken[i], SDL_strlen(broken[i])));
+        if (!open_remembered(&f, path)) {
+            return;
+        }
+        LUDO_CHECK(window_is(&f, width, width * 9 / 16));
+        close_host(&f);
+    }
+}
+
+/* ch5 2.5: everything but a window, so that a program with no frame runs anywhere. */
+static void without_a_window_the_rest_is_there(void) {
+    fixture f = {.output = tmpfile(), .log = tmpfile()};
+    ludo_platform_config config = config_of(0, 0, f.output, f.log);
+    config.windowed = false;
+    bool opened = ludo_platform_open(&config, &f.platform);
+    LUDO_CHECK(opened);
+    if (opened) {
+        ludo_platform_wire(f.platform, &f.host, &f.constants);
+        LUDO_CHECK(SDL_strcmp(SDL_GetCurrentVideoDriver(), "dummy") == 0);
+        LUDO_CHECK(ludo_host_check(&f.host) == LUDO_HOST_OK);
+        LUDO_CHECK(ludo_constants_check(&f.constants) == LUDO_HOST_OK);
+        close_host(&f);
+    }
+    if (open_host(&f, 160, 90)) { /* and the next has one */
+        LUDO_CHECK(SDL_strcmp(SDL_GetCurrentVideoDriver(), "dummy") != 0);
+        close_host(&f);
+    }
+}
+
+static void the_clock_is_waited_for(void) {
+    uint64_t begun = ludo_platform_now();
+    ludo_platform_wait_until(begun + 20 * SDL_NS_PER_MS);
+    LUDO_CHECK(ludo_platform_now() >= begun + 20 * SDL_NS_PER_MS);
+    uint64_t late = ludo_platform_now();
+    ludo_platform_wait_until(begun); /* past: no wait, and no wrap to centuries */
+    LUDO_CHECK(ludo_platform_now() - late < SDL_NS_PER_SECOND);
 }
 
 static void print_writes_one_line(void) {
@@ -1266,6 +1379,9 @@ int main(int argc, char **argv) {
     without_a_device_the_program_runs_silent();
     a_storage_slot_survives_a_restart();
     a_write_the_disk_refuses_is_reported_and_not_returned();
+    the_window_opens_as_it_was_left();
+    without_a_window_the_rest_is_there();
+    the_clock_is_waited_for();
     print_writes_one_line();
     if (ludo_test_failures != 0) {
         (void)fprintf(stderr, "%d check(s) failed\n", ludo_test_failures);

@@ -86,9 +86,7 @@ char *read_file(ludo_arena *arena, const char *path, size_t *length) {
 
 /* ---- Paths ------------------------------------------------------------------ */
 
-/* base/rest, with `.` and `..` resolved as text; base "" is no directory at
-   all, so a leading `..` then stays. NULL when there is no memory. */
-static const char *join(ludo_arena *arena, const char *base, const char *rest, size_t length) {
+const char *join_path(ludo_arena *arena, const char *base, const char *rest, size_t length) {
     size_t used = strlen(base);
     char *out = ludo_arena_alloc(arena, used + length + 2);
     if (out == NULL) {
@@ -128,7 +126,7 @@ static const char *join(ludo_arena *arena, const char *base, const char *rest, s
 
 /* The file's name with no directory and no extension, which is what a `use`
    binds it as (ch4 3.4). */
-static const char *stem_of(ludo_arena *arena, const char *path) {
+const char *stem_of(ludo_arena *arena, const char *path) {
     const char *slash = strrchr(path, '/');
     const char *name = slash != NULL ? slash + 1 : path;
     const char *dot = strrchr(name, '.');
@@ -141,8 +139,8 @@ static const char *stem_of(ludo_arena *arena, const char *path) {
     return out;
 }
 
-static const char *parent_of(ludo_arena *arena, const char *path) {
-    return join(arena, path, "..", 2);
+const char *parent_of(ludo_arena *arena, const char *path) {
+    return join_path(arena, path, "..", 2);
 }
 
 /* path is directory, or is under it. Both are absolute. */
@@ -270,8 +268,8 @@ static load_status scan(loader *l, const char *path, const char *shown) {
         if (length < 5 || strcmp(names[i] + length - 5, ".ludo") != 0) {
             continue;
         }
-        const char *file = join(arena, shown, names[i], length);
-        load_status status = add_source(l, join(arena, path, names[i], length), file, &index);
+        const char *file = join_path(arena, shown, names[i], length);
+        load_status status = add_source(l, join_path(arena, path, names[i], length), file, &index);
         if (status != LOAD_OK) {
             return status;
         }
@@ -288,8 +286,8 @@ static load_status scan(loader *l, const char *path, const char *shown) {
 /* ch4 8.1, 8.2: each immediate subdirectory of `libs/`, and no deeper. */
 static load_status scan_libs(loader *l, const char *beside, const char *shown) {
     ludo_arena *arena = &l->program->arena;
-    const char *libs = join(arena, beside, "libs", 4);
-    const char *libs_shown = join(arena, shown, "libs", 4);
+    const char *libs = join_path(arena, beside, "libs", 4);
+    const char *libs_shown = join_path(arena, shown, "libs", 4);
     const char **names = NULL;
     size_t count = 0;
     if (libs == NULL || libs_shown == NULL || !list(l, libs_shown, &names, &count)) {
@@ -297,8 +295,8 @@ static load_status scan_libs(loader *l, const char *beside, const char *shown) {
     }
     for (size_t i = 0; i < count; i++) {
         size_t length = strlen(names[i]);
-        const char *path = join(arena, libs, names[i], length);
-        const char *name = join(arena, libs_shown, names[i], length);
+        const char *path = join_path(arena, libs, names[i], length);
+        const char *name = join_path(arena, libs_shown, names[i], length);
         if (path == NULL || name == NULL) {
             return exhausted(l);
         }
@@ -352,8 +350,8 @@ static load_status follow_asset(loader *l, const source *from, ludo_node_id item
         return LOAD_OK; /* a storage slot, or reported by the parser */
     }
     const char *beside = parent_of(arena, from->shown);
-    const char *file = join(arena, from->directory, key + 1, length - 2);
-    const char *shown = beside != NULL ? join(arena, beside, key + 1, length - 2) : NULL;
+    const char *file = join_path(arena, from->directory, key + 1, length - 2);
+    const char *shown = beside != NULL ? join_path(arena, beside, key + 1, length - 2) : NULL;
     const char *directory = file != NULL ? parent_of(arena, file) : NULL;
     const char *directory_shown = shown != NULL ? parent_of(arena, shown) : NULL;
     if (directory == NULL || directory_shown == NULL) {
@@ -402,8 +400,8 @@ static load_status follow_paths(loader *l, size_t index) {
             return exhausted(l);
         }
         size_t target = 0;
-        load_status status = add_source(l, join(arena, from.directory, key + 1, length - 2),
-                                        join(arena, beside, key + 1, length - 2), &target);
+        load_status status = add_source(l, join_path(arena, from.directory, key + 1, length - 2),
+                                        join_path(arena, beside, key + 1, length - 2), &target);
         if (status == LOAD_OK && target != SIZE_MAX) {
             source to = l->sources[target];
             status = scan_between(l, &from, to.directory, parent_of(arena, to.shown));
@@ -492,11 +490,12 @@ load_status load_program(const char *entry, loaded_program *out) {
     }
     size_t index = 0;
     load_status status =
-        add_source(&l, join(&out->arena, here, entry, strlen(entry)), entry, &index);
+        add_source(&l, join_path(&out->arena, here, entry, strlen(entry)), entry, &index);
     if (status != LOAD_OK || index == SIZE_MAX) {
         return status != LOAD_OK ? status : failed(&l, "cannot read", entry);
     }
     out->entry = l.sources[0].parsed;
+    out->entry_path = l.sources[0].path;
     status = scan_libs(&l, l.sources[0].directory, parent_of(&out->arena, entry));
     /* The list grows as it is read; every file loaded has its paths followed. */
     for (size_t i = 0; i < l.source_count && status == LOAD_OK; i++) {

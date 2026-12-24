@@ -16,7 +16,8 @@ a **parser with a session-owned AST** (#142), and the first band of a
 over **every module the program's `use` lines reach** (#146).
 [`frontend/AST.md`](frontend/AST.md) describes the tree and recovery contract;
 `ludo ast FILE` dumps it and `ludo check FILE` checks the program FILE enters, both
-emitting ch7 JSON diagnostics. `make coverage` runs it headless and lists what never executed (#139).
+emitting ch7 JSON diagnostics, and `ludo FILE.ludo` plays it in a window (#175, below).
+`make coverage` runs it headless and lists what never executed (#139).
 
 ## What this is for
 
@@ -374,8 +375,8 @@ and multiple returns.
   its container's items. A local's value has its own cell, so a `!` argument
   stays valid while the caller's frame grows.
 - **A fault names its node**: the innermost expression that faulted, or an
-  assert's condition, with the message's literal beside it (ch5 §6.5.1). The
-  report itself is not written yet.
+  assert's condition, with the message's literal beside it (ch5 §6.5.1).
+  `interp/fault.c` makes the report of it (#175).
 - **`List` has the two removals this region calls**, `swap_remove` and
   `truncate`. Band 6 added `push`, `reserve`, `List.from` and the writable loop;
   the pairwise loop stays pending.
@@ -587,8 +588,36 @@ the declared images and slots, and turn the loop.
 - **The play cursor is derived**: SDL says only how much is queued, which falls a chunk at a
   time, so the cursor follows SDL's clock between two chunks and is held to what the device
   took. `make platform-check` prints its error. What the system buffers past SDL is not in it.
-- **The `ludo` CLI does not link it yet**: [#175](https://github.com/ludo-lang/ludo/issues/175)
-  owns the loop, its 60 Hz, the button edges (ch6 §6.4.2) and where a program's storage lives.
+- **`driver/` turns the loop over it**, which is the next section.
+
+## `ludo FILE.ludo` plays the program
+
+Settled by [#175](https://github.com/ludo-lang/ludo/issues/175), in `driver/run.c`. One turn is
+latch, `ludo_interp_frame`, present, wait.
+
+- **Two CLIs from one source.** `make play` builds `build/play/ludo`, with the SDL3 host.
+  `build/ludo` is the one every headless target uses, and links `run_headless.c` in the
+  runner's place, which only says that it cannot play.
+- **60 Hz is counted from a start** (`driver/turn.c`), so rounding never adds up. A turn that
+  ends late by less than a step shortens the next wait. One that is later than that loses the
+  time, because ch5 §10.4 has the simulation slow down and never run twice.
+- **A program with no `frame` opens no window** and needs no display (ch5 §2.5).
+- **A program's files are in the user's data directory**, on Linux
+  `~/.local/share/ludo/<stem>-<hash>/`. The hash is of the entry file's absolute path, because
+  most entry files are called `main.ludo`; a program that moves starts with fresh saves. It
+  holds one `.slot` file per storage slot, and `window`: the window's size, its display and the
+  render scale, which ch5 §11 and ch6 §7.16 have survive a relaunch.
+- **A fault prints ch5 §6.5.1's report and exits 1.** ch5 §6.3.2 has a dev runner stay alive so
+  that a fix can be loaded, and there is no reload to load it with yet.
+- **stderr is ch7's stream.** A request the host does not support stops the run after that
+  frame, and a save that fails is a warning, both with the producer `run` (ch7 §2.2.1). The
+  host's own remarks, such as having no audio device, are written only to a terminal, because
+  ch7 §11.1 keeps other lines out of a stream something reads. ALSA breaks that where there is
+  no sound card: it writes to stderr by itself. `SDL_AUDIO_DRIVER=dummy` avoids it.
+- **`--frames N` stops after N frames**, which is how CI runs it.
+
+Not built: a reload (ch5 §5), and a key for fullscreen (ch5 §11.9) or the render scale
+(ch6 §7.8), which the spec has a runner offer.
 
 ## Building it
 
@@ -605,7 +634,8 @@ make ast        # and the AST dump
 make reject-corpus  # the ill-formed programs alone; `make check` runs them too
 make fuzz       # libFuzzer over the lexer (FUZZ_CC=clang, FUZZ_TIME=60)
 make sdl3       # download, verify and build the pinned SDL3 (Linux; once)
-make platform-check   # test the SDL3 host in a window under UBSan; builds SDL3 if needed
+make play       # build/play/ludo, the CLI that runs a program in a window; builds SDL3 if needed
+make platform-check   # test the SDL3 host and that CLI in a window, under UBSan
 ```
 
 **`zig` 0.15.1 or newer** on a development host, and CI pins that exact version — `zig cc` is

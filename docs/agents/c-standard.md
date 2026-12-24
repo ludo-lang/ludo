@@ -111,7 +111,7 @@ suite under the runner's own `cc`, because `zig cc` drops ASan silently), `make 
 `make platform-check` under Xvfb and on lavapipe, a Vulkan driver that needs no GPU, over the pinned SDL3 that `tools/build-sdl3.sh` builds and
 the job caches (#150). They run only when `src/`, `docs/spec/reference/`, the `Makefile`,
 `.clang-format`, `tools/check-c-standard.py`, `tools/check-reject-corpus.py`,
-`tools/build-sdl3.sh`, `tools/check-asan.sh` or `build.yml` changed. The filter is a `changes` job, not a trigger
+`tools/build-sdl3.sh`, `tools/check-asan.sh`, `tools/check-play.py` or `build.yml` changed. The filter is a `changes` job, not a trigger
 filter, so `build-ok` always reports and a docs-only PR is not left waiting on it.
 
 `checks.yml`, on the same events: the docs checkers, as `docs-conventions`.

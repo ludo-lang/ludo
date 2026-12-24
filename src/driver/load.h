@@ -16,6 +16,7 @@ typedef struct loaded_program {
     ludo_arena arena;
     ludo_session *session;
     const ludo_parsed_file *entry;
+    const char *entry_path; /* absolute; entry's name is as the user wrote it */
     const ludo_diagnostic *diagnostics;
     size_t diagnostic_count;
     const char *message;
@@ -26,6 +27,12 @@ typedef struct loaded_program {
    complete mapping before anything is checked. Release it whatever it says. */
 load_status load_program(const char *entry, loaded_program *out);
 void unload_program(loaded_program *program);
+
+/* base/rest, with `.` and `..` resolved as text; base "" is no directory at
+   all, so a leading `..` then stays. NULL when there is no memory. */
+const char *join_path(ludo_arena *arena, const char *base, const char *rest, size_t length);
+const char *parent_of(ludo_arena *arena, const char *path);
+const char *stem_of(ludo_arena *arena, const char *path);
 
 /* The whole file in one buffer of the arena; NULL if it cannot be read. */
 char *read_file(ludo_arena *arena, const char *path, size_t *length);

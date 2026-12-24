@@ -480,12 +480,13 @@ static void append_number(spelling *out, uint64_t value) {
 static void append_facade_type(spelling *out, ludo_facade_type id);
 
 /* A type as a program spells it, cut at the buffer: `?Rock`, `[4]f32`. */
-static void type_name(const checker *c, ludo_type_id id, spelling *out) {
+static void name_type(const ludo_checked_program *program, const ludo_type *types, ludo_type_id id,
+                      spelling *out) {
     static const char *const fixed[] = {
         "",    "",    "",      "()",  "bool", "i8",   "i16",    "i32",    "i64",     "u8",    "u16",
         "u32", "u64", "usize", "f32", "f64",  "char", "string", "$.vec2", "$.ivec2", "Target"};
     ludo_type_id error = 0;
-    const ludo_type *t = type_at(c, id);
+    const ludo_type *t = &types[id];
     while (t->kind == LUDO_TYPE_VIEW || t->kind == LUDO_TYPE_OPTIONAL ||
            t->kind == LUDO_TYPE_FALLIBLE || t->kind == LUDO_TYPE_ARRAY) {
         if (t->kind == LUDO_TYPE_FALLIBLE) {
@@ -499,13 +500,13 @@ static void type_name(const checker *c, ludo_type_id id, spelling *out) {
             append(out, view ? "[]" : "?", view ? 2 : 1);
         }
         id = t->inner;
-        t = type_at(c, id);
+        t = &types[id];
     }
     if (id < LUDO_TYPE_FIXED_COUNT) {
         append(out, fixed[id], strlen(fixed[id]));
     } else if (t->decl != 0) {
         size_t count = 0;
-        const char *text = text_of(c, t->decl, &count);
+        const char *text = ludo_program_text(program, t->decl, &count);
         append(out, text, count);
     } else if (t->kind == LUDO_TYPE_FACADE || t->kind == LUDO_TYPE_DISTINCT) {
         append_facade_type(out, t->facade);
@@ -516,7 +517,7 @@ static void type_name(const checker *c, ludo_type_id id, spelling *out) {
     } else if (t->kind == LUDO_TYPE_LIST || t->kind == LUDO_TYPE_HANDLE) {
         bool list = t->kind == LUDO_TYPE_LIST;
         append(out, list ? "List[" : "Handle[", list ? 5 : 7);
-        type_name(c, t->inner, out);
+        name_type(program, types, t->inner, out);
         append(out, "]", 1);
     } else {
         const char *text = t->kind == LUDO_TYPE_RANGE       ? "Range"
@@ -528,8 +529,24 @@ static void type_name(const checker *c, ludo_type_id id, spelling *out) {
     }
     if (error != 0) {
         append(out, " rescue ", 8);
-        type_name(c, error, out);
+        name_type(program, types, error, out);
     }
+}
+
+static void type_name(const checker *c, ludo_type_id id, spelling *out) {
+    name_type(c->program, c->types, id, out);
+}
+
+size_t ludo_type_name(const ludo_checked_program *program, ludo_type_id type, char *out,
+                      size_t capacity) {
+    spelling name = {0};
+    name_type(program, program->types, type, &name);
+    if (capacity != 0) {
+        size_t fits = name.length < capacity ? name.length : capacity - 1;
+        memcpy(out, name.text, fits);
+        out[fits] = '\0';
+    }
+    return name.length;
 }
 
 /* For the clauses that say the error names the type. */

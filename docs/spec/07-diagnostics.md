@@ -63,6 +63,13 @@ fixes; how it is asked to is an implementation's own affair. (ADR-0018 §10.)
 nothing else: **`compile`** for a diagnostic about a program that does not
 compile, **`fault`** for the report of a faulted program. (ADR-0018 §3.)
 
+**2.2.1** **`run`** is the third value, for a message the runner has about a
+program that compiled and has not faulted: a storage failure (ch6 §8.11), or a
+re-decode that failed (ch5 §8.7). It carries §3's fields and is about the named
+declaration. It is not a third format, and a consumer that knows the first two
+values reads it with the same code. (Authored by repair —
+[#175](https://github.com/ludo-lang/ludo/issues/175).)
+
 **2.3** A `fault` message carries every field §3 requires, **plus** the fault
 report's contents. Those contents are **chapter 5 §6.5's**, not this chapter's;
 this chapter binds only that they ride in this envelope. (#18 §8; ADR-0018 §3;
@@ -85,7 +92,7 @@ a hosted target cannot satisfy literally, and reads as this clause. (ADR-0018
 **3.1** Every message, from either producer, MUST carry:
 
 - the **format version** (§8);
-- the **producer** discriminant, `compile` or `fault` (§2.2);
+- the **producer** discriminant, `compile`, `fault` or `run` (§2.2, §2.2.1);
 - the **severity** (§4);
 - the **stable code** (§5);
 - the **primary source location** (§6.1);
