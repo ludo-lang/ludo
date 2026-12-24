@@ -745,6 +745,11 @@ rather than by reading.
 | [#172](https://github.com/ludo-lang/ludo/issues/172) | §4.8.6 identifies the default font by name, version and hash, and gives none ([#171](https://github.com/ludo-lang/ludo/issues/171) chose it) | §4.8.6.1 |
 | [#172](https://github.com/ludo-lang/ludo/issues/172) | §6.3.4 says this specification fixes the dead zone, and no number was written | §6.3.4.1 |
 | [#172](https://github.com/ludo-lang/ludo/issues/172) | §6.4 makes players slots and pins the keyboard to player 0, and does not say which slot a pad takes | §6.4.7.1 |
+| [#173](https://github.com/ludo-lang/ludo/issues/173) | §5.4.3 has a one-shot and says nowhere when an oscillator's ends ([#171](https://github.com/ludo-lang/ludo/issues/171) chose it) | §5.4.3.1 |
+| [#173](https://github.com/ludo-lang/ludo/issues/173) | §5.8.1 makes three waveforms sample-exact, and no clause gives their shape or where they start | §5.4.3.2 |
+| [#173](https://github.com/ludo-lang/ludo/issues/173) | §5.7.8 lists a NaN frequency and a NaN pan, and not a NaN amplitude ([#171](https://github.com/ludo-lang/ludo/issues/171) chose it) | §5.7.8.1 |
+| [#173](https://github.com/ludo-lang/ludo/issues/173) | §5.9.2 defaults a seed to a constant the spec states, and none was stated; nor what a noise voice's `frequency` does | §5.9.3 |
+| [#173](https://github.com/ludo-lang/ludo/issues/173) | §6.3 never says which way `direction`'s `y` points | §6.3.1.1 |
 
 `$.print` is a #24 delta of one root name, which §12.1 asks to be counted at
 chapter 8 §9.3 and is. Every row is repaired in the text without an ADR
@@ -755,12 +760,12 @@ signature.
 [#148](https://github.com/ludo-lang/ludo/issues/148) also corrected the reference program, which declared `elapsed: Seconds` in
 the bare spelling §12.4.3 refuses. It opened no new hole here and leaves these to
 a ticket: §12.4.2 writes the math types `$.Vec2` while ADR-0016 §1 and the
-reference program write `$.vec2`; no clause spells a `Color` with alpha, says when
-a one-shot oscillator voice ends, says whether a NaN amplitude is §5.7.8's bug, or
-says what the latch reads while top level runs.
+reference program write `$.vec2`; no clause spells a `Color` with alpha, or
+says what the latch reads while top level runs. Two more it left, when a one-shot
+oscillator voice ends and whether a NaN amplitude is §5.7.8's bug, are repaired by
+[#173](https://github.com/ludo-lang/ludo/issues/173).
 
 [#182](https://github.com/ludo-lang/ludo/issues/182) turned the reference program into a play
 loop. It now calls `$.audio.stop` (§5.2.1) and draws sprites both with their own image
-(§4.7.3) and, for the ship's hit flash, under a colour (§4.7.4). It leaves one more to a
-ticket: §6.3 never says which way `direction`'s `y` points. The program reads it as Y-down,
-as §4.1.1 has the canvas.
+(§4.7.3) and, for the ship's hit flash, under a colour (§4.7.4). It read `direction`'s
+`y` as Y-down, as §4.1.1 has the canvas, which no clause said until §6.3.1.1.

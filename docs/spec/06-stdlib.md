@@ -852,6 +852,25 @@ asked for — #133.)
 `noise`. A voice carries frequency, amplitude, an amplitude envelope, a pitch
 envelope, and one-shot or loop. (ADR-0006, *the mandated addition*.)
 
+**5.4.3.1 A one-shot oscillator voice ends** on `stop`, or once it has decayed to
+silence: its attack and decay are over and its sustain is 0. With the default
+envelope (§5.2.8) it holds until it is stopped. A looping one ends only on `stop`.
+(Authored by repair — [#171](https://github.com/ludo-lang/ludo/issues/171),
+[#173](https://github.com/ludo-lang/ludo/issues/173).)
+
+**5.4.3.2 Every periodic waveform starts at phase 0, where a sine does, and its first
+half is positive.** At phase `p`, in `[0, 1)`:
+
+```
+sine      sin(2 * PI * p)
+square    1 while p < 0.5, then -1
+triangle  4p while p < 0.25, then 2 - 4p while p < 0.75, then 4p - 4
+saw       2p while p < 0.5, then 2p - 2
+```
+
+The phase advances by `frequency / sample_rate` a sample. (Authored by repair —
+[#173](https://github.com/ludo-lang/ludo/issues/173).)
+
 **5.4.4 A clip is a caller-owned decoded buffer** — a `[]f32` plus a channel
 count and a source sample rate — **never a path**. The facade does **no loading
 and no decoding**. (ADR-0007, *clips*; ADR-0006 R7.)
@@ -947,6 +966,9 @@ immediately. (ADR-0007, *the error affordance*.)
 each a **`$.assert` bug** — always on, faults, attributable. (ADR-0007, *the error
 affordance*; #10.)
 
+**5.7.8.1** **A NaN amplitude is one too.** (Authored by repair —
+[#171](https://github.com/ludo-lang/ludo/issues/171), [#173](https://github.com/ludo-lang/ludo/issues/173).)
+
 **5.7.9** **Amplitude above 1.0 is legal and is clamped at the output**, never a
 bug. (ADR-0007, *the error affordance*.)
 
@@ -981,6 +1003,10 @@ sample = (x as i32) / 2147483648.0    # in [-1, 1)
 **5.9.2** Each voice **seeds its own generator** from a value in `VoiceDesc`,
 defaulting to a spec-stated constant. Two noise voices with the same seed are
 identical. (ADR-0007, *the mandated noise generator*.)
+
+**5.9.3** **That constant is 2463534242**, and the generator steps once a sample, before
+the sample is read. A noise voice's `frequency` has no effect. (Authored by repair —
+[#173](https://github.com/ludo-lang/ludo/issues/173).)
 
 ### 5.10 The filter
 
@@ -1071,6 +1097,10 @@ Side = left | right
 ```
 
 Direction is a `Vec2`, not four buttons. (ADR-0011, *direction is a `Vec2`*.)
+
+**6.3.1.1** **Its `y` points down, as the canvas's does (§4.1.1)**: up is negative, on
+the keys, the d-pad and the stick alike. Its `x` points right. (Authored by repair —
+[#173](https://github.com/ludo-lang/ludo/issues/173).)
 
 **6.3.2** **Keys synthesise magnitude 1.0**, and a keyboard diagonal is **unit
 length**. (ADR-0011, *direction is a `Vec2`*.)

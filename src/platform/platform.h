@@ -4,6 +4,7 @@
 
 #include "ludo_arena.h"
 #include "ludo_platform.h"
+#include "mixer.h"
 
 #include <SDL3/SDL.h>
 
@@ -51,6 +52,15 @@ typedef struct platform_view {
     int bottom;
 } platform_view;
 
+typedef struct platform_audio {
+    SDL_AudioDeviceID device;
+    SDL_AudioStream *stream;
+    ludo_mixer mixer;
+    uint64_t written; /* frames given to the device, and those it played silence for */
+    double position;  /* the frame being heard, as of position_at */
+    Uint64 position_at;
+} platform_audio;
+
 struct ludo_platform {
     ludo_arena arena; /* holds this struct too */
     ludo_platform_config config;
@@ -86,7 +96,8 @@ struct ludo_platform {
     bool connected[LUDO_PLAYER_COUNT]; /* has produced input (ch6 6.4.8) */
     bool close_requested;
 
-    uint32_t next_voice;
+    platform_audio audio;
+
     char unsupported[96];      /* empty: none */
     char storage_failure[512]; /* empty: none */
 };
@@ -100,6 +111,14 @@ bool ludo_draw_present(ludo_platform *p);
 void ludo_draw_wire(ludo_host *host);
 /* Remembers the first request the host cannot serve. */
 void ludo_draw_refuse(ludo_platform *p, const char *what, const char *with);
+
+/* ---- audio.c --------------------------------------------------------------------- */
+
+bool ludo_audio_open(ludo_platform *p);
+void ludo_audio_close(ludo_platform *p);
+/* Mixes and queues what the device will play until the next turn. */
+void ludo_audio_fill(ludo_platform *p);
+void ludo_audio_wire(ludo_host *host);
 
 /* ---- input.c --------------------------------------------------------------------- */
 
