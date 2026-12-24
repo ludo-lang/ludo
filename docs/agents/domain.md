@@ -176,7 +176,8 @@ an agent can forget and nothing can detect is not a rule.
 The first one exists: **`python3 tools/check-stamps.py`** (#97). Run it before committing an ADR.
 It checks that every amendment an ADR *declares* is stamped on its target, that stamps resolve to
 files that exist, that a stamp's label and link agree, and that an amendment always points
-backwards.
+backwards. An amendment is declared by a bullet whose bolded lead names the ADR, under any heading
+that contains `amend` or `stamp`.
 
 The second one exists too: **`python3 tools/check-absorption.py`** (#126). Run it before
 committing a spec chapter or an ADR that repairs one. It reads the `**Absorbed here:**` line in each

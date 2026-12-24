@@ -20,7 +20,9 @@ jobs:
       - name: Shared agent instructions and skill adapters
         run: python3 tools/check-agent-setup.py
       - name: Amendment stamps (#97)
-        run: python3 tools/check-stamps.py
+        run: |
+          python3 tools/test_check_stamps.py
+          python3 tools/check-stamps.py
       - name: Absorption stamps (#126)
         run: python3 tools/check-absorption.py
       # Without a compiler: build.yml replays the cases themselves.

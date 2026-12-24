@@ -26,16 +26,31 @@ STAMP_RE = re.compile(
 )
 ADR_REF_RE = re.compile(r"ADR-(\d{4})")
 FILE_NUM_RE = re.compile(r"^(\d{4})-")
-# A heading that introduces a list of amendments this ADR makes to others.
 # An entry that says the target did not move. Verified against all nine
 # first-run findings: three of the eight false positives read this way.
+#
+# The first four phrases exempt an entry wherever they stand in it, so one that
+# amends §3 and adds "§4 is unchanged" is exempt too, and a stamp missing there
+# is not reported. "Not amended" is narrower: it must be the entry's opening
+# verdict, as in "**ADR-0048** — **extended, not amended.**".
 NOT_AN_AMENDMENT_RE = re.compile(
-    r"\b(unchanged|not amended here|untouched|no stamp)\b", re.IGNORECASE
+    r"\b(?:unchanged|not amended here|untouched|no stamp)\b"
+    r"|\A\*\*[^*]+\*\*\s+—\s+(?:\*\*)?(?:[\w\s]+,\s+)?not\s+amended(?:[.;*]|\s*\Z)",
+    re.IGNORECASE,
 )
+# "No change to ADR-0047." exempts ADR-0047 alone, and only when it speaks of the
+# whole ADR: "no change to ADR-0047 §3" says nothing about its other sections.
+NO_CHANGE_TO_RE = re.compile(
+    r"\bno\s+change\s+to\s+ADR-(\d{4})\b(?!['’]s|\s*§)", re.IGNORECASE
+)
+# A heading that introduces a list of amendments this ADR makes to others. ADRs
+# spell it several ways ("The stamp list", "What this amends"), so any heading
+# that mentions either word counts (#115).
 AMEND_SECTION_RE = re.compile(
-    r"^#{1,4} .*\b(amendment|amendments|stamps? this adr|amends)\b.*$",
-    re.MULTILINE | re.IGNORECASE,
+    r"^#{1,6} .*(?:amend|stamp).*$", re.MULTILINE | re.IGNORECASE
 )
+# A blank line and then unindented text: the prose after a list, not its last entry.
+ENTRY_END_RE = re.compile(r"\n[ \t]*\n(?=\S)")
 
 
 def adr_number(path):
@@ -64,7 +79,8 @@ def declared_amendment_targets(text, self_num):
     every reference in the section instead of the key produced eight false
     positives out of nine on the first run, so the key is the whole rule.
 
-    An entry that marks itself unchanged is not an amendment either.
+    An entry that marks itself unchanged is not an amendment either: see
+    NOT_AN_AMENDMENT_RE and NO_CHANGE_TO_RE.
     """
     targets = set()
     for m in AMEND_SECTION_RE.finditer(text):
@@ -77,14 +93,15 @@ def declared_amendment_targets(text, self_num):
         # Split into bullets; each bullet's bolded lead is its key.
         bullets = re.split(r"^\s*[-*]\s+", body, flags=re.MULTILINE)[1:]
         for b in bullets:
+            b = ENTRY_END_RE.split(b, maxsplit=1)[0]
             key = re.match(r"\*\*([^*]+)\*\*", b)
             if not key:
                 continue
             if NOT_AN_AMENDMENT_RE.search(b):
                 continue
-            for n in ADR_REF_RE.findall(key.group(1)):
-                n = int(n)
-                if n != self_num:
+            exempt = {self_num, *map(int, NO_CHANGE_TO_RE.findall(b))}
+            for n in map(int, ADR_REF_RE.findall(key.group(1))):
+                if n not in exempt:
                     targets.add(n)
     return targets
 
