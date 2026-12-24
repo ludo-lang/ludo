@@ -194,6 +194,49 @@ typedef struct ludo_secondary {
     const char *note;
 } ludo_secondary;
 
+/* ch7 2.2, and 4.1. A note is never a message of its own: it is a ludo_secondary. */
+typedef enum ludo_producer {
+    LUDO_PRODUCER_COMPILE,
+    LUDO_PRODUCER_FAULT,
+    LUDO_PRODUCER_RUN /* the runner, of a program that is running (ch7 2.2.1) */
+} ludo_producer;
+
+typedef enum ludo_severity { LUDO_SEVERITY_ERROR, LUDO_SEVERITY_WARNING } ludo_severity;
+
+/* What ch5 6.5.1 has a fault report carry past what every message does. It is
+   the evaluator's to fill in; what a kind does not have is NULL or empty. */
+typedef struct ludo_fault_value {
+    const char *name; /* "index", "length", "left" */
+    uint64_t bits;    /* sign-extended if is_signed */
+    bool is_signed;
+} ludo_fault_value;
+
+typedef struct ludo_fault_call {
+    ludo_span span; /* the call */
+    const char *callee;
+} ludo_fault_call;
+
+typedef struct ludo_fault_persist {
+    const char *name;
+    const char *type;
+} ludo_fault_persist;
+
+typedef struct ludo_fault_report {
+    const char *kind;      /* one of ch5 6.5.1's seven */
+    uint64_t frame;        /* from 1; 0 is before the first frame */
+    const char *operation; /* an arithmetic fault's, as the program spells it */
+    const ludo_fault_value *values;
+    size_t value_count;
+    const char *expression;       /* a failed assert's condition, as written */
+    const char *text;             /* an assert's or a panic's message */
+    const char *path;             /* the file an asset was looked for at */
+    const char *type;             /* of the persist that could not be allocated */
+    const ludo_fault_call *calls; /* innermost first; the last is in the frame entry */
+    size_t call_count;            /* or in top level */
+    const ludo_fault_persist *persists;
+    size_t persist_count;
+} ludo_fault_report;
+
 typedef struct ludo_diagnostic {
     const char *code;
     const char *message;
@@ -201,6 +244,9 @@ typedef struct ludo_diagnostic {
     const char *entity;              /* ch7 7.1: what the error is about; NULL for lex and parse */
     const ludo_secondary *secondary; /* ch7 6.3: a two-place error's other place */
     size_t secondary_count;
+    ludo_severity severity;
+    ludo_producer producer;
+    const ludo_fault_report *fault; /* a FAULT's, and NULL otherwise */
 } ludo_diagnostic;
 
 typedef struct ludo_parsed_file {
@@ -382,7 +428,12 @@ bool ludo_number_cast(ludo_type_kind from, ludo_type_kind to, uint64_t bits, dou
 const char *ludo_node_text(const ludo_parsed_file *file, ludo_node_id id, size_t *length);
 const char *ludo_program_text(const ludo_checked_program *program, ludo_node_id id, size_t *length);
 
-/* A single ch7 compile/error envelope, without newline or NUL. Returns the
+/* A type as a program spells it: `?Rock`, `[4]f32`. Returns its length, and
+   writes what fits of it, with a NUL. */
+size_t ludo_type_name(const ludo_checked_program *program, ludo_type_id type, char *out,
+                      size_t capacity);
+
+/* A single ch7 envelope, without newline or NUL. Returns the
    required size; writes only if capacity suffices (NULL/0 queries the size).
    A NULL entity is omitted, never invented (ch7 7.4), and bytes that are not
    UTF-8 are written as U+FFFD. Each location's file is its id with the name the

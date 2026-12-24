@@ -3,6 +3,8 @@
 #include "load.h"
 #include "ludo_frontend.h"
 #include "ludo_interp.h"
+#include "report.h"
+#include "run.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -108,22 +110,6 @@ static bool print_ast(const ludo_parsed_file *file) {
     return !ferror(stdout);
 }
 
-static bool print_diagnostics(const ludo_session *session, const ludo_diagnostic *diagnostics,
-                              size_t count) {
-    for (size_t i = 0; i < count; i++) {
-        size_t size = ludo_diagnostic_json(session, &diagnostics[i], NULL, 0);
-        char *json = malloc(size); /* ludo-allow-malloc */
-        if (json == NULL) {
-            return false;
-        }
-        (void)ludo_diagnostic_json(session, &diagnostics[i], json, size);
-        (void)fwrite(json, 1, size, stderr);
-        (void)fputc('\n', stderr);
-        free(json); /* ludo-allow-malloc */
-    }
-    return true;
-}
-
 static int dump_ast(const char *path) {
     ludo_arena arena = {0};
     size_t length = 0;
@@ -148,28 +134,6 @@ static int dump_ast(const char *path) {
     ludo_session_destroy(session);
     ludo_arena_destroy(&arena);
     return status;
-}
-
-/* Loads a program and checks it. 0 with *checked set, 1 when its mapping was
-   refused, whose diagnostics are printed, 2 on a host failure. */
-static int load_and_check(const char *path, loaded_program *program,
-                          const ludo_checked_program **checked) {
-    load_status status = load_program(path, program);
-    if (status == LOAD_REJECTED) {
-        return print_diagnostics(program->session, program->diagnostics, program->diagnostic_count)
-                   ? 1
-                   : 2;
-    }
-    if (status == LOAD_FAILED) {
-        (void)fprintf(stderr, "ludo: %s%s%s\n", program->message, program->path != NULL ? " " : "",
-                      program->path != NULL ? program->path : "");
-        return 2;
-    }
-    if (ludo_check_program(program->session, program->entry, checked) != LUDO_FRONTEND_OK) {
-        (void)fputs("ludo: frontend resource exhausted\n", stderr);
-        return 2;
-    }
-    return 0;
 }
 
 /* Check the program an entry file starts: diagnostics to stderr as NDJSON, then
@@ -278,7 +242,7 @@ static bool bindings_resolve(const ludo_checked_program *checked, bindings *b) {
         ludo_extern_class class_id = checked->types[fact->type].extern_class;
         if (class_id == LUDO_EXTERN_IMAGE) {
             b->images[b->image_count] =
-                (ludo_image_binding){name, (uint32_t)b->image_count + 1u, it};
+                (ludo_image_binding){.name = name, .id = (uint32_t)b->image_count + 1u, .decl = it};
             b->image_count++;
         } else if (class_id == LUDO_EXTERN_STORAGE) {
             b->slots[b->slot_count] =
@@ -433,6 +397,29 @@ done:
     return status;
 }
 
+/* `ludo main.ludo` runs it: the bare command is the runner (ch5 1.2). What is
+   before the file is the runner's; `--frames N` stops it after N of them, which is
+   how a run with nobody at it ends. False when this is no such command. */
+static bool run_command(int argc, char **argv, int *status) {
+    unsigned long long frames = 0;
+    if (argc == 4 && strcmp(argv[1], "--frames") == 0) {
+        char *end = argv[2];
+        frames = argv[2][0] >= '1' && argv[2][0] <= '9' ? strtoull(argv[2], &end, 10) : 0;
+        if (frames == 0 || *end != '\0') {
+            return false;
+        }
+    } else if (argc != 2) {
+        return false;
+    }
+    const char *path = argv[argc - 1];
+    size_t length = strlen(path);
+    if (length < 5 || strcmp(path + length - 5, ".ludo") != 0) {
+        return false;
+    }
+    *status = run(path, frames);
+    return true;
+}
+
 int main(int argc, char **argv) {
     if (argc == 3 && strcmp(argv[1], "tokens") == 0) {
         return dump_tokens(argv[2]);
@@ -446,8 +433,13 @@ int main(int argc, char **argv) {
     if (argc == 4 && strcmp(argv[1], "coverage") == 0) {
         return coverage(argv[2], argv[3]);
     }
+    int status = 0;
+    if (run_command(argc, argv, &status)) {
+        return status;
+    }
     if (argc != 1) {
-        (void)fputs("usage: ludo [tokens FILE | ast FILE | check FILE | coverage FILE EXEMPT]\n",
+        (void)fputs("usage: ludo [--frames N] FILE.ludo\n"
+                    "       ludo tokens FILE | ast FILE | check FILE | coverage FILE EXEMPT\n",
                     stderr);
         return 2;
     }

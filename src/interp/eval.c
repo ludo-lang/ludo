@@ -12,6 +12,7 @@
    top level, and what a caller builds. A turn allocates from an arena that ends
    with it, and first each persist the turn could write is copied out whole
    (settle), into an arena of its own that replaces the one before. */
+#include "fault.h"
 #include "ludo_arena.h"
 #include "ludo_interp.h"
 #include "text.h"
@@ -66,9 +67,8 @@ struct ludo_interp {
     ludo_value returned;
     ludo_type_id result_type;  /* the running function's declared result */
     ludo_interp_status status; /* why the last FLOW_STOP stopped */
-    ludo_fault fault;
-    ludo_node_id fault_node;
-    ludo_node_id fault_message;
+    fault_state fault;
+    uint64_t frames;      /* the frame entry's calls so far, the running one included */
     frame top;            /* the entry file's top-level bindings, kept for the frame (ch5 2.6) */
     size_t allocations;   /* the program's allocating calls so far (ch3 11.6) */
     ludo_node_id persist; /* the persist whose initialiser is running, or 0 */
@@ -121,14 +121,36 @@ static flow stop(ludo_interp *in, ludo_interp_status status) {
 }
 
 static flow fault(ludo_interp *in, ludo_fault why) {
-    in->fault = why;
+    in->fault.kind = why;
     return stop(in, LUDO_INTERP_FAULT);
+}
+
+/* One of the values that made it a fault (ch5 6.5.1). */
+static void note_value(ludo_interp *in, const char *name, uint64_t bits, bool is_signed) {
+    in->fault.values[in->fault.value_count++] = (ludo_fault_value){name, bits, is_signed};
+}
+
+static flow out_of_bounds(ludo_interp *in, uint64_t index, uint64_t length) {
+    note_value(in, "index", index, false);
+    note_value(in, "length", length, false);
+    return fault(in, LUDO_FAULT_OUT_OF_BOUNDS);
+}
+
+/* What the evaluator asserts for a call under `$.`, which has no message of its own. */
+static flow refuse(ludo_interp *in, const char *reason) {
+    in->fault.reason = reason;
+    return fault(in, LUDO_FAULT_ASSERT);
+}
+
+static void begin_run(ludo_interp *in) {
+    in->status = LUDO_INTERP_OK;
+    in->fault = (fault_state){0};
 }
 
 /* The first node to see a fault pass is the innermost one. */
 static flow blame(ludo_interp *in, ludo_node_id id, flow result) {
-    if (result == FLOW_STOP && in->status == LUDO_INTERP_FAULT && in->fault_node == 0) {
-        in->fault_node = id;
+    if (result == FLOW_STOP && in->status == LUDO_INTERP_FAULT && in->fault.node == 0) {
+        in->fault.node = id;
     }
     return result;
 }
@@ -272,6 +294,9 @@ static flow int_op(ludo_interp *in, ludo_token_kind op, ludo_type_id type, uint6
     uint64_t r = 0;
     ludo_integer_status status = ludo_integer_op(tkind(in, type), op, a, b, &r);
     if (status != LUDO_INTEGER_OK) {
+        in->fault.operation = op;
+        note_value(in, "left", a, is_signed(tkind(in, type)));
+        note_value(in, "right", b, is_signed(tkind(in, type)));
         return fault(in, status == LUDO_INTEGER_OVERFLOW ? LUDO_FAULT_OVERFLOW
                                                          : LUDO_FAULT_DIVISION_BY_ZERO);
     }
@@ -614,7 +639,7 @@ static flow locate(ludo_interp *in, frame *f, ludo_node_id id, ludo_value **out)
             return result;
         }
         if (index.as.bits >= base->count) {
-            return blame(in, id, fault(in, LUDO_FAULT_OUT_OF_BOUNDS)); /* ch3 6.11 */
+            return blame(in, id, out_of_bounds(in, index.as.bits, base->count)); /* ch3 6.11 */
         }
         *out = &base->items[index.as.bits];
         return FLOW_NORMAL;
@@ -673,6 +698,9 @@ static flow eval_slice(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *o
     uint64_t from = range.items[0].as.bits;
     uint64_t to = range.items[1].as.bits;
     if (from > to || to > base->count) {
+        note_value(in, "from", from, false);
+        note_value(in, "to", to, false);
+        note_value(in, "length", base->count, false);
         return fault(in, LUDO_FAULT_OUT_OF_BOUNDS);
     }
     *out = (ludo_value){.kind = LUDO_VALUE_VIEW,
@@ -995,7 +1023,7 @@ static flow declare_bug(ludo_interp *in, ludo_node_id args_node, const ludo_valu
         return FLOW_NORMAL;
     }
     const ludo_value *message = &args[count - 1];
-    in->fault_message = message->kind == LUDO_VALUE_STRING ? message->as.node : 0;
+    in->fault.message = message->kind == LUDO_VALUE_STRING ? message->as.node : 0;
     flow result = fault(in, count == 2 ? LUDO_FAULT_ASSERT : LUDO_FAULT_PANIC);
     return count == 2 ? blame(in, args_node, result) : result;
 }
@@ -1083,7 +1111,7 @@ static flow eval_list_method(ludo_interp *in, frame *f, ludo_node_id id, ludo_va
         return FLOW_NORMAL;
     }
     if (value.as.bits >= list->count) {
-        return fault(in, LUDO_FAULT_OUT_OF_BOUNDS);
+        return out_of_bounds(in, value.as.bits, list->count);
     }
     /* Copied, so that no value outside a List shares its elements' memory: a
        persist's own ends when settle moves it. */
@@ -1122,7 +1150,7 @@ static flow eval_list_from(ludo_interp *in, frame *f, ludo_node_id id, ludo_valu
         if (fallible) {
             return outcome(in, in->facts[id].type, true, unit(), out);
         }
-        in->fault_node = in->persist;
+        in->fault.node = in->persist;
         return fault(in, LUDO_FAULT_ALLOCATION);
     }
     size_t i = 0;
@@ -1434,6 +1462,10 @@ static bool audible(const ludo_voice_patch *of) {
            !(of->has_amplitude && !(of->amplitude >= 0.0f)) && !(of->has_pan && isnan(of->pan));
 }
 
+static const char INAUDIBLE[] =
+    "a voice's frequency must be finite and not negative, its amplitude not negative, "
+    "and none of its numbers NaN";
+
 static flow play(ludo_interp *in, const ludo_value *fields, ludo_type_id type, ludo_value *out) {
     ludo_voice_desc desc = {
         .waveform = (ludo_waveform)fields[LUDO_FIELD_WAVEFORM].tag,
@@ -1448,7 +1480,7 @@ static flow play(ludo_interp *in, const ludo_value *fields, ludo_type_id type, l
                                      .amplitude = desc.amplitude,
                                      .has_pan = true,
                                      .pan = desc.pan})) {
-        return fault(in, LUDO_FAULT_ASSERT);
+        return refuse(in, INAUDIBLE);
     }
     *out = (ludo_value){.kind = LUDO_VALUE_HANDLE,
                         .type = type,
@@ -1469,7 +1501,7 @@ static flow set_voice(ludo_interp *in, ludo_voice_id voice, const ludo_value *fi
     patch.has_amplitude = present(fields, LUDO_FIELD_AMPLITUDE, &patch.amplitude);
     patch.has_pan = present(fields, LUDO_FIELD_PAN, &patch.pan);
     if (!audible(&patch)) {
-        return fault(in, LUDO_FAULT_ASSERT);
+        return refuse(in, INAUDIBLE);
     }
     in->host->set_voice(in->host->context, voice, &patch);
     return FLOW_NORMAL;
@@ -1588,6 +1620,18 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
     return stop(in, LUDO_INTERP_UNCHECKED);
 }
 
+/* The chain is read off as the calls end, so one that does not fault pays nothing
+   for it. Kept past the turn. With no memory the chain is cut at its outer end. */
+static void note_call(ludo_interp *in, ludo_node_id id, ludo_node_id callee) {
+    fault_state *of = &in->fault;
+    fault_call *grown =
+        ludo_arena_grow(&in->arena, of->calls, of->call_count, &of->call_capacity, sizeof *grown);
+    if (grown != NULL) {
+        of->calls = grown;
+        of->calls[of->call_count++] = (fault_call){id, callee};
+    }
+}
+
 static flow eval_call(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *out) {
     ludo_node_id callee = first(in, id);
     ludo_node_id args_node = next(in, callee);
@@ -1695,7 +1739,11 @@ static flow eval_call(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *ou
     if (result != FLOW_NORMAL) {
         return result;
     }
-    return call(in, decl, type_args, args, count, out);
+    result = call(in, decl, type_args, args, count, out);
+    if (result == FLOW_STOP && in->status == LUDO_INTERP_FAULT) {
+        note_call(in, id, decl);
+    }
+    return result;
 }
 
 /* ch6 4.8.6, 4.9.10, ch5 9.2: what was negotiated before the program ran. */
@@ -1858,7 +1906,13 @@ static flow eval_unary(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *o
         return FLOW_NORMAL;
     }
     zero.as.bits = 0;
-    return arithmetic(in, LUDO_TOK_MINUS, type, &zero, &value, out);
+    result = arithmetic(in, LUDO_TOK_MINUS, type, &zero, &value, out);
+    if (result == FLOW_STOP && in->status == LUDO_INTERP_FAULT) {
+        in->fault.values[0] = in->fault.values[1]; /* the zero is not the program's */
+        in->fault.values[0].name = "operand";
+        in->fault.value_count = 1;
+    }
+    return result;
 }
 
 /* ch2 10.8: success yields T; a failure takes the tail, which yields a T or
@@ -2601,9 +2655,7 @@ ludo_interp_status ludo_interp_call_instance(ludo_interp *interp, const char *na
     if (kind_of(interp, decl) != LUDO_AST_FN) {
         return LUDO_INTERP_UNCHECKED;
     }
-    interp->status = LUDO_INTERP_OK;
-    interp->fault_node = 0;
-    interp->fault_message = 0;
+    begin_run(interp);
     if (interp->facts[decl].state != LUDO_CHECK_CHECKED) {
         return LUDO_INTERP_UNCHECKED;
     }
@@ -2723,10 +2775,8 @@ ludo_interp_status ludo_interp_frame(ludo_interp *interp, const ludo_frame_input
     if (decl == 0 || interp->facts[decl].state != LUDO_CHECK_CHECKED) {
         return LUDO_INTERP_UNCHECKED;
     }
-    interp->status = LUDO_INTERP_OK;
-    interp->fault = LUDO_FAULT_NONE;
-    interp->fault_node = 0;
-    interp->fault_message = 0;
+    begin_run(interp);
+    interp->frames++;
     interp->executed[decl] = true;
     interp->input = input;
     interp->into = &interp->turn;
@@ -2900,8 +2950,14 @@ ludo_interp_status ludo_interp_function(ludo_interp *interp, const char *name, l
 
 const bool *ludo_interp_executed(const ludo_interp *interp) { return interp->executed; }
 
-ludo_fault ludo_interp_fault(const ludo_interp *interp) { return interp->fault; }
+ludo_fault ludo_interp_fault(const ludo_interp *interp) { return interp->fault.kind; }
 
-ludo_node_id ludo_interp_fault_node(const ludo_interp *interp) { return interp->fault_node; }
+ludo_node_id ludo_interp_fault_node(const ludo_interp *interp) { return interp->fault.node; }
 
-ludo_node_id ludo_interp_fault_message(const ludo_interp *interp) { return interp->fault_message; }
+ludo_node_id ludo_interp_fault_message(const ludo_interp *interp) { return interp->fault.message; }
+
+bool ludo_interp_fault_report(ludo_interp *interp, ludo_diagnostic *out) {
+    return interp->fault.kind != LUDO_FAULT_NONE &&
+           ludo_fault_diagnose(interp->program, interp->constants, &interp->fault, interp->frames,
+                               &interp->arena, out);
+}

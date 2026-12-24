@@ -100,7 +100,16 @@ struct ludo_platform {
 
     char unsupported[96];      /* empty: none */
     char storage_failure[512]; /* empty: none */
+    ludo_storage_id storage_failure_slot;
 };
+
+/* One line on the log: what happened, and why. */
+void ludo_platform_log(ludo_platform *p, const char *what, const char *why);
+
+/* ---- window.c -------------------------------------------------------------------- */
+
+bool ludo_window_open(ludo_platform *p);
+void ludo_window_remember(ludo_platform *p);
 
 /* ---- draw.c ---------------------------------------------------------------------- */
 

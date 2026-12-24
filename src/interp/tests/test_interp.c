@@ -2848,6 +2848,137 @@ done:
     }
 }
 
+/* A report on one line: code|entity|message|kind|frame|operation|values|expression|text|
+   path|type|calls|persists, a call as `source>callee`. */
+static void expect_report(const ludo_diagnostic *of, const char *source, const char *want) {
+    char line[1024];
+    const ludo_fault_report *it = of->fault;
+    const char *none = "";
+    int used = snprintf(line, sizeof line, "%s|%s|%s|%s|%llu|%s|", of->code, of->entity,
+                        of->message, it->kind, (unsigned long long)it->frame,
+                        it->operation != NULL ? it->operation : none);
+    for (size_t i = 0; i < it->value_count; i++) {
+        used += snprintf(line + used, sizeof line - (size_t)used, "%s%s=%lld", i == 0 ? "" : " ",
+                         it->values[i].name, (long long)it->values[i].bits);
+    }
+    used +=
+        snprintf(line + used, sizeof line - (size_t)used, "|%s|%s|%s|%s|",
+                 it->expression != NULL ? it->expression : none, it->text != NULL ? it->text : none,
+                 it->path != NULL ? it->path : none, it->type != NULL ? it->type : none);
+    for (size_t i = 0; i < it->call_count; i++) {
+        used += snprintf(line + used, sizeof line - (size_t)used, "%s%.*s>%s", i == 0 ? "" : " ",
+                         (int)it->calls[i].span.length, source + it->calls[i].span.offset,
+                         it->calls[i].callee);
+    }
+    used += snprintf(line + used, sizeof line - (size_t)used, "|");
+    for (size_t i = 0; i < it->persist_count; i++) {
+        used += snprintf(line + used, sizeof line - (size_t)used, "%s%s:%s", i == 0 ? "" : " ",
+                         it->persists[i].name, it->persists[i].type);
+    }
+    LUDO_CHECK(of->producer == LUDO_PRODUCER_FAULT && of->severity == LUDO_SEVERITY_ERROR);
+    LUDO_CHECK(of->primary.file == 1 && of->primary.length != 0);
+    if (strcmp(line, want) != 0) {
+        (void)fprintf(stderr, "want %s\ngot  %s\n", want, line);
+    }
+    LUDO_CHECK(strcmp(line, want) == 0);
+}
+
+/* ch5 6.5.1: what each of the seven kinds carries, as the stream has it. The part before
+   the entity is the envelope's, which test_parser reads. */
+static void check_fault_reports(void) {
+    static const struct {
+        const char *source;
+        size_t failing_allocation;
+        const char *want; /* from the code on, the places left out */
+    } cases[] = {
+        /* The chain, innermost first, on a later frame than the first. */
+        {"persist n: !u8 = 253\n"
+         "persist names: !List[?i32] = List.from(heap, { none })\n"
+         "fn bump(v: !u8)\n  v! += 1\nend\n"
+         "fn twice(v: !u8)\n  bump(v!)\n  bump(v!)\nend\n"
+         "frame(screen: !Target, scratch: !Scratch)\n  twice(n!)\nend\n",
+         0,
+         "bootstrap:fault-overflow|bump|integer overflow: 255 + 1|overflow|2|+|left=255 right=1|"
+         "||||bump(v!)>bump twice(n!)>twice|n:u8 names:List[?i32]"},
+        {"fn negate(v: i8) -> i8\n  -v\nend\n"
+         "frame(screen: !Target, scratch: !Scratch)\n  _ = negate(-128)\nend\n",
+         0,
+         "bootstrap:fault-overflow|negate|integer overflow: -(-128)|overflow|1|-|operand=-128|"
+         "||||negate(-128)>negate|"},
+        {"fn over(a: i32, b: i32) -> i32\n  a / b\nend\n_ = over(-7, 0)\n", 0,
+         "bootstrap:fault-divide-by-zero|over|integer divide by zero: -7 / 0|divide-by-zero|0|/|"
+         "left=-7 right=0|||||over(-7, 0)>over|"},
+        {"fn at(xs: []i32, i: usize) -> i32\n  xs[i]\nend\n"
+         "three: [3]i32 = { 1, 2, 3 }\n_ = at(three, 3)\n",
+         0,
+         "bootstrap:fault-out-of-bounds|at|the index 3 is out of bounds: the length is 3|"
+         "out-of-bounds|0||index=3 length=3|||||at(three, 3)>at|"},
+        {"fn part(xs: []i32, a: usize, b: usize) -> usize\n  xs[a..<b].len\nend\n"
+         "three: [3]i32 = { 1, 2, 3 }\n_ = part(three, 1, 5)\n",
+         0,
+         "bootstrap:fault-out-of-bounds|part|the slice 1..<5 is out of bounds: the length is 3|"
+         "out-of-bounds|0||from=1 to=5 length=3|||||part(three, 1, 5)>part|"},
+        {"persist xs: !List[i32] = List.from(heap, { 1 })\n"
+         "frame(screen: !Target, scratch: !Scratch)\n  _ = xs!.swap_remove(1)\nend\n",
+         0,
+         "bootstrap:fault-out-of-bounds|frame|the index 1 is out of bounds: the length is 1|"
+         "out-of-bounds|1||index=1 length=1||||||xs:List[i32]"},
+        {"n: i32 = 4\n$.assert(n  <  3, \"\\\"n\\\" is small\")\n", 0,
+         "bootstrap:fault-assert|test.ludo|assert failed: \"n\" is small|assert|0|||n  <  3|"
+         "\"n\" is small||||"},
+        {"$.panic(\"no way on\")\n", 0,
+         "bootstrap:fault-panic|test.ludo|panic: no way on|panic|0||||no way on||||"},
+        {"persist xs: !List[i32] = List.from(heap, { 1 })\n", 1,
+         "bootstrap:fault-allocation|xs|no memory for this persist|allocation-failure|0|||||"
+         "|List[i32]||xs:List[i32]"},
+        {"extern image rock = \"rock.png\"\n", 0,
+         "bootstrap:fault-asset|rock|cannot load art/rock.png: no such file|"
+         "asset-resolution-failure|0|||||art/rock.png|||"},
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        const test_file program[] = {{.path = "test.ludo", .source = cases[i].source}};
+        ludo_session *session = NULL;
+        const ludo_checked_program *checked = NULL;
+        ludo_interp *in = NULL;
+        ludo_stub_state state;
+        ludo_host host;
+        ludo_host_constants constants;
+        ludo_stub_host(&state, &host, &ludo_stub_answers_quiet);
+        ludo_stub_constants(&constants);
+        constants.failing_allocation = cases[i].failing_allocation;
+        /* The one image is the program's first node after its root, or is not there. */
+        ludo_image_binding image = {
+            .name = "rock", .path = "art/rock.png", .problem = "no such file"};
+        constants.images = &image;
+        constants.image_count = 1;
+        LUDO_CHECK(ludo_session_create(&session) == LUDO_FRONTEND_OK);
+        test_program files;
+        checked = test_program_check(session, program, 1, &files);
+        LUDO_CHECK(checked != NULL && checked->diagnostic_count == 0);
+        if (checked != NULL && checked->diagnostic_count == 0) {
+            image.decl = ludo_checked_lookup(checked, "rock", 4);
+            ludo_interp_status status = ludo_interp_create(checked, &host, &constants, &in);
+            for (int turn = 0; status == LUDO_INTERP_OK && turn < 3; turn++) {
+                status = ludo_interp_frame(in, ludo_stub_frame(&state));
+            }
+            ludo_diagnostic report = {0};
+            LUDO_CHECK(status == LUDO_INTERP_FAULT);
+            LUDO_CHECK(ludo_interp_fault_report(in, &report));
+            if (report.fault != NULL) {
+                expect_report(&report, cases[i].source, cases[i].want);
+                /* The same through JSON, whose length is what it says. */
+                char json[2048];
+                size_t length = ludo_diagnostic_json(session, &report, json, sizeof json - 1);
+                LUDO_CHECK(length < sizeof json);
+                json[length < sizeof json ? length : 0] = '\0';
+                LUDO_CHECK(strncmp(json, "{\"version\":1,\"producer\":\"fault\",", 32) == 0);
+            }
+        }
+        ludo_interp_destroy(in);
+        ludo_session_destroy(session);
+    }
+}
+
 LUDO_TEST_MAIN({
     ludo_host host;
     ludo_host zeroed = {0};
@@ -2883,6 +3014,7 @@ LUDO_TEST_MAIN({
     check_behaviours();
     check_top_level_run();
     check_top_level_fault();
+    check_fault_reports();
     check_module_assets();
     check_program_style();
     check_frames();

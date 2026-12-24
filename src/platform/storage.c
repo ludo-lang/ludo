@@ -6,20 +6,23 @@
 enum { SLOT_LIMIT = 1024 * 1024 };
 
 /* The program never learns of these (ch6 8.11); driver/ reports the first. */
-static void fail(ludo_platform *p, const char *what, const char *path, const char *why) {
+static void fail(ludo_platform *p, ludo_storage_id slot, const char *what, const char *path,
+                 const char *why) {
     if (p->storage_failure[0] == '\0') {
+        p->storage_failure_slot = slot;
         (void)SDL_snprintf(p->storage_failure, sizeof p->storage_failure, "%s %s: %s", what, path,
                            why);
     }
 }
 
 /* Makes the slot hold a copy of the bytes. */
-static bool hold(ludo_platform *p, platform_slot *slot, const uint8_t *bytes, size_t length) {
+static bool hold(ludo_platform *p, ludo_storage_id id, platform_slot *slot, const uint8_t *bytes,
+                 size_t length) {
     if (length > slot->capacity) {
         size_t capacity = SDL_max(length, slot->capacity * 2);
         uint8_t *room = ludo_arena_alloc(&p->arena, capacity);
         if (room == NULL) {
-            fail(p, "cannot store", slot->path, "out of memory");
+            fail(p, id, "cannot store", slot->path, "out of memory");
             return false;
         }
         slot->bytes = room;
@@ -51,22 +54,23 @@ ludo_storage_id ludo_platform_open_slot(ludo_platform *platform, const char *nam
     if (slot.path == NULL || slot.scratch_path == NULL || slots == NULL) {
         return LUDO_HANDLE_NONE;
     }
+    const ludo_storage_id id = (ludo_storage_id)(platform->slot_count + 1);
     if (!SDL_CreateDirectory(directory)) {
-        fail(platform, "cannot create", directory, SDL_GetError());
+        fail(platform, LUDO_HANDLE_NONE, "cannot create", directory, SDL_GetError());
     }
     if (SDL_GetPathInfo(slot.path, NULL)) {
         size_t length = 0;
         void *bytes = SDL_LoadFile(slot.path, &length);
         if (bytes == NULL) {
-            fail(platform, "cannot read", slot.path, SDL_GetError());
+            fail(platform, id, "cannot read", slot.path, SDL_GetError());
         } else {
-            (void)hold(platform, &slot, bytes, length);
+            (void)hold(platform, id, &slot, bytes, length);
         }
         SDL_free(bytes);
     }
     platform->slots = slots;
     slots[platform->slot_count++] = slot;
-    return (ludo_storage_id)platform->slot_count;
+    return id;
 }
 
 static platform_slot *slot_at(const ludo_platform *p, ludo_storage_id id) {
@@ -96,7 +100,7 @@ static ludo_host_status host_storage_write(void *context, ludo_storage_id slot,
                        (len == 0 || SDL_memcmp(it->bytes, bytes, len) == 0))) {
         return LUDO_HOST_OK; /* a program may save every frame */
     }
-    if (hold(p, it, bytes, len)) {
+    if (hold(p, slot, it, bytes, len)) {
         it->dirty = true;
     }
     return LUDO_HOST_OK;
@@ -114,7 +118,7 @@ void ludo_storage_flush(ludo_platform *p) {
             SDL_RenamePath(it->scratch_path, it->path)) {
             it->dirty = false;
         } else { /* and tried again at the next flush */
-            fail(p, "cannot write", it->path, SDL_GetError());
+            fail(p, (ludo_storage_id)(i + 1), "cannot write", it->path, SDL_GetError());
         }
     }
 }

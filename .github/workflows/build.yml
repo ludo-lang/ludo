@@ -31,7 +31,7 @@ jobs:
           QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
           PUSH_BEFORE: ${{ github.event.before }}
           # The committed token dump diffs against docs/spec/reference/ (#141).
-          PATHS: '^(src/|docs/spec/reference/)|^(Makefile|\.clang-format|tools/check-c-standard\.py|tools/check-reject-corpus\.py|tools/build-sdl3\.sh|tools/check-asan\.sh|\.github/workflows/build\.yml)$'
+          PATHS: '^(src/|docs/spec/reference/)|^(Makefile|\.clang-format|tools/check-c-standard\.py|tools/check-reject-corpus\.py|tools/build-sdl3\.sh|tools/check-asan\.sh|tools/check-play\.py|\.github/workflows/build\.yml)$'
         run: |
           case "$EVENT" in
             pull_request) base="$PR_BASE" ;;
@@ -110,7 +110,7 @@ jobs:
           key: sdl3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/build-sdl3.sh') }}
       - name: Build the pinned SDL3, or accept the cached one
         run: make sdl3
-      - name: Draw, read input, play sound and store, through the SDL3 host
+      - name: Test the SDL3 host, and run the reference program for 150 frames
         run: xvfb-run -a make platform-check
 
   conventions:

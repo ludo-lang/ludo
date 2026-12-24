@@ -21,7 +21,18 @@ typedef struct ludo_platform ludo_platform;
 
 typedef struct ludo_platform_config {
     const char *title;
-    int width; /* of the window; the canvas is fitted into it (ch5 9.5) */
+
+    /* False for a program with no frame, which draws nothing (ch5 2.5, 2.7): it opens
+       no window and needs no display. */
+    bool windowed;
+
+    /* Where the window's size and display and the render scale are kept from one run to
+       the next (ch5 11.5, 11.8; ch6 7.16). Its directory must exist by the time the host
+       is closed. The first time, the window is the largest of the canvas's shape that
+       the desktop has room for (ch5 11.3). NULL keeps nothing, and opens it at width by
+       height. */
+    const char *window_file;
+    int width;
     int height;
     ludo_style style; /* ludo_program_style's answer */
 
@@ -30,7 +41,7 @@ typedef struct ludo_platform_config {
     const char *storage_directory;
 
     FILE *output; /* $.print's lines */
-    FILE *log;    /* what the host itself has to say */
+    FILE *log;    /* what the host itself has to say; NULL drops it */
 } ludo_platform_config;
 
 /* Opens the window and starts the renderer, the input devices and the sound. False
@@ -40,8 +51,18 @@ typedef struct ludo_platform_config {
    outlive it. */
 bool ludo_platform_open(const ludo_platform_config *config, ludo_platform **out);
 
-/* Writes what storage still owes the disk, and shuts SDL down. */
+/* Writes what storage still owes the disk, remembers the window, and shuts SDL down. */
 void ludo_platform_close(ludo_platform *platform);
+
+/* This user's own directory for one program's files, created if it is new; name is one
+   path segment. The host's convention decides where: on Linux it is under
+   $XDG_DATA_HOME/ludo, or ~/.local/share/ludo. False if it cannot be made or does not
+   fit. Needs no open host. */
+bool ludo_platform_user_directory(const char *name, char *out, size_t capacity);
+
+/* A clock that never goes back, in nanoseconds, and a wait for it. */
+uint64_t ludo_platform_now(void);
+void ludo_platform_wait_until(uint64_t when);
 
 /* Why the last open or load failed, in SDL's words. SDL owns the text. */
 const char *ludo_platform_error(void);
@@ -74,7 +95,8 @@ bool ludo_platform_read_slot(const ludo_platform *platform, ludo_storage_id slot
 bool ludo_platform_begin_frame(ludo_platform *platform, ludo_frame_input *input);
 
 /* Queues the sound until the next turn, shows the frame, then writes changed storage
-   slots to disk. Does not wait: the 60 Hz of ch5 10.1 is the caller's, and a turn
+   slots to disk. False when the frame could not be shown, with the reason in
+   ludo_platform_error. Does not wait: the 60 Hz of ch5 10.1 is the caller's, and a turn
    that comes more than two steps after the last one leaves a gap in the sound. */
 bool ludo_platform_present(ludo_platform *platform);
 
@@ -83,8 +105,13 @@ bool ludo_platform_present(ludo_platform *platform);
    the run after that frame (#171). */
 const char *ludo_platform_unsupported(const ludo_platform *platform);
 
+/* Writes changed slots now, for a turn that is not presented: a fault does not
+   discard what the frame wrote before it (ch6 8.16). */
+void ludo_platform_flush(ludo_platform *platform);
+
 /* Why a slot could not be read or written, for ch7's diagnostic stream (ch6
-   8.11), or NULL. The first failure is the one kept. */
-const char *ludo_platform_storage_failure(const ludo_platform *platform);
+   8.11), or NULL. The first failure is the one kept. *slot is the one it was, or
+   LUDO_HANDLE_NONE for the directory of them all; NULL does not ask. */
+const char *ludo_platform_storage_failure(const ludo_platform *platform, ludo_storage_id *slot);
 
 #endif /* LUDO_PLATFORM_H */

@@ -20,6 +20,9 @@ disagree.
 4. Done when `ludo check` exits 0 **and** prints no `pending` line for a declaration you
    wrote. A `pending NAME` line on stdout means the bootstrap left that declaration
    unchecked; if one remains, say which declarations went unchecked.
+5. To run it, build once with `make play` (Linux), then `build/play/ludo --frames 120 FILE`;
+   without a display, put `xvfb-run -a` in front. A fault is one JSON line on stderr with
+   its `values` and `calls`, and exit status 1.
 
 ## Shapes
 

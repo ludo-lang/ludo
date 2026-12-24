@@ -255,6 +255,10 @@ typedef struct {
     /* Which declaration, as a program node id: two modules may each declare a
        `rock` (ch5 8.2). 0 is the entry file's item of that name. */
     ludo_node_id decl;
+    /* The file the host looked for, and why it is not there or not an image, for the
+       report of an id that is LUDO_HANDLE_NONE (ch5 6.5.1). Either may be NULL. */
+    const char *path;
+    const char *problem;
 } ludo_image_binding;
 
 typedef struct {
@@ -736,6 +740,11 @@ ludo_node_id ludo_interp_fault_node(const ludo_interp *interp);
 
 /* The literal an assert's or a panic's message came from, or 0. */
 ludo_node_id ludo_interp_fault_message(const ludo_interp *interp);
+
+/* The whole report of that fault, as the ch7 message ludo_diagnostic_json writes:
+   ch5 6.5.1's kind, values, call chain, frame number and persists. False when there
+   was no fault, or no memory for its report. The interpreter owns what it points at. */
+bool ludo_interp_fault_report(ludo_interp *interp, ludo_diagnostic *out);
 
 /* ---------------------------------------------------------------------- */
 /* The coverage report (#139)                                              */

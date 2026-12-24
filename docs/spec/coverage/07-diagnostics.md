@@ -355,3 +355,12 @@ Recorded rather than silently skipped, because *the reference program is
 unchanged* and *the author forgot the last step* look identical in a diff. The
 chapter says the same thing at §0.6, so a reader of the spec alone reaches it
 too.
+
+## 12. Repairs after the chapter landed
+
+| Ticket | Hole | Repair |
+|---|---|---|
+| [#175](https://github.com/ludo-lang/ludo/issues/175) | ch6 §8.11 and ch5 §8.7 have the runner report on this stream while the program goes on, and §2.2 had two producers, one for a program that does not compile and one for a program that faulted | §2.2.1, and §3.1's list |
+
+It adds a value to a field and takes none away, so it is repaired in the text without an
+ADR (ADR-0044 §6).
