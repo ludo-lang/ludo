@@ -741,6 +741,10 @@ rather than by reading.
 | [#148](https://github.com/ludo-lang/ludo/issues/148) | §5.2.1 plays a `VoiceDesc` whose fields no clause lists | §5.2.8 |
 | [#148](https://github.com/ludo-lang/ludo/issues/148) | §8.4 types `write` `-> !`, which is no type, and names no error set | §8.4.1 |
 | [#129](https://github.com/ludo-lang/ludo/issues/129) | §8.4.1 said `WriteError` does not absorb `OutOfMemory`; ch3 §9.6.1 and ADR-0042 §3 say every mandated facade error set does | §8.4.1, conformed |
+| [#172](https://github.com/ludo-lang/ludo/issues/172) | §4.8.3 gives `TextMetrics` a `bounds: Rect` and does not say what its position is measured from | §4.8.3.1 |
+| [#172](https://github.com/ludo-lang/ludo/issues/172) | §4.8.6 identifies the default font by name, version and hash, and gives none ([#171](https://github.com/ludo-lang/ludo/issues/171) chose it) | §4.8.6.1 |
+| [#172](https://github.com/ludo-lang/ludo/issues/172) | §6.3.4 says this specification fixes the dead zone, and no number was written | §6.3.4.1 |
+| [#172](https://github.com/ludo-lang/ludo/issues/172) | §6.4 makes players slots and pins the keyboard to player 0, and does not say which slot a pad takes | §6.4.7.1 |
 
 `$.print` is a #24 delta of one root name, which §12.1 asks to be counted at
 chapter 8 §9.3 and is. Every row is repaired in the text without an ADR

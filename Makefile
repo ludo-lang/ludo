@@ -181,12 +181,13 @@ asan:
 # outside $(BUILD) so that `make clean` does not cost an SDL build.
 SDL3_PREFIX ?= .deps/sdl3
 SDL3_STAMP = $(SDL3_PREFIX)/ludo-sdl3.stamp
-PLATFORM_SRC = src/platform/window.c
-PLATFORM_HEADERS = $(wildcard src/platform/include/*.h)
+PLATFORM_SRC = src/platform/platform.c src/platform/draw.c src/platform/input.c \
+               src/platform/storage.c src/platform/font.c
+PLATFORM_HEADERS = $(wildcard src/platform/include/*.h) src/platform/platform.h
 # -isystem: our warning set is not SDL's. The libraries are what a static SDL
 # itself needs; X11 and the audio servers are loaded at run time.
 PLATFORM_CFLAGS = -Isrc/platform/include -isystem $(SDL3_PREFIX)/include
-PLATFORM_LDLIBS = $(SDL3_PREFIX)/lib/libSDL3.a -lm -ldl -lpthread
+PLATFORM_LDLIBS = $(SDL3_PREFIX)/lib/libSDL3.a $(LDLIBS) -ldl -lpthread
 
 .PHONY: sdl3 platform-test platform-check
 sdl3: $(SDL3_STAMP)
@@ -194,14 +195,15 @@ sdl3: $(SDL3_STAMP)
 $(SDL3_STAMP): tools/build-sdl3.sh
 	tools/build-sdl3.sh $(SDL3_PREFIX)
 
-$(BUILD)/test_window: src/platform/tests/test_window.c $(PLATFORM_SRC) $(PLATFORM_HEADERS) src/test.h src/test_program.h $(SDL3_STAMP) | $(BUILD)
-	$(CC) $(ALL_CFLAGS) $(PLATFORM_CFLAGS) -o $@ src/platform/tests/test_window.c $(PLATFORM_SRC) $(PLATFORM_LDLIBS)
+$(BUILD)/test_platform: src/platform/tests/test_platform.c $(PLATFORM_SRC) $(PLATFORM_HEADERS) $(LIB_SRC) $(HEADERS) $(SDL3_STAMP) | $(BUILD)
+	$(CC) $(ALL_CFLAGS) $(PLATFORM_CFLAGS) -o $@ src/platform/tests/test_platform.c $(PLATFORM_SRC) $(LIB_SRC) $(PLATFORM_LDLIBS)
 
-platform-test: $(BUILD)/test_window
-	$(BUILD)/test_window
+platform-test: $(BUILD)/test_platform
+	$(BUILD)/test_platform $(BUILD)/test_platform.files
 
-# Opens a window, so it needs an X server: on a host without a display,
-# `xvfb-run -a make platform-check`, which is what CI runs.
+# Opens a window on the gpu renderer, so it needs an X server and a Vulkan driver.
+# On a host without a display, `xvfb-run -a make platform-check`, which is what CI
+# runs; without a GPU, Mesa's lavapipe is the driver (src/README.md).
 platform-check:
 	$(MAKE) BUILD="$(BUILD)/san" EXTRA="$(SAN) $(EXTRA)" platform-test
 

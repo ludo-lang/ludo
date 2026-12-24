@@ -2,6 +2,9 @@
 status: accepted
 ---
 
+> **Amended by [ADR-0061](0061-desktop-draws-through-sdls-2d-api-on-its-gpu-driver.md):** §3's
+> desktop renderer is SDL_GPU **by way of SDL's 2D API**, on its `gpu` driver.
+
 # The delegated platform layer is SDL3, and the browser renders through its 2D API
 
 [ADR-0056](0056-the-platform-layer-is-delegated-to-a-third-party-library.md)
