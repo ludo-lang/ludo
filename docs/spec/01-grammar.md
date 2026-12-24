@@ -593,7 +593,9 @@ quarantine claim true of `struct`, `enum`, `distinct` and `numeric` rather than
 only of type expressions.
 
 **9.2** `!T` (`TypeExpr`) marks a mutable place in a declaration or a parameter.
-It is not a type constructor: `!T` and `T` are the same type. (#11 Q3.)
+It is not a type constructor: `!T` and `T` are the same type. A `FnType`'s
+parameter is a parameter too, and there the function type records the mark
+(§9.6). (#11 Q3; ADR-0059.)
 
 **9.3** `?T` (`PrefixType`) is the optional type and the **only** absence
 concept in the language. Chapter 2 owns its semantics, including the rule that
@@ -622,7 +624,9 @@ restriction. (ADR-0021 §1; ADR-0045 §1 restriction 2.)
 
 **9.6** `fn(T, U) -> R` (`FnType`) is the function-pointer type. It is
 non-capturing, and chapter 2 owns the blessed rule by which it satisfies a
-single-function interface. (#52 / ADR-0017.)
+single-function interface. A parameter MAY carry `!`, as in `fn(![]T)`, which is
+**a different type** from `fn([]T)`; chapter 2 §7.1.1 owns what follows.
+(#52 / ADR-0017; [ADR-0059](../adr/0059-a-function-type-records-its-parameters-marks-and-never-converts.md).)
 
 **9.7** `T rescue E` (`FallibleType`) is the fallible type; `T rescue` with no
 set named elides to the enclosing file's declared error set. **Infix `!` was
