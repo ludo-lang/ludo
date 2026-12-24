@@ -61,8 +61,9 @@ static double want_square(size_t i) { return i % CYCLE < CYCLE / 2 ? 1.0 : -1.0;
 static double want_saw(size_t i) { return 2.0 * phase_of(i) - (i % CYCLE < CYCLE / 2 ? 0.0 : 2.0); }
 static double want_triangle(size_t i) {
     size_t at = i % CYCLE;
-    return at < 12 ? (double)at / 12.0
-                   : at < 36 ? (24.0 - (double)at) / 12.0 : ((double)at - 48.0) / 12.0;
+    return at < 12   ? (double)at / 12.0
+           : at < 36 ? (24.0 - (double)at) / 12.0
+                     : ((double)at - 48.0) / 12.0;
 }
 
 static void waveforms_are_what_the_clause_says(void) {
