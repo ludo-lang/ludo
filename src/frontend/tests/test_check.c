@@ -1076,16 +1076,56 @@ static const band3_case band3_cases[] = {
          "fn f(t: ?T) -> usize\n"
          "  t?.a.len or 0\n"
          "end\n"},
-    /* generic returns list */
-    {"", "fn id[T](x: T) -> T\n"
+    /* a returned list */
+    {"", "fn id(x: List[i32]) -> List[i32]\n"
          "  x\n"
          "end\n"
          "fn f(xs: List[i32]) -> usize\n"
          "  ys := id(xs)\n"
          "  ys.len\n"
          "end\n"},
-    /* generic call moves */
-    {"bootstrap:check-moved", "fn id[T](x: T) -> T\n"
+    /* ch3 3.3.1: no type parameter stands for a container, however it is held */
+    {"bootstrap:check-container-argument", "fn id[T](x: T) -> T\n"
+                                           "  x\n"
+                                           "end\n"
+                                           "fn f(xs: ?List[i32]) -> ?List[i32]\n"
+                                           "  id(xs)\n"
+                                           "end\n"},
+    {"bootstrap:check-container-argument", "fn n[T](xs: []T) -> usize\n"
+                                           "  xs.len\n"
+                                           "end\n"
+                                           "fn f(xs: List[List[i32]]) -> usize\n"
+                                           "  n(xs)\n"
+                                           "end\n"},
+    {"bootstrap:check-container-argument", "fn swap[T](a: !T, b: !T)\n"
+                                           "  t := a\n"
+                                           "  a! = b\n"
+                                           "  b! = t\n"
+                                           "end\n"
+                                           "fn f(x: !List[i32], y: !List[i32])\n"
+                                           "  swap(x!, y!)\n"
+                                           "end\n"},
+    {"bootstrap:check-container-argument", "fn second[A, B](a: A, b: B) -> B\n"
+                                           "  b\n"
+                                           "end\n"
+                                           "fn f(n: i32, xs: List[i32]) -> List[i32]\n"
+                                           "  second(n, xs)\n"
+                                           "end\n"},
+    /* but a list lends its elements, and one generic calls another */
+    {"", "fn first[T](xs: []T) -> ?T\n"
+         "  for x in xs do\n"
+         "    return x\n"
+         "  end\n"
+         "  return none\n"
+         "end\n"
+         "fn again[T](xs: []T) -> ?T\n"
+         "  first(xs)\n"
+         "end\n"
+         "fn f(xs: List[i32]) -> ?i32\n"
+         "  again(xs)\n"
+         "end\n"},
+    /* call moves */
+    {"bootstrap:check-moved", "fn id(x: List[i32]) -> List[i32]\n"
                               "  x\n"
                               "end\n"
                               "fn f(xs: List[i32]) -> usize\n"
@@ -1621,7 +1661,7 @@ static const band3_case wrapped_cases[] = {
          "end\n"
          "fn f(p: []i32, l: List[i32], o: ?[]i32) -> usize\n"
          "  a := id(p[0..<1])\n"
-         "  b := id(l)\n"
+         "  b := id(l[0..<1])\n"
          "  c := id(o)\n"
          "  a.len + b.len\n"
          "end\n"},
@@ -1792,7 +1832,7 @@ static const band3_case wrapped_cases[] = {
                                   "  w := v or m\n"
                                   "  w.len\n"
                                   "end\n"},
-    {"bootstrap:check-moved", "fn both[T](x: T, n: i32) -> T, i32\n"
+    {"bootstrap:check-moved", "fn both(x: List[i32], n: i32) -> List[i32], i32\n"
                               "  return x, n\n"
                               "end\n"
                               "fn f(l: List[i32]) -> usize\n"
@@ -1828,7 +1868,7 @@ static const band3_case wrapped_cases[] = {
          "fn f(s: !Scratch) -> usize\n"
          "  n(s)\n"
          "end\n"},
-    {"bootstrap:check-moved", "fn id[T](x: T) -> T\n"
+    {"bootstrap:check-moved", "fn id(x: List[i32]) -> List[i32]\n"
                               "  x\n"
                               "end\n"
                               "fn f(l: List[i32]) -> List[i32], List[i32]\n"

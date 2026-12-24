@@ -3002,6 +3002,26 @@ static bool check_bound_places(checker *c, ludo_node_id call, arguments args, lu
     return true;
 }
 
+/* ch3 3.3.1: a generic body copies a T, so no T stands for a type that moves.
+   The rule reads the type arguments and never the body. */
+static bool check_type_arguments(checker *c, ludo_node_id call, const ludo_type_id *bound,
+                                 size_t count) {
+    for (size_t i = 0; i < count; i++) {
+        if (move_only(c, bound[i])) {
+            spelling name = {0};
+            type_name(c, bound[i], &name);
+            spelling path = name;
+            move_path(c, bound[i], &path);
+            report_text(c, call, "bootstrap:check-container-argument",
+                        "a generic function copies its type parameter, and a container is never "
+                        "copied",
+                        spelled(&path), spelled(&name));
+            return false;
+        }
+    }
+    return true;
+}
+
 static ludo_type_id check_generic_call(checker *c, ludo_node_id call, arguments args,
                                        ludo_node_id decl) {
     ludo_node_id generics = child_of_kind(c, decl, LUDO_AST_GENERIC_PARAMS);
@@ -3048,6 +3068,9 @@ static ludo_type_id check_generic_call(checker *c, ludo_node_id call, arguments 
         if (soft(c, bound[i])) {
             return bound[i];
         }
+    }
+    if (!check_type_arguments(c, call, bound, count)) {
+        return simple(LUDO_TYPE_INVALID);
     }
     /* ch2 5.4: every constraint, with the arguments substituted. */
     for (ludo_node_id param = first(c, generics); param != 0; param = next(c, param)) {
