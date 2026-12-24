@@ -279,6 +279,25 @@ static void a_pitch_envelope_decays_to_the_frequency(void) {
     LUDO_CHECK(bounded && left(1) < 0.0f);
 }
 
+/* No clause covers these numbers. The voice is silent, and the others are not. */
+static void a_voice_that_is_not_a_number_is_silent(void) {
+    static const ludo_pitch_envelope broken[] = {
+        {INFINITY, 0.1f}, {-INFINITY, 0.1f}, {NAN, 0.1f}, {100.0f, INFINITY}, {100.0f, NAN}};
+    for (size_t i = 0; i < sizeof broken / sizeof broken[0]; i++) {
+        ludo_mixer m = new_mixer();
+        ludo_voice_desc desc = voice_of(LUDO_WAVEFORM_SINE, 0.0f, 1.0f);
+        desc.pitch_envelope = broken[i];
+        ludo_voice_id id = play(&m, desc);
+        (void)play(&m, voice_of(LUDO_WAVEFORM_SQUARE, 0.0f, 0.25f));
+        render(&m, STEP);
+        LUDO_CHECK(broken[i].start_offset == 100.0f || left(STEP - 1) == 0.25f);
+        LUDO_CHECK(left(STEP - 1) > -1.0f);
+        ludo_mixer_stop(&m, id);
+        render(&m, STEP);
+        LUDO_CHECK(m.count == 1);
+    }
+}
+
 /* How often the host asks must not be heard. */
 static void the_sound_does_not_depend_on_how_it_is_cut(void) {
     static float whole[2 * 5000];
@@ -314,6 +333,7 @@ LUDO_TEST_MAIN({
     a_release_runs_instead_of_the_fade();
     a_one_shot_ends_when_it_has_decayed_to_silence();
     a_pitch_envelope_decays_to_the_frequency();
+    a_voice_that_is_not_a_number_is_silent();
     the_sound_does_not_depend_on_how_it_is_cut();
     ludo_arena_destroy(&arena);
 })

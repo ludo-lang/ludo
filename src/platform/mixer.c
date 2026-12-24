@@ -217,8 +217,10 @@ static void add_voice(mixer_voice *v, double rate, size_t step, double *sum, siz
         }
         double sample =
             shape(v, v->cycle / rate) * envelope_level(v) * ramp_value(&v->amplitude, step);
-        sum[2 * i] += sample * left;
-        sum[2 * i + 1] += sample * right;
+        if (isfinite(sample)) { /* an infinite pitch offset has no phase */
+            sum[2 * i] += sample * left;
+            sum[2 * i + 1] += sample * right;
+        }
         advance(v, rate, step);
     }
 }
