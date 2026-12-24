@@ -486,8 +486,21 @@ line is the boundary of detection, not a judgement about severity, and it is the
 same boundary `unsafe` draws. (#18 §3.)
 
 **6.2.5** Undefined behaviour reached through `unsafe` is **not a fault at all**,
-and no contract is offered about it. **The guarantees of this section are void
-for a program using `unsafe`.** (#18 §3.)
+and no contract is offered about its effects, wherever the `unsafe` is written.
+**The guarantees of this section are void for a program whose own modules
+contain `unsafe`.** (#18 §3; [#163](https://github.com/ludo-lang/ludo/issues/163).)
+
+**6.2.5.1 A program's own modules** are its entry file and every module it
+reaches by relative path (ch4 §3.1). A library's modules are never among them,
+because no path crosses a library boundary (ch4 §3.2). That holds wherever the
+library sits, for a vendored or edited copy (ch4 §2.6, §3.3), and for `$.`,
+which is ordinary library files (ch4 §9.1). ([#163](https://github.com/ludo-lang/ludo/issues/163).)
+
+**6.2.5.2 A program that only calls a library containing `unsafe` keeps this
+section's guarantees.** The library's `unsafe` is a **trusted component**: its
+author owes its correctness (ch3 §16.4; ch8 §13.4). If it reaches undefined
+behaviour, that component is broken. The caller has voided nothing, and
+§6.2.5's first sentence still applies to the effects. ([#163](https://github.com/ludo-lang/ludo/issues/163).)
 
 **6.2.6 A fault before any frame runs.** Top level can fault — on cold start, or
 on §5.5's re-run during a reload. There is no frame to abandon and **the

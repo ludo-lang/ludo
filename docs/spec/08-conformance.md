@@ -947,17 +947,20 @@ able to see that it was closed rather than wonder which text is stale
 (ADR-0049).
 
 **11.2 Whether encapsulated `unsafe` voids the calling program's guarantees —
-OPEN.** Chapter 5 §6.2.5 voids chapter 5 §6's guarantees *for a program using
-`unsafe`*. Chapter 3 §9.4 has a container release its old buffer inside
-`unsafe` and says the guarantee *survives for every program that is not itself
-writing a container*, and chapter 3 §16.4 lets a library encapsulate `unsafe`
-so its callers never see the word. Read literally, §6.2.5 voids the fault
-guarantees of every program that calls such a container. Neither chapter says
-whether *using* means the program's own source or every module it reaches.
-§13.3's double-free row and §13.4's fourth entry cannot be stated as trust
-rather than as void until this is decided. Filed as
-[#163](https://github.com/ludo-lang/ludo/issues/163), which owns the repair of
-chapter 5 §6.2.5, this entry, §13's two rows and their `coverage/` rows.
+CLOSED.** Chapter 5 §6.2.5 voided chapter 5 §6's guarantees *for a program using
+`unsafe`* and did not say whether *using* meant the program's own source or
+every module it reaches. Chapter 3 §9.4 has a container release its old buffer
+inside `unsafe` and says the guarantee *survives for every program that is not
+itself writing a container*, and chapter 3 §16.4 lets a library encapsulate
+`unsafe` so its callers never see the word. Read literally, §6.2.5 voided the
+fault guarantees of every program that calls such a container.
+
+**Closed by [#163](https://github.com/ludo-lang/ludo/issues/163)**: only
+`unsafe` in the **program's own modules** voids them (ch5 §6.2.5, §6.2.5.1). A
+library's `unsafe` is a trusted component and its callers keep their guarantees
+(ch5 §6.2.5.2), so §13.3's double-free row and §13.4's fourth entry are stated
+as trust. Chapter 3 §9.4 and §16.4 already said this and are unchanged. Kept,
+not deleted, for §11.1's reason (ADR-0049).
 
 ---
 
@@ -1035,7 +1038,7 @@ a combination the row states:
 | `match` is exhaustive, has no unreachable arm, and adding a variant breaks a `match` that enumerated the old ones | Compiler-checked | ch2 §4.3, §4.5, §4.5.1 | The suite's corpus; no property (§5.19). **Known hole:** §13.5 |
 | An out-of-bounds index, integer overflow or divide-by-zero, or a failed `$.assert` or `$.panic`, is a fault | Runtime-checked | ch2 §8.3; ch3 §1.4; ch5 §6.1.1 | P4 (no path disables the check); P2 (the fault pauses) |
 | A stale handle reads as absence | Runtime-checked | The generational handle's check (ch3 §1.3, §10.2; ch5 §6.1.3) | No property; ch3 §10's normative text |
-| No double free | Structural, and trusted | No per-allocation `free` in the safe layer (ch3 §9.4); **and** the correctness of the `unsafe` inside any container that releases a buffer (ch3 §9.4, §16.4) | No property. **Open:** §11.2 |
+| No double free | Structural, and trusted | No per-allocation `free` in the safe layer (ch3 §9.4); **and** the correctness of the `unsafe` inside any container that releases a buffer (ch3 §9.4, §16.4), which its author owes and the caller trusts (ch5 §6.2.5.2) | No property |
 | Float evaluation is exactly as written: no reassociation, no FMA contraction, no fast-math | Trusted | Whatever evaluates the program's floats: the implementation's code generator or interpreter, and anything it delegates to (§7.3) | P8, only where two modes diverge. No property detects a mode-independent violation |
 | Memory leaks | Trusted: **detected, not prevented** | A checker allocator the program passes in (ch3 §1.5, §1.8), which is **blessed, not mandated** (ch3 §9.13), so a conforming implementation may ship none | — |
 | Anything inside `unsafe` | Trusted: **no guarantee** | ch3 §16.3; ch5 §6.2.5 | — |
@@ -1053,8 +1056,9 @@ every row:
    its components.
 3. **The C side of every `extern`** (§3.9).
 4. **Every `unsafe` site a program reaches,** including any inside a library it
-   uses (ch3 §16.3, §16.4). Whether a library's encapsulated `unsafe` voids the
-   *calling* program's guarantees is §11.2's open question.
+   uses (ch3 §16.3, §16.4). The two differ in who answers for them: `unsafe` in
+   the program's own modules voids chapter 5 §6's guarantees, and a library's
+   does not, because its author owes its correctness (ch5 §6.2.5–§6.2.5.2).
 5. **Float evaluation** wherever an implementation hands it to a component it
    does not control (§7.3).
 
@@ -1069,8 +1073,6 @@ clause at face value in the meantime:
   with no later arm. Each `match` runs as written, but its binding catches any
   variant added later, so the row's second half fails silently for it.
   ([#162](https://github.com/ludo-lang/ludo/issues/162).)
-- **The scope of "a program using `unsafe`"** — §11.2.
-  ([#163](https://github.com/ludo-lang/ludo/issues/163).)
 
 **13.6 A decision that adds a guarantee adds a row.** It names the guarantee's
 support from §13.2's four. A decision that changes a guarantee's support edits
