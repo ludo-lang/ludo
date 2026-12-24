@@ -5,6 +5,26 @@ module
     named-type
       ident usize
     literal 64
+  const SHIP_RADIUS
+    named-type
+      ident f32
+    literal 16.0
+  const SHIP_SPEED
+    named-type
+      ident f32
+    literal 6.0
+  const SHOT_SPEED
+    named-type
+      ident f32
+    literal 600.0
+  const TONE_FRAMES
+    named-type
+      ident u64
+    literal 6
+  const FLASH_FRAMES
+    named-type
+      ident u64
+    literal 20
   extern-item save1
     ident storage
   extern-item rock
@@ -911,6 +931,380 @@ module
           ident b
         member hi
           ident b
+  fn flags=1 clamp
+    params
+      param v
+        named-type
+          ident f32
+      param lo
+        named-type
+          ident f32
+      param hi
+        named-type
+          ident f32
+    returns
+      named-type
+        ident f32
+    block
+      modifier if
+        return
+          ident lo
+        binary <
+          ident v
+          ident lo
+      modifier if
+        return
+          ident hi
+        binary >
+          ident v
+          ident hi
+      tail
+        ident v
+  fn flags=1 steer
+    params
+      param ship
+        named-type
+          root
+          ident vec2
+      param move
+        named-type
+          root
+          ident vec2
+    returns
+      named-type
+        root
+        ident vec2
+    block
+      let
+        bindings
+          ident to
+        binary +
+          ident ship
+          binary *
+            ident move
+            ident SHIP_SPEED
+      let
+        bindings
+          ident edge
+        member canvas_size
+          member graphics
+            root
+      tail
+        call
+          member vec2
+            root
+          call
+            ident clamp
+            member x
+              ident to
+            ident SHIP_RADIUS
+            binary -
+              member x
+                ident edge
+              ident SHIP_RADIUS
+          call
+            ident clamp
+            member y
+              ident to
+            ident SHIP_RADIUS
+            binary -
+              member y
+                ident edge
+              ident SHIP_RADIUS
+  fn flags=1 nth_rock
+    params
+      param n
+        named-type
+          ident u64
+    returns
+      named-type
+        ident Rock
+    block
+      let
+        bindings
+          ident radius
+        named-type
+          ident f32
+        literal 16.0
+      modifier if
+        assign
+          ident radius
+          literal 32.0
+        binary ==
+          binary %
+            ident n
+            literal 4
+          literal 3
+      let
+        bindings
+          ident row
+        cast as
+          group
+            binary +
+              binary %
+                binary *
+                  ident n
+                  literal 211
+                literal 656
+              literal 32
+          named-type
+            ident f32
+      let
+        bindings
+          ident speed
+        cast as
+          group
+            binary +
+              binary %
+                ident n
+                literal 3
+              literal 2
+          named-type
+            ident f32
+      tail
+        aggregate
+          named-item pos
+            call
+              member vec2
+                root
+              binary +
+                member x
+                  member canvas_size
+                    member graphics
+                      root
+                ident radius
+              ident row
+          named-item vel
+            call
+              member vec2
+                root
+              unary -
+                ident speed
+              literal 0.0
+          named-item radius
+            ident radius
+  fn flags=1 drift
+    params
+      param rocks
+        mutable-type
+          named-type
+            ident List
+            generic-args
+              ident Rock
+    block
+      for
+        bindings
+          ident r
+        mark
+          ident rocks
+        block
+          expr-stmt
+            call
+              ident advance
+              mark
+                ident r
+          modifier if
+            assign
+              member radius
+                mark
+                  ident r
+              literal 0.0
+            binary <
+              member x
+                member pos
+                  ident r
+              unary -
+                member radius
+                  ident r
+  fn flags=1 spend
+    params
+      param shots
+        mutable-type
+          named-type
+            ident Field
+    block
+      for
+        bindings
+          ident i
+        binary >..
+          member live
+            ident shots
+          literal 0
+        block
+          modifier if
+            expr-stmt
+              call
+                ident despawn
+                mark
+                  ident shots
+                ident i
+            binary >
+              member x
+                bracket
+                  member pos
+                    ident shots
+                  generic-args
+                    ident i
+              member x
+                member canvas_size
+                  member graphics
+                    root
+  fn flags=1 strike
+    params
+      param rocks
+        mutable-type
+          named-type
+            ident List
+            generic-args
+              ident Rock
+      param shots
+        mutable-type
+          named-type
+            ident Field
+    returns
+      named-type
+        ident usize
+    block
+      let
+        bindings
+          ident hits
+        named-type
+          ident usize
+        literal 0
+      for
+        bindings
+          ident i
+        binary >..
+          member live
+            ident shots
+          literal 0
+        block
+          let
+            bindings
+              ident shot
+            named-type
+              ident Rock
+            aggregate
+              named-item pos
+                bracket
+                  member pos
+                    ident shots
+                  generic-args
+                    ident i
+              named-item vel
+                bracket
+                  member vel
+                    ident shots
+                  generic-args
+                    ident i
+          for
+            bindings
+              ident r
+            mark
+              ident rocks
+            block
+              if
+                branch
+                  binary and
+                    binary >
+                      member radius
+                        ident r
+                      literal 0.0
+                    call
+                      ident overlaps
+                      ident r
+                      ident shot
+                  block
+                    assign
+                      member radius
+                        mark
+                          ident r
+                      literal 0.0
+                    compound-assign +=
+                      ident hits
+                      literal 1
+                    expr-stmt
+                      call
+                        ident despawn
+                        mark
+                          ident shots
+                        ident i
+                    break
+      tail
+        ident hits
+  fn flags=1 crashed
+    params
+      param ship
+        named-type
+          root
+          ident vec2
+      param rocks
+        view-type
+          named-type
+            ident Rock
+    returns
+      named-type
+        ident bool
+    block
+      let
+        bindings
+          ident body
+        named-type
+          ident Rock
+        aggregate
+          named-item pos
+            ident ship
+          named-item vel
+            call
+              member vec2
+                root
+              literal 0.0
+              literal 0.0
+          named-item radius
+            ident SHIP_RADIUS
+      for
+        bindings
+          ident r
+        ident rocks
+        block
+          modifier if
+            return
+              literal true
+            call
+              ident overlaps
+              ident r
+              ident body
+      tail
+        literal false
+  fn flags=1 hush
+    params
+      param tone
+        mutable-type
+          optional-type
+            named-type
+              root
+              ident audio
+              ident Voice
+    block
+      match
+        ident tone
+        arm
+          pattern-variant some
+            pattern-ident voice
+          block
+            expr-stmt
+              call
+                member stop
+                  member audio
+                    root
+                ident voice
+        arm
+          pattern-ident none
+          block
+      assign
+        mark
+          ident tone
+        ident none
   expr-stmt
     call
       member print
@@ -975,14 +1369,17 @@ module
             call
               member vec2
                 root
-              literal 0.0
-              literal 0.0
+              literal 1296.0
+              literal 360.0
           named-item vel
             call
               member vec2
                 root
+              unary -
+                literal 2.0
               literal 0.0
-              literal 0.0
+          named-item radius
+            literal 16.0
   persist marks
     mutable-type
       named-type
@@ -1000,6 +1397,39 @@ module
             root
           literal 0.0
           literal 0.0
+  persist ship
+    mutable-type
+      named-type
+        root
+        ident vec2
+    call
+      member vec2
+        root
+      literal 160.0
+      literal 360.0
+  persist score
+    mutable-type
+      named-type
+        ident usize
+    literal 0
+  persist tone
+    mutable-type
+      optional-type
+        named-type
+          root
+          ident audio
+          ident Voice
+    ident none
+  persist tone_ends
+    mutable-type
+      named-type
+        ident u64
+    literal 0
+  persist flash_ends
+    mutable-type
+      named-type
+        ident u64
+    literal 0
   frame
     params
       param screen
@@ -1057,20 +1487,63 @@ module
                 ident marks
             ident hi
           return
-      modifier if
-        expr-stmt
+      assign
+        mark
+          ident ship
+        call
+          ident steer
+          ident ship
           call
-            ident despawn
-            mark
-              ident field
-            literal 0
-        binary >
-          member live
-            ident field
-          literal 0
+            member direction
+              member input
+                root
+      if
+        branch
+          binary and
+            call
+              member button_pressed
+                member input
+                  root
+              member one
+                member Button
+                  member input
+                    root
+            binary <
+              member live
+                ident field
+              ident MAX_ROCKS
+          block
+            let
+              bindings
+                ident n
+              call
+                ident spawn
+                mark
+                  ident field
+                binary +
+                  ident ship
+                  call
+                    member vec2
+                      root
+                    ident SHIP_RADIUS
+                    literal 0.0
+            assign
+              bracket
+                member vel
+                  mark
+                    ident field
+                generic-args
+                  binary -
+                    ident n
+                    literal 1
+              call
+                member vec2
+                  root
+                ident SHOT_SPEED
+                literal 0.0
       expr-stmt
         call
-          ident cull
+          ident drift
           mark
             ident rocks
       expr-stmt
@@ -1078,215 +1551,130 @@ module
           ident compact
           mark
             ident rocks
-      modifier unless
-        return
-        binary ==
-          binary %
-            ident tick
-            literal 60
-          literal 0
-      let
-        bindings
-          ident n
+      expr-stmt
         call
-          ident spawn
+          ident spend
           mark
             ident field
-          call
-            member vec2
-              root
-            literal 8.0
-            literal 8.0
-      expr-stmt
+      let
+        bindings
+          ident hits
         call
-          member assert
-            root
-          binary ==
-            member x
-              call
-                ident cell_of
-                call
-                  member vec2
-                    root
-                  literal 8.0
-                  literal 8.0
-                literal 4.0
-            literal 2
-          literal "cell index truncates toward zero"
-      expr-stmt
-        rescue
-          call
-            member reserve
-              mark
-                ident trail
-            literal 2
-          return
-      expr-stmt
-        rescue
-          call
-            member push
-              mark
-                ident trail
-            ident lo
-          return
-      expr-stmt
-        rescue
-          call
-            member push
-              mark
-                ident trail
-            ident hi
-          return
-      expr-stmt
-        call
-          member truncate
-            mark
-              ident trail
-          literal 64
-      for
-        bindings
-          ident p
-        mark
-          ident trail
-        block
-          assign
-            member y
-              mark
-                ident p
-            binary +
-              member y
-                ident p
-              literal 1.0
-      let
-        bindings
-          ident label
-        named-type
-          ident string
-        literal "elapsed"
-      let
-        bindings
-          ident glyphs
-        named-type
-          ident usize
-        literal 0
-      for
-        bindings
-          ident c
-        call
-          member chars
-            ident label
-        block
-          assign
-            discard
-            ident c
-          compound-assign +=
-            ident glyphs
-            literal 1
-      let
-        bindings
-          ident secs
-        cast as
-          group
-            binary /
-              ident tick
-              literal 60
-          named-type
-            ident f32
-      let
-        bindings
-          ident buf
-        mutable-type
-          array-type
-            literal 32
-            named-type
-              ident u8
-        aggregate
-          keyed-item
-            discard
-            literal 0
-      let
-        bindings
-          ident line
-        call
-          ident format
+          ident strike
           mark
-            ident buf
-          literal "{}: {} ({} chars, {} live)"
-          ident label
-          ident secs
-          ident glyphs
-          ident n
+            ident rocks
+          mark
+            ident field
       expr-stmt
         call
-          member print
-            root
-          ident line
-      let
-        bindings
-          ident reach
-        binary +
-          call
-            member squared
-              ident hud
-            member x
-              ident lo
-            member y
-              ident lo
-          member EPSILON
-            ident vec_utils
-      let
-        bindings
-          ident edge
-        mutable-type
-          array-type
-            literal 32
-            named-type
-              ident u8
-        aggregate
-          keyed-item
-            discard
+          ident cull
+          mark
+            ident rocks
+      if
+        branch
+          binary >
+            ident hits
             literal 0
-      expr-stmt
-        call
-          member print
-            root
+          block
+            compound-assign +=
+              mark
+                ident score
+              ident hits
+            expr-stmt
+              call
+                ident hush
+                mark
+                  ident tone
+            let
+              bindings
+                ident voice
+              call
+                member play
+                  member audio
+                    root
+                aggregate
+                  named-item waveform
+                    member square
+                      member Waveform
+                        member audio
+                          root
+                  named-item frequency
+                    literal 440.0
+                  named-item amplitude
+                    literal 0.4
+                  named-item pan
+                    literal 0.0
+            expr-stmt
+              call
+                member set
+                  member audio
+                    root
+                ident voice
+                aggregate
+                  named-item frequency
+                    literal 660.0
+            assign
+              mark
+                ident tone
+              ident voice
+            assign
+              mark
+                ident tone_ends
+              binary +
+                ident tick
+                ident TONE_FRAMES
+      modifier unless
+        expr-stmt
           call
-            ident format
+            ident hush
             mark
-              ident edge
-            literal "reach {} banner {}"
-            ident reach
-            call
-              member banner_radius
-                ident hud
-              ident reach
-      let
-        bindings
-          ident move
-        call
-          member direction
-            member input
-              root
+              ident tone
+        binary <
+          ident tick
+          ident tone_ends
       if
         branch
           call
-            member button_pressed
-              member input
-                root
-            member one
-              member Button
-                member input
-                  root
+            ident crashed
+            ident ship
+            ident rocks
           block
-            assign
-              discard
+            expr-stmt
               call
-                ident spawn
-                mark
-                  ident field
-                binary *
-                  ident move
-                  literal 16.0
+                member truncate
+                  mark
+                    ident rocks
+                literal 0
+            assign
+              mark
+                ident score
+              literal 0
+            assign
+              mark
+                ident flash_ends
+              binary +
+                ident tick
+                ident FLASH_FRAMES
+      if
+        branch
+          binary ==
+            binary %
+              ident tick
+              literal 30
+            literal 0
+          block
+            expr-stmt
+              rescue
+                call
+                  member push
+                    mark
+                      ident rocks
+                  call
+                    ident nth_rock
+                    binary /
+                      ident tick
+                      literal 30
+                return
       expr-stmt
         call
           member fill_rect
@@ -1324,7 +1712,13 @@ module
                   ident screen
               aggregate
                 named-item position
-                  ident p
+                  binary -
+                    ident p
+                    call
+                      member vec2
+                        root
+                      literal 4.0
+                      literal 4.0
                 named-item size
                   call
                     member vec2
@@ -1343,37 +1737,120 @@ module
                     member Blend
                       member graphics
                         root
-      expr-stmt
-        call
-          member stroke_rect
-            mark
-              ident screen
-          aggregate
-            named-item position
-              ident lo
-            named-item size
-              binary -
-                ident hi
-                ident lo
-            named-item thickness
-              literal 2.0
-            named-item paint
+      for
+        bindings
+          ident r
+        ident rocks
+        block
+          expr-stmt
+            call
+              member fill_sprite
+                mark
+                  ident screen
+              aggregate
+                named-item image
+                  ident rock
+                named-item position
+                  member pos
+                    ident r
+                named-item size
+                  call
+                    member vec2
+                      root
+                    binary *
+                      member radius
+                        ident r
+                      literal 2.0
+                    binary *
+                      member radius
+                        ident r
+                      literal 2.0
+      if
+        branch
+          binary <
+            ident tick
+            ident flash_ends
+          block
+            expr-stmt
               call
-                member rgb8
-                  root
-                literal 255
-                literal 255
-                literal 255
+                member fill_sprite
+                  mark
+                    ident screen
+                aggregate
+                  named-item image
+                    member debug_image
+                      member graphics
+                        root
+                  named-item position
+                    ident ship
+                  named-item size
+                    call
+                      member vec2
+                        root
+                      binary *
+                        ident SHIP_RADIUS
+                        literal 2.0
+                      binary *
+                        ident SHIP_RADIUS
+                        literal 2.0
+                  named-item paint
+                    call
+                      member rgb8
+                        root
+                      literal 255
+                      literal 255
+                      literal 255
+        branch
+          block
+            expr-stmt
+              call
+                member fill_sprite
+                  mark
+                    ident screen
+                aggregate
+                  named-item image
+                    member debug_image
+                      member graphics
+                        root
+                  named-item position
+                    ident ship
+                  named-item size
+                    call
+                      member vec2
+                        root
+                      binary *
+                        ident SHIP_RADIUS
+                        literal 2.0
+                      binary *
+                        ident SHIP_RADIUS
+                        literal 2.0
       let
         bindings
-          ident label_desc
+          ident tally
+        mutable-type
+          array-type
+            literal 32
+            named-type
+              ident u8
+        aggregate
+          keyed-item
+            discard
+            literal 0
+      let
+        bindings
+          ident score_desc
         named-type
           root
           ident graphics
           ident TextDesc
         aggregate
           named-item text
-            ident line
+            call
+              ident format
+              mark
+                ident tally
+              literal "score {}"
+              ident score
           named-item font
             member default_font
               member graphics
@@ -1404,7 +1881,7 @@ module
           member fill_text
             mark
               ident screen
-          ident label_desc
+          ident score_desc
       let
         bindings
           ident metrics
@@ -1412,30 +1889,30 @@ module
           member measure_text
             member graphics
               root
-          ident label_desc
+          ident score_desc
       expr-stmt
         call
-          member fill_sprite
+          member stroke_rect
             mark
               ident screen
           aggregate
-            named-item image
-              ident rock
             named-item position
+              call
+                member vec2
+                  root
+                literal 4.0
+                literal 4.0
+            named-item size
               call
                 member vec2
                   root
                 binary +
                   member advance
                     ident metrics
-                  literal 40.0
-                literal 8.0
-            named-item size
-              call
-                member vec2
-                  root
-                literal 16.0
-                literal 16.0
+                  literal 8.0
+                literal 24.0
+            named-item thickness
+              literal 2.0
             named-item paint
               call
                 member rgb8
@@ -1443,140 +1920,252 @@ module
                 literal 255
                 literal 255
                 literal 255
-      expr-stmt
-        call
-          member fill_sprite
-            mark
-              ident screen
-          aggregate
-            named-item image
-              member debug_image
-                member graphics
-                  root
-            named-item position
-              call
-                member vec2
-                  root
-                binary +
-                  member advance
-                    ident metrics
-                  literal 16.0
-                literal 8.0
-            named-item size
-              call
-                member vec2
-                  root
-                literal 16.0
-                literal 16.0
-            named-item paint
-              call
-                member rgb8
-                  root
-                literal 255
-                literal 255
-                literal 255
-      let
-        bindings
-          ident voice
-        call
-          member play
-            member audio
-              root
-          aggregate
-            named-item waveform
-              member square
-                member Waveform
-                  member audio
-                    root
-            named-item frequency
-              literal 440.0
-            named-item amplitude
-              literal 0.4
-            named-item pan
-              literal 0.0
-      expr-stmt
-        call
-          member set
-            member audio
-              root
-          ident voice
-          aggregate
-            named-item frequency
-              literal 660.0
-      let
-        bindings
-          ident elapsed
-        named-type
-          root
-          ident Seconds
-        call
-          member seconds
-            member audio
-              root
-          call
-            member cursor
-              member audio
-                root
-          call
-            member sample_rate
-              member audio
-                root
-      assign
-        discard
-        ident elapsed
       if
         branch
-          binary >
-            call
-              member render_scale
-                member video
-                  root
-            literal 0.5
+          binary ==
+            binary %
+              ident tick
+              literal 60
+            literal 0
           block
             expr-stmt
               call
-                member set_render_scale
-                  member video
-                    root
-                literal 0.5
-      expr-stmt
-        rescue
-          call
-            member write
-              ident save1
-            ident edge
-          return
-      let
-        bindings
-          ident frame_names
-        mutable-type
-          named-type
-            ident List
-            generic-args
-              member vec2
+                member assert
+                  root
+                binary ==
+                  member x
+                    call
+                      ident cell_of
+                      call
+                        member vec2
+                          root
+                        literal 8.0
+                        literal 8.0
+                      literal 4.0
+                  literal 2
+                literal "cell index truncates toward zero"
+            expr-stmt
+              rescue
+                call
+                  member reserve
+                    mark
+                      ident trail
+                  literal 2
+                return
+            expr-stmt
+              rescue
+                call
+                  member push
+                    mark
+                      ident trail
+                  ident lo
+                return
+            expr-stmt
+              rescue
+                call
+                  member push
+                    mark
+                      ident trail
+                  ident hi
+                return
+            expr-stmt
+              call
+                member truncate
+                  mark
+                    ident trail
+                literal 64
+            for
+              bindings
+                ident p
+              mark
+                ident trail
+              block
+                assign
+                  member y
+                    mark
+                      ident p
+                  binary +
+                    member y
+                      ident p
+                    literal 1.0
+            let
+              bindings
+                ident label
+              named-type
+                ident string
+              literal "elapsed"
+            let
+              bindings
+                ident glyphs
+              named-type
+                ident usize
+              literal 0
+            for
+              bindings
+                ident c
+              call
+                member chars
+                  ident label
+              block
+                assign
+                  discard
+                  ident c
+                compound-assign +=
+                  ident glyphs
+                  literal 1
+            let
+              bindings
+                ident secs
+              cast as
+                group
+                  binary /
+                    ident tick
+                    literal 60
+                named-type
+                  ident f32
+            let
+              bindings
+                ident buf
+              mutable-type
+                array-type
+                  literal 32
+                  named-type
+                    ident u8
+              aggregate
+                keyed-item
+                  discard
+                  literal 0
+            let
+              bindings
+                ident line
+              call
+                ident format
+                mark
+                  ident buf
+                literal "{}: {} ({} chars, {} live)"
+                ident label
+                ident secs
+                ident glyphs
+                member live
+                  ident field
+            expr-stmt
+              call
+                member print
+                  root
+                ident line
+            let
+              bindings
+                ident reach
+              binary +
+                call
+                  member squared
+                    ident hud
+                  member x
+                    ident lo
+                  member y
+                    ident lo
+                member EPSILON
+                  ident vec_utils
+            let
+              bindings
+                ident edge
+              mutable-type
+                array-type
+                  literal 32
+                  named-type
+                    ident u8
+              aggregate
+                keyed-item
+                  discard
+                  literal 0
+            expr-stmt
+              call
+                member print
+                  root
+                call
+                  ident format
+                  mark
+                    ident edge
+                  literal "reach {} banner {}"
+                  ident reach
+                  call
+                    member banner_radius
+                      ident hud
+                    ident reach
+            let
+              bindings
+                ident elapsed
+              named-type
                 root
-        rescue
-          call
-            member from
-              ident List
-            mark
-              ident scratch
-            aggregate
-              ident lo
-              ident hi
-          return
-      expr-stmt
-        call
-          member clear
-            mark
-              ident name
-      expr-stmt
-        call
-          member append
-            mark
-              ident name
-          ident label
-      assign
-        discard
-        member len
-          ident frame_names
+                ident Seconds
+              call
+                member seconds
+                  member audio
+                    root
+                call
+                  member cursor
+                    member audio
+                      root
+                call
+                  member sample_rate
+                    member audio
+                      root
+            assign
+              discard
+              ident elapsed
+            if
+              branch
+                binary >
+                  call
+                    member render_scale
+                      member video
+                        root
+                  literal 0.5
+                block
+                  expr-stmt
+                    call
+                      member set_render_scale
+                        member video
+                          root
+                      literal 0.5
+            expr-stmt
+              rescue
+                call
+                  member write
+                    ident save1
+                  ident edge
+                return
+            let
+              bindings
+                ident frame_names
+              mutable-type
+                named-type
+                  ident List
+                  generic-args
+                    member vec2
+                      root
+              rescue
+                call
+                  member from
+                    ident List
+                  mark
+                    ident scratch
+                  aggregate
+                    ident lo
+                    ident hi
+                return
+            expr-stmt
+              call
+                member clear
+                  mark
+                    ident name
+            expr-stmt
+              call
+                member append
+                  mark
+                    ident name
+                ident label
+            assign
+              discard
+              member len
+                ident frame_names

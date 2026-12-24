@@ -176,10 +176,10 @@ static void check_stub_state(void) {
 
 /* ---- Band 1 (#143): reference.ludo's chapter-1 surface checks and runs ---- */
 
-/* Lines 66-202, by declaration. The checker must call each of them CHECKED --
-   never PENDING -- and the evaluator must reach every executable node in them.
-   The program itself calls none of the functions (they have no call site after
-   line 202), so this harness is what runs them; #139's report will say so. */
+/* Chapter 1's surface, by declaration. The checker must call each of them
+   CHECKED -- never PENDING -- and the evaluator must reach every executable node
+   in them. The program itself calls only overlaps and advance, so this harness
+   is what runs the rest; #139's report will say so. */
 static const char *const band1_declarations[] = {
     "MAX_ROCKS", "save1",  "rock",  "Rock",      "Shape",       "RockId", "FieldError",  "overlaps",
     "advance",   "extent", "first", "radius_of", "lead_radius", "is_big", "count_where",
@@ -384,7 +384,7 @@ static void run_band2(ludo_interp *in, ludo_type_id rock) {
 
 /* ---- Band 3 (#145): memory, views and container operations ---------------- */
 
-/* Lines 281-467. Again nothing in the program calls them yet. */
+/* Chapter 3's. */
 static const char *const band3_declarations[] = {
     "Bounds",    "Field", "Tracker", "unit_bounds", "cell_of", "integrate", "integrate_live",
     "positions", "spawn", "despawn", "cull",        "compact", "extremes",
@@ -1173,7 +1173,7 @@ static void check_qualified_names(void) {
    own bytes, as a host shows it; any other call is its name and its values.
    Every call goes on to the stub, which answers from its table. */
 typedef struct recorder {
-    char text[4096];
+    char text[16384]; /* a full field and a canvas of rocks, one line each */
     size_t length;
     size_t calls;
     ludo_host stub;
@@ -1582,27 +1582,26 @@ static void check_program_style(void) {
 /* ---- Band 6 (#148): the frame ---------------------------------------------- */
 
 #define WHITE " #ffffffff alpha\n"
-#define SPRITE_REST " (16,16) (0.5,0.5) (0.5,0.5) 0" WHITE
 #define EDGE "reach 0.0001 banner 0.00005"
-#define LABEL(seconds, live) "elapsed: " seconds ".0 (7 chars, " live " live)"
 
-/* Everything the reference frame asks of the host on a turn that draws, as the
-   table changes it: what is live, where the text's advance puts the sprites,
-   the voice it was given, and whether the render scale is above 0.5. */
-#define DRAWN(seconds, live, ellipses, rock_x, debug_x, voice, scale)                              \
-    LABEL(seconds, live)                                                                           \
-    "\n" EDGE "\n"                                                                                 \
-    "fill_rect 3 (0,0) (1280,720) #0c0c10ff alpha\n" ellipses "stroke_rect 3 2 (0,0) (1,1)" WHITE  \
-    "fill_text 3 '" LABEL(seconds, live) "' font 1 16 (8,8) (0,0)" WHITE "measure_text '" LABEL(   \
-        seconds, live) "' font 1 16 (8,8) (0,0)" WHITE "fill_sprite 3 image 7 (" rock_x            \
-                       ",8)" SPRITE_REST "fill_sprite 3 image 2 (" debug_x ",8)" SPRITE_REST       \
-                       "play wave 1 440 Hz 0.4 pan 0 adsr 0 0 1 0 pitch 0 0\n"                     \
-                       "set_voice " voice " frequency 660\n"                                       \
-                       "cursor\n" scale "write 3 '" EDGE "' of 32\n"
+#define ROCK(at, size) "fill_sprite 3 image 7 " at " " size " (0.5,0.5) (0.5,0.5) 0 image 7 alpha\n"
+#define SHIP(at, paint)                                                                            \
+    "fill_sprite 3 image 2 " at " (32,32) (0.5,0.5) (0.5,0.5) 0 " paint " alpha\n"
+#define TONE "play wave 1 440 Hz 0.4 pan 0 adsr 0 0 1 0 pitch 0 0\n"
 
-#define ELLIPSE(at) "fill_ellipse 3 " at " (8,8) #dc5a28ff additive\n"
+/* The score, in a box as wide as the table's advance makes it. */
+#define SCORE(score, box)                                                                          \
+    "fill_text 3 'score " score "' font 1 16 (8,8) (0,0)" WHITE "measure_text 'score " score       \
+    "' font 1 16 (8,8) (0,0)" WHITE "stroke_rect 3 2 (4,4) (" box ",24)" WHITE
 
-static size_t live_rocks(ludo_interp *in) {
+#define CANVAS "fill_rect 3 (0,0) (1280,720) #0c0c10ff alpha\n"
+
+/* And what it does once a second, after that. */
+#define SECOND(seconds, live, scale)                                                               \
+    "elapsed: " seconds ".0 (7 chars, " live " live)\n" EDGE "\n"                                  \
+    "cursor\n" scale "write 3 '" EDGE "' of 32\n"
+
+static size_t live_shots(ludo_interp *in) {
     /* Field is pos, vel, live. */
     const ludo_value *field = persist_place(in, "field");
     for (size_t i = 0; field != NULL && i < field->count; i++) {
@@ -1618,27 +1617,53 @@ static bool is_vec2(const ludo_value *value, double x, double y) {
     return value->count == 2 && value->items[0].as.number == x && value->items[1].as.number == y;
 }
 
-/* The reference program for two seconds under one table: the two turns that
-   draw are the 60th and the 120th, and every other one asks the host nothing. */
+/* The rocks on the canvas at the first second and at the second one. The seed
+   moves 2 a turn, and the nth, pushed at turn 30n, moves n % 3 + 2. */
+#define ROCKS_60                                                                                   \
+    ROCK("(1176,360)", "(32,32)") ROCK("(1206,243)", "(32,32)") ROCK("(1296,454)", "(32,32)")
+#define ROCKS_120_REST ROCK("(1026,243)", "(32,32)") ROCK("(1056,454)", "(32,32)")
+#define ROCK_3 ROCK("(1252,665)", "(64,64)")
+#define ROCK_4 ROCK("(1296,220)", "(32,32)")
+
+/* The turn's calls are the canvas, a shot at every fourth pixel, and `after`:
+   the active table moves the ship 6 a turn and shoots on each, and a shot moves
+   10. */
+static void expect_volley(recorder *out, size_t turn, const char *after) {
+    static char expected[sizeof out->text] = CANVAS;
+    size_t used = sizeof CANVAS - 1;
+    for (size_t fired = 1; fired <= turn && used < sizeof expected; fired++) {
+        size_t x = 160 + 6 * fired + 16 + 10 * (turn - fired);
+        used += (size_t)snprintf(expected + used, sizeof expected - used,
+                                 "fill_ellipse 3 (%zu,356) (8,8) #dc5a28ff additive\n", x - 4);
+    }
+    LUDO_CHECK(used < sizeof expected);
+    if (used < sizeof expected) {
+        used += (size_t)snprintf(expected + used, sizeof expected - used, "%s", after);
+    }
+    LUDO_CHECK(used < sizeof expected);
+    expect_calls(out, expected);
+}
+
+/* The reference program for two seconds under one table. Every turn draws; the
+   60th and the 120th also do what happens once a second. */
 static void run_band6(const ludo_checked_program *checked, size_t table,
                       ludo_host_constants *constants) {
-    static const struct {
-        const char *turn60;
-        const char *turn120;
-        size_t spawned;
-        size_t named; /* what `name` holds after: the write's rescue leaves before it */
-        float scale;
-    } expected[LUDO_STUB_TABLE_COUNT] = {
-        {DRAWN("1", "1", ELLIPSE("(8,8)"), "40", "16", "1", ""),
-         DRAWN("2", "1", ELLIPSE("(8,8)"), "40", "16", "2", ""), 1, 7, 0.25f},
-        {DRAWN("1", "1", ELLIPSE("(8,8)") ELLIPSE("(16,0)"), "64", "40", "1",
-               "set_render_scale 0.5\n"),
-         DRAWN("2", "1", ELLIPSE("(8,8)") ELLIPSE("(16,0)"), "64", "40", "2", ""), 2, 7, 0.5f},
-        {DRAWN("1", "1", ELLIPSE("(8,8)") ELLIPSE("(16,0)"), "64", "40", "1",
-               "set_render_scale 0.5\n"),
-         DRAWN("2", "1", ELLIPSE("(8,8)") ELLIPSE("(16,0)"), "64", "40", "2", ""), 2, 0, 0.5f},
-    };
+    /* The active ones are what follows the canvas and the shots. */
+    static const char quiet60[] =
+        CANVAS ROCKS_60 SHIP("(160,360)", "image 2") SCORE("0", "8") SECOND("1", "0", "");
+    static const char quiet120[] = CANVAS ROCK("(1056,360)", "(32,32)")
+        ROCKS_120_REST ROCK_3 ROCK_4 SHIP("(160,360)", "image 2") SCORE("0", "8")
+            SECOND("2", "0", "");
+    static const char active60[] = ROCKS_60 SHIP("(520,360)", "image 2") SCORE("0", "32")
+        SECOND("1", "60", "set_render_scale 0.5\n");
+    /* The first shot met the seed on the 93rd turn, and swap_remove put rock 3
+       in its place. */
+    static const char active120[] =
+        ROCK_3 ROCKS_120_REST ROCK_4 SHIP("(880,360)", "image 2") SCORE("1", "32");
     static recorder out;
+    bool quiet = ludo_stub_tables[table] == &ludo_stub_answers_quiet;
+    /* What `name` holds after: the write's rescue leaves before it. */
+    size_t named = ludo_stub_tables[table] == &ludo_stub_answers_oversize ? 0 : 7;
     ludo_stub_state state;
     ludo_host host;
     ludo_interp *in = NULL;
@@ -1656,37 +1681,182 @@ static void run_band6(const ludo_checked_program *checked, size_t table,
     for (size_t turn = 1; turn <= 121; turn++) {
         LUDO_CHECK(ludo_interp_frame(in, ludo_stub_frame(&state)) == LUDO_INTERP_OK);
         ludo_stub_next_frame(&state);
-        expect_calls(&out, turn == 60    ? expected[table].turn60
-                           : turn == 120 ? expected[table].turn120
-                                         : "");
+        LUDO_CHECK(strstr(out.text, CANVAS) != NULL && strstr(out.text, "stroke_rect 3") != NULL);
+        LUDO_CHECK((strstr(out.text, "cursor\n") != NULL) == (turn % 60 == 0));
+        if (quiet && turn % 60 == 0) {
+            expect_calls(&out, turn == 60 ? quiet60 : quiet120);
+        } else if (turn == 60) {
+            expect_volley(&out, turn, active60);
+        } else if (turn == 120) {
+            LUDO_CHECK(strstr(out.text, active120) != NULL);
+            LUDO_CHECK(strstr(out.text, "set_render_scale") == NULL);
+        }
+        out.length = 0;
+        out.text[0] = '\0';
         size_t second = turn / 60;
         /* Refilled each turn, never grown. */
-        LUDO_CHECK(tick->as.bits == turn && marks->count == 2 && rocks->count == 1);
+        LUDO_CHECK(tick->as.bits == turn && marks->count == 2);
         LUDO_CHECK(is_vec2(&marks->items[0], 0.0, 0.0) && is_vec2(&marks->items[1], 1.0, 1.0));
+        LUDO_CHECK(rocks->count == 1 + turn / 30 - (!quiet && turn >= 93 ? 1u : 0u));
+        /* A press that finds the field full spawns nothing, and faults nothing. */
+        size_t shots = live_shots(in);
+        LUDO_CHECK(quiet ? shots == 0 : turn < 64 ? shots == turn : shots <= 64);
         /* Two points a second, each one down with every second it has seen. */
         LUDO_CHECK(trail->count == 1 + 2 * second);
         LUDO_CHECK(is_vec2(&trail->items[0], 0.0, (double)second));
         LUDO_CHECK(second == 0 || is_vec2(&trail->items[2], 1.0, 1.0 + (double)second));
-        LUDO_CHECK(name->items[1].as.bits == (second == 0 ? 0 : expected[table].named));
-        /* One despawns on each turn after the one that drew. */
-        size_t gone = turn % 60;
-        LUDO_CHECK(
-            live_rocks(in) ==
-            (second != 0 && gone < expected[table].spawned ? expected[table].spawned - gone : 0));
+        LUDO_CHECK(name->items[1].as.bits == (second == 0 ? 0 : named));
         /* ch6 7.11: what the program set, a later turn reads. */
-        LUDO_CHECK(turn < 60 || ludo_stub_frame(&state)->render_scale == expected[table].scale);
+        LUDO_CHECK(turn < 60 ||
+                   ludo_stub_frame(&state)->render_scale == (quiet ? LUDO_RENDER_SCALE_MIN : 0.5f));
     }
-    for (size_t i = 0; i < expected[table].named; i++) {
+    for (size_t i = 0; i < named; i++) {
         LUDO_CHECK(name->items[0].items[i].as.bits == (uint64_t) "elapsed"[i]);
     }
     ludo_interp_destroy(in);
 }
 
+/* ---- The play loop (#182) ------------------------------------------------- */
+
+static const char *const play_declarations[] = {
+    "clamp", "steer", "nth_rock", "drift", "spend", "strike", "crashed", "hush",
+};
+
+/* One turn with player 0's stick and button `one` as given, its calls recorded
+   from an empty log. */
+static void play_turn(ludo_interp *in, recorder *out, ludo_stub_state *state, float x, float y,
+                      bool shoot) {
+    uint16_t button = shoot ? 1u << LUDO_BUTTON_ONE : 0u;
+    state->answers.frame.players[0].direction_left = (ludo_vec2){x, y};
+    state->answers.frame.players[0].down = button;
+    state->answers.frame.players[0].pressed = button;
+    out->length = 0;
+    out->text[0] = '\0';
+    LUDO_CHECK(ludo_interp_frame(in, ludo_stub_frame(state)) == LUDO_INTERP_OK);
+    ludo_stub_next_frame(state);
+    LUDO_CHECK(strstr(out->text, "fill_rect 3") != NULL); /* every turn draws */
+}
+
+static void add_executed(const ludo_checked_program *checked, const ludo_interp *in,
+                         bool *executed) {
+    const bool *bits = ludo_interp_executed(in);
+    for (size_t n = 0; n < checked->ast.count; n++) {
+        executed[n] = executed[n] || bits[n];
+    }
+}
+
+/* One round, scripted: move, shoot the first rock, hear the tone stop, and be
+   hit. The seed is at 1296 - 2t; the shot leaves (176,360) on turn 21 and moves
+   10 a turn, so they are 1330 - 12t apart: less than the 20 of their radii from
+   t = 110. */
+static void run_round(const ludo_checked_program *checked, const ludo_host_constants *constants,
+                      bool *executed) {
+    enum { SHOT = 21, HIT = 110, TONE_TURNS = 6, FLASH_TURNS = 20, LIMIT = 3000 };
+    static recorder out;
+    ludo_stub_state state;
+    ludo_host host;
+    ludo_interp *in = NULL;
+    recording_host(&out, &state, &host, &ludo_stub_answers_quiet);
+    LUDO_CHECK(ludo_interp_create(checked, &host, constants, &in) == LUDO_INTERP_OK);
+    if (in == NULL) {
+        return;
+    }
+    const ludo_value *ship = persist_place(in, "ship");
+    const ludo_value *score = persist_place(in, "score");
+    const ludo_value *rocks = persist_place(in, "rocks");
+    size_t turn = 0;
+    while (turn < SHOT - 1) {
+        turn++;
+        play_turn(in, &out, &state, 0.0f, turn <= 10 ? 1.0f : -1.0f, false);
+        LUDO_CHECK(is_vec2(ship, 160.0, 360.0 + 6.0 * (double)(turn <= 10 ? turn : 20 - turn)));
+    }
+    while (turn < HIT + TONE_TURNS + 1) {
+        turn++;
+        play_turn(in, &out, &state, 0.0f, 0.0f, turn == SHOT);
+        LUDO_CHECK(score->as.bits == (turn < HIT ? 0u : 1u));
+        LUDO_CHECK(live_shots(in) == (turn >= SHOT && turn < HIT ? 1u : 0u));
+        LUDO_CHECK(rocks->count == 1 + turn / 30 - (turn >= HIT ? 1u : 0u));
+        LUDO_CHECK((strstr(out.text, TONE "set_voice 1 frequency 660\n") != NULL) == (turn == HIT));
+        LUDO_CHECK((strstr(out.text, "stop 1\n") != NULL) == (turn == HIT + TONE_TURNS));
+        LUDO_CHECK(strstr(out.text, turn < HIT ? "'score 0'" : "'score 1'") != NULL);
+    }
+    /* Nobody steers, so a rock on the ship's row arrives. */
+    while (turn < LIMIT && score->as.bits == 1u) {
+        turn++;
+        play_turn(in, &out, &state, 0.0f, 0.0f, false);
+    }
+    LUDO_CHECK(turn < LIMIT && score->as.bits == 0u);
+    LUDO_CHECK(rocks->count == (turn % 30 == 0 ? 1u : 0u));
+    /* The flash is the one sprite with a paint, and it ends. */
+    for (size_t i = 0; i <= FLASH_TURNS; i++) {
+        LUDO_CHECK((strstr(out.text, SHIP("(160,360)", "#ffffffff")) != NULL) == (i < FLASH_TURNS));
+        LUDO_CHECK((strstr(out.text, SHIP("(160,360)", "image 2")) != NULL) == (i == FLASH_TURNS));
+        play_turn(in, &out, &state, 0.0f, 0.0f, false);
+    }
+    add_executed(checked, in, executed);
+    ludo_interp_destroy(in);
+}
+
+/* A long session, steered round the edges of the canvas and shooting all the
+   way. The ship never leaves it, and no voice is ever lost: one sounds at a time,
+   none longer than a tone, and one cut short by the next hit is stopped first. */
+static void run_session(const ludo_checked_program *checked, const ludo_host_constants *constants,
+                        bool *executed) {
+    enum { TURNS = 3000, LEG = 250, TONE_TURNS = 6 };
+    static const float legs[][2] = {{0.0f, 1.0f}, {1.0f, 0.0f}, {0.0f, -1.0f}, {-1.0f, 0.0f}};
+    static recorder out;
+    ludo_stub_state state;
+    ludo_host host;
+    ludo_interp *in = NULL;
+    recording_host(&out, &state, &host, &ludo_stub_answers_quiet);
+    LUDO_CHECK(ludo_interp_create(checked, &host, constants, &in) == LUDO_INTERP_OK);
+    if (in == NULL) {
+        return;
+    }
+    const ludo_value *ship = persist_place(in, "ship");
+    const ludo_value *score = persist_place(in, "score");
+    unsigned voice = 0; /* the last one made */
+    size_t began = 0;   /* the turn it was, or 0 once it is stopped */
+    size_t cut_short = 0;
+    size_t resets = 0;
+    size_t wrong = 0;
+    for (size_t turn = 1; turn <= TURNS; turn++) {
+        const float *leg = legs[turn / LEG % 4];
+        uint64_t before = score->as.bits;
+        play_turn(in, &out, &state, leg[0], leg[1], turn % 4 == 0);
+        double x = ship->items[0].as.number;
+        double y = ship->items[1].as.number;
+        wrong += x < 16.0 || x > 1264.0 || y < 16.0 || y > 704.0 ? 1u : 0u;
+        resets += score->as.bits < before ? 1u : 0u;
+        char stopped[32];
+        (void)snprintf(stopped, sizeof stopped, "stop %u\n", voice);
+        const char *stop = strstr(out.text, "stop ");
+        const char *play = strstr(out.text, TONE);
+        if (stop != NULL) {
+            wrong += began == 0 || strncmp(stop, stopped, strlen(stopped)) != 0 ? 1u : 0u;
+            wrong += play != NULL && play < stop ? 1u : 0u;
+            cut_short += turn < began + TONE_TURNS ? 1u : 0u;
+            began = 0;
+        }
+        if (play != NULL) {
+            wrong += began != 0 ? 1u : 0u;
+            began = turn;
+            voice++;
+        }
+        wrong += began != 0 && turn >= began + TONE_TURNS ? 1u : 0u;
+    }
+    LUDO_CHECK(wrong == 0);
+    LUDO_CHECK(voice > 10 && cut_short > 0 && resets > 0);
+    add_executed(checked, in, executed);
+    ludo_interp_destroy(in);
+}
+
 /* The reference program for fifty seconds under one table (#174). Its persists
    stop growing once the trail is full, and so must the memory: from there on it
-   is the same after every turn, whether or not the turn drew. The trail keeps
-   the oldest 64 points, two pushed each second and each a unit lower for every
-   second since, the one it was pushed in included. */
+   depends only on whether a tone sounds, because a `some` holds its voice and a
+   `none` holds nothing. The trail keeps the oldest 64 points, two pushed each
+   second and each a unit lower for every second since, the one it was pushed in
+   included. */
 static void run_long(const ludo_checked_program *checked, size_t table,
                      const ludo_host_constants *constants) {
     enum { FULL = 40, SECONDS = 50, TRAIL = 64 };
@@ -1701,17 +1871,20 @@ static void run_long(const ludo_checked_program *checked, size_t table,
     const ludo_value *tick = persist_place(in, "tick");
     const ludo_value *trail = persist_place(in, "trail");
     const ludo_value *marks = persist_place(in, "marks");
-    size_t settled = 0;
+    const ludo_value *tone = persist_place(in, "tone");
+    size_t settled[2] = {0}; /* without a tone, and with one */
     size_t grew = 0;
     size_t wrong = 0;
     for (size_t turn = 1; turn <= SECONDS * 60; turn++) {
         size_t second = turn / 60;
         LUDO_CHECK(ludo_interp_frame(in, ludo_stub_frame(&state)) == LUDO_INTERP_OK);
         ludo_stub_next_frame(&state);
-        if (turn == FULL * 60) {
-            settled = ludo_interp_memory(in);
+        size_t *seen = &settled[tone->tag == 1 ? 1 : 0];
+        if (turn >= FULL * 60) {
+            size_t held = ludo_interp_memory(in);
+            *seen = *seen == 0 ? held : *seen;
+            grew += held != *seen ? 1u : 0u;
         }
-        grew += turn > FULL * 60 && ludo_interp_memory(in) != settled ? 1u : 0u;
         size_t points = 1 + 2 * second < TRAIL ? 1 + 2 * second : TRAIL;
         wrong += tick->as.bits != turn || marks->count != 2 ||
                          !is_vec2(&marks->items[1], 1.0, 1.0) || trail->count != points
@@ -1724,7 +1897,7 @@ static void run_long(const ludo_checked_program *checked, size_t table,
             wrong += is_vec2(&trail->items[i], x, x + fallen) ? 0u : 1u;
         }
     }
-    LUDO_CHECK(settled != 0);
+    LUDO_CHECK(settled[0] != 0);
     LUDO_CHECK(grew == 0);
     LUDO_CHECK(wrong == 0);
     ludo_interp_destroy(in);
@@ -1784,6 +1957,18 @@ static void check_frames(void) {
          "play wave 4 1 Hz 1 pan -1 adsr 0 0 1 0 pitch 0 0\n"
          "set_voice 1 pan 0.5\n"
          "set_voice 1 frequency 0 amplitude 2 pan 1\n",
+         LUDO_FAULT_NONE},
+        /* ch6 5.2.1: each stop names its own voice, in either spelling. */
+        {&ludo_stub_answers_quiet, 1, "",
+         "  a := $.audio.play({ waveform = $.audio.Waveform.sine, frequency = 1.0,\n"
+         "    amplitude = 0.5, pan = 0.0 })\n"
+         "  b := $.audio.play({ waveform = $.audio.Waveform.sine, frequency = 2.0,\n"
+         "    amplitude = 0.5, pan = 0.0 })\n"
+         "  $.audio.stop(b)\n"
+         "  a.stop()\n",
+         "play wave 0 1 Hz 0.5 pan 0 adsr 0 0 1 0 pitch 0 0\n"
+         "play wave 0 2 Hz 0.5 pan 0 adsr 0 0 1 0 pitch 0 0\n"
+         "stop 2\nstop 1\n",
          LUDO_FAULT_NONE},
         /* ch6 5.7.8: a bug faults before the host hears of it. */
         {&ludo_stub_answers_quiet, 1, "",
@@ -2419,7 +2604,7 @@ static void check_top_level_reached(const ludo_checked_program *checked, const b
             LUDO_CHECK(checked->facts[it].state != LUDO_CHECK_PENDING);
         }
     }
-    LUDO_CHECK(seen == 10);
+    LUDO_CHECK(seen == 15);
 }
 
 /* The frame body (#148): every node of it ran, once an allocation has failed at
@@ -2442,22 +2627,30 @@ static void check_frame_reached(const ludo_checked_program *checked, const bool 
 }
 
 /* The reference program, with no memory for its nth allocating call: each of
-   the persists first, then the two pushes every turn makes, then what the 60th
-   turn adds. A failure in a persist is a fault that names it (ch5 4.6.1); in the
-   frame it is a value, whose `rescue return` ends that turn alone. */
+   the persists first, then the two pushes every turn makes, then the rock the
+   30th turn adds, and what the 60th does. A failure in a persist is a fault that names it
+   (ch5 4.6.1); in the frame it is a value, whose `rescue return` ends that turn alone. */
 static void run_failing(const ludo_checked_program *checked, ludo_host_constants constants,
                         bool *executed) {
-    enum { PERSISTS = 3, EACH_TURN = 2, LATE = PERSISTS + 60 * EACH_TURN };
+    enum {
+        PERSISTS = 3,
+        EACH_TURN = 2,
+        FIRST_ROCK = PERSISTS + 30 * EACH_TURN,
+        LATE = FIRST_ROCK + 1 + 30 * EACH_TURN
+    };
     static const struct {
         size_t nth;
         const char *persist;
         size_t turn;  /* the turn it ends */
-        size_t marks; /* and what that turn had drawn into: every push but the failed */
+        size_t marks; /* and what that turn had pushed: every push but the failed */
         size_t trail;
     } cases[] = {
-        {1, "trail", 0, 0, 0},         {2, "rocks", 0, 0, 0},         {3, "marks", 0, 0, 0},
-        {PERSISTS + 1, NULL, 1, 0, 1}, {PERSISTS + 2, NULL, 1, 1, 1}, {LATE + 1, NULL, 60, 2, 1},
-        {LATE + 2, NULL, 60, 2, 1},    {LATE + 3, NULL, 60, 2, 2},    {LATE + 4, NULL, 60, 2, 3},
+        {1, "trail", 0, 0, 0},         {2, "rocks", 0, 0, 0},
+        {3, "marks", 0, 0, 0},         {PERSISTS + 1, NULL, 1, 0, 1},
+        {PERSISTS + 2, NULL, 1, 1, 1}, {FIRST_ROCK + 1, NULL, 30, 2, 1},
+        {LATE + 1, NULL, 60, 2, 1},    {LATE + 2, NULL, 60, 2, 1},
+        {LATE + 3, NULL, 60, 2, 1},    {LATE + 4, NULL, 60, 2, 2},
+        {LATE + 5, NULL, 60, 2, 3},
     };
     for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
         ludo_stub_state state;
@@ -2484,9 +2677,8 @@ static void run_failing(const ludo_checked_program *checked, ludo_host_constants
             }
         }
         LUDO_CHECK(in != NULL);
-        const bool *bits = in != NULL ? ludo_interp_executed(in) : executed;
-        for (size_t n = 0; n < checked->ast.count; n++) {
-            executed[n] = executed[n] || bits[n];
+        if (in != NULL) {
+            add_executed(checked, in, executed);
         }
         ludo_interp_destroy(in);
     }
@@ -2581,20 +2773,19 @@ static void check_bands(void) {
         run_band3(in, file, sources[0]);
         run_band4(in);
         run_band5(in, &state);
-        /* Two seconds, so that a turn follows each one that draws. */
+        /* Two seconds, so that a turn follows each that does the once-a-second work. */
         for (size_t turn = 1; turn < 121; turn++) {
             LUDO_CHECK(ludo_interp_frame(in, ludo_stub_frame(&state)) == LUDO_INTERP_OK);
             ludo_stub_next_frame(&state);
         }
-        const bool *bits = ludo_interp_executed(in);
-        for (size_t n = 0; n < checked->ast.count && n < sizeof union_bits; n++) {
-            union_bits[n] = union_bits[n] || bits[n];
-        }
+        add_executed(checked, in, union_bits);
         ludo_interp_destroy(in);
         run_band6(checked, t, &constants);
         run_long(checked, t, &constants);
         if (t == 0) {
             run_failing(checked, constants, union_bits);
+            run_round(checked, &constants, union_bits);
+            run_session(checked, &constants, union_bits);
         }
     }
 
@@ -2602,13 +2793,14 @@ static void check_bands(void) {
     static ludo_node_id stack[1u << 16];
     LUDO_CHECK(load_exempt(&exempt));
     static const char *const *const bands[] = {band1_declarations, band2_declarations,
-                                               band3_declarations};
+                                               band3_declarations, play_declarations};
     static const size_t band_sizes[] = {
         sizeof band1_declarations / sizeof band1_declarations[0],
         sizeof band2_declarations / sizeof band2_declarations[0],
         sizeof band3_declarations / sizeof band3_declarations[0],
+        sizeof play_declarations / sizeof play_declarations[0],
     };
-    for (size_t b = 0; b < 3; b++) {
+    for (size_t b = 0; b < sizeof bands / sizeof bands[0]; b++) {
         for (size_t i = 0; i < band_sizes[b]; i++) {
             const char *name = bands[b][i];
             ludo_node_id decl = ludo_checked_lookup(checked, name, strlen(name));

@@ -1532,6 +1532,9 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
         return result;
     case LUDO_FACADE_PLAY:
         return play(in, args[0].items, type, out);
+    case LUDO_FACADE_STOP:
+        host->stop(host->context, args[0].as.handle);
+        return FLOW_NORMAL;
     case LUDO_FACADE_SET_VOICE:
         return set_voice(in, args[0].as.handle, args[1].items);
     case LUDO_FACADE_CURSOR:

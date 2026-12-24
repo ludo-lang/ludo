@@ -464,7 +464,8 @@ gains, in this chapter's commit:
   immutable for the process's life (ch5 §9.3, §9.4).
 - **`$.graphics.canvas_size`** replacing the `1280.0, 720.0` literal the program
   typed at chapter 6 (ch5 §9.2).
-- **`extern image rock = "art/rock.png"`**, drawn — a declared asset with no load
+- **`extern image rock = "art/rock.png"`**, drawn (the file itself landed with
+  [#182](https://github.com/ludo-lang/ludo/issues/182)) — a declared asset with no load
   call, no readiness check and no path at any call site (ch5 §8.1–§8.3).
 - **`persist name: TextBuf[32] = {}`** — ADR-0045 §8's line, carrying the
   initialiser §4.3.1 requires, with the comment naming why `= {}` is complete for
