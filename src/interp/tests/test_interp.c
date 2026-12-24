@@ -1113,6 +1113,10 @@ static void check_qualified_names(void) {
          "fn loaded(n: i32) -> i32\n  load(n) rescue e then\n    return 0 - 1\n  end\nend\n"
          "fn apply(f: fn(i32) -> i32) -> i32\n  f(20)\nend\n"
          "fn passed() -> i32\n  apply(world.double)\nend\n"
+         "fn each(xs: ![]world.Rock, act: fn(!world.Rock))\n"
+         "  for i in 0..<xs.len do\n    act(xs![i])\n  end\nend\n"
+         "fn changed() -> f32\n  xs: ![2]world.Rock = { { radius = 1.0 }, { radius = 4.0 } }\n"
+         "  each(xs!, world.widen)\n  xs[1].radius\nend\n"
          "fn grown() -> f32\n  rock: !world.Rock = world.Rock{ radius = 7.0 }\n  "
          "world.widen(rock!)\n"
          "  rock.radius\nend\n",
@@ -1133,7 +1137,8 @@ static void check_qualified_names(void) {
     static const struct {
         const char *name;
         double value;
-    } calls[] = {{"rows", 4.0}, {"sizes", 3.0}, {"best", 5.0}, {"passed", 40.0}, {"grown", 8.0}};
+    } calls[] = {{"rows", 4.0},    {"sizes", 3.0},   {"best", 5.0},
+                 {"passed", 40.0}, {"changed", 5.0}, {"grown", 8.0}};
     ludo_session *session = NULL;
     test_program files;
     LUDO_CHECK(ludo_session_create(&session) == LUDO_FRONTEND_OK);

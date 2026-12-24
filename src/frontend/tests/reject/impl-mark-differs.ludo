@@ -1,0 +1,17 @@
+-- rejects: ch2 §6.7.3, ch2 §7.1.1
+-- The member only reads `out`, and the fn of its name writes it.
+-- expect: bootstrap:check-unsatisfied 17:1-17:22 fill
+
+type Rock = struct
+  hp: i32
+end
+
+type Fill[T] = interface
+  fn fill(v: T, out: []i32)
+end
+
+fn fill(v: Rock, out: ![]i32)
+  out![0] = v.hp
+end
+
+impl Rock: Fill[Rock]
