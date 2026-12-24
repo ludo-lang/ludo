@@ -105,12 +105,12 @@ safely, and says why. This is a design default rather than a property of a file,
 checker (ADR-0051 §6).
 
 `build.yml`, on every PR, merge-queue entry and push to `main`, `ubuntu-latest`: `make check`
-(ASan+UBSan over the suite, `-fno-sanitize-recover=all`, with the token dump), `make
-format-check`, `make standard`, `make cross` for the macOS and Windows compile-only checks, and
+(UBSan over the suite, `-fno-sanitize-recover=all`, with the token dump), `make asan` (the same
+suite under the runner's own `cc`, because `zig cc` drops ASan silently), `make format-check`, `make standard`, `make cross` for the macOS and Windows compile-only checks, and
 `make platform-check` under Xvfb, over the pinned SDL3 that `tools/build-sdl3.sh` builds and
 the job caches (#150). They run only when `src/`, `docs/spec/reference/`, the `Makefile`,
 `.clang-format`, `tools/check-c-standard.py`, `tools/check-reject-corpus.py`,
-`tools/build-sdl3.sh` or `build.yml` changed. The filter is a `changes` job, not a trigger
+`tools/build-sdl3.sh`, `tools/check-asan.sh` or `build.yml` changed. The filter is a `changes` job, not a trigger
 filter, so `build-ok` always reports and a docs-only PR is not left waiting on it.
 
 `checks.yml`, on the same events: the docs checkers, as `docs-conventions`.
