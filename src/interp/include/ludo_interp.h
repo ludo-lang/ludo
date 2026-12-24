@@ -688,8 +688,16 @@ ludo_interp_status ludo_interp_call_instance(ludo_interp *interp, const char *na
    program that faulted runs no more frames: the caller stops (ch5 6.2). */
 ludo_interp_status ludo_interp_frame(ludo_interp *interp, const ludo_frame_input *input);
 
+/* The bytes the interpreter holds between two frames: what the program started
+   with, what a caller built, and what its persists reach now. A turn's own
+   memory is given back as the turn ends (ch5 3.10), so this stops growing when
+   the persists do. */
+size_t ludo_interp_memory(const ludo_interp *interp);
+
 /* A constant's or an extern item's loaded value; for a persist, a REF to its
-   place, which a call may be passed and which outlives every frame. */
+   place, which a call may be passed and which outlives every frame. What the
+   place holds moves: after a frame, read its items, and take any view a call
+   returned of them, again. */
 ludo_interp_status ludo_interp_global(ludo_interp *interp, const char *name, ludo_value *out);
 
 /* Values a caller builds, for a test or a host. A struct takes its fields by

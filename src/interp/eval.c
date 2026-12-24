@@ -4,9 +4,14 @@
    to, which field a member selects and which variant a pattern names are all
    answers the checker already wrote down. It runs only CHECKED declarations.
 
-   Memory is one arena for the interpreter's life. Aggregates are copied when
-   a value is read out of a place, so a value never aliases a place; a view
-   aliases what it reads, which is what a view is (ch3 6). */
+   Aggregates are copied when a value is read out of a place, so a value never
+   aliases a place; a view aliases what it reads, which is what a view is
+   (ch3 6).
+
+   What runs outside a frame allocates for the interpreter's life: constants,
+   top level, and what a caller builds. A turn allocates from an arena that ends
+   with it, and first each persist the turn could write is copied out whole
+   (settle), into an arena of its own that replaces the one before. */
 #include "ludo_arena.h"
 #include "ludo_interp.h"
 #include "text.h"
@@ -33,8 +38,22 @@ typedef struct frame {
 
 typedef enum flow { FLOW_NORMAL, FLOW_RETURN, FLOW_BREAK, FLOW_CONTINUE, FLOW_STOP } flow;
 
-struct ludo_interp {
+/* The memory one persist reached as the last turn that marked it ended. Empty
+   until there is one: top level's values are in the interpreter's arena, where a
+   top-level view may read them for as long as the program runs. */
+typedef struct store {
+    struct store *next;
+    ludo_node_id decl;
     ludo_arena arena;
+    bool marked; /* by this turn, so it may reach the turn's memory */
+} store;
+
+struct ludo_interp {
+    ludo_arena arena;   /* for the interpreter's life */
+    ludo_arena turn;    /* until the running frame ends */
+    ludo_arena retired; /* what the last turn gave back (ludo_arena_retire) */
+    ludo_arena *into;   /* where an allocation goes now */
+    store *stores;      /* one per persist */
     const ludo_checked_program *program;
     const ludo_ast *ast;
     const ludo_node_fact *facts;
@@ -121,7 +140,7 @@ static ludo_value *items(ludo_interp *in, size_t count) {
     if (count > SIZE_MAX / sizeof(ludo_value)) {
         return NULL;
     }
-    ludo_value *made = ludo_arena_alloc(&in->arena, count * sizeof *made);
+    ludo_value *made = ludo_arena_alloc(in->into, count * sizeof *made);
     if (made != NULL) {
         memset(made, 0, count * sizeof *made);
     }
@@ -129,14 +148,20 @@ static ludo_value *items(ludo_interp *in, size_t count) {
 }
 
 /* Reading a value out of a place copies what it owns, so writing the copy
-   never writes the place. A view's items are borrowed and stay shared. */
+   never writes the place. A view's items are borrowed and stay shared. A List's
+   copy has the room the List had, which is what a program that reserved or
+   emptied it counts on (ch3 11.7, 11.13.5). */
 static bool copy(ludo_interp *in, const ludo_value *from, ludo_value *to) {
     *to = *from;
-    if ((from->kind != LUDO_VALUE_AGGREGATE && from->kind != LUDO_VALUE_LIST) || from->count == 0) {
+    if (from->kind != LUDO_VALUE_AGGREGATE && from->kind != LUDO_VALUE_LIST) {
         return true;
     }
-    to->items = items(in, from->count);
-    if (to->items == NULL) {
+    size_t room = from->count;
+    if (from->kind == LUDO_VALUE_LIST && from->as.bits > room) {
+        room = (size_t)from->as.bits;
+    }
+    to->items = items(in, room);
+    if (to->items == NULL && room != 0) {
         return false;
     }
     for (size_t i = 0; i < from->count; i++) {
@@ -215,7 +240,7 @@ static bool bind(ludo_interp *in, frame *f, ludo_node_id def, ludo_value value) 
     *cell = value;
     if (f->count == f->capacity) {
         size_t capacity = f->capacity == 0 ? 16 : f->capacity * 2;
-        slot *grown = ludo_arena_alloc(&in->arena, capacity * sizeof *grown);
+        slot *grown = ludo_arena_alloc(in->into, capacity * sizeof *grown);
         if (grown == NULL) {
             return false;
         }
@@ -431,7 +456,7 @@ static void lend(ludo_type_id view, ludo_value *value) {
 static const uint8_t *literal_bytes(ludo_interp *in, ludo_node_id literal, size_t *count) {
     size_t length = 0;
     const char *text = ludo_program_text(in->program, literal, &length);
-    uint8_t *bytes = ludo_arena_alloc(&in->arena, length + 1);
+    uint8_t *bytes = ludo_arena_alloc(in->into, length + 1);
     *count = bytes != NULL ? ludo_literal_string(text, length, bytes) : 0;
     return bytes;
 }
@@ -524,6 +549,17 @@ static bool is_range(const ludo_interp *in, ludo_type_id type) {
     return tkind(in, type) == LUDO_TYPE_RANGE || tkind(in, type) == LUDO_TYPE_REV_RANGE;
 }
 
+/* A write into a persist needs the mark after its name (ch5 4.1.4), and a
+   writable view of one is taken through that mark (ch3 6.12), so a turn that
+   never marks a persist leaves nothing of its own in it. */
+static void note_mark(ludo_interp *in, const ludo_value *place) {
+    for (store *it = in->stores; it != NULL; it = it->next) {
+        if (place == &in->globals[it->decl]) {
+            it->marked = true;
+        }
+    }
+}
+
 /* The place an expression names, without copying it: a binding, through a
    mark, a field, a component or an index. A ! parameter's slot holds a REF,
    followed to the caller's. An expression that names no place is evaluated,
@@ -534,7 +570,11 @@ static flow locate(ludo_interp *in, frame *f, ludo_node_id id, ludo_value **out)
     const ludo_node_fact *fact = &in->facts[id];
     ludo_node_id receiver = first(in, id);
     if (kind == LUDO_AST_MARK || kind == LUDO_AST_GROUP) {
-        return locate(in, f, receiver, out);
+        flow result = locate(in, f, receiver, out);
+        if (kind == LUDO_AST_MARK && result == FLOW_NORMAL && in->into == &in->turn) {
+            note_mark(in, *out);
+        }
+        return result;
     }
     if (kind == LUDO_AST_IDENT && fact->ref == LUDO_REF_LOCAL) {
         slot *s = find(f, fact->target);
@@ -937,7 +977,7 @@ static const ludo_type_id *instance_args(ludo_interp *in, const frame *f, ludo_n
         return NULL;
     }
     const ludo_instance *entry = &in->program->instances[instance - 1];
-    ludo_type_id *args = ludo_arena_alloc(&in->arena, (entry->arg_count + 1) * sizeof *args);
+    ludo_type_id *args = ludo_arena_alloc(in->into, (entry->arg_count + 1) * sizeof *args);
     if (args != NULL) {
         for (size_t i = 0; i < entry->arg_count; i++) {
             args[i] = concrete(in, f, entry->args[i]);
@@ -1045,7 +1085,11 @@ static flow eval_list_method(ludo_interp *in, frame *f, ludo_node_id id, ludo_va
     if (value.as.bits >= list->count) {
         return fault(in, LUDO_FAULT_OUT_OF_BOUNDS);
     }
-    *out = list->items[value.as.bits];
+    /* Copied, so that no value outside a List shares its elements' memory: a
+       persist's own ends when settle moves it. */
+    if (!copy(in, &list->items[value.as.bits], out)) {
+        return stop(in, LUDO_INTERP_OUT_OF_MEMORY);
+    }
     list->items[value.as.bits] = list->items[--list->count];
     return FLOW_NORMAL;
 }
@@ -1101,7 +1145,7 @@ static const uint8_t *bytes_of(ludo_interp *in, const ludo_value *text, size_t *
     if (text->kind == LUDO_VALUE_STRING) {
         return literal_bytes(in, text->as.node, count);
     }
-    uint8_t *bytes = ludo_arena_alloc(&in->arena, text->count + 1);
+    uint8_t *bytes = ludo_arena_alloc(in->into, text->count + 1);
     *count = bytes != NULL ? text->count : 0;
     for (size_t i = 0; i < *count; i++) {
         bytes[i] = (uint8_t)text->items[i].as.bits;
@@ -1119,7 +1163,7 @@ typedef struct builder {
 static bool add_bytes(ludo_interp *in, builder *b, const uint8_t *bytes, size_t count) {
     if (count > b->capacity - b->count) {
         size_t capacity = (b->count + count) * 2;
-        uint8_t *grown = ludo_arena_alloc(&in->arena, capacity);
+        uint8_t *grown = ludo_arena_alloc(in->into, capacity);
         if (grown == NULL) {
             return false;
         }
@@ -2412,6 +2456,12 @@ static flow load_const(ludo_interp *in, ludo_node_id id) {
 /* ch5 4.4.2: the initialiser runs here, at the declaration's site, once. */
 static flow load_persist(ludo_interp *in, ludo_node_id id) {
     in->executed[id] = true;
+    store *made = ludo_arena_alloc(&in->arena, sizeof *made);
+    if (made == NULL) {
+        return stop(in, LUDO_INTERP_OUT_OF_MEMORY);
+    }
+    *made = (store){.next = in->stores, .decl = id};
+    in->stores = made;
     in->persist = id;
     flow result =
         eval_as(in, &in->top, next(in, first(in, id)), in->facts[id].type, &in->globals[id]);
@@ -2503,6 +2553,7 @@ ludo_interp_status ludo_interp_create(const ludo_checked_program *program, const
     in->executed = ludo_arena_alloc(&arena, nodes * sizeof *in->executed);
     in->globals = ludo_arena_alloc(&arena, nodes * sizeof *in->globals);
     in->arena = arena;
+    in->into = &in->arena;
     if (in->executed == NULL || in->globals == NULL) {
         ludo_arena_destroy(&in->arena);
         return LUDO_INTERP_OUT_OF_MEMORY;
@@ -2522,6 +2573,11 @@ void ludo_interp_destroy(ludo_interp *interp) {
     if (interp == NULL) {
         return;
     }
+    for (store *it = interp->stores; it != NULL; it = it->next) {
+        ludo_arena_destroy(&it->arena);
+    }
+    ludo_arena_destroy(&interp->turn);
+    ludo_arena_destroy(&interp->retired);
     /* The interpreter lives in its own arena. */
     ludo_arena arena = interp->arena;
     ludo_arena_destroy(&arena);
@@ -2603,6 +2659,61 @@ static bool satisfies(const ludo_interp *in, ludo_node_id decl, const ludo_type_
     return true;
 }
 
+/* The end of a turn, a faulted one included: its persists stay where it left
+   them (ch5 6.2.3). A persist it marked is copied whole, so nothing in one
+   reaches the turn's memory or shares another's; then what the turn allocated is
+   given back. No view is lost: a frame's end with it, a persist holds none
+   (ch3 6.3), and a top-level one that the frame uses reads a persist the frame
+   never marks (ch5 2.6.1).
+
+   With no memory for a copy, that persist and the turn's memory are kept as they
+   are, and the next turn's end tries again. */
+static void settle(ludo_interp *in) {
+    bool settled = true;
+    ludo_arena before = in->retired; /* held past the copies, which must not read it */
+    in->retired = (ludo_arena){0};
+    in->returned = unit();
+    for (store *it = in->stores; it != NULL; it = it->next) {
+        if (!it->marked) {
+            continue;
+        }
+        ludo_arena fresh = {0};
+        ludo_value moved;
+        in->into = &fresh;
+        if (!copy(in, &in->globals[it->decl], &moved)) {
+            ludo_arena_destroy(&fresh);
+            settled = false;
+            continue;
+        }
+        in->globals[it->decl] = moved;
+        ludo_arena_retire(&it->arena, &in->retired);
+        it->arena = fresh;
+        it->marked = false;
+    }
+    if (settled) {
+        ludo_arena_retire(&in->turn, &in->retired);
+    }
+    ludo_arena_bury(&before);
+    in->into = &in->arena;
+}
+
+static flow run_frame(ludo_interp *in, ludo_node_id decl) {
+    /* The top level's slots, with the turn's own added past their end: the
+       next turn starts from top again, so nothing this one binds survives. */
+    frame f = in->top;
+    ludo_node_id screen = first(in, child_of_kind(in, decl, LUDO_AST_PARAMS));
+    ludo_node_id scratch = next(in, screen);
+    ludo_value target = {.kind = LUDO_VALUE_HANDLE,
+                         .type = in->facts[screen].type,
+                         .as.handle = in->constants->screen};
+    ludo_value arena = {.kind = LUDO_VALUE_HANDLE, .type = in->facts[scratch].type};
+    if (!bind(in, &f, screen, target) || !bind(in, &f, scratch, arena)) {
+        return stop(in, LUDO_INTERP_OUT_OF_MEMORY);
+    }
+    in->result_type = LUDO_TYPE_ID_OF(LUDO_TYPE_UNIT);
+    return exec_block(in, &f, child_of_kind(in, decl, LUDO_AST_BLOCK));
+}
+
 ludo_interp_status ludo_interp_frame(ludo_interp *interp, const ludo_frame_input *input) {
     const ludo_module *entry = &interp->program->modules[interp->program->module_count - 1];
     ludo_node_id decl = child_of_kind(interp, entry->base + entry->file->ast.root, LUDO_AST_FRAME);
@@ -2614,23 +2725,20 @@ ludo_interp_status ludo_interp_frame(ludo_interp *interp, const ludo_frame_input
     interp->fault_node = 0;
     interp->fault_message = 0;
     interp->executed[decl] = true;
-    /* The top level's slots, with the turn's own added past their end: the
-       next turn starts from top again, so nothing this one binds survives. */
-    frame f = interp->top;
-    ludo_node_id screen = first(interp, child_of_kind(interp, decl, LUDO_AST_PARAMS));
-    ludo_node_id scratch = next(interp, screen);
-    ludo_value target = {.kind = LUDO_VALUE_HANDLE,
-                         .type = interp->facts[screen].type,
-                         .as.handle = interp->constants->screen};
-    ludo_value arena = {.kind = LUDO_VALUE_HANDLE, .type = interp->facts[scratch].type};
-    if (!bind(interp, &f, screen, target) || !bind(interp, &f, scratch, arena)) {
-        return LUDO_INTERP_OUT_OF_MEMORY;
-    }
-    interp->result_type = LUDO_TYPE_ID_OF(LUDO_TYPE_UNIT);
     interp->input = input;
-    flow result = exec_block(interp, &f, child_of_kind(interp, decl, LUDO_AST_BLOCK));
+    interp->into = &interp->turn;
+    flow result = run_frame(interp, decl);
     interp->input = NULL;
+    settle(interp);
     return result == FLOW_STOP ? interp->status : LUDO_INTERP_OK;
+}
+
+size_t ludo_interp_memory(const ludo_interp *interp) {
+    size_t held = ludo_arena_size(&interp->arena) + ludo_arena_size(&interp->turn);
+    for (const store *it = interp->stores; it != NULL; it = it->next) {
+        held += ludo_arena_size(&it->arena);
+    }
+    return held;
 }
 
 ludo_interp_status ludo_interp_global(ludo_interp *interp, const char *name, ludo_value *out) {

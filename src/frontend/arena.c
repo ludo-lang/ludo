@@ -67,3 +67,40 @@ void ludo_arena_destroy(ludo_arena *arena) {
     }
     arena->head = NULL;
 }
+
+void ludo_arena_retire(ludo_arena *arena, ludo_arena *retired) {
+#ifdef LUDO_ARENA_POISON
+    while (arena->head != NULL) {
+        ludo_arena_block *block = arena->head;
+        memset(block->data, LUDO_ARENA_DEAD, block->capacity);
+        arena->head = block->next;
+        block->next = retired->head;
+        retired->head = block;
+    }
+#else
+    (void)retired;
+    ludo_arena_destroy(arena);
+#endif
+}
+
+void ludo_arena_bury(ludo_arena *retired) {
+#ifdef LUDO_ARENA_POISON
+    for (const ludo_arena_block *block = retired->head; block != NULL; block = block->next) {
+        const unsigned char *bytes = (const unsigned char *)block->data;
+        for (size_t i = 0; i < block->capacity; i++) {
+            if (bytes[i] != LUDO_ARENA_DEAD) {
+                abort(); /* something wrote through a pointer into reclaimed memory */
+            }
+        }
+    }
+#endif
+    ludo_arena_destroy(retired);
+}
+
+size_t ludo_arena_size(const ludo_arena *arena) {
+    size_t size = 0;
+    for (const ludo_arena_block *block = arena->head; block != NULL; block = block->next) {
+        size += block->capacity;
+    }
+    return size;
+}
