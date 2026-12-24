@@ -159,7 +159,7 @@ reported again, so fix these first.
 | `bootstrap:check-mismatch` — this function returns a value | A bare `return` in a function with a return type. | `return 0` |
 | `bootstrap:check-arity` — this call passes too many arguments | More arguments than parameters. | `g(1)` |
 | `bootstrap:check-arity` — this call passes too few arguments | A parameter with no default got no argument. | `g(1)` |
-| `bootstrap:check-mismatch` — this argument has the wrong type | An argument of another type than its parameter. | `g(1)` |
+| `bootstrap:check-mismatch` — this argument has the wrong type | An argument of another type than its parameter. A function fits only a `fn` type with the same `!` marks (ch2 §7.1.1). | `g(1)` |
 | `bootstrap:check-mismatch` — the initialiser does not have the annotated type | `n: T = v` where `v` is not a `T`. | `n: bool = true` |
 | `bootstrap:check-mismatch` — this call returns nothing to bind | `x := g()` where `g` returns nothing. | `g()` |
 | `bootstrap:check-mismatch` — the value does not have the place's type | An assignment of another type. | `n = 1` |
@@ -318,7 +318,7 @@ bare pattern name against the type's declaration.
 | `bootstrap:check-mismatch` — this argument does not fit the generic | An argument contradicts the `T` an earlier argument fixed. | `same(a, a)` |
 | `bootstrap:check-container-argument` — a generic function copies its type parameter, and a container is never copied | `T` would stand for a `List`, or a struct, enum or array that holds one (ch3 §3.3.1). The subject is that type, and the message ends with the field that holds the container. | Pass what the container holds, `first(xs)` for a `List[i32]`, or write the function for the one type: `fn first_bag(…)` |
 | `bootstrap:check-unsatisfied` — the type argument does not satisfy this constraint | Satisfaction is declared, never inferred from matching functions (ch2 §5.4). | `impl Rock: Ranked[Rock]` |
-| `bootstrap:check-unsatisfied` — no module-level fn discharges this member with its signature | An `impl` with no module-level `fn` of the member's name and exact signature (ch2 §6.7.3). | `fn rank(v: Rock) -> f32` beside the `impl` |
+| `bootstrap:check-unsatisfied` — no module-level fn discharges this member with its signature | An `impl` with no module-level `fn` of the member's name and exact signature, `!` marks included (ch2 §6.7.3). | `fn rank(v: Rock) -> f32` beside the `impl` |
 | `bootstrap:check-arity` — the interface's arguments are written out, one per parameter | `impl Rock: Ranked` with no type arguments. | `impl Rock: Ranked[Rock]` |
 | `bootstrap:check-duplicate` — this satisfaction is already declared | The same `impl` twice. | Delete one. |
 | `bootstrap:check-orphan-impl` — an impl names a type this module declares | An `impl` for a type declared in another module (ch2 §6.7.6). | Put the `impl` in the type's declaring module. |

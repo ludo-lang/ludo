@@ -1,0 +1,12 @@
+-- rejects: ch2 §7.1.1
+-- `g` holds a function with a `!` parameter, so calling it takes the mark too.
+-- expect: bootstrap:check-unmarked-mutation 11:5-11:7 xs
+
+fn zero(xs: ![]i32)
+  xs![0] = 0
+end
+
+fn f(xs: []i32)
+  g := zero
+  g(xs)
+end

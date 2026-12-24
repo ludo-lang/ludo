@@ -153,6 +153,7 @@ typedef struct ludo_type {
     ludo_type_id error;         /* FALLIBLE only: the error set, an ENUM or a FACADE's */
     const ludo_type_id *params; /* FN and GROUP */
     size_t param_count;
+    uint32_t marks;                 /* FN: bit i is set where parameter i is a `!` one */
     uint64_t length;                /* ARRAY and TEXTBUF */
     ludo_facade_type facade;        /* FACADE, and a DISTINCT with no decl */
     ludo_extern_class extern_class; /* EXTERN only */

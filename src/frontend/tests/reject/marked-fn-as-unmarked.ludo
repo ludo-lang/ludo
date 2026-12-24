@@ -1,0 +1,15 @@
+-- rejects: ch2 §7.1.1
+-- `each` calls `act` without a mark, so it cannot take a function that writes.
+-- expect: bootstrap:check-mismatch 14:12-14:16 zero
+
+fn zero(xs: ![]i32)
+  xs![0] = 0
+end
+
+fn each(xs: []i32, act: fn([]i32))
+  act(xs)
+end
+
+fn f(xs: []i32)
+  each(xs, zero)
+end

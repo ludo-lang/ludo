@@ -229,7 +229,7 @@ does the work and no macro is added. Formatting is `clang-format`, from the same
 toolchain.
 
 **CI is Linux-only and path-filtered to `src/**`**: ASan+UBSan over the whole suite per
-push, Valgrind and a long fuzz run nightly. **MSan is not adopted** — with a session-owned
+push (ASan in a job of its own, `make asan`, because `zig cc` drops it silently), Valgrind and a long fuzz run nightly. **MSan is not adopted** — with a session-owned
 arena and no `malloc` ([#130](https://github.com/ludo-lang/ludo/issues/130)) it finds
 little ASan does not — **TSan never**, since it contradicts the no-assumed-threads rule
 rather than checking it, and **AFL++ is deferred** because libFuzzer ships with the
@@ -512,10 +512,8 @@ closed what probing found the checker accepting:
   `!` parameter (§7.1.3).
 - **A type parameter never stands for a container** (ch3 §3.3.1, ADR-0060), so a generic body
   that copies a `T` cannot give one list two owners.
-
-One hole stays open because it needs a decision, with a program for it in
-[`coverage/03-memory.md`](../docs/spec/coverage/03-memory.md) §5.2: a function type does not
-say which parameters are marked.
+- **A function type carries its parameters' marks** (ch2 §7.1.1, ADR-0059), so a call through a
+  value and an `impl` are held to them as a direct call is.
 
 ## The programs the compiler must refuse are a corpus
 
@@ -573,7 +571,8 @@ host interface yet, and the `ludo` CLI does not link it.
 ```sh
 make            # build/ludo
 make test       # one binary per library; the exit code is the verdict
-make check      # the same suite under ASan + UBSan -- the everyday signal
+make check      # the same suite under UBSan -- the everyday signal
+make asan       # and under ASan + UBSan, with ASAN_CC (default cc): zig cc has no ASan
 make cross      # compile-only macOS and Windows checks (zig cc only)
 make format     # apply .clang-format
 make standard   # the ban list a grep can see
@@ -582,7 +581,7 @@ make ast        # and the AST dump
 make reject-corpus  # the ill-formed programs alone; `make check` runs them too
 make fuzz       # libFuzzer over the lexer (FUZZ_CC=clang, FUZZ_TIME=60)
 make sdl3       # download, verify and build the pinned SDL3 (Linux; once)
-make platform-check   # open an SDL3 window under ASan + UBSan; builds SDL3 if needed
+make platform-check   # open an SDL3 window under UBSan; builds SDL3 if needed
 ```
 
 **`zig` 0.15.1 or newer** on a development host, and CI pins that exact version — `zig cc` is

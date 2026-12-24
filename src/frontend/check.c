@@ -375,7 +375,7 @@ static void also(checker *c, ludo_node_id place, const char *note) {
 static bool same_type(const ludo_type *a, const ludo_type *b) {
     if (a->kind != b->kind || a->decl != b->decl || a->inner != b->inner || a->error != b->error ||
         a->param_count != b->param_count || a->length != b->length || a->facade != b->facade ||
-        a->extern_class != b->extern_class) {
+        a->extern_class != b->extern_class || a->marks != b->marks) {
         return false;
     }
     for (size_t i = 0; i < a->param_count; i++) {
@@ -1457,18 +1457,22 @@ static ludo_type_id resolve_head(checker *c, ludo_node_id id, ludo_node_id head)
 static ludo_type_id resolve_fn_type(checker *c, ludo_node_id id) {
     ludo_node_id params = first(c, id);
     ludo_type_id buffer[16];
+    uint32_t marks = 0;
     size_t count = 0;
     for (ludo_node_id it = first(c, params); it != 0; it = next(c, it)) {
         if (count == sizeof buffer / sizeof buffer[0]) {
             return pending(c);
         }
+        marks |= kind_of(c, it) == LUDO_AST_MUTABLE_TYPE ? 1u << count : 0u;
         buffer[count++] = resolve_type(c, it);
     }
     ludo_node_id result = params != 0 ? next(c, params) : 0;
     ludo_type_id result_type = result != 0 ? resolve_type(c, result) : simple(LUDO_TYPE_UNIT);
-    return intern(
-        c, (ludo_type){
-               .kind = LUDO_TYPE_FN, .inner = result_type, .params = buffer, .param_count = count});
+    return intern(c, (ludo_type){.kind = LUDO_TYPE_FN,
+                                 .inner = result_type,
+                                 .params = buffer,
+                                 .param_count = count,
+                                 .marks = marks});
 }
 
 /* ch2 10.6, 10.6.0a, 10.6.1: the set named, or the file's one error set. */
@@ -1638,7 +1642,8 @@ static ludo_type_id resolve_type(checker *c, ludo_node_id id) {
                 ? inner
                 : wrap(c, kind == LUDO_AST_VIEW_TYPE ? LUDO_TYPE_VIEW : LUDO_TYPE_OPTIONAL, inner);
     } else if (kind == LUDO_AST_MUTABLE_TYPE) {
-        /* ch2 12.1: !T and T are the same type; the place records the mark. */
+        /* ch2 12.1: !T and T are the same type; the place records the mark, or
+           the fn type whose parameter it is (ch2 7.1.1). */
         type = resolve_type(c, first(c, id));
     } else if (kind == LUDO_AST_FN_TYPE) {
         type = resolve_fn_type(c, id);
@@ -1697,12 +1702,15 @@ static ludo_type_id substitute(checker *c, ludo_type_id type, ludo_node_id gener
     ludo_type_id params[16];
     ludo_type_kind kind = t->kind;
     size_t count = t->param_count;
+    uint32_t marks = t->marks;
     ludo_type_id inner = kind == LUDO_TYPE_FN ? substitute(c, t->inner, generics, args) : 0;
     for (size_t i = 0; i < count; i++) {
         params[i] = substitute(c, type_at(c, type)->params[i], generics, args);
     }
     return intern(
-        c, (ludo_type){.kind = kind, .inner = inner, .params = params, .param_count = count});
+        c,
+        (ludo_type){
+            .kind = kind, .inner = inner, .params = params, .param_count = count, .marks = marks});
 }
 
 static bool mentions_param(const checker *c, ludo_type_id type) {
@@ -1758,7 +1766,7 @@ static bool unify(checker *c, ludo_type_id param, ludo_type_id arg, ludo_node_id
         return p->error == a->error && unify(c, p->inner, a->inner, generics, bound);
     }
     if (p->kind == LUDO_TYPE_FN) {
-        if (p->param_count != a->param_count) {
+        if (p->param_count != a->param_count || p->marks != a->marks) {
             return false;
         }
         for (size_t i = 0; i < p->param_count; i++) {
@@ -2763,7 +2771,6 @@ typedef struct callable {
     const ludo_type *fn;
     ludo_node_id params;
     size_t optional; /* how many of the last parameters have a default */
-    bool marked;     /* the first parameter is a `!` one */
 } callable;
 
 /* The type of one argument, given what it is wanted as. */
@@ -2791,19 +2798,17 @@ static ludo_type_id check_args(checker *c, ludo_node_id call, arguments args, ca
         report(c, call, "bootstrap:check-arity", "this call passes too many arguments", call);
         return simple(LUDO_TYPE_INVALID);
     }
-    ludo_node_id param = first(c, to.params);
     size_t i = 0;
     for (ludo_node_id it = first_argument(args); it != 0; it = next_argument(c, args, it), i++) {
         ludo_type_id want = fn->params[i];
         size_t start = it == args.receiver ? args.start : c->event_count;
-        bool marked = param != 0 ? marked_parameter(c, param) : i == 0 && to.marked;
+        bool marked = (fn->marks >> i & 1u) != 0; /* ch2 7.1.1 */
         ludo_type_id got = check_argument(c, args, it, want);
         if (!widens(c, got, want) &&
             (!assignable(c, got, want) || (marked && !same_place(c, got, want)))) {
             report(c, it, "bootstrap:check-mismatch", "this argument has the wrong type", it);
         }
         list[i] = pass_to(c, it, want, marked, i == 0 && carries_view(c, fn->inner), start);
-        param = param != 0 ? next(c, param) : 0;
     }
     list[i].start = c->event_count;
     views_at_call(c, args, list);
@@ -3129,13 +3134,12 @@ static ludo_type_id check_facade_row(checker *c, ludo_node_id id, size_t row, ar
     ludo_type fn = {.kind = LUDO_TYPE_FN,
                     .inner = signature_type_of(c, ludo_facade_calls[row].result),
                     .params = params,
-                    .param_count = ludo_facade_calls[row].count};
+                    .param_count = ludo_facade_calls[row].count,
+                    .marks = ludo_facade_calls[row].marked ? 1u : 0u};
     c->facts[callee].ref = ludo_facade_calls[row].ref;
     c->facts[callee].index = ludo_facade_calls[row].index;
-    ludo_type_id result = check_args(c, id, args,
-                                     (callable){.fn = &fn,
-                                                .optional = ludo_facade_calls[row].optional,
-                                                .marked = ludo_facade_calls[row].marked});
+    ludo_type_id result =
+        check_args(c, id, args, (callable){.fn = &fn, .optional = ludo_facade_calls[row].optional});
     if (ludo_facade_calls[row].ref == LUDO_REF_FACADE &&
         ludo_facade_calls[row].index == LUDO_FACADE_SET_CANVAS) {
         check_set_canvas(c, id, callee, first_argument(args));
@@ -5434,6 +5438,7 @@ static ludo_type_id resolve_returns(checker *c, ludo_node_id returns, bool recei
    in scope. */
 static void check_signature(checker *c, ludo_node_id id) {
     ludo_type_id params[16];
+    uint32_t marks = 0;
     size_t count = 0;
     for (ludo_node_id it = first(c, child_of_kind(c, id, LUDO_AST_PARAMS)); it != 0;
          it = next(c, it)) {
@@ -5443,14 +5448,17 @@ static void check_signature(checker *c, ludo_node_id id) {
         }
         ludo_type_id type = resolve_type(c, first(c, it));
         c->facts[it].type = type;
+        marks |= marked_parameter(c, it) ? 1u << count : 0u;
         params[count++] = type;
     }
     ludo_node_id returns = child_of_kind(c, id, LUDO_AST_RETURNS);
     ludo_type_id result =
         returns != 0 ? resolve_returns(c, returns, count != 0) : simple(LUDO_TYPE_UNIT);
-    c->facts[id].type = intern(
-        c,
-        (ludo_type){.kind = LUDO_TYPE_FN, .inner = result, .params = params, .param_count = count});
+    c->facts[id].type = intern(c, (ludo_type){.kind = LUDO_TYPE_FN,
+                                              .inner = result,
+                                              .params = params,
+                                              .param_count = count,
+                                              .marks = marks});
 }
 
 static void begin_body(checker *c) {

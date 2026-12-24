@@ -424,10 +424,10 @@ field type, a parameter type, a return type, or an element type. It appears only
 in a constraint position. (Follows from §6.3; #11 Q2.)
 
 **6.5** A `fn` type satisfies an interface that declares **exactly one**
-function, when the signature matches **exactly**. This is a **fixed rule about
-one built-in type** and it does not reintroduce structural satisfaction: no
-user-declared type satisfies anything implicitly. (ADR-0017 §3, which extends
-#11.)
+function, when the signature matches **exactly**, its marks included (§7.1.1).
+This is a **fixed rule about one built-in type** and it does not reintroduce
+structural satisfaction: no user-declared type satisfies anything implicitly.
+(ADR-0017 §3, which extends #11; ADR-0059.)
 
 **6.6** §6.5 is the fifth use of the **privileged-compiler-knowledge shape**,
 alongside the blessed math operators (§16.1, ADR-0016 §3), the derived
@@ -477,7 +477,8 @@ impl Rock: Compare[Rock]
 ```
 
 `ImplDecl ::= "impl" NamedType ":" ConstraintList`. The functions that discharge
-it are **ordinary module-level `fn`s**, matched by name and signature; `impl`
+it are **ordinary module-level `fn`s**, matched by name and signature, the marks of
+the parameters included (§7.1.1); `impl`
 asserts the whole interface and MUST NOT list members, which would duplicate the
 interface body and rot against it. A block form was rejected because it would
 make `impl` a second place functions can be declared, which is a namespacing
@@ -558,6 +559,26 @@ crossing, and stands at **+34.5%** since crossing 3 (`^`, §2.9.7a and chapter 1
 
 **7.1** `fn(T, U) -> R` (chapter 1 §9.6) is the function type. Its values are
 **non-capturing function pointers** and nothing else. (ADR-0017 §2.)
+
+**7.1.1** **A function type records which of its parameters are marked `!`.**
+`fn(![]T)` and `fn([]T)` are different types, and **neither converts to the
+other**: a function of one where the other is expected is a compile error. A
+call through a function value takes a mark exactly where a direct call does
+(chapter 1 §7.10), and the mark kills the same views (chapter 3 §7.3).
+
+```ludo
+fn zero(xs: ![]i32)
+  xs![0] = 0
+end
+fn f(xs: []i32)
+  g := zero
+  g(xs)                     -- error: `g` takes a marked place
+end
+```
+
+A function that only reads does not fit a marked parameter either. That is a
+stated cost: `fn(List[T])` takes its argument away where `fn(!List[T])` borrows
+it, so the two are not one contract with less asked. ([ADR-0059](../adr/0059-a-function-type-records-its-parameters-marks-and-never-converts.md).)
 
 **7.2** **Closures are a stated non-goal.** There is no capture of any kind, no
 capture-by-value and no capture-by-reference form, no bound receiver, and no
@@ -865,7 +886,9 @@ having no type position to carry the `!`.
 
 **12.3** Because `!` is not a type constructor, **no variance, propagation or
 conversion question arises from it**: there is no `[]!T` versus `[]T`
-distinction to decide, and no rule converting between them. (#11 Q3.)
+distinction to decide, and no rule converting between them. Where a function
+type records its parameters' marks, two that differ in one are two types, with
+no conversion either (§7.1.1). (#11 Q3; ADR-0059.)
 
 **12.4** Mutation is **transient and non-escaping**; write access is not stored.
 (#8; #11 Q3.) Chapter 3 owns what that permits.

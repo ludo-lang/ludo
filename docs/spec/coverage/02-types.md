@@ -16,7 +16,7 @@ happened in each case.
 
 ---
 
-**Absorbed here:** ADR-0017, ADR-0043.
+**Absorbed here:** ADR-0017, ADR-0043, ADR-0059.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -32,7 +32,8 @@ transcription and recorded here rather than repeated:
 - **ADR-0017 is owed no stamp.** The three ADRs naming it only cite it:
   ADR-0024 §1–2 and ADR-0035 use it as precedent, and ADR-0043 §4's "that cut
   was wrong" retracts *its own* misapplication — `concat` is not higher-order,
-  so ADR-0017 §7's rule never reached it. The rule stands unchanged.
+  so ADR-0017 §7's rule never reached it. The rule stands unchanged. (True at
+  that check. ADR-0059 amends §2 and §3 later, and stamps it; see §5.)
 - **ADR-0045 narrows #11** (integer parameters are not constraint-bounded). The
   target is an issue, so no stamp is possible; recorded in
   [`../../adr/SOURCES.md`](../../adr/SOURCES.md) and transcribed at spec ch1
@@ -406,3 +407,19 @@ moves a budget (ADR-0044 §6).
 
 The reference program declared `buf` and `edge` without the `!` that §12.2 asks
 of a place `format` writes; both gain it.
+
+**A function type had no mark** ([#177](https://github.com/ludo-lang/ludo/issues/177)).
+§12.1 made `fn(![]i32)` the type `fn([]i32)`, so a function value wrote through a
+read-only view, and so did a function an `impl` matched. This one is a decision,
+so it has an ADR.
+
+| ADR-0059 clause | Landed |
+|---|---|
+| §1 The marks are part of a function type; a call through a value takes them; no conversion | §7.1.1; ch1 §9.6 |
+| §1 An `impl` and the blessed `fn` rule compare marks | §6.5, §6.7.3 |
+| §2 `!T` and `T` stay one type; the conversion question and its answer | §12.3; ch1 §9.2 |
+| §3 The three rejected rules | Rationale. **Explicitly dropped**; the container case is §7.1.1's stated cost |
+| §4 The cost, and that a conversion can come later | §7.1.1, the cost only |
+| §5 No #24 delta | Nothing to transcribe; ch1 §13 does not move |
+
+The repair opens no new hole.

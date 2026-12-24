@@ -161,8 +161,19 @@ fuzz-parser: $(BUILD)/fuzz_parser
 # sanitized and unsanitized binaries the same targets: after a plain `make
 # test` they are newer than their sources, make skips the rebuild, and `check`
 # silently re-runs the unsanitized binaries and reports green.
+#
+# Under zig cc this is UBSan alone: zig drops `address` from SAN without a word.
+# `make asan` is the run that has it.
 check:
 	$(MAKE) BUILD="$(BUILD)/san" EXTRA="$(SAN) $(EXTRA)" test
+
+# The same suite under a compiler that has ASan, once tools/check-asan.sh has
+# seen it catch a use after free. -w: warnings are the pinned zig cc's to give.
+ASAN_CC ?= cc
+.PHONY: asan
+asan:
+	tools/check-asan.sh $(ASAN_CC)
+	$(MAKE) CC="$(ASAN_CC)" BUILD="$(BUILD)/asan" CFLAGS="$(CFLAGS) -w" check
 
 # The SDL3 host (#150), apart from everything above so that `make check` needs
 # neither SDL3, cmake nor a network. tools/build-sdl3.sh is the pin; the first

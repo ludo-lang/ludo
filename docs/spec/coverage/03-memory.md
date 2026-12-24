@@ -809,25 +809,12 @@ body is checked once and could copy a `T` that was a list, so `dup[T](x: T) -> T
 left it with two owners. No repair in place decided it. ADR-0060 did: a type
 argument of a generic function is never move-only (§3.3.1).
 
-**Open, and unsound: a function type has no mark** ([#129](https://github.com/ludo-lang/ludo/issues/129)).
-Ch1 §9.6 parses `fn(![]i32)` and ch2 §12.1 makes it the type `fn([]i32)`, so a
-function with a `!` parameter is called through its value without one, and writes
-through a view that was lent to be read:
-
-```ludo
-fn zero(xs: ![]i32)
-  xs![0] = 0
-end
-fn f(xs: []i32)
-  g := zero
-  g(xs)
-end
-```
-
-Two rules would close it: a function type records which parameters are marked,
-which gives ch2 §12.3 the conversion question it says does not arise; or a function
-with a `!` parameter has no value, which takes such functions from every
-higher-order call. Each is a decision and needs an ADR.
+**Closed by ADR-0059: a function type had no mark**
+([#177](https://github.com/ludo-lang/ludo/issues/177), found by
+[#129](https://github.com/ludo-lang/ludo/issues/129)). A function with a `!` parameter, called
+through its value, wrote through a view that was lent to be read. The repair is ch2 §7.1.1, and
+no clause of this chapter moves: §7.3's kill at a call site already reads *where the place is
+handed to a function as a `!` operand*, whichever way the function is named.
 
 Opened by §9.7.1 ([#148](https://github.com/ludo-lang/ludo/issues/148)), and left to a ticket: two containers from one `Scratch`
 cannot be alive together, because the second `scratch!` kills the first.

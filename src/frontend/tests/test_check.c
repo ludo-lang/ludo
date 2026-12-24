@@ -1947,7 +1947,46 @@ static const band3_case literal_cases[] = {
     {"bootstrap:check-operator", "const A: u8 = -1\n"},
 };
 
+/* ch2 7.1.1 (#177): a function type keeps its parameters' marks. The programs
+   it refuses are in the reject corpus; these are their accepted neighbours. */
+static const struct {
+    const char *code;
+    const char *body;
+} mark_cases[] = {
+    /* called through a value, with the mark a direct call takes */
+    {"", "fn cut(xs: !List[i32])\n  xs!.truncate(0)\nend\n"
+         "fn f(xs: !List[i32])\n  g := cut\n  g(xs!)\nend\n"},
+    {"bootstrap:check-dead-view", "fn cut(xs: !List[i32])\n  xs!.truncate(0)\nend\n"
+                                  "fn f(xs: !List[i32]) -> i32\n"
+                                  "  g := cut\n  v := xs[0..<1]\n  g(xs!)\n  v[0]\nend\n"},
+    /* passed, stored in a field and returned */
+    {"", "fn hurt(r: !Rock)\n  r!.radius -= 1.0\nend\n"
+         "fn each(xs: ![]Rock, act: fn(!Rock))\n"
+         "  for i in 0..<xs.len do\n    act(xs![i])\n  end\nend\n"
+         "fn f(xs: ![]Rock)\n  each(xs!, hurt)\nend\n"},
+    {"", "type Hook = struct\n  run: fn(!Rock)\nend\n"
+         "fn hurt(r: !Rock)\n  r!.radius -= 1.0\nend\n"
+         "fn pick() -> fn(!Rock)\n  hurt\nend\n"
+         "fn f(r: !Rock)\n  h: Hook = { run = pick() }\n  g := h.run\n  g(r!)\nend\n"},
+    /* only the marked parameter takes one */
+    {"", "fn copy(to: ![]i32, from: []i32)\n  to![0] = from[0]\nend\n"
+         "fn f(to: ![]i32, from: []i32)\n  g := copy\n  g(to!, from)\nend\n"},
+    {"bootstrap:check-mismatch", "fn copy(to: ![]i32, from: []i32)\n  to![0] = from[0]\nend\n"
+                                 "fn run(act: fn([]i32, ![]i32))\nend\nfn f()\n  run(copy)\nend\n"},
+    /* through a generic's parameter and an interface's member */
+    {"", "fn zero(xs: ![]i32)\n  xs![0] = 0\nend\n"
+         "fn on[T](xs: ![]T, act: fn(![]T))\n  act(xs!)\nend\n"
+         "fn f(xs: ![]i32)\n  on(xs!, zero)\nend\n"},
+    {"", "type Fill[T] = interface\n  fn fill(v: T, out: ![]f32)\nend\n"
+         "fn fill(v: Rock, out: ![]f32)\n  out![0] = v.radius\nend\n"
+         "impl Rock: Fill[Rock]\n"
+         "fn once[T: Fill[T]](v: T, out: ![]f32)\n  fill(v, out!)\nend\n"},
+};
+
 static void check_review(void) {
+    for (size_t i = 0; i < sizeof mark_cases / sizeof mark_cases[0]; i++) {
+        expect_whole(mark_cases[i].body, mark_cases[i].code);
+    }
     for (size_t i = 0; i < sizeof wrapped_cases / sizeof wrapped_cases[0]; i++) {
         expect_whole(wrapped_cases[i].body, wrapped_cases[i].code);
     }
