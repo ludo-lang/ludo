@@ -229,7 +229,7 @@ does the work and no macro is added. Formatting is `clang-format`, from the same
 toolchain.
 
 **CI is Linux-only and path-filtered to `src/**`**: ASan+UBSan over the whole suite per
-push, Valgrind and a long fuzz run nightly. **MSan is not adopted** — with a session-owned
+push (ASan in a job of its own, `make asan`, because `zig cc` drops it silently), Valgrind and a long fuzz run nightly. **MSan is not adopted** — with a session-owned
 arena and no `malloc` ([#130](https://github.com/ludo-lang/ludo/issues/130)) it finds
 little ASan does not — **TSan never**, since it contradicts the no-assumed-threads rule
 rather than checking it, and **AFL++ is deferred** because libFuzzer ships with the
@@ -563,7 +563,8 @@ host interface yet, and the `ludo` CLI does not link it.
 ```sh
 make            # build/ludo
 make test       # one binary per library; the exit code is the verdict
-make check      # the same suite under ASan + UBSan -- the everyday signal
+make check      # the same suite under UBSan -- the everyday signal
+make asan       # and under ASan + UBSan, with ASAN_CC (default cc): zig cc has no ASan
 make cross      # compile-only macOS and Windows checks (zig cc only)
 make format     # apply .clang-format
 make standard   # the ban list a grep can see
@@ -572,7 +573,7 @@ make ast        # and the AST dump
 make reject-corpus  # the ill-formed programs alone; `make check` runs them too
 make fuzz       # libFuzzer over the lexer (FUZZ_CC=clang, FUZZ_TIME=60)
 make sdl3       # download, verify and build the pinned SDL3 (Linux; once)
-make platform-check   # open an SDL3 window under ASan + UBSan; builds SDL3 if needed
+make platform-check   # open an SDL3 window under UBSan; builds SDL3 if needed
 ```
 
 **`zig` 0.15.1 or newer** on a development host, and CI pins that exact version — `zig cc` is
