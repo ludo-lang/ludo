@@ -1677,6 +1677,54 @@ static void run_band6(const ludo_checked_program *checked, size_t table,
     ludo_interp_destroy(in);
 }
 
+/* The reference program for fifty seconds under one table (#174). Its persists
+   stop growing once the trail is full, and so must the memory: from there on it
+   is the same after every turn, whether or not the turn drew. The trail keeps
+   the oldest 64 points, two pushed each second and each a unit lower for every
+   second since, the one it was pushed in included. */
+static void run_long(const ludo_checked_program *checked, size_t table,
+                     const ludo_host_constants *constants) {
+    enum { FULL = 40, SECONDS = 50, TRAIL = 64 };
+    ludo_stub_state state;
+    ludo_host host;
+    ludo_interp *in = NULL;
+    ludo_stub_host(&state, &host, ludo_stub_tables[table]);
+    LUDO_CHECK(ludo_interp_create(checked, &host, constants, &in) == LUDO_INTERP_OK);
+    if (in == NULL) {
+        return;
+    }
+    const ludo_value *tick = persist_place(in, "tick");
+    const ludo_value *trail = persist_place(in, "trail");
+    const ludo_value *marks = persist_place(in, "marks");
+    size_t settled = 0;
+    size_t grew = 0;
+    size_t wrong = 0;
+    for (size_t turn = 1; turn <= SECONDS * 60; turn++) {
+        size_t second = turn / 60;
+        LUDO_CHECK(ludo_interp_frame(in, ludo_stub_frame(&state)) == LUDO_INTERP_OK);
+        ludo_stub_next_frame(&state);
+        if (turn == FULL * 60) {
+            settled = ludo_interp_memory(in);
+        }
+        grew += turn > FULL * 60 && ludo_interp_memory(in) != settled ? 1u : 0u;
+        size_t points = 1 + 2 * second < TRAIL ? 1 + 2 * second : TRAIL;
+        wrong += tick->as.bits != turn || marks->count != 2 ||
+                         !is_vec2(&marks->items[1], 1.0, 1.0) || trail->count != points
+                     ? 1u
+                     : 0u;
+        for (size_t i = 0; i < points && i < trail->count; i++) {
+            size_t pushed = (i + 1) / 2; /* the second it was pushed in; 0 is top level */
+            double x = i != 0 && i % 2 == 0 ? 1.0 : 0.0;
+            double fallen = (double)(pushed == 0 ? second : second - pushed + 1);
+            wrong += is_vec2(&trail->items[i], x, x + fallen) ? 0u : 1u;
+        }
+    }
+    LUDO_CHECK(settled != 0);
+    LUDO_CHECK(grew == 0);
+    LUDO_CHECK(wrong == 0);
+    ludo_interp_destroy(in);
+}
+
 /* Small programs, each run for some turns under one table: what they ask of
    the host, and how they stop. */
 static void check_frames(void) {
@@ -1863,6 +1911,444 @@ static void check_frames(void) {
         ludo_interp_destroy(in);
         ludo_session_destroy(session);
     }
+}
+
+#define FRAME "frame(screen: !Target, scratch: !Scratch)\n"
+#define STEP "persist tick: !i32 = 0\n"
+
+/* What a turn gives back, nothing may still read (#174). Each program checks its
+   own persists as every turn begins, against what the turn's number says they
+   hold: a value left behind in reclaimed memory is not that, under `make check`
+   least of all, where the memory is overwritten. A failed check is a fault. */
+static void check_reclaimed(void) {
+    static const char *const programs[] = {
+        /* A List that grew in the frame and in a function, of elements that each
+           hold more memory, made from the frame's own temporaries. */
+        STEP "type Row = struct\n"
+             "  at: $.vec2\n"
+             "  cells: [3]i32\n"
+             "  last: ?$.vec2\n"
+             "end\n"
+             "fn put(rows: !List[Row], n: i32)\n"
+             "  x := n as f32\n"
+             "  rows!.push({ at = $.vec2(x, x), cells = { n, [_] = n + 1 }, last = $.vec2(x, 0.0) "
+             "}) rescue return\n"
+             "end\n"
+             "persist rows: !List[Row] = List.from(heap, { { at = $.vec2(0.0, 0.0),\n"
+             "  cells = { 0, 1, 1 }, last = $.vec2(0.0, 0.0) } })\n" FRAME "  n: i32 = 0\n"
+             "  for r in rows do\n"
+             "    x := n as f32\n"
+             "    $.assert(r.at.x == x and r.cells[0] == n and r.cells[2] == n + 1, \"row\")\n"
+             "    $.assert((r.last?.x or 9.0) == x, \"last\")\n"
+             "    n += 1\n"
+             "  end\n"
+             "  $.assert(n == tick + 1 or n == 40, \"len\")\n"
+             "  tick! += 1\n"
+             "  put(rows!, n) if n < 40\n"
+             "end\n",
+        /* A List emptied in the turn that grew it, and refilled a turn later. */
+        STEP "persist xs: !List[$.vec2] = List.from(heap, { $.vec2(0.0, 0.0) })\n" FRAME
+             "  tick! += 1\n"
+             "  if tick % 2 == 1 then\n"
+             "    from: i32 = 0\n"
+             "    for i in from..<20 do\n"
+             "      xs!.push($.vec2(1.0, i as f32)) rescue return\n"
+             "    end\n"
+             "    xs!.truncate(0)\n"
+             "    return\n"
+             "  end\n"
+             "  $.assert(xs.len == 0, \"emptied\")\n"
+             "  xs!.push($.vec2(2.0, 2.0)) rescue return\n"
+             "  $.assert(xs[0].x == 2.0, \"refilled\")\n"
+             "end\n",
+        /* Out of a scratch List, by index, by a loop, and by swap_remove. */
+        STEP "type P = struct\n"
+             "  at: $.vec2\n"
+             "end\n"
+             "persist a: !P = { at = $.vec2(0.0, 0.0) }\n"
+             "persist b: !P = { at = $.vec2(0.0, 0.0) }\n"
+             "persist c: !P = { at = $.vec2(0.0, 0.0) }\n"
+             "persist xs: !List[P] = List.from(heap, { { at = $.vec2(0.0, 0.0) } })\n" FRAME
+             "  x := tick as f32\n"
+             "  $.assert(a.at.x == x and b.at.x == x and c.at.x == x, \"copied\")\n"
+             "  $.assert(xs[0].at.x == x and xs.len == 1, \"pushed\")\n"
+             "  tick! += 1\n"
+             "  y := tick as f32\n"
+             "  made: !List[P] = List.from(scratch!, { { at = $.vec2(y, 0.0) } }) rescue return\n"
+             "  a! = made[0]\n"
+             "  for p in made do\n"
+             "    b! = p\n"
+             "    xs!.push(p) rescue return\n"
+             "  end\n"
+             "  _ = xs!.swap_remove(0)\n"
+             "  c! = made!.swap_remove(0)\n"
+             "end\n",
+        /* Through every kind of place: a view, a loop's element, a parameter, a
+           compound assignment, and one persist's value put in another. */
+        STEP "persist a: ![4]$.vec2 = { [_] = $.vec2(0.0, 0.0) }\n"
+             "persist b: ![4]$.vec2 = { [_] = $.vec2(0.0, 0.0) }\n"
+             "persist sum: !$.vec2 = $.vec2(0.0, 0.0)\n"
+             "fn set(v: ![]$.vec2, to: $.vec2)\n"
+             "  v![0] = to\n"
+             "end\n"
+             "fn one(p: !$.vec2, to: $.vec2)\n"
+             "  p! = to\n"
+             "end\n" FRAME "  x := tick as f32\n"
+             "  $.assert(a[0].x == x and a[1].x == x and a[2].x == x and a[3].x == x, \"a\")\n"
+             "  $.assert(b[0].x == x and b[3].x == x and sum.y == x, \"b\")\n"
+             "  tick! += 1\n"
+             "  to := $.vec2(tick as f32, 0.0)\n"
+             "  w: ![]$.vec2 = a![0..<2]\n"
+             "  w![0] = to\n"
+             "  set(a![1..<4], to)\n"
+             "  one(a![2], to)\n"
+             "  a![3] = a[2]\n"
+             "  for p in b! do\n"
+             "    p! = p + $.vec2(1.0, 0.0)\n"
+             "  end\n"
+             "  b! = a\n"
+             "  sum! += $.vec2(0.0, 1.0)\n"
+             "end\n",
+        /* An element an earlier turn left in one persist, taken out and put in
+           others, declared before it and after it. */
+        STEP "persist before: !$.vec2 = $.vec2(0.0, 0.0)\n"
+             "persist xs: !List[$.vec2] = List.from(heap, { $.vec2(1.0, 1.0), $.vec2(1.0, 0.0) })\n"
+             "persist after: !List[$.vec2] = List.from(heap, { $.vec2(0.0, 0.0) })\n" FRAME
+             "  x := tick as f32\n"
+             "  $.assert(before.x == x and before.y == x, \"before\")\n"
+             "  $.assert(after.len == 1 and after[0].x == x and xs.len == 2, \"after\")\n"
+             "  tick! += 1\n"
+             "  y := tick as f32 + 1.0\n"
+             "  before! = xs!.swap_remove(0)\n"
+             "  after!.truncate(0)\n"
+             "  after!.push(xs!.swap_remove(0)) rescue return\n"
+             "  xs!.push($.vec2(y, y)) rescue return\n"
+             "  xs!.push($.vec2(y, 0.0)) rescue return\n"
+             "end\n",
+        /* Text: a TextBuf appended to and replaced whole, and a string. */
+        STEP "persist name: !TextBuf[8] = {}\n"
+             "persist kept: !TextBuf[8] = {}\n"
+             "persist word: !string = \"even\"\n" FRAME
+             "  $.assert(name.len == (tick % 4) as usize and kept.len == name.len, \"text\")\n"
+             "  n: usize = 0\n"
+             "  for c in word.chars() do\n"
+             "    _ = c\n"
+             "    n += 1\n"
+             "  end\n"
+             "  $.assert(n == 4 - (tick % 2) as usize, \"word\")\n"
+             "  tick! += 1\n"
+             "  if tick % 2 == 1 then\n"
+             "    word! = \"odd\"\n"
+             "  else\n"
+             "    word! = \"even\"\n"
+             "  end\n"
+             "  name!.append(\"x\")\n"
+             "  if tick % 4 == 0 then\n"
+             "    fresh: TextBuf[8] = {}\n"
+             "    name! = fresh\n"
+             "  end\n"
+             "  kept! = name\n"
+             "end\n",
+        /* A top-level binding, and top-level views: of another binding, of a
+           literal, and of persists the frame reads and never marks. */
+        STEP "persist held: ![3]$.vec2 = { [_] = $.vec2(5.0, 6.0) }\n"
+             "persist listed: List[i32] = List.from(heap, { 7, 8 })\n"
+             "persist other: !List[i32] = List.from(heap, { 0 })\n"
+             "base: [3]i32 = { 1, 2, 3 }\n"
+             "part := base[1..<3]\n"
+             "fn text(p: []u8) -> []u8\n"
+             "  \"abc\"\n"
+             "end\n"
+             "bytes := text(\"\")\n"
+             "maybe := some(held[1..<3])\n"
+             "items := listed[0..<2]\n" FRAME
+             "  $.assert(base[0] == 1 and part.len == 2 and part[1] == 3, \"part\")\n"
+             "  $.assert(bytes.len == 3 and bytes[2] == 99, \"bytes\")\n"
+             "  $.assert(items[1] == 8 and listed[0] == 7 and held[2].y == 6.0, \"items\")\n"
+             "  match maybe do\n"
+             "    some(v) then\n"
+             "      $.assert(v[1].x == 5.0, \"maybe\")\n"
+             "    end\n"
+             "    none then\n"
+             "      $.panic(\"none\")\n"
+             "    end\n"
+             "  end\n"
+             "  tick! += 1\n"
+             "  other!.truncate(0)\n"
+             "  from: i32 = 0\n"
+             "  for i in from..<30 do\n"
+             "    other!.push(i) rescue return\n"
+             "  end\n"
+             "end\n",
+        /* A variant's payload and an optional, each there every other turn. */
+        STEP "type Shape = enum\n"
+             "  dot\n"
+             "  line($.vec2, $.vec2)\n"
+             "end\n"
+             "persist shape: !Shape = Shape.dot\n"
+             "persist maybe: !?$.vec2 = none\n" FRAME "  odd := tick % 2 == 1\n"
+             "  x := tick as f32\n"
+             "  $.assert((maybe?.x or -1.0) == x, \"maybe\") if odd\n"
+             "  match shape do\n"
+             "    line(a, b) then\n"
+             "      $.assert(odd and a.x == x and b.y == x, \"line\")\n"
+             "    end\n"
+             "    dot then\n"
+             "      $.assert(not odd, \"dot\")\n"
+             "    end\n"
+             "  end\n"
+             "  tick! += 1\n"
+             "  y := tick as f32\n"
+             "  if odd then\n"
+             "    shape! = Shape.dot\n"
+             "    maybe! = none\n"
+             "  else\n"
+             "    shape! = Shape.line($.vec2(y, 0.0), $.vec2(0.0, y))\n"
+             "    maybe! = $.vec2(y, 0.0)\n"
+             "  end\n"
+             "end\n",
+    };
+    enum { TURNS = 200, SETTLED = 150 };
+    for (size_t i = 0; i < sizeof programs / sizeof programs[0] * LUDO_STUB_TABLE_COUNT; i++) {
+        const char *source = programs[i / LUDO_STUB_TABLE_COUNT];
+        const test_file program[] = {{"main.ludo", source, 0}};
+        ludo_stub_state state;
+        ludo_host host;
+        ludo_host_constants constants;
+        ludo_session *session = NULL;
+        const ludo_checked_program *checked = NULL;
+        ludo_interp *in = NULL;
+        size_t settled = 0;
+        ludo_stub_host(&state, &host, ludo_stub_tables[i % LUDO_STUB_TABLE_COUNT]);
+        ludo_stub_constants(&constants);
+        ludo_interp_status status = start(&session, program, 1, &host, &constants, &checked, &in);
+        size_t turn = 0;
+        while (in != NULL && status == LUDO_INTERP_OK && turn < TURNS) {
+            status = ludo_interp_frame(in, ludo_stub_frame(&state));
+            ludo_stub_next_frame(&state);
+            settled = ++turn == SETTLED ? ludo_interp_memory(in) : settled;
+        }
+        bool held = status == LUDO_INTERP_OK && turn == TURNS && settled != 0 &&
+                    ludo_interp_memory(in) == settled &&
+                    persist_place(in, "tick")->as.bits == TURNS;
+        LUDO_CHECK(held);
+        if (!held) {
+            (void)fprintf(stderr, "status %d after turn %zu of:\n%s\n", (int)status, turn, source);
+        }
+        ludo_interp_destroy(in);
+        ludo_session_destroy(session);
+    }
+}
+
+/* A turn that stops early, by a fault or by a call that found no memory, leaves
+   its persists where it stopped (ch5 6.2.3), readable after its memory is gone.
+   Each turn pushes three points, (turn, 0) to (turn, 2). The program faults in
+   the middle of its fourth, and nth is the push that fails, or 0. */
+static void check_stopped_turns(void) {
+    enum { PUSHES = 3, WHOLE = 3, LAST = WHOLE * PUSHES + 2 };
+    static const test_file program[] = {
+        {"main.ludo",
+         STEP "fn put(xs: !List[$.vec2], p: $.vec2) -> i32 rescue OutOfMemory\n"
+              "  xs!.push(p) rescue return\n"
+              "  1\n"
+              "end\n"
+              "persist xs: !List[$.vec2] = List.from(heap, { $.vec2(0.0, 0.0) })\n"
+              "persist seen: !?$.vec2 = none\n" FRAME "  tick! += 1\n"
+              "  x := tick as f32\n"
+              "  for i in 0..<tick do\n"
+              "    seen! = $.vec2(x, i as f32)\n"
+              "  end\n"
+              "  _ = put(xs!, $.vec2(x, 0.0)) rescue return\n"
+              "  _ = put(xs!, $.vec2(x, 1.0)) rescue return\n"
+              "  $.assert(tick < 4, \"stop\")\n"
+              "  _ = put(xs!, $.vec2(x, 2.0)) rescue return\n"
+              "end\n",
+         0}};
+    for (size_t i = 0; i < (LAST + 1) * LUDO_STUB_TABLE_COUNT; i++) {
+        size_t nth = i / LUDO_STUB_TABLE_COUNT;
+        ludo_stub_state state;
+        ludo_host host;
+        ludo_host_constants constants;
+        ludo_session *session = NULL;
+        const ludo_checked_program *checked = NULL;
+        ludo_interp *in = NULL;
+        ludo_stub_host(&state, &host, ludo_stub_tables[i % LUDO_STUB_TABLE_COUNT]);
+        ludo_stub_constants(&constants);
+        constants.failing_allocation = nth == 0 ? 0 : nth + 1; /* the first is the persist's */
+        LUDO_CHECK(start(&session, program, 1, &host, &constants, &checked, &in) == LUDO_INTERP_OK);
+        const ludo_value *xs = in != NULL ? persist_place(in, "xs") : NULL;
+        const ludo_value *seen = in != NULL ? persist_place(in, "seen") : NULL;
+        size_t calls = 0;
+        size_t count = 1;
+        double held[LAST + 1][2] = {{0.0, 0.0}};
+        for (size_t turn = 1; in != NULL && turn <= WHOLE + 1; turn++) {
+            bool failed = false;
+            for (size_t k = 0; !failed && k < (turn <= WHOLE ? PUSHES : 2); k++) {
+                failed = ++calls == nth;
+                if (!failed) {
+                    held[count][0] = (double)turn;
+                    held[count++][1] = (double)k;
+                }
+            }
+            bool faults = turn > WHOLE && !failed;
+            LUDO_CHECK(ludo_interp_frame(in, ludo_stub_frame(&state)) ==
+                       (faults ? LUDO_INTERP_FAULT : LUDO_INTERP_OK));
+            LUDO_CHECK(ludo_interp_fault(in) == (faults ? LUDO_FAULT_ASSERT : LUDO_FAULT_NONE));
+            ludo_stub_next_frame(&state);
+            LUDO_CHECK(xs->count == count);
+            for (size_t k = 0; k < count && k < xs->count; k++) {
+                LUDO_CHECK(is_vec2(&xs->items[k], held[k][0], held[k][1]));
+            }
+            LUDO_CHECK(seen->tag == 1 && seen->count == 1 &&
+                       is_vec2(&seen->items[0], (double)turn, (double)(turn - 1)));
+        }
+        ludo_interp_destroy(in);
+        ludo_session_destroy(session);
+    }
+}
+
+/* What a caller builds, and what a call it makes between two frames leaves in a
+   persist, is not the turn's: it outlives every frame. */
+static void check_calls_between_frames(void) {
+    static const test_file program[] = {
+        {"main.ludo",
+         STEP "fn put(xs: !List[$.vec2], p: $.vec2) -> bool\n"
+              "  xs!.push(p) rescue e then\n"
+              "    return false\n"
+              "  end\n"
+              "  true\n"
+              "end\n"
+              "persist xs: !List[$.vec2] = List.from(heap, { $.vec2(0.0, 0.0) })\n"
+              "persist unmarked: !List[$.vec2] = List.from(heap, { $.vec2(0.0, 0.0) })\n" FRAME
+              "  tick! += 1\n"
+              "  $.assert(unmarked.len == tick as usize, \"unmarked\")\n"
+              "  _ = put(xs!, $.vec2(tick as f32, 1.0))\n"
+              "end\n",
+         0}};
+    for (size_t t = 0; t < LUDO_STUB_TABLE_COUNT; t++) {
+        ludo_stub_state state;
+        ludo_host host;
+        ludo_host_constants constants;
+        ludo_session *session = NULL;
+        const ludo_checked_program *checked = NULL;
+        ludo_interp *in = NULL;
+        ludo_stub_host(&state, &host, ludo_stub_tables[t]);
+        ludo_stub_constants(&constants);
+        LUDO_CHECK(start(&session, program, 1, &host, &constants, &checked, &in) == LUDO_INTERP_OK);
+        ludo_value built = in != NULL ? ludo_value_vec2(in, 7.0f, 8.0f) : (ludo_value){0};
+        static const char *const names[] = {"xs", "unmarked"};
+        for (size_t turn = 1; in != NULL && turn <= 20; turn++) {
+            LUDO_CHECK(ludo_interp_frame(in, ludo_stub_frame(&state)) == LUDO_INTERP_OK);
+            ludo_stub_next_frame(&state);
+            LUDO_CHECK(is_vec2(&built, turn > 10 ? 10.0 : 7.0, 8.0));
+            built = turn == 10 ? ludo_value_vec2(in, 10.0f, 8.0f) : built;
+            for (size_t i = 0; i < 2; i++) {
+                ludo_value args[2] = {{0}, ludo_value_vec2(in, (float)turn, 2.0f)};
+                ludo_value result = {0};
+                LUDO_CHECK(ludo_interp_global(in, names[i], &args[0]) == LUDO_INTERP_OK);
+                LUDO_CHECK(ludo_interp_call(in, "put", args, 2, &result) == LUDO_INTERP_OK);
+                LUDO_CHECK(result.as.boolean);
+            }
+            const ludo_value *xs = persist_place(in, "xs");
+            const ludo_value *unmarked = persist_place(in, "unmarked");
+            LUDO_CHECK(xs->count == 1 + 2 * turn && unmarked->count == 1 + turn);
+            for (size_t k = 1; k <= turn && xs->count == 1 + 2 * turn; k++) {
+                LUDO_CHECK(is_vec2(&xs->items[2 * k - 1], (double)k, 1.0));
+                LUDO_CHECK(is_vec2(&xs->items[2 * k], (double)k, 2.0));
+                LUDO_CHECK(is_vec2(&unmarked->items[k], (double)k, 2.0));
+            }
+        }
+        ludo_interp_destroy(in);
+        ludo_session_destroy(session);
+    }
+}
+
+/* A caller moves an element between two persists, and the next frame marks only
+   the one it left. */
+static void check_moved_between_persists(void) {
+    static const test_file program[] = {
+        {"main.ludo",
+         STEP "fn move(from: !List[$.vec2], to: !$.vec2)\n"
+              "  to! = from!.swap_remove(0)\n"
+              "end\n"
+              "persist from: !List[$.vec2] = List.from(heap, { $.vec2(0.0, 0.0) })\n"
+              "persist to: !$.vec2 = $.vec2(0.0, 0.0)\n" FRAME "  tick! += 1\n"
+              "  from!.push($.vec2(tick as f32, 5.0)) rescue return\n"
+              "end\n",
+         0}};
+    ludo_stub_state state;
+    ludo_host host;
+    ludo_host_constants constants;
+    ludo_session *session = NULL;
+    const ludo_checked_program *checked = NULL;
+    ludo_interp *in = NULL;
+    ludo_stub_host(&state, &host, &ludo_stub_answers_quiet);
+    ludo_stub_constants(&constants);
+    LUDO_CHECK(start(&session, program, 1, &host, &constants, &checked, &in) == LUDO_INTERP_OK);
+    for (size_t turn = 1; in != NULL && turn <= 4; turn++) {
+        ludo_value args[2] = {{0}};
+        ludo_value result = {0};
+        LUDO_CHECK(ludo_interp_frame(in, ludo_stub_frame(&state)) == LUDO_INTERP_OK);
+        ludo_stub_next_frame(&state);
+        /* The first call takes top level's point; each later one, an earlier turn's. */
+        LUDO_CHECK(is_vec2(persist_place(in, "to"), turn <= 2 ? 0.0 : (double)turn - 2.0,
+                           turn <= 2 ? 0.0 : 5.0));
+        LUDO_CHECK(ludo_interp_global(in, "from", &args[0]) == LUDO_INTERP_OK);
+        LUDO_CHECK(ludo_interp_global(in, "to", &args[1]) == LUDO_INTERP_OK);
+        LUDO_CHECK(ludo_interp_call(in, "move", args, 2, &result) == LUDO_INTERP_OK);
+    }
+    ludo_interp_destroy(in);
+    ludo_session_destroy(session);
+}
+
+/* A List handed on whole keeps the room it had and no more than it has, so a
+   push into it stays inside its own memory. */
+static void check_moved_list(void) {
+    static const test_file program[] = {{"main.ludo",
+                                         "fn t(xs: !List[i32]) -> i32\n"
+                                         "  xs!.reserve(20) rescue e then\n"
+                                         "    return 0\n"
+                                         "  end\n"
+                                         "  xs!.push(5) rescue e then\n"
+                                         "    return 0\n"
+                                         "  end\n"
+                                         "  xs[0]\n"
+                                         "end\n"
+                                         "fn moved(xs: List[i32]) -> i32\n"
+                                         "  ys: !List[i32] = xs\n"
+                                         "  guard: [2]i32 = { 3, 4 }\n"
+                                         "  n: i32 = 0\n"
+                                         "  for i in n..<12 do\n"
+                                         "    ys!.push(i + 10) rescue e then\n"
+                                         "      return 0\n"
+                                         "    end\n"
+                                         "  end\n"
+                                         "  guard[0] * 10 + guard[1]\n"
+                                         "end\n",
+                                         0}};
+    ludo_stub_state state;
+    ludo_host host;
+    ludo_host_constants constants;
+    ludo_session *session = NULL;
+    const ludo_checked_program *checked = NULL;
+    ludo_interp *in = NULL;
+    ludo_stub_host(&state, &host, &ludo_stub_answers_quiet);
+    ludo_stub_constants(&constants);
+    LUDO_CHECK(start(&session, program, 1, &host, &constants, &checked, &in) == LUDO_INTERP_OK);
+    if (in != NULL) {
+        ludo_value one = {
+            .kind = LUDO_VALUE_INT, .type = LUDO_TYPE_ID_OF(LUDO_TYPE_I32), .as.bits = 1};
+        ludo_value list = {0};
+        ludo_value result = {0};
+        LUDO_CHECK(ludo_interp_make_list(in, &one, 1, &list) == LUDO_INTERP_OK);
+        ludo_value place = ludo_value_ref(&list);
+        LUDO_CHECK(ludo_interp_call(in, "t", &place, 1, &result) == LUDO_INTERP_OK);
+        LUDO_CHECK(result.as.bits == 1u);
+        LUDO_CHECK(ludo_interp_call(in, "moved", &list, 1, &result) == LUDO_INTERP_OK);
+        LUDO_CHECK(result.as.bits == 34u);
+    }
+    ludo_interp_destroy(in);
+    ludo_session_destroy(session);
 }
 
 /* A program with no frame has none to run. */
@@ -2101,6 +2587,7 @@ static void check_bands(void) {
         }
         ludo_interp_destroy(in);
         run_band6(checked, t, &constants);
+        run_long(checked, t, &constants);
         if (t == 0) {
             run_failing(checked, constants, union_bits);
         }
@@ -2193,6 +2680,11 @@ LUDO_TEST_MAIN({
     check_module_assets();
     check_program_style();
     check_frames();
+    check_reclaimed();
+    check_stopped_turns();
+    check_calls_between_frames();
+    check_moved_between_persists();
+    check_moved_list();
     check_no_frame();
     check_no_latch();
 })

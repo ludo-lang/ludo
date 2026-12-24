@@ -17,7 +17,7 @@ WARNINGS = -Wall -Wextra -Werror -Wswitch-enum -Wconversion -Wshadow -Wvla \
            -Wstrict-prototypes
 OPT ?= -O1 -g
 SAN = -fsanitize=address,undefined -fno-sanitize-recover=all \
-      -fno-omit-frame-pointer
+      -fno-omit-frame-pointer -DLUDO_ARENA_POISON
 EXTRA ?=
 
 INCLUDES = -Isrc -Isrc/frontend/include -Isrc/interp/include

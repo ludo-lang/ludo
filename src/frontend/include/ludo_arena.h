@@ -16,5 +16,15 @@ void *ludo_arena_alloc(ludo_arena *arena, size_t size);
    under *capacity, else a copy with twice the room. NULL when there is none. */
 void *ludo_arena_grow(ludo_arena *arena, void *items, size_t count, size_t *capacity, size_t size);
 void ludo_arena_destroy(ludo_arena *arena);
+/* Gives an arena back and leaves it empty. Where LUDO_ARENA_POISON is defined,
+   as `make check` does, its bytes are overwritten and held in retired until
+   ludo_arena_bury, so a stale read finds LUDO_ARENA_DEAD and never what the next
+   allocation wrote there, and a stale write is found by the burial, which
+   aborts. This needs no sanitizer: the pinned zig cc links no ASan. */
+#define LUDO_ARENA_DEAD 0xDB
+void ludo_arena_retire(ludo_arena *arena, ludo_arena *retired);
+void ludo_arena_bury(ludo_arena *retired);
+/* The bytes its blocks have room for, used or not. */
+size_t ludo_arena_size(const ludo_arena *arena);
 
 #endif

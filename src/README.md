@@ -472,8 +472,16 @@ storage slot is the entry file's (ch6 §8.2.1), and what `$.print` takes (ch6 §
 - **A container made from `Scratch` is derived from it as a view is** (ch3 §9.7.1), so its
   escape is caught by the rules for views, and two of them cannot be alive together. The
   second half is a cost, stated there.
-- **Evaluator memory is one arena for the interpreter's life.** `scratch` is not reset, so a
-  long run grows. That suits a test of 121 frames; a playable build has to reclaim it.
+- **A turn's memory ends with the turn** ([#174](https://github.com/ludo-lang/ludo/issues/174)).
+  Everything a frame allocates, `scratch` included, comes from one arena given back at the
+  frame's end, a faulted frame's too. First each `persist` the turn marked is copied out whole
+  into an arena of its own, so a turn costs a copy of what it marked, not of all the state. The
+  mark is enough to go by because nothing writes a `persist` without one (ch5 §4.1.4). What
+  top level made is never moved or freed: a top-level view may read it (ch5 §2.6.1). What a
+  caller builds between frames also lives as long as the interpreter.
+- **`make check` overwrites what a turn gave back** (`LUDO_ARENA_POISON`), holds it for one more
+  turn, and aborts if anything wrote there. A stale read is then a wrong value under any
+  `CC`. `ludo_interp_memory` is what the tests watch to see a long run stop growing.
 
 The harness records every call the program makes on the host, as text, and compares two
 whole frames under each table; it checks the `persist` state at each of 121 frames. The
