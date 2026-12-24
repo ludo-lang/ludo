@@ -564,6 +564,11 @@ what is measured is what is drawn. (ADR-0009, *`measure_text` is pure*.)
 `measure_text` reports **logical units**. (ADR-0009, *`measure_text` is pure*;
 ADR-0005, *text*.)
 
+**4.8.3.1** **`bounds` is where `fill_text` would draw the same descriptor**: canvas
+coordinates, with `position` and `anchor` applied. It is the box of the line, from the
+font's metrics, and not the box of the pixels that are set. (Authored by repair —
+[#172](https://github.com/ludo-lang/ludo/issues/172).)
+
 **4.8.4** Measurement **accounts for kerning**. (ADR-0005, *text*.)
 
 **4.8.5** **Per-glyph positions are not exposed.** A caller needing cursors or
@@ -572,6 +577,17 @@ selection measures substrings. (ADR-0005, *text*.)
 **4.8.6** The default font is identified by **name, version and content hash**,
 and is reached as `$.graphics.default_font`. A bare name is not sufficient
 identification. (ADR-0005, *text*; ADR-0009, *`measure_text` is pure*.)
+
+**4.8.6.1** **The default font is `ludo-8x8`, version 1.** It is a bitmap font of 190
+glyphs, 8×8 pixels each: `U+0021` to `U+007E`, `U+00A1` to `U+00FF`, then the box that
+stands for any other character. The space and `U+00A0` have no pixels. Written in that
+order, one byte per row from the top, with the leftmost pixel in the lowest bit, the
+glyphs have the SHA-256
+`f4cad27117ce4f183ab71a79951a7140c441b1d879178fcac282387137f411a2`. A character is
+`font_size` wide and `font_size` high, every one of them, so the font has no kerning.
+Bytes that are not UTF-8 draw as the box. (Authored by repair —
+[#171](https://github.com/ludo-lang/ludo/issues/171),
+[#172](https://github.com/ludo-lang/ludo/issues/172).)
 
 **4.8.7** `TextDesc.text` is **`[]u8`**, not `string`: text drawn by a program is
 not necessarily a literal, and `string` is a view into the runner's constant blob
@@ -1067,6 +1083,11 @@ the returned vector is zero inside the zone and **rescaled so it reaches 1.0 at
 the rim**. It is not a parameter, and an implementation MUST NOT expose one.
 (ADR-0011, *direction is a `Vec2`*; *why the dead zone is not a knob*.)
 
+**6.3.4.1** **The zone is a circle of radius 0.25**, where 1.0 is the rim. A stick at
+distance `d` from its centre, `d` clamped to 1.0, gives a vector of length 0 where `d` is
+at most 0.25 and `(d - 0.25) / 0.75` otherwise, in the stick's direction. (Authored by repair —
+[#172](https://github.com/ludo-lang/ludo/issues/172).)
+
 **6.3.5** `direction(.left)` **unions** the d-pad, the left stick and the
 keyboard's bound direction keys. (ADR-0011, *direction is a `Vec2`*.)
 
@@ -1103,6 +1124,12 @@ players MUST NOT renumber downward. (ADR-0011, *players are slots*.)
 **6.4.7** **The keyboard is player 0** and is never auto-assigned elsewhere. Two
 players on one keyboard is not covered by the default table. (ADR-0011, *players
 are slots*.)
+
+**6.4.7.1** **A pad that is connected takes the lowest slot with no pad in it.** The first
+is therefore player 0, which it shares with the keyboard, and a program that never names
+a player works with either. Unplugging a pad frees its slot and no other, so the pad that
+is plugged back in gets it again. (Authored by repair —
+[#172](https://github.com/ludo-lang/ludo/issues/172).)
 
 **6.4.8** `connected(player)` means **"has produced input"**, not "is physically
 attached". (ADR-0011, *conformance*.)

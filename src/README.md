@@ -563,8 +563,19 @@ Wayland desktop runs the host through XWayland.
 **Only the `platform-*` targets need any of this.** `make check`, `make cross` and the
 rest build without SDL3, CMake or a network, and CI keeps the SDL3 build in its own job.
 
-What exists is a window that opens and closes. `platform/` does not implement `interp/`'s
-host interface yet, and the `ludo` CLI does not link it.
+**It implements `interp/`'s host interface**
+([#172](https://github.com/ludo-lang/ludo/issues/172)), drawing with SDL's 2D API on its
+`gpu` driver ([ADR-0061](../docs/adr/0061-desktop-draws-through-sdls-2d-api-on-its-gpu-driver.md)).
+`platform/include/ludo_platform.h` is the surface: `driver/` calls it to open the host, load
+the declared images and slots, and turn the loop.
+
+- **What it does not draw, it remembers**: textured paint on shapes and text, a sprite filled
+  with another image, the `multiply` blend and the `smooth` style. The call draws nothing, and
+  `ludo_platform_unsupported` names the first one, for `driver/` to stop the run
+  ([#171](https://github.com/ludo-lang/ludo/issues/171)).
+- **Its audio is silent** until [#173](https://github.com/ludo-lang/ludo/issues/173).
+- **The `ludo` CLI does not link it yet**: [#175](https://github.com/ludo-lang/ludo/issues/175)
+  owns the loop, its 60 Hz, the button edges (ch6 §6.4.2) and where a program's storage lives.
 
 ## Building it
 
@@ -581,7 +592,7 @@ make ast        # and the AST dump
 make reject-corpus  # the ill-formed programs alone; `make check` runs them too
 make fuzz       # libFuzzer over the lexer (FUZZ_CC=clang, FUZZ_TIME=60)
 make sdl3       # download, verify and build the pinned SDL3 (Linux; once)
-make platform-check   # open an SDL3 window under UBSan; builds SDL3 if needed
+make platform-check   # test the SDL3 host in a window under UBSan; builds SDL3 if needed
 ```
 
 **`zig` 0.15.1 or newer** on a development host, and CI pins that exact version — `zig cc` is
@@ -601,5 +612,6 @@ sudo apt-get install -y $(tools/build-sdl3.sh --packages)
 ```
 
 The first `make sdl3` takes a minute or two; `SDL3_JOBS=2` limits its parallelism.
-`make platform-check` opens a real window, so without a display run it as `xvfb-run -a make
-platform-check` (package `xvfb`), which is what CI does. `make clean` leaves `.deps/` alone.
+`make platform-check` opens real windows, so without a display run it as `xvfb-run -a make
+platform-check` (package `xvfb`), which is what CI does. Its tests require SDL's `gpu` renderer
+(ADR-0061), so the machine needs a Vulkan driver: without a GPU, install `mesa-vulkan-drivers`. `make clean` leaves `.deps/` alone.

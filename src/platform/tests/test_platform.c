@@ -1,0 +1,1064 @@
+/* The SDL3 host through its vtable (#172): frames are read back from the renderer,
+   input goes in as SDL events and a virtual gamepad, and storage survives a second
+   host. Needs an X server and a Vulkan driver.
+
+   The argument is a directory the tests may fill. */
+#include "../platform.h"
+#include "ludo_platform.h"
+#include "test.h"
+
+#include <SDL3/SDL.h>
+#include <math.h>
+#include <string.h>
+
+/* Long enough for a slow CI runner's X server; a local one answers at once. */
+enum { EVENT_TIMEOUT_MS = 10000 };
+
+static const ludo_color RED = {255, 0, 0, 255};
+static const ludo_color GREEN = {0, 255, 0, 255};
+static const ludo_color BLUE = {0, 0, 255, 255};
+static const ludo_color WHITE = {255, 255, 255, 255};
+static const ludo_color BLACK = {0, 0, 0, 255};
+
+/* ---- A host under test ----------------------------------------------------------- */
+
+typedef struct fixture {
+    ludo_platform *platform;
+    ludo_host host;
+    ludo_host_constants constants;
+    ludo_frame_input input;
+    SDL_Window *window;
+    SDL_Renderer *renderer;
+    SDL_Surface *frame; /* what read_frame last read */
+    FILE *output;
+    FILE *log;
+} fixture;
+
+static const char *files = NULL; /* the directory */
+
+static ludo_platform_config config_of(int width, int height, FILE *output, FILE *log) {
+    return (ludo_platform_config){.title = "ludo",
+                                  .width = width,
+                                  .height = height,
+                                  .storage_directory = files,
+                                  .output = output,
+                                  .log = log};
+}
+
+static bool open_styled(fixture *f, int width, int height, ludo_style style) {
+    *f = (fixture){.output = tmpfile(), .log = tmpfile()};
+    ludo_platform_config config = config_of(width, height, f->output, f->log);
+    config.style = style;
+    bool opened = f->output != NULL && f->log != NULL && ludo_platform_open(&config, &f->platform);
+    LUDO_CHECK(opened);
+    if (!opened) {
+        (void)fprintf(stderr, "SDL: %s\n", ludo_platform_error());
+        return false;
+    }
+    ludo_platform_wire(f->platform, &f->host, &f->constants);
+    SDL_Window **windows = SDL_GetWindows(NULL);
+    f->window = windows[0];
+    f->renderer = SDL_GetRenderer(f->window);
+    SDL_free(windows);
+    return true;
+}
+
+static bool open_host(fixture *f, int width, int height) {
+    return open_styled(f, width, height, LUDO_STYLE_CRISP);
+}
+
+static void close_host(fixture *f) {
+    SDL_DestroySurface(f->frame);
+    ludo_platform_close(f->platform);
+    (void)fclose(f->output);
+    (void)fclose(f->log);
+}
+
+static void begin(fixture *f) { (void)ludo_platform_begin_frame(f->platform, &f->input); }
+
+static void present(fixture *f) { LUDO_CHECK(ludo_platform_present(f->platform)); }
+
+static void read_frame(fixture *f) {
+    SDL_DestroySurface(f->frame);
+    f->frame = SDL_RenderReadPixels(f->renderer, NULL);
+    LUDO_CHECK(f->frame != NULL);
+}
+
+/* The first bytes of what a stream was given. */
+static const char *written_to(FILE *stream, char *room, size_t size) {
+    rewind(stream);
+    room[fread(room, 1, size - 1, stream)] = '\0';
+    return room;
+}
+
+/* ---- Pixels ---------------------------------------------------------------------- */
+
+static ludo_color pixel_at(const fixture *f, int x, int y) {
+    ludo_color c = {0, 0, 0, 0};
+    if (f->frame == NULL || !SDL_ReadSurfacePixel(f->frame, x, y, &c.r, &c.g, &c.b, &c.a)) {
+        (void)fprintf(stderr, "no pixel (%d, %d)\n", x, y);
+    }
+    return c;
+}
+
+static bool near_to(ludo_color a, ludo_color b, int slack) {
+    return SDL_abs(a.r - b.r) <= slack && SDL_abs(a.g - b.g) <= slack &&
+           SDL_abs(a.b - b.b) <= slack;
+}
+
+static bool shows(const fixture *f, int x, int y, ludo_color want) {
+    ludo_color got = pixel_at(f, x, y);
+    if (near_to(got, want, 1)) {
+        return true;
+    }
+    (void)fprintf(stderr, "pixel (%d, %d) is %d,%d,%d; want %d,%d,%d\n", x, y, got.r, got.g, got.b,
+                  want.r, want.g, want.b);
+    return false;
+}
+
+/* Every pixel of the frame: `inside` in the half-open rect, `outside` elsewhere. */
+static bool shows_rect(const fixture *f, SDL_Rect rect, ludo_color inside, ludo_color outside) {
+    for (int y = 0; f->frame != NULL && y < f->frame->h; y++) {
+        for (int x = 0; x < f->frame->w; x++) {
+            const SDL_Point at = {x, y};
+            if (!shows(f, x, y, SDL_PointInRect(&at, &rect) ? inside : outside)) {
+                return false;
+            }
+        }
+    }
+    return f->frame != NULL;
+}
+
+static bool black_outside(const fixture *f, SDL_Rect rect) {
+    for (int y = 0; f->frame != NULL && y < f->frame->h; y++) {
+        for (int x = 0; x < f->frame->w; x++) {
+            const SDL_Point at = {x, y};
+            if (!SDL_PointInRect(&at, &rect) && !shows(f, x, y, BLACK)) {
+                return false;
+            }
+        }
+    }
+    return f->frame != NULL;
+}
+
+/* ---- Calls ----------------------------------------------------------------------- */
+
+static ludo_paint solid(ludo_color color) {
+    return (ludo_paint){.kind = LUDO_PAINT_COLOR, .color = color};
+}
+
+static ludo_paint textured(ludo_image_id image) {
+    return (ludo_paint){.kind = LUDO_PAINT_TEXTURE, .texture = {.image = image}};
+}
+
+static void fill(fixture *f, float x, float y, float w, float h, ludo_color color) {
+    ludo_rect_desc desc = {.position = {x, y}, .size = {w, h}, .paint = solid(color)};
+    f->host.fill_rect(f->host.context, f->constants.screen, &desc);
+}
+
+static ludo_text_desc text_of(const char *text, float size, float x, float y) {
+    return (ludo_text_desc){.text = (const uint8_t *)text,
+                            .text_len = strlen(text),
+                            .font = LUDO_DEFAULT_FONT,
+                            .font_size = size,
+                            .position = {x, y},
+                            .paint = solid(WHITE)};
+}
+
+/* The evaluator's defaults (ch6 4.5.8): centred, and painted with its own image. */
+static ludo_sprite_desc sprite_of(ludo_image_id image, float x, float y, float w, float h) {
+    return (ludo_sprite_desc){.image = image,
+                              .position = {x, y},
+                              .size = {w, h},
+                              .anchor = {0.5f, 0.5f},
+                              .rotation_anchor = {0.5f, 0.5f},
+                              .paint = textured(image)};
+}
+
+static void sprite(fixture *f, ludo_sprite_desc desc) {
+    f->host.fill_sprite(f->host.context, f->constants.screen, &desc);
+}
+
+/* 2x2: red, green, blue, and a half-transparent white. */
+static ludo_image_id load_quarters(fixture *f) {
+    char path[512];
+    (void)snprintf(path, sizeof path, "%s/quarters.png", files);
+    SDL_Surface *s = SDL_CreateSurface(2, 2, SDL_PIXELFORMAT_RGBA32);
+    LUDO_CHECK(s != NULL && SDL_WriteSurfacePixel(s, 0, 0, 255, 0, 0, 255) &&
+               SDL_WriteSurfacePixel(s, 1, 0, 0, 255, 0, 255) &&
+               SDL_WriteSurfacePixel(s, 0, 1, 0, 0, 255, 255) &&
+               SDL_WriteSurfacePixel(s, 1, 1, 255, 255, 255, 128) && SDL_SavePNG(s, path));
+    SDL_DestroySurface(s);
+    ludo_image_id id = ludo_platform_load_image(f->platform, path);
+    LUDO_CHECK(id != LUDO_HANDLE_NONE);
+    return id;
+}
+
+/* ---- The window and the renderer ------------------------------------------------- */
+
+/* The server asks for a window's contents only once it has mapped it, so an
+   expose event is the server's word that the window is up, not SDL's. Presenting
+   can also raise one, so this looks before any frame. */
+static bool wait_until_exposed(void) {
+    Uint64 deadline = SDL_GetTicks() + EVENT_TIMEOUT_MS;
+    while (SDL_GetTicks() < deadline) {
+        SDL_Event event;
+        if (SDL_WaitEventTimeout(&event, 100) && event.type == SDL_EVENT_WINDOW_EXPOSED) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void the_window_is_real_and_gpu_draws_it(void) {
+    fixture f;
+    char log[256];
+    if (!open_host(&f, 320, 180)) {
+        return;
+    }
+    const char *driver = SDL_GetCurrentVideoDriver();
+    LUDO_CHECK(driver != NULL && strcmp(driver, "x11") == 0);
+    LUDO_CHECK(strcmp(ludo_platform_renderer(f.platform), "gpu") == 0);
+    (void)printf("video driver: %s, renderer: %s\n", driver, ludo_platform_renderer(f.platform));
+    LUDO_CHECK(wait_until_exposed());
+    LUDO_CHECK(written_to(f.log, log, sizeof log)[0] == '\0');
+    LUDO_CHECK(ludo_host_check(&f.host) == LUDO_HOST_OK);
+    LUDO_CHECK(ludo_constants_check(&f.constants) == LUDO_HOST_OK);
+    close_host(&f);
+    LUDO_CHECK(SDL_GetCurrentVideoDriver() == NULL);
+}
+
+static void a_failed_open_leaves_nothing_open(void) {
+    ludo_platform_config config = config_of(320, 180, stdout, stderr);
+    ludo_platform *platform = NULL;
+    LUDO_CHECK(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "none", SDL_HINT_OVERRIDE));
+    LUDO_CHECK(!ludo_platform_open(&config, &platform));
+    LUDO_CHECK(platform == NULL);
+    LUDO_CHECK(ludo_platform_error()[0] != '\0');
+    LUDO_CHECK(SDL_GetCurrentVideoDriver() == NULL);
+    (void)SDL_ResetHint(SDL_HINT_VIDEO_DRIVER);
+}
+
+static void without_gpu_another_renderer_is_named_and_draws(void) {
+    fixture f;
+    char log[512];
+    LUDO_CHECK(SDL_SetHintWithPriority(SDL_HINT_GPU_DRIVER, "none", SDL_HINT_OVERRIDE));
+    if (open_host(&f, 640, 360)) {
+        const char *name = ludo_platform_renderer(f.platform);
+        LUDO_CHECK(strcmp(name, "gpu") != 0);
+        (void)written_to(f.log, log, sizeof log);
+        LUDO_CHECK(strstr(log, name) != NULL);
+        LUDO_CHECK(strchr(log, '\n') == log + strlen(log) - 1);
+        begin(&f);
+        fill(&f, 100, 100, 200, 100, RED);
+        read_frame(&f);
+        LUDO_CHECK(shows_rect(&f, (SDL_Rect){50, 50, 100, 50}, RED, BLACK));
+        present(&f);
+        close_host(&f);
+    }
+    (void)SDL_ResetHint(SDL_HINT_GPU_DRIVER);
+}
+
+/* ---- The canvas ------------------------------------------------------------------ */
+
+/* ch8 P13: a centred 16:9 rect at k = min(w/W, h/H), black outside it, whatever
+   the program draws. The rects are worked out by hand. */
+static void the_canvas_is_fitted_and_the_bars_stay_black(void) {
+    static const struct {
+        int width;
+        int height;
+        SDL_Rect canvas;
+    } windows[] = {
+        {640, 360, {0, 0, 640, 360}},   {640, 480, {0, 60, 640, 360}}, /* narrower */
+        {800, 360, {80, 0, 640, 360}},                                 /* wider */
+        {500, 300, {0, 9, 500, 281}}, /* k = 0.390625, 281.25 high: round(9.375) is 9 */
+        {1280, 720, {0, 0, 1280, 720}},
+    };
+    for (size_t i = 0; i < SDL_arraysize(windows); i++) {
+        fixture f;
+        if (!open_host(&f, windows[i].width, windows[i].height)) {
+            return;
+        }
+        begin(&f);
+        read_frame(&f);
+        LUDO_CHECK(shows_rect(&f, (SDL_Rect){0, 0, 0, 0}, RED, BLACK));
+        fill(&f, -5000, -5000, 10000, 10000, RED);
+        sprite(&f, sprite_of(f.constants.debug_image, 640, -40, 5000, 60));
+        ludo_text_desc text = text_of("off the canvas", 90, -40, 680);
+        f.host.fill_text(f.host.context, f.constants.screen, &text);
+        read_frame(&f);
+        LUDO_CHECK(black_outside(&f, windows[i].canvas));
+        fill(&f, 0, 0, LUDO_CANVAS_WIDTH, LUDO_CANVAS_HEIGHT, GREEN);
+        read_frame(&f);
+        LUDO_CHECK(shows_rect(&f, windows[i].canvas, GREEN, BLACK));
+        present(&f);
+        close_host(&f);
+    }
+}
+
+static void a_resized_window_is_fitted_again(void) {
+    fixture f;
+    if (!open_host(&f, 640, 360)) {
+        return;
+    }
+    begin(&f);
+    present(&f);
+    LUDO_CHECK(SDL_SetWindowSize(f.window, 640, 480) && SDL_SyncWindow(f.window));
+    Uint64 deadline = SDL_GetTicks() + EVENT_TIMEOUT_MS;
+    do { /* the server resizes when it gets to it */
+        begin(&f);
+        fill(&f, 0, 0, LUDO_CANVAS_WIDTH, LUDO_CANVAS_HEIGHT, BLUE);
+        read_frame(&f);
+        present(&f);
+    } while (f.frame != NULL && f.frame->h != 480 && SDL_GetTicks() < deadline);
+    begin(&f);
+    fill(&f, 0, 0, LUDO_CANVAS_WIDTH, LUDO_CANVAS_HEIGHT, BLUE);
+    read_frame(&f);
+    LUDO_CHECK(f.frame != NULL && f.frame->h == 480);
+    LUDO_CHECK(shows_rect(&f, (SDL_Rect){0, 60, 640, 360}, BLUE, BLACK));
+    present(&f);
+    close_host(&f);
+}
+
+/* ---- Shapes ---------------------------------------------------------------------- */
+
+static void shapes_cover_the_pixels_they_should(void) {
+    fixture f;
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    begin(&f);
+    fill(&f, 10, 20, 30, 40, RED);
+    fill(&f, 100, 100, -50, 10, RED); /* no area */
+    fill(&f, NAN, 0, 10, 10, RED);
+    fill(&f, 0, 0, 10, INFINITY, BLACK);
+    read_frame(&f);
+    LUDO_CHECK(shows_rect(&f, (SDL_Rect){10, 20, 30, 40}, RED, BLACK));
+    present(&f);
+
+    /* A stroke of 4 on (100, 100)-(200, 150): 2 out and 2 in. */
+    begin(&f);
+    ludo_rect_stroke_desc stroke = {.position = {100, 100},
+                                    .size = {100, 50},
+                                    .thickness = 4,
+                                    .paint = solid((ludo_color){255, 255, 255, 128})};
+    f.host.stroke_rect(f.host.context, f.constants.screen, &stroke);
+    stroke = (ludo_rect_stroke_desc){
+        .position = {300, 100}, .size = {10, 10}, .thickness = 20, .paint = solid(RED)};
+    f.host.stroke_rect(f.host.context, f.constants.screen, &stroke); /* ch6 4.6.2 */
+    read_frame(&f);
+    const ludo_color half = {128, 128, 128, 255}; /* once each, corners included */
+    LUDO_CHECK(shows(&f, 98, 98, half) && shows(&f, 101, 101, half) && shows(&f, 201, 151, half));
+    LUDO_CHECK(shows(&f, 150, 98, half) && shows(&f, 98, 125, half));
+    LUDO_CHECK(shows(&f, 97, 97, BLACK) && shows(&f, 202, 152, BLACK));
+    LUDO_CHECK(shows(&f, 102, 102, BLACK) && shows(&f, 197, 147, BLACK));
+    LUDO_CHECK(shows(&f, 290, 90, RED) && shows(&f, 305, 105, RED) && shows(&f, 319, 119, RED));
+    LUDO_CHECK(shows(&f, 320, 120, BLACK));
+    present(&f);
+
+    /* Inscribed in (400, 300)-(480, 340), so the axes end at the box. */
+    begin(&f);
+    ludo_ellipse_desc ellipse = {.position = {400, 300}, .size = {80, 40}, .paint = solid(GREEN)};
+    f.host.fill_ellipse(f.host.context, f.constants.screen, &ellipse);
+    read_frame(&f);
+    int area = 0;
+    bool right = true;
+    for (int y = 290; y < 350; y++) {
+        for (int x = 390; x < 490; x++) {
+            float across = ((float)x + 0.5f - 440.0f) / 40.0f;
+            float down = ((float)y + 0.5f - 320.0f) / 20.0f;
+            bool inside = across * across + down * down <= 1.0f;
+            area += inside ? 1 : 0;
+            right = right && shows(&f, x, y, inside ? GREEN : BLACK);
+        }
+    }
+    LUDO_CHECK(right);
+    LUDO_CHECK(area > 2480 && area < 2550); /* pi * 40 * 20 is 2513 */
+    present(&f);
+    close_host(&f);
+}
+
+static void alpha_mixes_and_additive_adds(void) {
+    fixture f;
+    if (!open_host(&f, 640, 360)) {
+        return;
+    }
+    begin(&f);
+    fill(&f, 0, 0, 1280, 720, (ludo_color){100, 100, 100, 255});
+    fill(&f, 0, 0, 100, 100, (ludo_color){200, 0, 0, 128});
+    ludo_rect_desc add = {.position = {200, 0},
+                          .size = {100, 100},
+                          .paint = solid((ludo_color){50, 200, 0, 255}),
+                          .blend = LUDO_BLEND_ADDITIVE};
+    f.host.fill_rect(f.host.context, f.constants.screen, &add);
+    add.blend = LUDO_BLEND_ALPHA;
+    f.host.fill_rect(f.host.context, f.constants.screen + 1, &add); /* no such target */
+    read_frame(&f);
+    LUDO_CHECK(shows(&f, 25, 25, (ludo_color){150, 50, 50, 255}));
+    LUDO_CHECK(shows(&f, 125, 25, (ludo_color){150, 255, 100, 255}));
+    present(&f);
+    close_host(&f);
+}
+
+/* ---- Sprites --------------------------------------------------------------------- */
+
+static void sprites_draw_both_ways(void) {
+    fixture f;
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    ludo_image_id quarters = load_quarters(&f);
+    begin(&f);
+
+    /* Centred on (100, 100), 40 across: its own colours. */
+    sprite(&f, sprite_of(quarters, 100, 100, 40, 40));
+
+    /* A silhouette: the paint's colour under the image's alpha (ch6 4.7.4). */
+    ludo_sprite_desc it = sprite_of(quarters, 200, 100, 40, 40);
+    it.paint = solid(GREEN);
+    sprite(&f, it);
+
+    /* Turned a quarter clockwise, Y being down: red goes from left to right. */
+    it = sprite_of(quarters, 300, 100, 40, 40);
+    it.angle = SDL_PI_F / 2.0f;
+    sprite(&f, it);
+
+    it = sprite_of(quarters, 400, 100, 40, 40);
+    it.flip_horizontal = true;
+    sprite(&f, it);
+    it = sprite_of(quarters, 500, 100, 40, 40);
+    it.flip_vertical = true;
+    sprite(&f, it);
+
+    /* Placed by its top-left corner, turned half round its bottom-right one. */
+    it = sprite_of(quarters, 600, 80, 40, 40);
+    it.anchor = (ludo_vec2){0, 0};
+    it.rotation_anchor = (ludo_vec2){1, 1};
+    it.angle = SDL_PI_F;
+    sprite(&f, it);
+
+    sprite(&f, sprite_of(quarters, 100, 300, -40, 40)); /* not a flip (ch6 4.7.2) */
+    sprite(&f, sprite_of(f.constants.debug_image, 200, 300, 32, 32));
+
+    read_frame(&f);
+    const ludo_color half = {128, 128, 128, 255};
+    LUDO_CHECK(shows(&f, 81, 81, RED) && shows(&f, 118, 81, GREEN));
+    LUDO_CHECK(shows(&f, 81, 118, BLUE) && shows(&f, 118, 118, half));
+    LUDO_CHECK(shows(&f, 99, 99, RED) && shows(&f, 100, 99, GREEN)); /* nearest */
+    LUDO_CHECK(shows(&f, 79, 100, BLACK) && shows(&f, 120, 100, BLACK));
+    LUDO_CHECK(shows(&f, 181, 81, GREEN) && shows(&f, 181, 118, GREEN));
+    LUDO_CHECK(shows(&f, 218, 118, (ludo_color){0, 128, 0, 255}));
+    LUDO_CHECK(shows(&f, 315, 85, RED) && shows(&f, 315, 115, GREEN));
+    LUDO_CHECK(shows(&f, 285, 85, BLUE) && shows(&f, 285, 115, half));
+    LUDO_CHECK(shows(&f, 415, 85, RED) && shows(&f, 385, 85, GREEN));
+    LUDO_CHECK(shows(&f, 485, 115, RED) && shows(&f, 485, 85, BLUE));
+    LUDO_CHECK(shows(&f, 670, 150, RED) && shows(&f, 650, 130, half));
+    LUDO_CHECK(shows(&f, 620, 100, BLACK));
+    LUDO_CHECK(shows(&f, 100, 300, BLACK));
+    LUDO_CHECK(shows(&f, 190, 290, (ludo_color){255, 0, 255, 255}));
+    LUDO_CHECK(shows(&f, 210, 290, BLACK) && shows(&f, 210, 310, (ludo_color){255, 0, 255, 255}));
+    LUDO_CHECK(ludo_platform_unsupported(f.platform) == NULL);
+    present(&f);
+    close_host(&f);
+}
+
+static void an_image_that_cannot_be_read_says_why(void) {
+    fixture f;
+    if (!open_host(&f, 320, 180)) {
+        return;
+    }
+    char path[512];
+    (void)snprintf(path, sizeof path, "%s/not-a.png", files);
+    LUDO_CHECK(ludo_platform_load_image(f.platform, path) == LUDO_HANDLE_NONE);
+    LUDO_CHECK(ludo_platform_error()[0] != '\0');
+    LUDO_CHECK(SDL_SaveFile(path, "text", 4));
+    LUDO_CHECK(ludo_platform_load_image(f.platform, path) == LUDO_HANDLE_NONE);
+    close_host(&f);
+}
+
+/* ---- Text ------------------------------------------------------------------------ */
+
+typedef struct sha256 {
+    uint32_t state[8];
+    uint8_t block[64];
+} sha256;
+
+static uint32_t rotated(uint32_t x, unsigned by) { return (x >> by) | (x << (32u - by)); }
+
+/* The first 32 bits of the fractional part of a prime's root, which is where
+   FIPS 180-4 gets its constants. */
+static uint32_t root_bits(unsigned prime, bool cube) {
+    long double root = cube ? cbrtl((long double)prime) : sqrtl((long double)prime);
+    return (uint32_t)((root - floorl(root)) * 4294967296.0L);
+}
+
+static void sha256_block(sha256 *h) {
+    uint32_t w[64];
+    uint32_t s[8];
+    for (size_t i = 0; i < 16; i++) {
+        const uint8_t *b = &h->block[i * 4];
+        w[i] = (uint32_t)b[0] << 24 | (uint32_t)b[1] << 16 | (uint32_t)b[2] << 8 | b[3];
+    }
+    for (size_t i = 16; i < 64; i++) {
+        uint32_t a = rotated(w[i - 15], 7) ^ rotated(w[i - 15], 18) ^ (w[i - 15] >> 3);
+        uint32_t b = rotated(w[i - 2], 17) ^ rotated(w[i - 2], 19) ^ (w[i - 2] >> 10);
+        w[i] = w[i - 16] + a + w[i - 7] + b;
+    }
+    memcpy(s, h->state, sizeof s);
+    unsigned prime = 1;
+    for (size_t i = 0; i < 64; i++) {
+        bool found = false;
+        while (!found) {
+            prime++;
+            found = true;
+            for (unsigned d = 2; d * d <= prime; d++) {
+                found = found && prime % d != 0;
+            }
+        }
+        uint32_t t1 = s[7] + (rotated(s[4], 6) ^ rotated(s[4], 11) ^ rotated(s[4], 25)) +
+                      ((s[4] & s[5]) ^ (~s[4] & s[6])) + root_bits(prime, true) + w[i];
+        uint32_t t2 = (rotated(s[0], 2) ^ rotated(s[0], 13) ^ rotated(s[0], 22)) +
+                      ((s[0] & s[1]) ^ (s[0] & s[2]) ^ (s[1] & s[2]));
+        memmove(&s[1], &s[0], 7 * sizeof s[0]);
+        s[4] += t1;
+        s[0] = t1 + t2;
+    }
+    for (size_t i = 0; i < 8; i++) {
+        h->state[i] += s[i];
+    }
+}
+
+static void sha256_hex(const uint8_t *bytes, size_t length, char out[65]) {
+    static const unsigned primes[8] = {2, 3, 5, 7, 11, 13, 17, 19};
+    sha256 h;
+    for (size_t i = 0; i < 8; i++) {
+        h.state[i] = root_bits(primes[i], false);
+    }
+    size_t padded = (length + 9 + 63) / 64 * 64;
+    for (size_t i = 0; i < padded; i++) {
+        uint8_t byte = 0;
+        if (i < length) {
+            byte = bytes[i];
+        } else if (i == length) {
+            byte = 0x80;
+        } else if (i >= padded - 8) {
+            byte = (uint8_t)((uint64_t)length * 8 >> (padded - 1 - i) * 8);
+        }
+        h.block[i % 64] = byte;
+        if (i % 64 == 63) {
+            sha256_block(&h);
+        }
+    }
+    for (size_t i = 0; i < 8; i++) {
+        (void)snprintf(out + i * 8, 9, "%08x", h.state[i]);
+    }
+}
+
+/* ch6 4.8.6.1 names the font by this digest. */
+static void the_font_is_ludo_8x8_version_1(void) {
+    char digest[65];
+    sha256_hex((const uint8_t *)"abc", 3, digest); /* FIPS 180-4's own example */
+    LUDO_CHECK(strcmp(digest, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad") ==
+               0);
+    sha256_hex(&ludo_font_glyphs[0][0], sizeof ludo_font_glyphs, digest);
+    LUDO_CHECK(strcmp(digest, "f4cad27117ce4f183ab71a79951a7140c441b1d879178fcac282387137f411a2") ==
+               0);
+}
+
+/* Whether the 8x8 pixels at (x, y) are the glyph's. */
+static bool shows_glyph(const fixture *f, int x, int y, int glyph) {
+    for (int i = 0; i < 64; i++) {
+        bool set = glyph != LUDO_FONT_BLANK && (ludo_font_glyphs[glyph][i / 8] >> (i % 8) & 1) != 0;
+        if (!shows(f, x + i % 8, y + i / 8, set ? WHITE : BLACK)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void text_is_drawn_where_it_is_measured(void) {
+    fixture f;
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    begin(&f);
+    /* A, a space, e acute, then three with no glyph: a euro sign, a byte that is
+       not UTF-8, and a newline. */
+    ludo_text_desc text = text_of("A \xC3\xA9\xE2\x82\xAC\xFF\n", 8, 100, 50);
+    f.host.fill_text(f.host.context, f.constants.screen, &text);
+    ludo_text_metrics metrics = f.host.measure_text(f.host.context, &text);
+    LUDO_CHECK(metrics.advance == 48.0f);
+    read_frame(&f);
+    LUDO_CHECK(shows_glyph(&f, 100, 50, 'A' - 0x21));
+    LUDO_CHECK(shows_glyph(&f, 108, 50, LUDO_FONT_BLANK));
+    LUDO_CHECK(shows_glyph(&f, 116, 50, ludo_font_glyph(0xE9)));
+    LUDO_CHECK(ludo_font_glyph(0xE9) == 0xE9 - 67); /* SDL's own index for it */
+    for (int i = 3; i < 6; i++) {
+        LUDO_CHECK(shows_glyph(&f, 100 + 8 * i, 50, LUDO_FONT_GLYPH_COUNT - 1));
+    }
+    LUDO_CHECK(shows_glyph(&f, 148, 50, LUDO_FONT_BLANK));
+    present(&f);
+
+    /* Every drawn pixel is in the bounds, wherever the anchor puts them. */
+    begin(&f);
+    text = text_of("[]", 32, 640, 360);
+    text.anchor = (ludo_vec2){1.0f, 0.5f};
+    metrics = f.host.measure_text(f.host.context, &text);
+    LUDO_CHECK(metrics.advance == 64.0f);
+    LUDO_CHECK(metrics.bounds.position.x == 576.0f && metrics.bounds.position.y == 344.0f);
+    LUDO_CHECK(metrics.bounds.size.x == 64.0f && metrics.bounds.size.y == 32.0f);
+    f.host.fill_text(f.host.context, f.constants.screen, &text);
+    fill(&f, metrics.bounds.position.x, metrics.bounds.position.y, metrics.bounds.size.x,
+         metrics.bounds.size.y, RED);
+    read_frame(&f);
+    LUDO_CHECK(shows_rect(&f, (SDL_Rect){576, 344, 64, 32}, RED, BLACK));
+    present(&f);
+
+    text = text_of("", 8, 0, 0);
+    LUDO_CHECK(f.host.measure_text(f.host.context, &text).advance == 0.0f);
+    /* A zero byte is a character like any other: it does not end the text. */
+    text = (ludo_text_desc){.text = (const uint8_t *)"a\0b", .text_len = 3, .font_size = 10};
+    LUDO_CHECK(f.host.measure_text(f.host.context, &text).advance == 30.0f);
+    close_host(&f);
+}
+
+/* ---- The render scale ------------------------------------------------------------ */
+
+static void the_render_scale_changes_the_pixels_and_not_the_world(void) {
+    fixture f;
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    begin(&f);
+    LUDO_CHECK(f.input.render_scale == 1.0f);
+    LUDO_CHECK(SDL_GetRenderTarget(f.renderer) == NULL); /* ch6 7.7 */
+    f.host.set_render_scale(f.host.context, 0.52f);
+    present(&f);
+
+    begin(&f);
+    LUDO_CHECK(f.input.render_scale == 0.5f); /* the grid's, not the argument (ch6 7.11) */
+    const SDL_Texture *raster = SDL_GetRenderTarget(f.renderer);
+    LUDO_CHECK(raster != NULL && raster->w == 640 && raster->h == 360);
+    fill(&f, 0, 0, 1280, 720, BLUE);
+    fill(&f, 400, 200, 400, 200, RED);
+    read_frame(&f); /* the raster, at half size */
+    LUDO_CHECK(shows_rect(&f, (SDL_Rect){200, 100, 200, 100}, RED, BLUE));
+    present(&f);
+
+    /* SDL promises nothing about a frame it has shown, but the pinned gpu renderer
+       keeps it, and that is the one place the upscale can be seen. */
+    read_frame(&f);
+    LUDO_CHECK(f.frame != NULL && f.frame->w == 1280 && f.frame->h == 720);
+    LUDO_CHECK(shows(&f, 402, 202, RED) && shows(&f, 797, 397, RED));
+    LUDO_CHECK(shows(&f, 397, 197, BLUE) && shows(&f, 802, 402, BLUE));
+    LUDO_CHECK(shows(&f, 0, 0, BLUE) && shows(&f, 1279, 719, BLUE));
+
+    begin(&f);
+    f.host.set_render_scale(f.host.context, 7.0f);
+    present(&f);
+    begin(&f);
+    LUDO_CHECK(f.input.render_scale == 1.0f && SDL_GetRenderTarget(f.renderer) == NULL);
+    fill(&f, 0, 0, 1280, 720, GREEN);
+    read_frame(&f);
+    LUDO_CHECK(shows_rect(&f, (SDL_Rect){0, 0, 1280, 720}, GREEN, BLACK));
+    present(&f);
+    close_host(&f);
+
+    /* With bars: 500x300 fits the canvas at (0, 9), 281.25 high. */
+    if (!open_host(&f, 500, 300)) {
+        return;
+    }
+    f.host.set_render_scale(f.host.context, 0.3125f);
+    begin(&f);
+    LUDO_CHECK(f.input.render_scale == 0.3125f);
+    fill(&f, 0, 0, 1280, 720, GREEN);
+    present(&f);
+    read_frame(&f);
+    LUDO_CHECK(shows_rect(&f, (SDL_Rect){0, 9, 500, 281}, GREEN, BLACK));
+    close_host(&f);
+}
+
+/* ---- What is not supported yet --------------------------------------------------- */
+
+static void refuse_shapes(fixture *f, ludo_paint paint, ludo_blend blend, int call) {
+    if (call == 0) {
+        ludo_rect_desc desc = {.size = {100, 100}, .paint = paint, .blend = blend};
+        f->host.fill_rect(f->host.context, f->constants.screen, &desc);
+    } else if (call == 1) {
+        ludo_ellipse_desc desc = {.size = {100, 100}, .paint = paint, .blend = blend};
+        f->host.fill_ellipse(f->host.context, f->constants.screen, &desc);
+    } else if (call == 2) {
+        ludo_rect_stroke_desc desc = {
+            .size = {100, 100}, .thickness = 9, .paint = paint, .blend = blend};
+        f->host.stroke_rect(f->host.context, f->constants.screen, &desc);
+    } else if (call == 3) {
+        ludo_text_desc desc = text_of("text", 50, 0, 0);
+        desc.paint = paint;
+        desc.blend = blend;
+        f->host.fill_text(f->host.context, f->constants.screen, &desc);
+    } else {
+        ludo_sprite_desc desc = sprite_of(f->constants.debug_image, 0, 0, 100, 100);
+        desc.paint = paint;
+        desc.blend = blend;
+        sprite(f, desc);
+    }
+}
+
+static void the_first_unsupported_request_is_remembered(void) {
+    static const char *const names[] = {"fill_rect", "fill_ellipse", "stroke_rect", "fill_text",
+                                        "fill_sprite"};
+    static const char *const reasons[] = {"a textured paint", "a textured paint",
+                                          "the multiply blend"};
+    for (int why = 0; why < 3; why++) {
+        for (int call = 0; call < 5; call++) {
+            fixture f;
+            char want[96];
+            if (!open_host(&f, 160, 90)) {
+                return;
+            }
+            ludo_paint paint = solid(WHITE);
+            const char *reason = reasons[why];
+            if (why < 2) {
+                paint = textured(f.constants.debug_image);
+                paint.texture.mapping = why == 0 ? LUDO_MAPPING_STRETCH : LUDO_MAPPING_TILE;
+            }
+            if (call == 4 && why == 0) { /* a sprite's own image is its default paint */
+                paint.texture.image++;
+                reason = "another image as its paint";
+            } else if (call == 4 && why == 1) {
+                reason = "a tiled or shifted paint";
+            }
+            (void)snprintf(want, sizeof want, "%s with %s", names[call], reason);
+            begin(&f);
+            LUDO_CHECK(ludo_platform_unsupported(f.platform) == NULL);
+            refuse_shapes(&f, paint, why == 2 ? LUDO_BLEND_MULTIPLY : LUDO_BLEND_ALPHA, call);
+            refuse_shapes(&f, solid(WHITE), LUDO_BLEND_MULTIPLY, (call + 1) % 4); /* the second */
+            read_frame(&f);
+            LUDO_CHECK(shows_rect(&f, (SDL_Rect){0, 0, 0, 0}, RED, BLACK));
+            const char *got = ludo_platform_unsupported(f.platform);
+            LUDO_CHECK(got != NULL && strcmp(got, want) == 0);
+            present(&f);
+            close_host(&f);
+        }
+    }
+
+    fixture f;
+    if (open_styled(&f, 160, 90, LUDO_STYLE_SMOOTH)) {
+        const char *got = ludo_platform_unsupported(f.platform);
+        LUDO_CHECK(got != NULL && strcmp(got, "set_canvas with the smooth style") == 0);
+        LUDO_CHECK(f.constants.style == LUDO_STYLE_SMOOTH);
+        close_host(&f);
+    }
+}
+
+/* ---- Input ----------------------------------------------------------------------- */
+
+static void press(SDL_Scancode code, bool down) {
+    SDL_Event event = {.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP};
+    event.key.scancode = code;
+    event.key.down = down;
+    LUDO_CHECK(SDL_PushEvent(&event));
+}
+
+static bool points(ludo_vec2 v, float x, float y) {
+    if (fabsf(v.x - x) < 0.001f && fabsf(v.y - y) < 0.001f) {
+        return true;
+    }
+    (void)fprintf(stderr, "(%g, %g), want (%g, %g)\n", (double)v.x, (double)v.y, (double)x,
+                  (double)y);
+    return false;
+}
+
+static void turn(fixture *f) {
+    begin(f);
+    present(f);
+}
+
+static void keys_reach_the_latch(void) {
+    static const SDL_Scancode keys[LUDO_BUTTON_COUNT] = {
+        SDL_SCANCODE_Z,      SDL_SCANCODE_X,   SDL_SCANCODE_C,      SDL_SCANCODE_V,
+        SDL_SCANCODE_Q,      SDL_SCANCODE_E,   SDL_SCANCODE_1,      SDL_SCANCODE_3,
+        SDL_SCANCODE_RETURN, SDL_SCANCODE_TAB, SDL_SCANCODE_LSHIFT, SDL_SCANCODE_RSHIFT};
+    const float diagonal = sqrtf(0.5f);
+    fixture f;
+    if (!open_host(&f, 160, 90)) {
+        return;
+    }
+    turn(&f);
+    const ludo_player_input *one = &f.input.players[0];
+    LUDO_CHECK(one->down == 0 && !one->connected && points(one->direction_left, 0, 0));
+    double before = f.input.now_seconds;
+
+    for (int i = 0; i < LUDO_BUTTON_COUNT; i++) { /* ch6 6.7.1's table */
+        press(keys[i], true);
+        turn(&f);
+        LUDO_CHECK(one->down == 1u << i);
+        LUDO_CHECK(one->pressed == 0 && one->released == 0); /* driver/'s */
+        press(keys[i], false);
+        turn(&f);
+        LUDO_CHECK(one->down == 0);
+    }
+    LUDO_CHECK(f.input.now_seconds > before);
+    LUDO_CHECK(one->connected && !f.input.players[1].connected); /* it stays */
+
+    press(SDL_SCANCODE_W, true);
+    turn(&f);
+    LUDO_CHECK(points(one->direction_left, 0, -1)); /* Y is down */
+    press(SDL_SCANCODE_RIGHT, true);
+    turn(&f);
+    LUDO_CHECK(points(one->direction_left, diagonal, -diagonal));
+    press(SDL_SCANCODE_A, true);
+    turn(&f);
+    LUDO_CHECK(points(one->direction_left, 0, -1)); /* left and right cancel */
+    press(SDL_SCANCODE_W, false);
+    press(SDL_SCANCODE_RIGHT, false);
+    press(SDL_SCANCODE_A, false);
+
+    press(SDL_SCANCODE_X, true); /* east, and so right (ch6 6.3.6) */
+    turn(&f);
+    LUDO_CHECK(points(one->direction_right, 1, 0) && points(one->direction_left, 0, 0));
+    press(SDL_SCANCODE_X, false);
+
+    /* A tap that began and ended between two frames is still one frame's. */
+    press(SDL_SCANCODE_Z, true);
+    press(SDL_SCANCODE_Z, false);
+    turn(&f);
+    LUDO_CHECK(one->down == 1u << LUDO_BUTTON_ONE);
+    turn(&f);
+    LUDO_CHECK(one->down == 0);
+
+    SDL_Event quit = {.type = SDL_EVENT_QUIT};
+    LUDO_CHECK(ludo_platform_begin_frame(f.platform, &f.input));
+    present(&f);
+    LUDO_CHECK(SDL_PushEvent(&quit));
+    LUDO_CHECK(!ludo_platform_begin_frame(f.platform, &f.input));
+    present(&f);
+    close_host(&f);
+}
+
+static SDL_JoystickID plug_in(int sticks) {
+    SDL_VirtualJoystickDesc desc;
+    SDL_INIT_INTERFACE(&desc);
+    desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+    desc.name = sticks == 2 ? "two sticks" : "one stick"; /* SDL keeps mappings by name */
+    desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
+    desc.nbuttons = SDL_GAMEPAD_BUTTON_DPAD_RIGHT + 1;
+    desc.button_mask = (1u << desc.nbuttons) - 1u;
+    desc.axis_mask = (1u << SDL_GAMEPAD_AXIS_LEFTX) | (1u << SDL_GAMEPAD_AXIS_LEFTY) |
+                     (1u << SDL_GAMEPAD_AXIS_LEFT_TRIGGER) | (1u << SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
+    if (sticks == 2) {
+        desc.axis_mask |= (1u << SDL_GAMEPAD_AXIS_RIGHTX) | (1u << SDL_GAMEPAD_AXIS_RIGHTY);
+    } else {
+        desc.naxes = 4; /* the triggers follow the one stick */
+    }
+    SDL_JoystickID id = SDL_AttachVirtualJoystick(&desc);
+    LUDO_CHECK(id != 0);
+    return id;
+}
+
+static void axis(SDL_Joystick *pad, int which, float value) {
+    LUDO_CHECK(SDL_SetJoystickVirtualAxis(pad, which, (Sint16)(value * 32767.0f)));
+}
+
+static void gamepads_take_slots_and_reach_the_latch(void) {
+    fixture f;
+    if (!open_host(&f, 160, 90)) {
+        return;
+    }
+    SDL_JoystickID first = plug_in(2);
+    turn(&f);
+    SDL_JoystickID second = plug_in(1);
+    turn(&f);
+    const ludo_player_input *players = f.input.players;
+    LUDO_CHECK(!players[0].connected && !players[1].connected); /* no input yet (ch6 6.4.8) */
+    SDL_Joystick *a = SDL_OpenJoystick(first);
+    SDL_Joystick *b = SDL_OpenJoystick(second);
+    LUDO_CHECK(a != NULL && b != NULL);
+
+    axis(a, SDL_GAMEPAD_AXIS_LEFTX, 0.24f);
+    turn(&f);
+    LUDO_CHECK(points(players[0].direction_left, 0, 0)); /* in the dead zone (ch6 6.3.4) */
+    axis(a, SDL_GAMEPAD_AXIS_LEFTX, 0.625f);
+    turn(&f);
+    LUDO_CHECK(points(players[0].direction_left, 0.5f, 0)); /* rescaled past it */
+    axis(a, SDL_GAMEPAD_AXIS_LEFTX, 1.0f);
+    axis(a, SDL_GAMEPAD_AXIS_LEFTY, 1.0f);
+    turn(&f);
+    LUDO_CHECK(points(players[0].direction_left, sqrtf(0.5f), sqrtf(0.5f)));
+    LUDO_CHECK(players[0].connected && !players[1].connected);
+    axis(a, SDL_GAMEPAD_AXIS_RIGHTY, -1.0f);
+    axis(a, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 1.0f);
+    LUDO_CHECK(SDL_SetJoystickVirtualButton(a, SDL_GAMEPAD_BUTTON_DPAD_LEFT, true));
+    LUDO_CHECK(SDL_SetJoystickVirtualButton(a, SDL_GAMEPAD_BUTTON_NORTH, true));
+    turn(&f);
+    LUDO_CHECK(points(players[0].direction_left, -1, 0)); /* the d-pad over the stick */
+    LUDO_CHECK(points(players[0].direction_right, 0, -1));
+    LUDO_CHECK(players[0].down == ((1u << LUDO_BUTTON_FOUR) | (1u << LUDO_BUTTON_EIGHT)));
+
+    /* One stick: its face buttons are the right one (ch6 6.3.6). */
+    LUDO_CHECK(SDL_SetJoystickVirtualButton(b, SDL_GAMEPAD_BUTTON_SOUTH, true));
+    turn(&f);
+    LUDO_CHECK(points(players[1].direction_right, 0, 1));
+    LUDO_CHECK(players[1].down == 1u << LUDO_BUTTON_ONE && players[1].connected);
+
+    /* The first is unplugged: its slot is idle and the second keeps its own. */
+    SDL_CloseJoystick(a);
+    LUDO_CHECK(SDL_DetachVirtualJoystick(first));
+    turn(&f);
+    LUDO_CHECK(players[0].down == 0 && points(players[0].direction_left, 0, 0));
+    LUDO_CHECK(players[0].connected);
+    LUDO_CHECK(players[1].down == 1u << LUDO_BUTTON_ONE);
+
+    /* The next pad gets the slot that is free. */
+    SDL_JoystickID third = plug_in(2);
+    turn(&f);
+    SDL_Joystick *c = SDL_OpenJoystick(third);
+    LUDO_CHECK(c != NULL && SDL_SetJoystickVirtualButton(c, SDL_GAMEPAD_BUTTON_EAST, true));
+    turn(&f);
+    LUDO_CHECK(players[0].down == 1u << LUDO_BUTTON_TWO);
+    SDL_CloseJoystick(b);
+    SDL_CloseJoystick(c);
+    close_host(&f);
+}
+
+/* ---- Storage and output ---------------------------------------------------------- */
+
+static bool holds(const fixture *f, ludo_storage_id slot, const uint8_t *want, size_t length) {
+    const uint8_t *bytes = NULL;
+    size_t got = 0;
+    return ludo_platform_read_slot(f->platform, slot, &bytes, &got) && got == length &&
+           (length == 0 || memcmp(bytes, want, length) == 0);
+}
+
+static void a_storage_slot_survives_a_restart(void) {
+    enum { MIB = 1024 * 1024 };
+    static uint8_t big[MIB + 1];
+    char path[512];
+    fixture f;
+    for (size_t i = 0; i < sizeof big; i++) {
+        big[i] = (uint8_t)(i * 31 + i / 256);
+    }
+    (void)snprintf(path, sizeof path, "%s/save1.slot", files);
+    (void)SDL_RemovePath(path);
+    if (!open_host(&f, 160, 90)) {
+        return;
+    }
+    ludo_storage_id one = ludo_platform_open_slot(f.platform, "save1");
+    ludo_storage_id two = ludo_platform_open_slot(f.platform, "save2");
+    const uint8_t *bytes = NULL;
+    size_t length = 0;
+    LUDO_CHECK(one != LUDO_HANDLE_NONE && two != LUDO_HANDLE_NONE && one != two);
+    LUDO_CHECK(!ludo_platform_read_slot(f.platform, one, &bytes, &length)); /* ch6 8.6 */
+
+    LUDO_CHECK(f.host.storage_write(f.host.context, one, (const uint8_t *)"hello", 5) ==
+               LUDO_HOST_OK);
+    LUDO_CHECK(holds(&f, one, (const uint8_t *)"hello", 5)); /* ch6 8.13 */
+    LUDO_CHECK(!SDL_GetPathInfo(path, NULL));                /* the call did not wait */
+    turn(&f);
+    LUDO_CHECK(SDL_GetPathInfo(path, NULL)); /* the frame's end wrote it */
+
+    /* ch6 8.9 and 8.10: 1 MiB is accepted, more is refused and changes nothing. */
+    LUDO_CHECK(f.host.storage_write(f.host.context, one, big, MIB) == LUDO_HOST_OK);
+    LUDO_CHECK(f.host.storage_write(f.host.context, one, big, MIB + 1) == LUDO_HOST_ERR_OVERSIZE);
+    LUDO_CHECK(f.host.storage_write(f.host.context, two, big, 0) == LUDO_HOST_OK);
+    LUDO_CHECK(ludo_platform_storage_failure(f.platform) == NULL);
+    close_host(&f); /* with no frame between */
+
+    if (!open_host(&f, 160, 90)) {
+        return;
+    }
+    two = ludo_platform_open_slot(f.platform, "save2");
+    one = ludo_platform_open_slot(f.platform, "save1");
+    LUDO_CHECK(holds(&f, one, big, MIB));
+    LUDO_CHECK(holds(&f, two, big, 0)); /* written, and empty: not absent */
+    LUDO_CHECK(ludo_platform_storage_failure(f.platform) == NULL);
+    close_host(&f);
+}
+
+static void a_write_the_disk_refuses_is_reported_and_not_returned(void) {
+    char blocked[512];
+    fixture f = {.output = tmpfile(), .log = tmpfile()};
+    (void)snprintf(blocked, sizeof blocked, "%s/a-file", files);
+    LUDO_CHECK(SDL_SaveFile(blocked, "", 0));
+    ludo_platform_config config = config_of(160, 90, f.output, f.log);
+    config.storage_directory = blocked;
+    bool opened = ludo_platform_open(&config, &f.platform);
+    LUDO_CHECK(opened);
+    if (opened) {
+        ludo_platform_wire(f.platform, &f.host, &f.constants);
+        ludo_storage_id slot = ludo_platform_open_slot(f.platform, "save1");
+        LUDO_CHECK(f.host.storage_write(f.host.context, slot, (const uint8_t *)"x", 1) ==
+                   LUDO_HOST_OK);
+        turn(&f);
+        const char *failure = ludo_platform_storage_failure(f.platform);
+        LUDO_CHECK(failure != NULL && strstr(failure, blocked) != NULL);
+
+        /* The disk recovers, and the bytes it is still owed arrive. */
+        char path[600];
+        (void)snprintf(path, sizeof path, "%s/save1.slot", blocked);
+        LUDO_CHECK(SDL_RemovePath(blocked) && SDL_CreateDirectory(blocked));
+        turn(&f);
+        LUDO_CHECK(SDL_GetPathInfo(path, NULL));
+        LUDO_CHECK(SDL_RemovePath(path) && SDL_RemovePath(blocked));
+        close_host(&f);
+    }
+}
+
+static void print_writes_one_line(void) {
+    fixture f;
+    char output[64];
+    if (!open_host(&f, 160, 90)) {
+        return;
+    }
+    f.host.print(f.host.context, (const uint8_t *)"two words, not three", 9);
+    f.host.print(f.host.context, (const uint8_t *)"", 0);
+    f.host.print(f.host.context, (const uint8_t *)"\xFF", 1);
+    LUDO_CHECK(strcmp(written_to(f.output, output, sizeof output), "two words\n\n\xFF\n") == 0);
+    close_host(&f);
+}
+
+/* An X server with no client left resets itself, as Xvfb does, and refuses who
+   connects meanwhile. The tests close every window they open, so this one client
+   stays until the process ends. libX11 is what SDL itself loads. */
+static bool stay_connected(void) {
+    typedef void *(*open_display)(const char *name);
+    SDL_SharedObject *x11 = SDL_LoadObject("libX11.so.6");
+    open_display open = x11 != NULL ? (open_display)SDL_LoadFunction(x11, "XOpenDisplay") : NULL;
+    return open != NULL && open(NULL) != NULL;
+}
+
+int main(int argc, char **argv) {
+    if (argc != 2 || !SDL_CreateDirectory(argv[1])) {
+        (void)fputs("usage: test_platform DIRECTORY\n", stderr);
+        return 2;
+    }
+    if (!stay_connected()) {
+        (void)fputs("test_platform: no X server\n", stderr);
+        return 2;
+    }
+    files = argv[1];
+    the_window_is_real_and_gpu_draws_it();
+    a_failed_open_leaves_nothing_open();
+    without_gpu_another_renderer_is_named_and_draws();
+    the_canvas_is_fitted_and_the_bars_stay_black();
+    a_resized_window_is_fitted_again();
+    shapes_cover_the_pixels_they_should();
+    alpha_mixes_and_additive_adds();
+    sprites_draw_both_ways();
+    an_image_that_cannot_be_read_says_why();
+    the_font_is_ludo_8x8_version_1();
+    text_is_drawn_where_it_is_measured();
+    the_render_scale_changes_the_pixels_and_not_the_world();
+    the_first_unsupported_request_is_remembered();
+    keys_reach_the_latch();
+    gamepads_take_slots_and_reach_the_latch();
+    a_storage_slot_survives_a_restart();
+    a_write_the_disk_refuses_is_reported_and_not_returned();
+    print_writes_one_line();
+    if (ludo_test_failures != 0) {
+        (void)fprintf(stderr, "%d check(s) failed\n", ludo_test_failures);
+        return 1;
+    }
+    (void)fputs("ok\n", stdout);
+    return 0;
+}

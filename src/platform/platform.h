@@ -1,0 +1,115 @@
+/* What the SDL3 host's files share. */
+#ifndef LUDO_PLATFORM_INTERNAL_H
+#define LUDO_PLATFORM_INTERNAL_H
+
+#include "ludo_arena.h"
+#include "ludo_platform.h"
+
+#include <SDL3/SDL.h>
+
+/* ch5 9.1. */
+#define LUDO_CANVAS_WIDTH 1280.0f
+#define LUDO_CANVAS_HEIGHT 720.0f
+
+/* The handles that are not minted. Declared images follow the debug image. */
+enum { LUDO_SCREEN = 1, LUDO_DEFAULT_FONT = 1, LUDO_DEBUG_IMAGE = 1 };
+
+/* ---- font.c ---------------------------------------------------------------------- */
+
+/* U+0021 to U+007E, U+00A1 to U+00FF, and the box a missing glyph draws as. */
+enum { LUDO_FONT_GLYPH_COUNT = 190, LUDO_FONT_BLANK = -1 };
+
+extern const uint8_t ludo_font_glyphs[LUDO_FONT_GLYPH_COUNT][8];
+
+/* The glyph's index, or LUDO_FONT_BLANK for a space. */
+int ludo_font_glyph(uint32_t codepoint);
+
+/* ---- The host's state ------------------------------------------------------------ */
+
+typedef struct platform_image {
+    SDL_Texture *pixels;
+    SDL_Texture *silhouette; /* white, with the image's alpha (ch6 4.7.4) */
+} platform_image;
+
+typedef struct platform_slot {
+    char *path;
+    char *scratch_path; /* written first, then renamed over path */
+    uint8_t *bytes;
+    size_t length;
+    size_t capacity;
+    bool written; /* false reads as absent (ch6 8.6) */
+    bool dirty;   /* the disk does not have bytes yet */
+} platform_slot;
+
+/* Logical to device pixels, and the pixels drawing may touch (ch5 9.11). */
+typedef struct platform_view {
+    SDL_FPoint scale;
+    SDL_FPoint origin;
+    int left;
+    int top;
+    int right; /* exclusive, as bottom is */
+    int bottom;
+} platform_view;
+
+struct ludo_platform {
+    ludo_arena arena; /* holds this struct too */
+    ludo_platform_config config;
+
+    SDL_Window *window;
+    SDL_Renderer *renderer;
+    SDL_Texture *font;
+    int output_width; /* device pixels, as of the last present */
+    int output_height;
+
+    /* Between begin_frame and present. The view is the raster's below a render
+       scale of 1, and the window's at it (ch6 7.3, 7.7). */
+    bool drawing;
+    platform_view view;
+    SDL_Texture *raster;
+    float render_scale;
+    float wanted_scale;
+
+    platform_image *images;
+    size_t image_count;
+    size_t image_capacity;
+
+    platform_slot *slots;
+    size_t slot_count;
+    size_t slot_capacity;
+
+    /* A key or button is down for a frame if it was at the latch, or went down
+       and up again since the last one. */
+    bool keys[SDL_SCANCODE_COUNT];
+    bool tapped_keys[SDL_SCANCODE_COUNT];
+    SDL_Gamepad *pads[LUDO_PLAYER_COUNT];
+    bool tapped_buttons[LUDO_PLAYER_COUNT][SDL_GAMEPAD_BUTTON_COUNT];
+    bool connected[LUDO_PLAYER_COUNT]; /* has produced input (ch6 6.4.8) */
+    bool close_requested;
+
+    uint32_t next_voice;
+    char unsupported[96];      /* empty: none */
+    char storage_failure[512]; /* empty: none */
+};
+
+/* ---- draw.c ---------------------------------------------------------------------- */
+
+bool ludo_draw_open(ludo_platform *p); /* the font and the debug image */
+void ludo_draw_close(ludo_platform *p);
+void ludo_draw_begin(ludo_platform *p);
+bool ludo_draw_present(ludo_platform *p);
+void ludo_draw_wire(ludo_host *host);
+/* Remembers the first request the host cannot serve. */
+void ludo_draw_refuse(ludo_platform *p, const char *what, const char *with);
+
+/* ---- input.c --------------------------------------------------------------------- */
+
+void ludo_input_event(ludo_platform *p, const SDL_Event *event);
+void ludo_input_latch(ludo_platform *p, ludo_frame_input *input);
+void ludo_input_close(ludo_platform *p);
+
+/* ---- storage.c ------------------------------------------------------------------- */
+
+void ludo_storage_flush(ludo_platform *p);
+void ludo_storage_wire(ludo_host *host);
+
+#endif
