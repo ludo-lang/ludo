@@ -147,6 +147,17 @@ move-only field is move-only, and the compile error names the field and its
 path. The property is **inferred within the signature radius**, so locality
 holds. (#15 Q20.)
 
+**3.3.1 A type parameter never stands for a move-only type.** A generic body may
+copy a `T`, because it is checked once for any `T` (chapter 2 §5.2) and no
+signature says that `T` moves. So a type argument of a generic **function** MUST
+NOT be move-only, whether the call infers it or the program writes it (chapter 2
+§5.8). A violation is a compile error naming the type and, by §3.3, the field
+that makes it move. The rule reads the type arguments and never the body, as
+§6.3.3's does. `first(xs)` over a `List[i32]` is legal, because `T` is `i32`; over
+a `List[List[i32]]` it is not. A container's element type is not under this rule:
+`List[List[i32]]` is a legal type, and §11's operations move what they hold.
+([ADR-0060](../adr/0060-a-type-parameter-never-stands-for-a-container.md) §1.)
+
 **3.4** **Duplication is an explicit `clone(allocator)`; sharing goes through a
 view** (§6). There is no implicit deep clone and no shallow alias. (#15 Q14.)
 
@@ -1300,6 +1311,7 @@ one of them by silence.
 | a bounds check or overflow check that a build mode removes | #8 §8(a) |
 | leak detection as a build mode | #8 §8(b) |
 | a copyable container | #15 Q14 |
+| a container as a type argument of a generic function | ADR-0060 §1 |
 | a positional struct literal | #15 Q8 |
 | a bare `{...}` with no expected type | #15 Q3 |
 | a tuple type, or a storable multi-return group | #15 Q1, Q7 |

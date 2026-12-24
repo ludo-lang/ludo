@@ -388,6 +388,10 @@ mislead, not by transcription, and it opens no new hole. #162's option (a), a
 bare pattern name that always means a variant, stays open there: it is a grammar
 decision, and it is the only one that closes §4.5.3's two remaining cases.
 
+**[#176](https://github.com/ludo-lang/ludo/issues/176) added §5.4.1**, a pointer to ch3 §3.3.1, which carries
+ADR-0060's rule. It changes no clause here: §5.2 and §5.3 hold because the rule
+reads the type arguments and never the body.
+
 **Holes [#148](https://github.com/ludo-lang/ludo/issues/148) found by running the frame body.** Each row authors a rule over
 existing forms or fixes a value the clauses left open. None reverses a clause or
 moves a budget (ADR-0044 §6).

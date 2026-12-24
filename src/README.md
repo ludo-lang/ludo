@@ -510,13 +510,10 @@ closed what probing found the checker accepting:
   and a loop's next turn against a view the last one took.
 - **A generic is judged by its signature** (ch3 §6.3.3), and a view does not leave through a
   `!` parameter (§7.1.3).
-
+- **A type parameter never stands for a container** (ch3 §3.3.1, ADR-0060), so a generic body
+  that copies a `T` cannot give one list two owners.
 - **A function type carries its parameters' marks** (ch2 §7.1.1, ADR-0059), so a call through a
   value and an `impl` are held to them as a direct call is.
-
-One hole stays open because it needs a decision, with a program for it in
-[`coverage/03-memory.md`](../docs/spec/coverage/03-memory.md) §5.2: a generic body may copy
-a `T` that is a container.
 
 ## The programs the compiler must refuse are a corpus
 

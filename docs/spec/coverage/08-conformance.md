@@ -473,7 +473,7 @@ line is unchanged.**
 | §13.2 (runtime-checked) | ch5 §6; ch8 P2, P4 |
 | §13.2 (structural, on `unsafe` internals) | ch3 §16.4 |
 | No null dereference | ch2 §9.1 |
-| Moves, dangling views, iterators, forgotten close | ch3 §3.2, §7.1, §12.2, §15.3 |
+| Moves, dangling views, iterators, forgotten close | ch3 §3.2, §3.3.1 (ADR-0060), §7.1, §12.2, §15.3 |
 | `match` exhaustiveness and unreachable arms | ch2 §4.3, §4.5, §4.5.1; hole narrowed by §4.5.3, [#162](https://github.com/ludo-lang/ludo/issues/162); property declined at ch8 §5.19 |
 | The bug class faults | ch2 §8.3; ch3 §1.4; ch5 §6.1.1 |
 | Stale handle | ch3 §1.3, §10.2; ch5 §6.1.3 |

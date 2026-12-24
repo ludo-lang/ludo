@@ -355,6 +355,11 @@ monomorphising.)
 Failure is a compile error naming the parameter, the argument and the unsatisfied
 constraint. (#11 Q1, Q2.)
 
+**5.4.1** Chapter 3 §3.3.1 adds one condition that no signature writes: a type
+argument of a generic function is never a container or a type that holds one.
+It is decided from the type arguments, so §5.2 and §5.3 hold.
+([ADR-0060](../adr/0060-a-type-parameter-never-stands-for-a-container.md) §1.)
+
 **5.5** There are **no unconstrained templates**. A generic body MUST NOT use an
 operation its parameter's constraints do not provide. (#11 Q1.)
 

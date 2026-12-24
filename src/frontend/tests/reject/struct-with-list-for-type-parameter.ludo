@@ -1,0 +1,18 @@
+-- rejects: ch3 §3.3, ch3 §3.3.1
+-- A `Bag` holds a list, so `T` cannot stand for it; the message has the field.
+-- expect: bootstrap:check-container-argument 17:3-17:14 Bag
+
+type Bag = struct
+  items: List[i32]
+end
+
+fn first[T](xs: []T) -> ?T
+  for x in xs do
+    return x
+  end
+  return none
+end
+
+fn f(bags: []Bag) -> ?Bag
+  first(bags)
+end

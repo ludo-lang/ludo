@@ -199,7 +199,8 @@ ch3 2.4     case        view-kept-past-the-call.ludo view-of-local-into-caller.l
 ch3 3.1.1   case        move-out-of-borrow.ludo persist-container-moved.ludo borrow-moved-inside-some.ludo receiver-moved-under-view.ludo
 ch3 3.1.2   case        moved-inside-some.ludo borrow-moved-inside-some.ludo scratch-list-inside-some.ludo one-list-returned-twice.ludo
 ch3 3.2     case        use-after-move.ludo use-after-struct-moved.ludo moved-inside-some.ludo one-list-returned-twice.ludo
-ch3 3.3     case        use-after-struct-moved.ludo
+ch3 3.3     case        use-after-struct-moved.ludo struct-with-list-for-type-parameter.ludo
+ch3 3.3.1   case        list-for-type-parameter.ludo struct-with-list-for-type-parameter.ludo
 ch3 5.3     case        literal-without-type.ludo
 ch3 5.5     case        list-from-bare-literal.ludo
 ch3 5.10.1  case        array-literal-too-short.ludo fill-arm-not-last.ludo

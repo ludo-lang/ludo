@@ -1,0 +1,11 @@
+-- rejects: ch3 §3.3.1
+-- `T` stands for a list, which `dup` would leave with two owners.
+-- expect: bootstrap:check-container-argument 10:3-10:9 List[i32]
+
+fn dup[T](x: T) -> T, T
+  return x, x
+end
+
+fn f(l: List[i32]) -> List[i32], List[i32]
+  dup(l)
+end

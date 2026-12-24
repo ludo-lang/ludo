@@ -16,12 +16,13 @@ happened in each case.
 
 ---
 
-**Absorbed here:** ADR-0042, ADR-0047, ADR-0048, ADR-0050, ADR-0052.
+**Absorbed here:** ADR-0042, ADR-0047, ADR-0048, ADR-0050, ADR-0052, ADR-0060.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
 without appearing here (ADR-0055 §4). ADR-0048, ADR-0050 and ADR-0052 landed
-after the chapter, as the repairs of its marked gaps.
+after the chapter, as the repairs of its marked gaps, and ADR-0060 as the
+repair of a hole §5.2 recorded.
 
 ## 0. Source check (#72, #73)
 
@@ -507,6 +508,20 @@ comment states the cost rather than hiding it behind an O(n) hand-rolled shift
 **The header no longer lists removal as unexercised**, which was the clause of
 this ticket's definition of done that a reader would have caught first.
 
+### ADR-0060 — A type parameter never stands for a container
+
+| Source clause | Landed |
+|---|---|
+| §1 A type argument of a generic function is never move-only; the error names the type and the field | §3.3.1, §18; pointed at from ch2 §5.4.1 |
+| §1 A container's element type is not under the rule | §3.3.1 |
+| §1 ch2 §5.2 and §5.3 stand | ch2 §5.4.1 |
+| §2 The costs; §3 the rejected rules; §4 the opt-in that may follow | Rationale. **Explicitly dropped**: no clause promises an opt-in |
+| §5 Zero #24 delta | Nothing to land |
+| §6 No stamp is owed; #15 is extended | [`SOURCES.md`](../../adr/SOURCES.md) |
+
+**The reference program is unchanged**: `first` and `best` copy a `T`, which is what
+the rule makes sound, and the program calls `first` over a struct that holds no container.
+
 ### #101 — Where the mutation mark sits on a sub-view
 
 | Source clause | Landed |
@@ -788,24 +803,11 @@ u8`); no clause says what `for x in xs` binds when an element is move-only
 representation, and so the natural alignment (§8.3.1), of `string`, `List`,
 `Handle` and an `extern` item is fixed nowhere.
 
-**Open, and unsound: a type parameter may stand for a move-only type, and a
-generic body is not checked for it** ([#129](https://github.com/ludo-lang/ludo/issues/129)).
-This program is accepted, and leaves two owners of one list:
-
-```ludo
-fn dup[T](x: T) -> T, T
-  return x, x
-end
-fn f(l: List[i32]) -> List[i32], List[i32]
-  dup(l)
-end
-```
-
-§3.3 infers move-only inside the signature radius and a signature cannot say it of
-`T`, so no repair in place decides it. Three rules would: a generic body treats
-every `T` as move-only, which refuses `first[T](xs: []T) -> ?T`; the signature
-carries a marker for a `T` that copies, which is grammar; or the body is checked
-again for each instance, which reverses ch2 §5.2. Each is a decision and needs an ADR.
+**Closed: a type parameter may stand for a move-only type**
+([#129](https://github.com/ludo-lang/ludo/issues/129), [#176](https://github.com/ludo-lang/ludo/issues/176)). A generic
+body is checked once and could copy a `T` that was a list, so `dup[T](x: T) -> T, T`
+left it with two owners. No repair in place decided it. ADR-0060 did: a type
+argument of a generic function is never move-only (§3.3.1).
 
 **Closed by ADR-0059: a function type had no mark**
 ([#177](https://github.com/ludo-lang/ludo/issues/177), found by

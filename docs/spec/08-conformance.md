@@ -1031,7 +1031,7 @@ a combination the row states:
 | Guarantee | Support | Rests on | Tested by |
 |---|---|---|---|
 | No null dereference | Structural | There is no null (ch2 §9.1) | — (no spelling to test) |
-| No use of a moved-from value, a dangling view, or an invalidated iterator; no forgotten close | Compiler-checked | ch3 §3.2, §7.1, §12.2, §15.3 | The suite's corpus (§10.1); no property (§5.19) |
+| No use of a moved-from value, a dangling view, or an invalidated iterator; no forgotten close | Compiler-checked | ch3 §3.2, §3.3.1, §7.1, §12.2, §15.3 | The suite's corpus (§10.1); no property (§5.19) |
 | `match` is exhaustive, has no unreachable arm, and adding a variant breaks a `match` that enumerated the old ones | Compiler-checked | ch2 §4.3, §4.5, §4.5.1 | The suite's corpus; no property (§5.19). **Known hole:** §13.5 |
 | An out-of-bounds index, integer overflow or divide-by-zero, or a failed `$.assert` or `$.panic`, is a fault | Runtime-checked | ch2 §8.3; ch3 §1.4; ch5 §6.1.1 | P4 (no path disables the check); P2 (the fault pauses) |
 | A stale handle reads as absence | Runtime-checked | The generational handle's check (ch3 §1.3, §10.2; ch5 §6.1.3) | No property; ch3 §10's normative text |
