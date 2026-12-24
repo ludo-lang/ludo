@@ -1,0 +1,14 @@
+-- rejects: ch2 §7.1.1
+-- `keep` takes the list away; `act` is lent a list that its caller still names.
+-- expect: bootstrap:check-mismatch 13:13-13:17 keep
+
+fn keep(xs: List[i32])
+end
+
+fn lend(xs: !List[i32], act: fn(!List[i32]))
+  act(xs!)
+end
+
+fn f(xs: !List[i32])
+  lend(xs!, keep)
+end

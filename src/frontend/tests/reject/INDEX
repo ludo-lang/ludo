@@ -139,11 +139,13 @@ ch2 5.5.1   case        ambiguous-member.ludo
 ch2 5.8     case        generic-as-value.ludo
 ch2 6.2     case        undeclared-satisfaction.ludo
 ch2 6.4     case        interface-as-type.ludo
-ch2 6.7.3   case        impl-lists-members.ludo impl-undischarged.ludo impl-wrong-signature.ludo
+ch2 6.7.3   case        impl-lists-members.ludo impl-undischarged.ludo impl-wrong-signature.ludo impl-mark-differs.ludo
 ch2 6.7.3.1 case        impl-arguments-omitted.ludo
 ch2 6.7.5   case        pub-impl.ludo
 ch2 6.7.6   case        orphan-impl.ludo impl-for-another-modules-type
 ch2 6.7.7   case        impl-for-fn-type.ludo
+ch2 7.1.1   case        marked-fn-value-unmarked.ludo marked-fn-as-unmarked.ludo unmarked-fn-as-marked.ludo
+ch2 7.1.1   case        generic-callback-mark-differs.ludo impl-mark-differs.ludo
 ch2 7.3     case        function-literal.ludo nested-fn.ludo
 ch2 7.5     case        function-value-as-method.ludo
 ch2 8.3     none        run-time faults, and the build modes they ignore
