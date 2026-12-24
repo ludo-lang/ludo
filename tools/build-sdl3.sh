@@ -4,8 +4,9 @@
 # CMake into a git-ignored prefix. `make sdl3` and CI both come through here, so
 # a development host and CI link the same library.
 #
-#   tools/build-sdl3.sh PREFIX       build into PREFIX; no-op if it is up to date
-#   tools/build-sdl3.sh --packages   print the Debian/Ubuntu packages it needs
+#   tools/build-sdl3.sh PREFIX           build into PREFIX; no-op if it is up to date
+#   tools/build-sdl3.sh PREFIX windows   the same for x86-64 Windows, compiled by zig
+#   tools/build-sdl3.sh --packages       print the Debian/Ubuntu packages it needs
 #
 # This file is the whole pin: the release, the checksum, the flags. The stamp in
 # PREFIX is this file's hash and so is CI's cache key, so any edit rebuilds.
@@ -30,30 +31,39 @@ libasound2-dev libpulse-dev"
 # probe for is therefore said out loud: on is required, and the rest is off.
 # OpenGL is off because the desktop renderer is SDL_GPU (ADR-0057 §3), which on
 # Linux is Vulkan, whose headers SDL vendors. Wayland desktops go through XWayland.
-FLAGS="
+COMMON_FLAGS="
 -DCMAKE_BUILD_TYPE=Release
 -DCMAKE_INSTALL_LIBDIR=lib
 -DSDL_SHARED=OFF -DSDL_STATIC=ON
 -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF -DSDL_INSTALL_DOCS=OFF
+-DSDL_VULKAN=ON -DSDL_GPU=ON -DSDL_OPENGL=OFF -DSDL_OPENGLES=OFF -DSDL_CAMERA=OFF
+"
+LINUX_FLAGS="
 -DSDL_X11=ON -DSDL_X11_XTEST=OFF
--DSDL_VULKAN=ON -DSDL_GPU=ON
 -DSDL_ALSA=ON -DSDL_PULSEAUDIO=ON
--DSDL_WAYLAND=OFF -DSDL_KMSDRM=OFF -DSDL_OPENGL=OFF -DSDL_OPENGLES=OFF
+-DSDL_WAYLAND=OFF -DSDL_KMSDRM=OFF
 -DSDL_PIPEWIRE=OFF -DSDL_JACK=OFF -DSDL_SNDIO=OFF -DSDL_OSS=OFF
 -DSDL_DBUS=OFF -DSDL_IBUS=OFF -DSDL_FRIBIDI=OFF -DSDL_LIBTHAI=OFF
--DSDL_LIBUDEV=OFF -DSDL_LIBURING=OFF -DSDL_HIDAPI_LIBUSB=OFF -DSDL_CAMERA=OFF
+-DSDL_LIBUDEV=OFF -DSDL_LIBURING=OFF -DSDL_HIDAPI_LIBUSB=OFF
+"
+# There SDL_GPU is Direct3D 12 or Vulkan, whichever the machine has.
+WINDOWS_FLAGS="
+-DSDL_DIRECTX=ON -DSDL_WASAPI=ON -DSDL_XINPUT=ON
 "
 # Read back from SDL's generated config, because a missing audio header is only
 # a warning to its CMake.
-REQUIRED="SDL_VIDEO_DRIVER_X11 SDL_VIDEO_VULKAN SDL_GPU_VULKAN SDL_AUDIO_DRIVER_ALSA
+LINUX_REQUIRED="SDL_VIDEO_DRIVER_X11 SDL_VIDEO_VULKAN SDL_GPU_VULKAN SDL_AUDIO_DRIVER_ALSA
 SDL_AUDIO_DRIVER_PULSEAUDIO"
+WINDOWS_REQUIRED="SDL_VIDEO_DRIVER_WINDOWS SDL_GPU_D3D12 SDL_GPU_VULKAN SDL_AUDIO_DRIVER_WASAPI
+SDL_JOYSTICK_XINPUT SDL_JOYSTICK_HIDAPI"
 
 die() {
     echo "build-sdl3: $*" >&2
     exit 1
 }
 
-[ $# -eq 1 ] || die "usage: tools/build-sdl3.sh PREFIX | --packages"
+[ $# -eq 1 ] || [ "$#:${2-}" = 2:windows ] ||
+    die "usage: tools/build-sdl3.sh PREFIX [windows] | --packages"
 if [ "$1" = --packages ]; then
     echo $PACKAGES
     exit 0
@@ -62,6 +72,11 @@ fi
 [ "$(uname -s)" = Linux ] || die "Linux is the only platform host so far (#150)"
 
 prefix=$1
+if [ $# -eq 2 ]; then
+    FLAGS="$COMMON_FLAGS $WINDOWS_FLAGS" REQUIRED=$WINDOWS_REQUIRED TOOLS="curl cmake zig"
+else
+    FLAGS="$COMMON_FLAGS $LINUX_FLAGS" REQUIRED=$LINUX_REQUIRED TOOLS="curl cmake pkg-config cc"
+fi
 stamp=$prefix/ludo-sdl3.stamp
 want=$(sha256sum <"$0" | cut -d' ' -f1)
 if [ -f "$prefix/lib/libSDL3.a" ] && [ "$(cat "$stamp" 2>/dev/null)" = "$want" ]; then
@@ -74,13 +89,14 @@ if [ -e "$prefix" ] && [ ! -f "$stamp" ]; then
     die "$prefix exists and is not an SDL this script built; not replacing it"
 fi
 
-for tool in curl cmake pkg-config cc; do
+for tool in $TOOLS; do
+    [ "$tool" != zig ] || command -v zig >/dev/null || die "zig not found: https://ziglang.org/download"
     command -v "$tool" >/dev/null || die "$tool not found; on Debian/Ubuntu:
   sudo apt-get install -y $(echo $PACKAGES)"
 done
 
-# SDL is built by the host's cc whatever CC this repository is being built with,
-# and make's own flags are not SDL's.
+# SDL for Linux is built by the host's cc whatever CC this repository is being
+# built with, and make's own flags are not SDL's.
 unset CC CXX CFLAGS CXXFLAGS CPPFLAGS LDFLAGS MAKEFLAGS MFLAGS MAKELEVEL
 
 mkdir -p "$(dirname "$prefix")"
@@ -101,6 +117,19 @@ Nothing was unpacked."
 
 mkdir "$work/src"
 tar -xzf "$work/sdl3.tar.gz" -C "$work/src" --strip-components=1
+
+if [ $# -eq 2 ]; then
+    # CMake wants each tool to be one program.
+    mkdir "$work/zig"
+    for tool in cc c++ ar ranlib rc; do
+        case $tool in cc | c++) target="-target x86_64-windows-gnu" ;; *) target= ;; esac
+        printf '#!/bin/sh\nexec zig %s %s "$@"\n' "$tool" "$target" >"$work/zig/$tool"
+        chmod +x "$work/zig/$tool"
+    done
+    FLAGS="$FLAGS -DCMAKE_SYSTEM_NAME=Windows -DCMAKE_SYSTEM_PROCESSOR=x86_64
+-DCMAKE_C_COMPILER=$work/zig/cc -DCMAKE_CXX_COMPILER=$work/zig/c++ -DCMAKE_AR=$work/zig/ar
+-DCMAKE_RANLIB=$work/zig/ranlib -DCMAKE_RC_COMPILER=$work/zig/rc"
+fi
 
 echo "SDL $VERSION: configuring"
 # shellcheck disable=SC2086 # FLAGS is a list

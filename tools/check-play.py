@@ -3,8 +3,8 @@
 
 The host's own tests call it through its vtable; this is the CLI over it: the loop and
 its rate, the exit status, what goes to stdout and what to stderr, and the files a run
-leaves. `make platform-check` passes the binary it built. Needs an X server and a Vulkan
-driver, as that target does.
+leaves. `make platform-check` passes the binary it built. On Linux it needs an X server
+and a Vulkan driver, as that target does. CI also runs it on Windows, over ludo.exe.
 
 WHAT THIS CANNOT CHECK
 
@@ -13,8 +13,10 @@ is held from one side only: a shared machine can be slow, and never fast.
 """
 
 import json
+import ntpath
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -22,6 +24,7 @@ import time
 
 ROOT = Path(__file__).resolve().parent.parent
 REFERENCE = ROOT / "docs/spec/reference/reference.ludo"
+WINDOWS = os.name == "nt"
 FRAME = "frame(screen: !Target, scratch: !Scratch)\n"
 
 failures = 0
@@ -38,26 +41,43 @@ class Runner:
     def __init__(self, ludo, directory):
         self.ludo = str(Path(ludo).resolve())
         self.directory = Path(directory)
-        self.data = self.directory / "data"
         # SDL's silent device: without a card, ALSA itself writes to stderr.
-        self.environment = dict(os.environ, XDG_DATA_HOME=str(self.data), SDL_AUDIO_DRIVER="dummy")
+        self.environment = dict(os.environ, SDL_AUDIO_DRIVER="dummy")
+        self.made = []
+        if WINDOWS:  # the folder is the system's to name, and no variable moves it
+            self.data = Path(os.environ["APPDATA"])
+        else:
+            self.data = self.directory / "data"
+            self.environment["XDG_DATA_HOME"] = str(self.data)
 
     def run(self, path, *options, display=True):
         environment = dict(self.environment)
         if not display:
             environment.pop("DISPLAY", None)
-        return subprocess.run([self.ludo, *options, str(path)], capture_output=True, text=True,
-                              env=environment, timeout=120)
+        return subprocess.run([self.ludo, *options, str(path)], capture_output=True,
+                              encoding="utf-8", env=environment, timeout=120)
 
     def program(self, name, source):
         path = self.directory / f"{name}.ludo"
-        path.write_text(source)
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(source, encoding="utf-8")
+        self.made.append(path)
         return path
 
-    def files(self, stem):
-        """The one directory this program was given, or None."""
-        found = list(self.data.glob(f"ludo/{stem}-*"))
-        return found[0] if len(found) == 1 else None
+    def files(self, path):
+        """The directory this program is given, or None if it was not."""
+        code = 14695981039346656037
+        for byte in path.as_posix().encode():
+            code = (code ^ byte) * 1099511628211 % 2**64
+        found = self.data / "ludo" / f"{path.stem}-{code:016x}"
+        return found if found.is_dir() else None
+
+    def clean_up(self):
+        """What is not in our own directory: on Windows, what the programs kept."""
+        for path in self.made:
+            kept = self.files(path)
+            if kept is not None:
+                shutil.rmtree(kept)
 
 
 def messages(result):
@@ -81,7 +101,7 @@ def the_reference_program_plays(r):
     check([line for line in result.stdout.splitlines() if line.startswith("elapsed")]
           == ["elapsed: 1.0 (7 chars, 0 live)", "elapsed: 2.0 (7 chars, 0 live)"],
           "it printed something else", result.stdout)
-    files = r.files("reference")
+    files = r.files(REFERENCE)
     check(files is not None and (files / "save1.slot").is_file() and (files / "window").is_file(),
           "its save or its window was not kept")
 
@@ -91,7 +111,7 @@ def a_program_with_no_frame_needs_no_display(r):
     result = r.run(path, display=False)
     check((result.returncode, result.stdout, result.stderr) == (0, "hello\n", ""),
           "hello did not run", result.stderr)
-    check(r.files("hello") is None, "a program that keeps nothing was given a directory")
+    check(r.files(path) is None, "a program that keeps nothing was given a directory")
 
 
 def a_fault_is_reported_and_keeps_the_save(r):
@@ -109,7 +129,7 @@ def a_fault_is_reported_and_keeps_the_save(r):
               and [call["callee"] for call in fault["calls"]] == ["pick"]
               and fault["persists"] == [{"name": "turns", "type": "usize"}],
               "the report is wrong", result.stderr)
-    files = r.files("fault")
+    files = r.files(path)
     check(files is not None and (files / "save.slot").read_text() == "kept",
           "the fault lost the save")
 
@@ -120,7 +140,7 @@ def a_missing_asset_says_where_it_looked(r):
     got = messages(result)
     check(result.returncode == 1 and len(got) == 1
           and got[0]["fault"]["kind"] == "asset-resolution-failure"
-          and got[0]["fault"]["path"] == str(r.directory / "art/rock.png")
+          and got[0]["fault"]["path"] == (r.directory / "art/rock.png").as_posix()
           and got[0]["fault"]["frame"] == 0, "the missing asset", result.stderr)
 
 
@@ -145,7 +165,7 @@ def a_failed_save_is_a_warning_and_the_game_goes_on(r):
     path = r.program("full", "extern storage first\nextern storage save\n" + FRAME +
                      '  $.storage.write(save, "x") rescue return\n  $.print("turn")\nend\n')
     result = r.run(path, "--frames", "1")
-    files = r.files("full")
+    files = r.files(path)
     check(result.returncode == 0 and files is not None, "it did not run", result.stderr)
     if files is None:
         return
@@ -156,6 +176,42 @@ def a_failed_save_is_a_warning_and_the_game_goes_on(r):
     check(result.returncode == 0 and result.stdout == "turn\n" * 5 and len(got) == 1
           and got[0]["producer"] == "run" and got[0]["severity"] == "warning"
           and got[0]["entity"] == "save", "the failed save", result.stdout + result.stderr)
+
+
+def a_folder_may_have_any_name(r):
+    path = r.program("però/main", 'extern image rock = "missing.png"\n' + FRAME + "end\n")
+    result = r.run(path, "--frames", "5")
+    got = messages(result)
+    check(len(got) == 1 and got[0]["fault"]["path"]
+          == (r.directory / "però/missing.png").as_posix(), "the folder's name", result.stderr)
+    check(r.files(path) is not None, "the folder's name is not in the path its files go by")
+
+
+def printing_is_not_held_back(r):
+    path = r.program("slow", '$.print("first")\n' + FRAME + "end\n")
+    running = subprocess.Popen([r.ludo, "--frames", "120", str(path)], stdout=subprocess.PIPE,
+                               stderr=subprocess.DEVNULL, env=r.environment)
+    line = running.stdout.readline()
+    check(line.strip() == b"first" and running.poll() is None, "$.print waited for the end")
+    running.stdout.close()
+    running.wait(timeout=120)
+
+
+def windows_paths_are_one_file(r):
+    """`\\`, `/` and a relative path name one program, with one place for its files."""
+    folder = REFERENCE.parent
+    drive = str(REFERENCE)
+    for shown, cwd in ((drive, None), (drive.replace("\\", "/"), None),
+                       (ntpath.join(".", REFERENCE.name), folder),
+                       (ntpath.join("..", folder.name, REFERENCE.name), folder)):
+        result = subprocess.run([r.ludo, "--frames", "2", shown], capture_output=True, cwd=cwd,
+                                encoding="utf-8", env=r.environment, timeout=120)
+        check(result.returncode == 0 and result.stderr == "", f"{shown} did not run",
+              result.stderr)
+    beside = r.program("other/again", "extern storage save\n" + FRAME + "end\n")
+    for shown, cwd in ((str(beside), r.directory), ("other\\again.ludo", r.directory)):
+        subprocess.run([r.ludo, "--frames", "2", shown], cwd=cwd, env=r.environment, timeout=120)
+    check(len(list(r.data.glob("ludo/again-*"))) == 1, "one program has two places for its files")
 
 
 def main():
@@ -170,6 +226,11 @@ def main():
         a_missing_asset_says_where_it_looked(r)
         what_the_host_cannot_draw_stops_the_run(r)
         a_failed_save_is_a_warning_and_the_game_goes_on(r)
+        a_folder_may_have_any_name(r)
+        printing_is_not_held_back(r)
+        if WINDOWS:
+            windows_paths_are_one_file(r)
+        r.clean_up()
     if failures != 0:
         print(f"check-play: {failures} check(s) failed", file=sys.stderr)
         return 1
