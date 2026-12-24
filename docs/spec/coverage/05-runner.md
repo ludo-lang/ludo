@@ -178,7 +178,7 @@ here because the target is a *sentence about the corpus* rather than a rule.
 | §2 the faulting frame is abandoned; the entry is called again from the top; the two rejected resume points | §6.2.1, §6.2.2 |
 | §2 the between-frames boundary is reused, not invented | §5.4, §7.3 |
 | §3 every runtime-detected bug is pausable and nothing else is; the line is detection, not severity | §6.2.4 |
-| §3 a corrupted arena is not a fault at all; the guarantee is void under `unsafe` | §6.2.5 |
+| §3 a corrupted arena is not a fault at all; the guarantee is void under `unsafe` | §6.2.5 — scoped to `unsafe` in the program's own modules at §6.2.5.1 and §6.2.5.2 ([#163](https://github.com/ludo-lang/ludo/issues/163)) |
 | §4 fault semantics are identical in dev and release | §6.3.1 |
 | §4 dev keeps the process alive; release exits non-zero | §6.3.2, §6.3.3 — the release half **restated by ADR-0041 §3** as abnormal termination by the host's convention |
 | §5 `persist` is trusted as-is; no rollback; no marking it suspect | §6.2.3 |
@@ -507,6 +507,7 @@ rather than by reading.
 | [#147](https://github.com/ludo-lang/ludo/issues/147) | §2.6 lets a frame entry read top-level bindings and §4.2.3 has a library take state as a parameter; no clause said whether a function of the entry file may name a `persist` or a top-level binding | §4.2.5 |
 | [#147](https://github.com/ludo-lang/ludo/issues/147) | §9.3 gives `set_canvas` a token and §9.4 a site; the window opens before top level runs, and no clause said a computed style or a conditional call cannot reach it | §9.3.1 |
 | [#148](https://github.com/ludo-lang/ludo/issues/148) | §2.6 lets the frame read top-level bindings and no clause said what a mark in one frame does to a view the next one reads | §2.6.1 |
+| [#163](https://github.com/ludo-lang/ludo/issues/163) | §6.2.5 voided the section's guarantees *for a program using `unsafe`*, and no clause said whether that reached a library's encapsulated `unsafe` (ch3 §9.4, §16.4) | §6.2.5, §6.2.5.1, §6.2.5.2; ch8 §11.2, §13.3, §13.4, §13.5 |
 
 Each row authors a rule over existing forms, or says which of two readings the
 clauses already have. None reverses a clause or moves a budget, so they are

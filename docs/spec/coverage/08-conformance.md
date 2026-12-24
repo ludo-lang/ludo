@@ -376,7 +376,7 @@ form; only the numbering was missing, exactly as with P13.
 | Gap | Where | Ticket |
 |---|---|---|
 | ~~The `$.` root is enumerated nowhere, so ch8 §9.3's mandated count is a floor rather than a total~~ **Closed.** The root is enumerated at ch6 §12; §9.3.1 published a total of 31 (`+18`; 32 since [#147](https://github.com/ludo-lang/ludo/issues/147)), §9.3.2 re-cuts the LÖVE2D comparison on facade areas (5 v 21), §9.3.4 and §11.1 are restated, and ch6 §0.7.1, §3.2, §3.7, §11.3 and §12 carry the repair | ch8 §11.1, §9.3.1, §9.3.2, §9.3.4; ch6 §12 | [#119](https://github.com/ludo-lang/ludo/issues/119) — **closed** |
-| Chapter 5 §6.2.5 voids the fault guarantees *for a program using `unsafe`*, while ch3 §9.4 and §16.4 let a library encapsulate `unsafe` and keep its callers' guarantees. The scope of *using* is unstated | ch8 §11.2, §13.3 (double-free row), §13.4 entry 4; ch5 §6.2.5; ch3 §9.4 | [#163](https://github.com/ludo-lang/ludo/issues/163) — open |
+| ~~Chapter 5 §6.2.5 voids the fault guarantees *for a program using `unsafe`*, while ch3 §9.4 and §16.4 let a library encapsulate `unsafe` and keep its callers' guarantees. The scope of *using* is unstated~~ **Closed.** Only `unsafe` in the program's own modules voids them; a library's is a trusted component | ch8 §11.2, §13.3 (double-free row), §13.4 entry 4, §13.5; ch5 §6.2.5–§6.2.5.2 | [#163](https://github.com/ludo-lang/ludo/issues/163) — **closed** |
 
 **This is the second *inherited* marked gap, and the two differ in an
 instructive way.** Chapter 7 §9.1's gap was inherited too — open since ADR-0023
@@ -390,7 +390,7 @@ same in both cases — a chapter obliged to apply a rule finds what the rule nee
 
 **The third gap, §11.2, is found by application, not induced.** §13 had to
 name the support of chapter 3 §17's double-free row. That made it apply chapter
-5 §6.2.5 and chapter 3 §9.4 to the same program, and the two disagree. Both
+5 §6.2.5 and chapter 3 §9.4 to the same program, and the two disagreed. Both
 clauses predate §13, and §13 repairs no ticket, so this is the ADR-0044 §5
 mechanism working rather than a repair opening a hole.
 
@@ -477,13 +477,14 @@ line is unchanged.**
 | `match` exhaustiveness and unreachable arms | ch2 §4.3, §4.5, §4.5.1; hole narrowed by §4.5.3, [#162](https://github.com/ludo-lang/ludo/issues/162); property declined at ch8 §5.19 |
 | The bug class faults | ch2 §8.3; ch3 §1.4; ch5 §6.1.1 |
 | Stale handle | ch3 §1.3, §10.2; ch5 §6.1.3 |
-| Double free | ch3 §9.4, §16.4; gap ch8 §11.2 |
+| Double free | ch3 §9.4, §16.4; ch5 §6.2.5.2 |
 | Float evaluation | ch8 §7.3, P8 |
 | Memory leaks | ch3 §1.5, §1.8, §9.13 |
 | Inside `unsafe` | ch3 §16.3; ch5 §6.2.5 |
 | The C side of `extern fn` | ch1 §5.14; ch8 §3.9; ch4 §16 |
 | A backend | ch4 §10.1, §10.4; ch6 §10 (ADR-0006 R1–R8); ch8 §3.4, §3.5 |
 | §13.4 entry 1 | ch8 §12 |
+| §13.4 entry 4 | ch3 §16.3, §16.4; ch5 §6.2.5–§6.2.5.2 |
 | §13.6 (no checker) | ADR-0051 §6; ADR-0044 §5 |
 
 **Dropped on purpose.** The experience properties P1, P8 and P10 were drafted as
@@ -505,5 +506,6 @@ P17, and no ADR is needed because nothing is minted or reversed.
 | Ticket | Hole | Repair |
 |---|---|---|
 | [#147](https://github.com/ludo-lang/ludo/issues/147) | §9.3.1 counted the root without `$.print` | §9.3.1, §9.3.1.2, §9.3.2, §9.3.2.1, §9.3.3 |
+| [#163](https://github.com/ludo-lang/ludo/issues/163) | §11.2 marked the scope of *a program using `unsafe`* as open, so §13 could not state the double-free row as trust | §11.2 closed; §13.3, §13.4 entry 4; §13.5's second entry removed; ch5 §6.2.5–§6.2.5.2 |
 
-The rule it follows is chapter 6 §12.6; coverage/06 §19 has the reason.
+The rule #147's row follows is chapter 6 §12.6; coverage/06 §19 has the reason.
