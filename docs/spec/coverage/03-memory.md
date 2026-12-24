@@ -497,6 +497,10 @@ they answer different questions:
 (§11.13.2). The culls read `rocks[i].radius`; no `hp` field was added, because
 the clause under test is the loop direction and not the predicate.
 
+[#182](https://github.com/ludo-lang/ludo/issues/182) gave each shape a use in the play loop:
+`despawn` spends a shot, `compact` drops the rocks that drifted off the canvas, and `cull`
+drops the ones that were hit.
+
 **The leak is capped and the cap is annotated.** `trail` pushed two points every
 60 ticks forever — an unbounded growth in the spec's own exemplar.
 `trail!.truncate(64)` bounds it and keeps the **oldest** 64 points, the wrong
@@ -769,7 +773,7 @@ Three things the repair fixed that the ticket did not ask for:
    quietly make pools uniterable while answering a question about `!`.
 
 **5.2 Holes [#145](https://github.com/ludo-lang/ludo/issues/145) found by
-implementing the band** (reference.ludo lines 281-467). Each is repaired in
+implementing the band** (reference.ludo, `Bounds` to `extremes`). Each is repaired in
 place. None reverses a clause or moves a budget, so none has an ADR (ADR-0044
 §6).
 

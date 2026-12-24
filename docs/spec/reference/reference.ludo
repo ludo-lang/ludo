@@ -61,8 +61,12 @@
 -- Everything it adds is a name under `$.`: the blessed math set replaces the
 -- hand-rolled `Vec2`, `$.graphics` draws against the `Target` the runner hands
 -- the frame entry, `$.input` is read as an ambient per-frame constant,
--- `$.audio` plays one voice, `$.video` reports a preference the program does
--- not own, and `$.storage` writes a slot declared like an asset.
+-- `$.audio` plays one voice and stops it, `$.video` reports a preference the
+-- program does not own, and `$.storage` writes a slot declared like an asset.
+--
+-- It is also a program a person can **play** (#182): the stick steers a ship,
+-- button `one` shoots, a rock that is shot scores and sounds, and a rock that
+-- reaches the ship clears the rocks and the score.
 use "vec-utils"
 
 -- A path reference names one file, extension written, relative to this file's
@@ -71,6 +75,15 @@ use "vec-utils"
 use "./hud.ludo"
 
 const MAX_ROCKS: usize = 64
+
+-- The play loop's numbers. A rock and the ship move by pixels a frame; a shot
+-- moves by pixels a second, because `integrate` takes a `dt` and `advance`
+-- does not.
+const SHIP_RADIUS: f32 = 16.0
+const SHIP_SPEED:  f32 = 6.0
+const SHOT_SPEED:  f32 = 600.0
+const TONE_FRAMES:  u64 = 6
+const FLASH_FRAMES: u64 = 20
 
 -- A storage slot is declared, never opened: `extern` is reused and `storage`
 -- occupies the kind-noun slot, so the core grammar gains nothing and there is
@@ -390,7 +403,7 @@ end
 -- here -- the two columns and the count are the whole data structure.
 --
 -- The shape is `swap_remove`'s and so is the consequence: this reorders, and an
--- index held across the call names a different rock afterwards (ch3 §11.13.7).
+-- index held across the call names a different shot afterwards (ch3 §11.13.7).
 -- The difference is that a `List` names the cost in the method name, while an
 -- SoA pool names it in the code the program wrote itself.
 pub fn despawn(f: !Field, i: usize)
@@ -467,6 +480,101 @@ pub fn extremes(f: Field) -> $.vec2, $.vec2
   return b.lo, b.hi
 end
 
+-- ---------------------------------------------------------------------------
+-- The play loop: a ship to steer, rocks to dodge, and shots to spend on them.
+-- The rocks are the `List` and the shots are the `Field` pool, so each kind of
+-- removal above has a reason to be here.
+-- ---------------------------------------------------------------------------
+
+pub fn clamp(v: f32, lo: f32, hi: f32) -> f32
+  return lo if v < lo
+  return hi if v > hi
+  v
+end
+
+-- The canvas is Y-down (ch6 §4.1.1), and `move` is read the same way. The whole
+-- ship stays on it.
+pub fn steer(ship: $.vec2, move: $.vec2) -> $.vec2
+  to   := ship + move * SHIP_SPEED
+  edge := $.graphics.canvas_size
+  $.vec2(clamp(to.x, SHIP_RADIUS, edge.x - SHIP_RADIUS),
+         clamp(to.y, SHIP_RADIUS, edge.y - SHIP_RADIUS))
+end
+
+-- The `n`th rock, just past the right edge. The root has no random call (ch6
+-- §12), so its row, its speed and its size are arithmetic on `n`: 211 shares no
+-- factor with 656, so 656 rocks pass before a row repeats.
+pub fn nth_rock(n: u64) -> Rock
+  radius: f32 = 16.0
+  radius = 32.0 if n % 4 == 3
+  row   := (n * 211 % 656 + 32) as f32
+  speed := (n % 3 + 2) as f32
+  {
+    pos    = $.vec2($.graphics.canvas_size.x + radius, row),
+    vel    = $.vec2(-speed, 0.0),
+    radius = radius,
+  }
+end
+
+-- One turn of drift. A rock wholly past the left edge is marked dead by its
+-- radius, which is what `cull` and `compact` look for: the loop holds the lend
+-- on `rocks`, so it may write an element and may not remove one (ch3 §12.2).
+pub fn drift(rocks: !List[Rock])
+  for r in rocks! do
+    advance(r!)
+    r!.radius = 0.0 if r.pos.x < -r.radius
+  end
+end
+
+-- A shot off the right edge is spent. Descending, because `despawn` is the
+-- swap-down and moves the last shot into the hole.
+pub fn spend(shots: !Field)
+  for i in shots.live>..0 do
+    despawn(shots!, i) if shots.pos[i].x > $.graphics.canvas_size.x
+  end
+end
+
+-- Every shot against every rock, and how many hit. A shot is a `Rock` as far as
+-- `overlaps` is concerned, and the default radius is its size. The rock it hits
+-- is marked dead and the shot is gone, so neither counts twice.
+pub fn strike(rocks: !List[Rock], shots: !Field) -> usize
+  hits: usize = 0
+  for i in shots.live>..0 do
+    shot: Rock = { pos = shots.pos[i], vel = shots.vel[i] }
+    for r in rocks! do
+      if r.radius > 0.0 and overlaps(r, shot) then
+        r!.radius = 0.0
+        hits += 1
+        despawn(shots!, i)
+        break
+      end
+    end
+  end
+  hits
+end
+
+pub fn crashed(ship: $.vec2, rocks: []Rock) -> bool
+  body: Rock = { pos = ship, vel = $.vec2(0.0, 0.0), radius = SHIP_RADIUS }
+  for r in rocks do
+    return true if overlaps(r, body)
+  end
+  false
+end
+
+-- `stop` ramps the voice out over one frame, and its handle is gone at once
+-- (ch6 §5.3.5, §5.3.6), so the program forgets it here too. A one-shot
+-- oscillator with no decay holds its note until this call.
+pub fn hush(tone: !?$.audio.Voice)
+  match tone do
+    some(voice) then
+      $.audio.stop(voice)
+    end
+    none then
+    end
+  end
+  tone! = none
+end
+
 -- Top level runs once, in the entry file only (#26). This is that file.
 
 $.print("reference program")
@@ -510,7 +618,10 @@ persist trail: !List[$.vec2] = List.from(heap, { $.vec2(0.0, 0.0) })
 -- The list the culls operate on. It is seeded rather than sized: there is no
 -- `List.with_capacity`, because `reserve` is already the one sizing spelling
 -- and a second would be a second way to say one thing (ch3 §11.13.8, §11.7).
-persist rocks: !List[Rock] = List.from(heap, { { pos = $.vec2(0.0, 0.0), vel = $.vec2(0.0, 0.0) } })
+-- The seed is the first rock, on the ship's own row.
+persist rocks: !List[Rock] = List.from(heap, {
+  { pos = $.vec2(1296.0, 360.0), vel = $.vec2(-2.0, 0.0), radius = 16.0 },
+})
 
 -- The per-frame scratch list, and the dominant real use of `truncate` (ch3
 -- §11.13.5). It is `persist` so the *buffer* outlives the frame while its
@@ -521,6 +632,15 @@ persist rocks: !List[Rock] = List.from(heap, { { pos = $.vec2(0.0, 0.0), vel = $
 -- shape that does neither, and it is why `truncate` returns `()` and keeps the
 -- buffer rather than handing back the dropped tail.
 persist marks: !List[$.vec2] = List.from(heap, { $.vec2(0.0, 0.0) })
+
+-- What the play loop keeps between frames: where the ship is, the score, the
+-- tone that is sounding, and the ticks at which it and the hit flash end. A
+-- `Voice` is a handle, plain data like any other, so it may persist (ch3 §10.3).
+persist ship:  !$.vec2 = $.vec2(160.0, 360.0)
+persist score: !usize = 0
+persist tone:  !?$.audio.Voice = none
+persist tone_ends:  !u64 = 0
+persist flash_ends: !u64 = 0
 
 frame(screen: !Target, scratch: !Scratch)
   tick! += 1
@@ -538,124 +658,72 @@ frame(screen: !Target, scratch: !Scratch)
   marks!.push(lo) rescue return
   marks!.push(hi) rescue return
 
-  -- Removal on the pool and on a `List`, side by side, so the contrast is
-  -- visible rather than asserted. The pool despawns by hand against `live`; the
-  -- list culls through the mandated call. Both reorder, and only one says so in
-  -- its name.
-  despawn(field!, 0) if field.live > 0
-  cull(rocks!)
-  compact(rocks!)
-
-  return unless tick % 60 == 0       -- statement modifier over a bool condition
-
-  n := spawn(field!, $.vec2(8.0, 8.0))
-
-  -- The spawn's grid cell, in the integer vector set (ch6 §12.3). Asserted
-  -- rather than drawn: this program has no grid, and the line exists because
-  -- `$.ivec2` had no spelling until #119 and nothing exercised it.
-  $.assert(cell_of($.vec2(8.0, 8.0), 4.0).x == 2, "cell index truncates toward zero")
-
-  -- `reserve` is additional and idempotent -- room for 2 *beyond* `len` -- and
-  -- exists for timing, not failure: a program that must not allocate mid-frame
-  -- pre-sizes (ch3 §11.7). It allocates, so it is fallible like every other
-  -- allocating call (ch3 §11.6). There is no `capacity()` to interrogate
-  -- afterwards; having reserved is the answer (ch3 §11.8).
-  trail!.reserve(2) rescue return
-
-  -- `push` is argument-free because the `List` captured its allocator, and
-  -- fallible because it may grow. The `rescue` is the ceremony ch3 §11.1 names,
-  -- and it declares nothing on `frame`: propagation is local (ch3 §11.11).
-  trail!.push(lo) rescue return
-  trail!.push(hi) rescue return
-
-  -- **The bound, and the honest note about which end it keeps.** Before this
-  -- line the program pushed two points every 60 ticks forever: a live leak in
-  -- the spec's own reference program, growing without limit for as long as it
-  -- runs.
-  --
-  -- `truncate(64)` bounds it, and keeps the **oldest** 64 points -- the wrong
-  -- end for a trail, which wants the most recent. This is not an oversight to
-  -- be worked around here: the mandated container set has **no front-drop and
-  -- no FIFO**, and the ring buffer that would answer it is blessed but
-  -- unmandated, so a portable program cannot rely on it (ch3 §11.13.9,
-  -- issue #108). A hand-rolled shift-down would cost O(n) every frame to
-  -- simulate a container the set deliberately does not mandate.
-  --
-  -- The program therefore takes the bound and states the cost, which is what
-  -- the spec's own exemplar owes a reader who is about to hit this.
-  trail!.truncate(64)
-
-  -- Mutable iteration. The mark is *postfix on the loop subject* -- `trail!`,
-  -- never `!trail` -- because the subject is an ordinary expression and the
-  -- mark rides the root binding there as it does everywhere else (ch1 §7.10,
-  -- ch3 §12.2). Prefix `!` is type position only, which is why the declaration
-  -- above reads `persist trail: !List[$.vec2]` and this line does not.
-  --
-  -- The mark fires *once*, at loop entry: the subject is evaluated once, so the
-  -- kill is a single event and the loop does not invalidate `p` on the next
-  -- turn. `p` is a writable view of the element, so `p!.y` is the same shape as
-  -- `advance`'s `r!.pos` one function scope up.
-  --
-  -- Nothing here pushes, removes or truncates: the lend is exclusive for the
-  -- loop's duration, and structural mutation inside it is a compile error
-  -- rather than a documented invalidation hazard (ch3 §12.2).
-  for p in trail! do
-    p!.y = p.y + 1.0
-  end
-
-  -- `string` is the type of a literal and of nothing else; it widens one way
-  -- to `[]u8` at parameter position (ch2 §17.1, §17.2).
-  label: string = "elapsed"
-
-  -- `chars()` decodes UTF-8 and yields `char`; `bytes()` does not exist
-  -- (ch2 §17.7, §2.6).
-  glyphs: usize = 0
-  for c in label.chars() do
-    _ = c
-    glyphs += 1
-  end
-
-  -- A cast is the only numeric conversion (ch2 §2.8). What this one yields for
-  -- a lossy or out-of-range value is undecided — spec ch2 §20, issue #98.
-  secs := (tick / 60) as f32
-
-  -- `format` writes into a buffer the caller owns and returns a view of what it
-  -- wrote; the format string is a literal the compiler checks (ch2 §17.5).
-  buf: ![32]u8 = { [_] = 0 }
-  line := format(buf!, "{}: {} ({} chars, {} live)", label, secs, glyphs, n)
-  $.print(line)
-
-  -- The two reference forms, one line apart. `vec_utils` is the name the
-  -- library claims for itself -- this file cannot rename or alias it (ch4
-  -- §2.3, §2.4) -- and `hud` is this file's own module, bound from the stem of
-  -- the path that named it (ch4 §3.4).
-  --
-  -- `vec_utils.EPSILON` is a library constant, and reaching it runs nothing:
-  -- an imported module's top level is declarations only (ch4 §13.1, §13.3).
-  --
-  -- What this file may *not* write is `scale.halve(...)`. `vec_utils` reaches
-  -- its own second file by path; that does not make the name visible here, and
-  -- there is no `use` that would help -- non-transitivity is not a resolution
-  -- question (ch4 §4.2, §4.3).
-  reach := hud.squared(lo.x, lo.y) + vec_utils.EPSILON
-  edge: ![32]u8 = { [_] = 0 }
-  $.print(format(edge!, "reach {} banner {}", reach, hud.banner_radius(reach)))
-
-  -- ---------------------------------------------------------------------
-  -- Chapter 6: the standard library.
-  -- ---------------------------------------------------------------------
-
   -- Input is an ambient *constant*, not ambient state: the runner latches it
   -- once before this entry runs, so two calls in one frame cannot disagree
   -- (ch6 §6.8.1, §6.8.2). Nothing here names a key: `direction` unions the
   -- d-pad, the stick and the bound keys, and its magnitude is already dead-zoned
   -- and rescaled (ch6 §6.3.4, §6.3.5).
-  move := $.input.direction()
-  if $.input.button_pressed($.input.Button.one) then
-    -- `one` is the physically-south button on every pad, by the ordinal table
-    -- and not by a per-platform remap (ch6 §6.2.3, §6.2.4).
-    _ = spawn(field!, move * 16.0)
+  ship! = steer(ship, $.input.direction())
+
+  -- `one` is the physically-south button on every pad, by the ordinal table
+  -- and not by a per-platform remap (ch6 §6.2.3, §6.2.4). `spawn` panics on a
+  -- full field, so a press that finds one is ignored here.
+  if $.input.button_pressed($.input.Button.one) and field.live < MAX_ROCKS then
+    n := spawn(field!, ship + $.vec2(SHIP_RADIUS, 0.0))
+    field!.vel[n - 1] = $.vec2(SHOT_SPEED, 0.0)
   end
+
+  -- Removal on the pool and on a `List`, side by side, so the contrast is
+  -- visible rather than asserted. The pool despawns by hand against `live`; the
+  -- list culls through the mandated call. Both reorder, and only one says so in
+  -- its name. Rocks that left the canvas go in order; rocks that were hit do not
+  -- need to.
+  drift(rocks!)
+  compact(rocks!)
+  spend(field!)
+  hits := strike(rocks!, field!)
+  cull(rocks!)
+
+  -- A hit scores and sounds. A second hit inside the first one's tone stops it
+  -- before the handle is written over, or nothing could ever stop it again.
+  if hits > 0 then
+    score! += hits
+    hush(tone!)
+
+    -- One voice, one call. `play` returns a handle and never absence: there is
+    -- no voice cap to be exhausted (ch6 §5.1.3, §5.2.3). No abbreviation appears
+    -- in any field name (ch6 §1.1.4).
+    voice := $.audio.play({
+      waveform  = $.audio.Waveform.square,
+      frequency = 440.0,
+      amplitude = 0.4,
+      pan       = 0.0,
+    })
+
+    -- `set` is one call with a patch whose absent fields mean unchanged; there
+    -- are no per-parameter setters (ch6 §5.2.5). The change ramps linearly over
+    -- one frame, in Hz and not in cents (ch6 §5.3.1, §5.3.2).
+    $.audio.set(voice, { frequency = 660.0 })
+    tone! = voice
+    tone_ends! = tick + TONE_FRAMES
+  end
+  hush(tone!) unless tick < tone_ends
+
+  -- A hit on the ship starts the round again.
+  if crashed(ship, rocks) then
+    rocks!.truncate(0)
+    score! = 0
+    flash_ends! = tick + FLASH_FRAMES
+  end
+
+  -- Two rocks a second.
+  if tick % 30 == 0 then
+    rocks!.push(nth_rock(tick / 30)) rescue return
+  end
+
+  -- ---------------------------------------------------------------------
+  -- Chapter 6: the standard library.
+  -- ---------------------------------------------------------------------
 
   -- The target is a parameter, never fetched: there is no `$.graphics.screen()`
   -- (ch6 §4.2.6). UFCS gives the short spelling and is the same function as the
@@ -675,112 +743,209 @@ frame(screen: !Target, scratch: !Scratch)
   -- Every descriptor carries `paint`, not `color`: `Color` is a `Paint` variant
   -- and is no longer a field type anywhere (ch6 §4.3.7). `blend` is per-call and
   -- defaults to `alpha` (ch6 §4.5.3, §4.5.4).
+  --
+  -- A shape is placed by its top-left corner (ch6 §4.6.6) and a shot by its
+  -- centre, so the corner is half a size back.
   for p in positions(field) do
     screen!.fill_ellipse({
-      position = p,
+      position = p - $.vec2(4.0, 4.0),
       size     = $.vec2(8.0, 8.0),
       paint    = $.rgb8(220, 90, 40),
       blend    = $.graphics.Blend.additive,
     })
   end
 
-  -- A stroke is a path with thickness, and `thickness` is not `width` because
-  -- `width` is already the x of a `size` (ch6 §4.6.1, §4.5.7). The band of a
-  -- stroked ellipse is not constant width, and the spec says so rather than
-  -- letting implementations differ (ch6 §4.6.4).
-  screen!.stroke_rect({
-    position  = lo,
-    size      = hi - lo,
-    thickness = 2.0,
-    paint     = $.rgb8(255, 255, 255),
-  })
+  -- The declared asset, drawn. Nothing here names a path or checks readiness:
+  -- `rock` is a name the compiler knows and the runner has already resolved
+  -- (ch5 §8.1, §8.3). A sprite is placed by its centre, and with no `paint` it
+  -- is filled with its own image (ch6 §4.7.1, §4.7.3).
+  for r in rocks do
+    screen!.fill_sprite({
+      image    = rock,
+      position = r.pos,
+      size     = $.vec2(r.radius * 2.0, r.radius * 2.0),
+    })
+  end
+
+  -- The ship. A missing sprite draws nothing, and so does a correct transparent
+  -- one. The debug image is a mandated *value*, reached explicitly -- never a
+  -- fallback an implementation substitutes (ch6 §4.9.10) -- and this program,
+  -- which has no art for its ship, reaches for it.
+  --
+  -- A colour as the `paint` fills the sprite's shape and drops its picture (ch6
+  -- §4.7.4), which is wrong for a sprite and right for a hit flash.
+  if tick < flash_ends then
+    screen!.fill_sprite({
+      image    = $.graphics.debug_image,
+      position = ship,
+      size     = $.vec2(SHIP_RADIUS * 2.0, SHIP_RADIUS * 2.0),
+      paint    = $.rgb8(255, 255, 255),
+    })
+  else
+    screen!.fill_sprite({
+      image    = $.graphics.debug_image,
+      position = ship,
+      size     = $.vec2(SHIP_RADIUS * 2.0, SHIP_RADIUS * 2.0),
+    })
+  end
 
   -- `fill_text`, never `draw_text`: the pair is reserved and `draw_` does not
   -- exist (ch6 §4.4.3, §4.8.8). `text` is `[]u8` because drawn text is not
-  -- necessarily a literal (ch6 §4.8.7) -- which is exactly what `format` above
-  -- returned.
+  -- necessarily a literal (ch6 §4.8.7) -- which is exactly what `format` returns.
   -- A `{...}` literal needs a target type, so this one is annotated (ch3 §5.1);
   -- the type lives in `$.graphics` because one-module-per-area covers types as
   -- well as functions (ch6 §1.6).
-  label_desc: $.graphics.TextDesc = {
-    text      = line,
+  tally: ![32]u8 = { [_] = 0 }
+  score_desc: $.graphics.TextDesc = {
+    text      = format(tally!, "score {}", score),
     font      = $.graphics.default_font,
     font_size = 16.0,
     position  = $.vec2(8.0, 8.0),
     anchor    = $.vec2(0.0, 0.0),
     paint     = $.rgb8(255, 255, 255),
   }
-  screen!.fill_text(label_desc)
+  screen!.fill_text(score_desc)
 
   -- `measure_text` is pure, takes no target, and takes the *same* descriptor,
   -- so what is measured is what is drawn (ch6 §4.8.1, §4.8.2).
-  metrics := $.graphics.measure_text(label_desc)
+  metrics := $.graphics.measure_text(score_desc)
 
-  -- The declared asset, drawn. Nothing here names a path or checks readiness:
-  -- `rock` is a name the compiler knows and the runner has already resolved
-  -- (ch5 §8.1, §8.3).
-  screen!.fill_sprite({
-    image    = rock,
-    position = $.vec2(metrics.advance + 40.0, 8.0),
-    size     = $.vec2(16.0, 16.0),
-    paint    = $.rgb8(255, 255, 255),
+  -- A stroke is a path with thickness, and `thickness` is not `width` because
+  -- `width` is already the x of a `size` (ch6 §4.6.1, §4.5.7). The band of a
+  -- stroked ellipse is not constant width, and the spec says so rather than
+  -- letting implementations differ (ch6 §4.6.4).
+  screen!.stroke_rect({
+    position  = $.vec2(4.0, 4.0),
+    size      = $.vec2(metrics.advance + 8.0, 24.0),
+    thickness = 2.0,
+    paint     = $.rgb8(255, 255, 255),
   })
 
-  -- A missing sprite draws nothing, and so does a correct transparent one. The
-  -- debug image is a mandated *value*, reached explicitly -- never a fallback an
-  -- implementation substitutes (ch6 §4.9.10).
-  screen!.fill_sprite({
-    image    = $.graphics.debug_image,
-    position = $.vec2(metrics.advance + 16.0, 8.0),
-    size     = $.vec2(16.0, 16.0),
-    paint    = $.rgb8(255, 255, 255),
-  })
+  -- What happens once a second. It comes after the drawing, and inside an `if`
+  -- rather than behind a `return`, so that every turn draws.
+  if tick % 60 == 0 then
+    -- A grid cell, in the integer vector set (ch6 §12.3). Asserted rather than
+    -- drawn: this program has no grid, and the line exists because
+    -- `$.ivec2` had no spelling until #119 and nothing exercised it.
+    $.assert(cell_of($.vec2(8.0, 8.0), 4.0).x == 2, "cell index truncates toward zero")
 
-  -- One voice, one call. `play` returns a handle and never absence: there is no
-  -- voice cap to be exhausted (ch6 §5.1.3, §5.2.3). No abbreviation appears in
-  -- any field name (ch6 §1.1.4).
-  voice := $.audio.play({
-    waveform  = $.audio.Waveform.square,
-    frequency = 440.0,
-    amplitude = 0.4,
-    pan       = 0.0,
-  })
+    -- `reserve` is additional and idempotent -- room for 2 *beyond* `len` -- and
+    -- exists for timing, not failure: a program that must not allocate mid-frame
+    -- pre-sizes (ch3 §11.7). It allocates, so it is fallible like every other
+    -- allocating call (ch3 §11.6). There is no `capacity()` to interrogate
+    -- afterwards; having reserved is the answer (ch3 §11.8).
+    trail!.reserve(2) rescue return
 
-  -- `set` is one call with a patch whose absent fields mean unchanged; there are
-  -- no per-parameter setters (ch6 §5.2.5). The change ramps linearly over one
-  -- frame, in Hz and not in cents (ch6 §5.3.1, §5.3.2).
-  $.audio.set(voice, { frequency = 660.0 })
+    -- `push` is argument-free because the `List` captured its allocator, and
+    -- fallible because it may grow. The `rescue` is the ceremony ch3 §11.1 names,
+    -- and it declares nothing on `frame`: propagation is local (ch3 §11.11).
+    trail!.push(lo) rescue return
+    trail!.push(hi) rescue return
 
-  -- The cursor is `SampleFrames`, and converting it takes the device rate as an
-  -- argument so a stale-rate division is unspellable (ch6 §5.2.6, §5.2.7).
-  elapsed: $.Seconds = $.audio.seconds($.audio.cursor(), $.audio.sample_rate())
-  _ = elapsed
+    -- **The bound, and the honest note about which end it keeps.** Before this
+    -- line the program pushed two points every 60 ticks forever: a live leak in
+    -- the spec's own reference program, growing without limit for as long as it
+    -- runs.
+    --
+    -- `truncate(64)` bounds it, and keeps the **oldest** 64 points -- the wrong
+    -- end for a trail, which wants the most recent. This is not an oversight to
+    -- be worked around here: the mandated container set has **no front-drop and
+    -- no FIFO**, and the ring buffer that would answer it is blessed but
+    -- unmandated, so a portable program cannot rely on it (ch3 §11.13.9,
+    -- issue #108). A hand-rolled shift-down would cost O(n) every frame to
+    -- simulate a container the set deliberately does not mandate.
+    --
+    -- The program therefore takes the bound and states the cost, which is what
+    -- the spec's own exemplar owes a reader who is about to hit this.
+    trail!.truncate(64)
 
-  -- A preference the program may read and set but must not cache: the runner can
-  -- change it without telling this program (ch6 §7.9). The getter reports the
-  -- quantised grid value, never the argument (ch6 §7.11).
-  if $.video.render_scale() > 0.5 then
-    $.video.set_render_scale(0.5)
+    -- Mutable iteration. The mark is *postfix on the loop subject* -- `trail!`,
+    -- never `!trail` -- because the subject is an ordinary expression and the
+    -- mark rides the root binding there as it does everywhere else (ch1 §7.10,
+    -- ch3 §12.2). Prefix `!` is type position only, which is why the declaration
+    -- above reads `persist trail: !List[$.vec2]` and this line does not.
+    --
+    -- The mark fires *once*, at loop entry: the subject is evaluated once, so the
+    -- kill is a single event and the loop does not invalidate `p` on the next
+    -- turn. `p` is a writable view of the element, so `p!.y` is the same shape as
+    -- `advance`'s `r!.pos` one function scope up.
+    --
+    -- Nothing here pushes, removes or truncates: the lend is exclusive for the
+    -- loop's duration, and structural mutation inside it is a compile error
+    -- rather than a documented invalidation hazard (ch3 §12.2).
+    for p in trail! do
+      p!.y = p.y + 1.0
+    end
+
+    -- `string` is the type of a literal and of nothing else; it widens one way
+    -- to `[]u8` at parameter position (ch2 §17.1, §17.2).
+    label: string = "elapsed"
+
+    -- `chars()` decodes UTF-8 and yields `char`; `bytes()` does not exist
+    -- (ch2 §17.7, §2.6).
+    glyphs: usize = 0
+    for c in label.chars() do
+      _ = c
+      glyphs += 1
+    end
+
+    -- A cast is the only numeric conversion (ch2 §2.8). What this one yields for
+    -- a lossy or out-of-range value is undecided — spec ch2 §20, issue #98.
+    secs := (tick / 60) as f32
+
+    -- `format` writes into a buffer the caller owns and returns a view of what it
+    -- wrote; the format string is a literal the compiler checks (ch2 §17.5).
+    buf: ![32]u8 = { [_] = 0 }
+    line := format(buf!, "{}: {} ({} chars, {} live)", label, secs, glyphs, field.live)
+    $.print(line)
+
+    -- The two reference forms, one line apart. `vec_utils` is the name the
+    -- library claims for itself -- this file cannot rename or alias it (ch4
+    -- §2.3, §2.4) -- and `hud` is this file's own module, bound from the stem of
+    -- the path that named it (ch4 §3.4).
+    --
+    -- `vec_utils.EPSILON` is a library constant, and reaching it runs nothing:
+    -- an imported module's top level is declarations only (ch4 §13.1, §13.3).
+    --
+    -- What this file may *not* write is `scale.halve(...)`. `vec_utils` reaches
+    -- its own second file by path; that does not make the name visible here, and
+    -- there is no `use` that would help -- non-transitivity is not a resolution
+    -- question (ch4 §4.2, §4.3).
+    reach := hud.squared(lo.x, lo.y) + vec_utils.EPSILON
+    edge: ![32]u8 = { [_] = 0 }
+    $.print(format(edge!, "reach {} banner {}", reach, hud.banner_radius(reach)))
+
+    -- The cursor is `SampleFrames`, and converting it takes the device rate as an
+    -- argument so a stale-rate division is unspellable (ch6 §5.2.6, §5.2.7).
+    elapsed: $.Seconds = $.audio.seconds($.audio.cursor(), $.audio.sample_rate())
+    _ = elapsed
+
+    -- A preference the program may read and set but must not cache: the runner can
+    -- change it without telling this program (ch6 §7.9). The getter reports the
+    -- quantised grid value, never the argument (ch6 §7.11).
+    if $.video.render_scale() > 0.5 then
+      $.video.set_render_scale(0.5)
+    end
+
+    -- Submit and forget: `write` never blocks, returns no completion, and the
+    -- program never learns whether the disk was full (ch6 §8.8, §8.11). Oversize
+    -- is the one failure it *can* see, and it is a value at the call site
+    -- (ch6 §8.10). The payload is bytes, because the spec blesses no serializer
+    -- (ch6 §8.5).
+    save1.write(edge) rescue return
+
+    -- The frame arena, and the only place it can be used: `scratch` is a
+    -- parameter because only the runner can supply memory it resets at a boundary
+    -- it alone controls, and its lifetime is exactly this call (ch5 §3.4, §3.10).
+    -- It is `!` because allocating mutates it, and it may not be stored anywhere
+    -- -- not in a struct, not in `persist` (ch3 §9.7).
+    --
+    -- Nothing resets it here. A program-owned arena would need that call, and a
+    -- forgotten reset is a leak with no diagnostic; the runner simply does it
+    -- (ADR-0042 §6).
+    frame_names: !List[$.vec2] = List.from(scratch!, { lo, hi }) rescue return
+    name!.clear()
+    name!.append(label)
+    _ = frame_names.len
   end
-
-  -- Submit and forget: `write` never blocks, returns no completion, and the
-  -- program never learns whether the disk was full (ch6 §8.8, §8.11). Oversize
-  -- is the one failure it *can* see, and it is a value at the call site
-  -- (ch6 §8.10). The payload is bytes, because the spec blesses no serializer
-  -- (ch6 §8.5).
-  save1.write(edge) rescue return
-
-  -- The frame arena, and the only place it can be used: `scratch` is a
-  -- parameter because only the runner can supply memory it resets at a boundary
-  -- it alone controls, and its lifetime is exactly this call (ch5 §3.4, §3.10).
-  -- It is `!` because allocating mutates it, and it may not be stored anywhere
-  -- -- not in a struct, not in `persist` (ch3 §9.7).
-  --
-  -- Nothing resets it here. A program-owned arena would need that call, and a
-  -- forgotten reset is a leak with no diagnostic; the runner simply does it
-  -- (ADR-0042 §6).
-  frame_names: !List[$.vec2] = List.from(scratch!, { lo, hi }) rescue return
-  name!.clear()
-  name!.append(label)
-  _ = frame_names.len
 end

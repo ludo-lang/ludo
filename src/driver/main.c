@@ -324,8 +324,9 @@ static void print_region(void *context, ludo_node_id id, size_t unreached) {
 }
 
 /* Two seconds of frames and one more. One frame cannot tell a persist that
-   survives from one that is re-initialised (#134), and reference.ludo draws
-   once a second: the 61st turn is the first to see what the 60th left. */
+   survives from one that is re-initialised (#134), and reference.ludo does
+   some of its work once a second: the 61st turn is the first to see what the
+   60th left. */
 enum { COVERAGE_TURNS = 121 };
 
 /* Runs the program against every stub table and unions what it executed. */

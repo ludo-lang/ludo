@@ -754,3 +754,9 @@ a ticket: §12.4.2 writes the math types `$.Vec2` while ADR-0016 §1 and the
 reference program write `$.vec2`; no clause spells a `Color` with alpha, says when
 a one-shot oscillator voice ends, says whether a NaN amplitude is §5.7.8's bug, or
 says what the latch reads while top level runs.
+
+[#182](https://github.com/ludo-lang/ludo/issues/182) turned the reference program into a play
+loop. It now calls `$.audio.stop` (§5.2.1) and draws sprites both with their own image
+(§4.7.3) and, for the ship's hit flash, under a colour (§4.7.4). It leaves one more to a
+ticket: §6.3 never says which way `direction`'s `y` points. The program reads it as Y-down,
+as §4.1.1 has the canvas.

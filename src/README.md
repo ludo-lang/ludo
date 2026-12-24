@@ -282,7 +282,7 @@ already listed, and nothing forbade a numeric literal running into a letter (ch1
 
 Settled by [#129](https://github.com/ludo-lang/ludo/issues/129)'s slicing and
 begun by [#143](https://github.com/ludo-lang/ludo/issues/143), band 1:
-`reference.ludo` lines 66–202, chapter 1's surface.
+`reference.ludo` from `MAX_ROCKS` to `count_where`, chapter 1's surface.
 
 **Declaration collection is whole-file; checking is band-local.**
 `frontend/check.c` collects every top-level name before it checks any body,
@@ -483,8 +483,8 @@ storage slot is the entry file's (ch6 §8.2.1), and what `$.print` takes (ch6 §
   turn, and aborts if anything wrote there. A stale read is then a wrong value under any
   `CC`. `ludo_interp_memory` is what the tests watch to see a long run stop growing.
 
-The harness records every call the program makes on the host, as text, and compares two
-whole frames under each table; it checks the `persist` state at each of 121 frames. The
+The harness records every call the program makes on the host, as text, and compares whole
+frames under each table; it checks the `persist` state at each of 121 frames. The
 three host answers that branch the program are each seen both ways: whether a button is
 pressed, whether the render scale is above one half, and whether the save fitted. So are the
 three that arrive in the middle of an expression: `measure_text`, `$.audio.cursor()` and the
@@ -499,6 +499,12 @@ what may hold a `Scratch` list (ch3 §9.7.1). The reference program changed twic
 Still pending, because the program has none: comparing text, voices or colours, `match` on a
 facade's enum, the pairwise loop, a descriptor literal in an `#explicit` module, and the
 facade calls the program does not make.
+
+**The play loop** ([#182](https://github.com/ludo-lang/ludo/issues/182)) makes the program
+one a person can play, and adds `$.audio.stop`. The stub tables hold a constant input, so
+`ludo coverage` never sees the ship hit; the harness adds two scripted runs. One moves the
+ship, shoots a rock, hears its tone stop and is hit. The other steers round the canvas for
+3,000 frames and checks that no voice is ever lost.
 
 **The review of the six bands** ([#129](https://github.com/ludo-lang/ludo/issues/129))
 closed what probing found the checker accepting:

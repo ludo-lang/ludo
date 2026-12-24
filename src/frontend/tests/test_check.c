@@ -2654,6 +2654,10 @@ static const struct {
                " amplitude = 1.0, pan = 0.0 })\n  $.audio.set(v, { pan = 0.5 })\n"
                "  s: $.Seconds = $.audio.seconds($.audio.cursor(), $.audio.sample_rate())\n"
                "  t := (s + s) as f64\n  _ = t\n")},
+    {"", FRAME("  v := $.audio.play({ waveform = $.audio.Waveform.saw, frequency = 1.0,"
+               " amplitude = 1.0, pan = 0.0 })\n  $.audio.stop(v)\n  v.stop()\n")},
+    {"bootstrap:check-arity", FRAME("  $.audio.stop()\n")},
+    {"bootstrap:check-mismatch", FRAME("  $.audio.stop($.audio.cursor())\n")},
     {"bootstrap:check-missing-field",
      FRAME("  _ = $.audio.play({ waveform = $.audio.Waveform.saw, frequency = 1.0,"
            " amplitude = 1.0 })\n")},

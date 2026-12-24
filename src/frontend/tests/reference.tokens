@@ -59,8 +59,12 @@ comment -- Chapter 6 makes this a program that **draws, plays, reads input and s
 comment -- Everything it adds is a name under `$.`: the blessed math set replaces the
 comment -- hand-rolled `Vec2`, `$.graphics` draws against the `Target` the runner hands
 comment -- the frame entry, `$.input` is read as an ambient per-frame constant,
-comment -- `$.audio` plays one voice, `$.video` reports a preference the program does
-comment -- not own, and `$.storage` writes a slot declared like an asset.
+comment -- `$.audio` plays one voice and stops it, `$.video` reports a preference the
+comment -- program does not own, and `$.storage` writes a slot declared like an asset.
+comment --
+comment -- It is also a program a person can **play** (#182): the stick steers a ship,
+comment -- button `one` shoots, a rock that is shot scores and sounds, and a rock that
+comment -- reaches the ship clears the rocks and the score.
 use
 string "vec-utils"
 comment -- A path reference names one file, extension written, relative to this file's
@@ -74,6 +78,39 @@ ident MAX_ROCKS
 ident usize
 =
 int 64
+comment -- The play loop's numbers. A rock and the ship move by pixels a frame; a shot
+comment -- moves by pixels a second, because `integrate` takes a `dt` and `advance`
+comment -- does not.
+const
+ident SHIP_RADIUS
+:
+ident f32
+=
+float 16.0
+const
+ident SHIP_SPEED
+:
+ident f32
+=
+float 6.0
+const
+ident SHOT_SPEED
+:
+ident f32
+=
+float 600.0
+const
+ident TONE_FRAMES
+:
+ident u64
+=
+int 6
+const
+ident FLASH_FRAMES
+:
+ident u64
+=
+int 20
 comment -- A storage slot is declared, never opened: `extern` is reused and `storage`
 comment -- occupies the kind-noun slot, so the core grammar gains nothing and there is
 comment -- no path, no directory and no runtime key anywhere in this program
@@ -1136,7 +1173,7 @@ comment -- hole, then shorten. There is no `swap_remove` here because there is n
 comment -- here -- the two columns and the count are the whole data structure.
 comment --
 comment -- The shape is `swap_remove`'s and so is the consequence: this reorders, and an
-comment -- index held across the call names a different rock afterwards (ch3 §11.13.7).
+comment -- index held across the call names a different shot afterwards (ch3 §11.13.7).
 comment -- The difference is that a `List` names the cost in the method name, while an
 comment -- SoA pool names it in the code the program wrote itself.
 pub
@@ -1393,6 +1430,497 @@ ident b
 .
 ident hi
 end
+comment -- ---------------------------------------------------------------------------
+comment -- The play loop: a ship to steer, rocks to dodge, and shots to spend on them.
+comment -- The rocks are the `List` and the shots are the `Field` pool, so each kind of
+comment -- removal above has a reason to be here.
+comment -- ---------------------------------------------------------------------------
+pub
+fn
+ident clamp
+(
+ident v
+:
+ident f32
+,
+ident lo
+:
+ident f32
+,
+ident hi
+:
+ident f32
+)
+->
+ident f32
+return
+ident lo
+if
+ident v
+<
+ident lo
+return
+ident hi
+if
+ident v
+>
+ident hi
+ident v
+end
+comment -- The canvas is Y-down (ch6 §4.1.1), and `move` is read the same way. The whole
+comment -- ship stays on it.
+pub
+fn
+ident steer
+(
+ident ship
+:
+$
+.
+ident vec2
+,
+ident move
+:
+$
+.
+ident vec2
+)
+->
+$
+.
+ident vec2
+ident to
+:=
+ident ship
++
+ident move
+*
+ident SHIP_SPEED
+ident edge
+:=
+$
+.
+ident graphics
+.
+ident canvas_size
+$
+.
+ident vec2
+(
+ident clamp
+(
+ident to
+.
+ident x
+,
+ident SHIP_RADIUS
+,
+ident edge
+.
+ident x
+-
+ident SHIP_RADIUS
+)
+,
+ident clamp
+(
+ident to
+.
+ident y
+,
+ident SHIP_RADIUS
+,
+ident edge
+.
+ident y
+-
+ident SHIP_RADIUS
+)
+)
+end
+comment -- The `n`th rock, just past the right edge. The root has no random call (ch6
+comment -- §12), so its row, its speed and its size are arithmetic on `n`: 211 shares no
+comment -- factor with 656, so 656 rocks pass before a row repeats.
+pub
+fn
+ident nth_rock
+(
+ident n
+:
+ident u64
+)
+->
+ident Rock
+ident radius
+:
+ident f32
+=
+float 16.0
+ident radius
+=
+float 32.0
+if
+ident n
+%
+int 4
+==
+int 3
+ident row
+:=
+(
+ident n
+*
+int 211
+%
+int 656
++
+int 32
+)
+as
+ident f32
+ident speed
+:=
+(
+ident n
+%
+int 3
++
+int 2
+)
+as
+ident f32
+{
+ident pos
+=
+$
+.
+ident vec2
+(
+$
+.
+ident graphics
+.
+ident canvas_size
+.
+ident x
++
+ident radius
+,
+ident row
+)
+,
+ident vel
+=
+$
+.
+ident vec2
+(
+-
+ident speed
+,
+float 0.0
+)
+,
+ident radius
+=
+ident radius
+,
+}
+end
+comment -- One turn of drift. A rock wholly past the left edge is marked dead by its
+comment -- radius, which is what `cull` and `compact` look for: the loop holds the lend
+comment -- on `rocks`, so it may write an element and may not remove one (ch3 §12.2).
+pub
+fn
+ident drift
+(
+ident rocks
+:
+!
+ident List
+[
+ident Rock
+]
+)
+for
+ident r
+in
+ident rocks
+!
+do
+ident advance
+(
+ident r
+!
+)
+ident r
+!
+.
+ident radius
+=
+float 0.0
+if
+ident r
+.
+ident pos
+.
+ident x
+<
+-
+ident r
+.
+ident radius
+end
+end
+comment -- A shot off the right edge is spent. Descending, because `despawn` is the
+comment -- swap-down and moves the last shot into the hole.
+pub
+fn
+ident spend
+(
+ident shots
+:
+!
+ident Field
+)
+for
+ident i
+in
+ident shots
+.
+ident live
+>..
+int 0
+do
+ident despawn
+(
+ident shots
+!
+,
+ident i
+)
+if
+ident shots
+.
+ident pos
+[
+ident i
+]
+.
+ident x
+>
+$
+.
+ident graphics
+.
+ident canvas_size
+.
+ident x
+end
+end
+comment -- Every shot against every rock, and how many hit. A shot is a `Rock` as far as
+comment -- `overlaps` is concerned, and the default radius is its size. The rock it hits
+comment -- is marked dead and the shot is gone, so neither counts twice.
+pub
+fn
+ident strike
+(
+ident rocks
+:
+!
+ident List
+[
+ident Rock
+]
+,
+ident shots
+:
+!
+ident Field
+)
+->
+ident usize
+ident hits
+:
+ident usize
+=
+int 0
+for
+ident i
+in
+ident shots
+.
+ident live
+>..
+int 0
+do
+ident shot
+:
+ident Rock
+=
+{
+ident pos
+=
+ident shots
+.
+ident pos
+[
+ident i
+]
+,
+ident vel
+=
+ident shots
+.
+ident vel
+[
+ident i
+]
+}
+for
+ident r
+in
+ident rocks
+!
+do
+if
+ident r
+.
+ident radius
+>
+float 0.0
+and
+ident overlaps
+(
+ident r
+,
+ident shot
+)
+then
+ident r
+!
+.
+ident radius
+=
+float 0.0
+ident hits
++=
+int 1
+ident despawn
+(
+ident shots
+!
+,
+ident i
+)
+break
+end
+end
+end
+ident hits
+end
+pub
+fn
+ident crashed
+(
+ident ship
+:
+$
+.
+ident vec2
+,
+ident rocks
+:
+[
+]
+ident Rock
+)
+->
+ident bool
+ident body
+:
+ident Rock
+=
+{
+ident pos
+=
+ident ship
+,
+ident vel
+=
+$
+.
+ident vec2
+(
+float 0.0
+,
+float 0.0
+)
+,
+ident radius
+=
+ident SHIP_RADIUS
+}
+for
+ident r
+in
+ident rocks
+do
+return
+true
+if
+ident overlaps
+(
+ident r
+,
+ident body
+)
+end
+false
+end
+comment -- `stop` ramps the voice out over one frame, and its handle is gone at once
+comment -- (ch6 §5.3.5, §5.3.6), so the program forgets it here too. A one-shot
+comment -- oscillator with no decay holds its note until this call.
+pub
+fn
+ident hush
+(
+ident tone
+:
+!
+?
+$
+.
+ident audio
+.
+ident Voice
+)
+match
+ident tone
+do
+ident some
+(
+ident voice
+)
+then
+$
+.
+ident audio
+.
+ident stop
+(
+ident voice
+)
+end
+ident none
+then
+end
+end
+ident tone
+!
+=
+ident none
+end
 comment -- Top level runs once, in the entry file only (#26). This is that file.
 $
 .
@@ -1497,6 +2025,7 @@ float 0.0
 comment -- The list the culls operate on. It is seeded rather than sized: there is no
 comment -- `List.with_capacity`, because `reserve` is already the one sizing spelling
 comment -- and a second would be a second way to say one thing (ch3 §11.13.8, §11.7).
+comment -- The seed is the first rock, on the ship's own row.
 persist
 ident rocks
 :
@@ -1520,9 +2049,9 @@ $
 .
 ident vec2
 (
-float 0.0
+float 1296.0
 ,
-float 0.0
+float 360.0
 )
 ,
 ident vel
@@ -1531,11 +2060,17 @@ $
 .
 ident vec2
 (
-float 0.0
+-
+float 2.0
 ,
 float 0.0
 )
+,
+ident radius
+=
+float 16.0
 }
+,
 }
 )
 comment -- The per-frame scratch list, and the dominant real use of `truncate` (ch3
@@ -1574,6 +2109,58 @@ float 0.0
 )
 }
 )
+comment -- What the play loop keeps between frames: where the ship is, the score, the
+comment -- tone that is sounding, and the ticks at which it and the hit flash end. A
+comment -- `Voice` is a handle, plain data like any other, so it may persist (ch3 §10.3).
+persist
+ident ship
+:
+!
+$
+.
+ident vec2
+=
+$
+.
+ident vec2
+(
+float 160.0
+,
+float 360.0
+)
+persist
+ident score
+:
+!
+ident usize
+=
+int 0
+persist
+ident tone
+:
+!
+?
+$
+.
+ident audio
+.
+ident Voice
+=
+ident none
+persist
+ident tone_ends
+:
+!
+ident u64
+=
+int 0
+persist
+ident flash_ends
+:
+!
+ident u64
+=
+int 0
 frame
 (
 ident screen
@@ -1648,24 +2235,94 @@ ident hi
 )
 rescue
 return
-comment -- Removal on the pool and on a `List`, side by side, so the contrast is
-comment -- visible rather than asserted. The pool despawns by hand against `live`; the
-comment -- list culls through the mandated call. Both reorder, and only one says so in
-comment -- its name.
-ident despawn
+comment -- Input is an ambient *constant*, not ambient state: the runner latches it
+comment -- once before this entry runs, so two calls in one frame cannot disagree
+comment -- (ch6 §6.8.1, §6.8.2). Nothing here names a key: `direction` unions the
+comment -- d-pad, the stick and the bound keys, and its magnitude is already dead-zoned
+comment -- and rescaled (ch6 §6.3.4, §6.3.5).
+ident ship
+!
+=
+ident steer
+(
+ident ship
+,
+$
+.
+ident input
+.
+ident direction
+(
+)
+)
+comment -- `one` is the physically-south button on every pad, by the ordinal table
+comment -- and not by a per-platform remap (ch6 §6.2.3, §6.2.4). `spawn` panics on a
+comment -- full field, so a press that finds one is ignored here.
+if
+$
+.
+ident input
+.
+ident button_pressed
+(
+$
+.
+ident input
+.
+ident Button
+.
+ident one
+)
+and
+ident field
+.
+ident live
+<
+ident MAX_ROCKS
+then
+ident n
+:=
+ident spawn
 (
 ident field
 !
 ,
-int 0
-)
-if
-ident field
+ident ship
++
+$
 .
-ident live
->
-int 0
-ident cull
+ident vec2
+(
+ident SHIP_RADIUS
+,
+float 0.0
+)
+)
+ident field
+!
+.
+ident vel
+[
+ident n
+-
+int 1
+]
+=
+$
+.
+ident vec2
+(
+ident SHOT_SPEED
+,
+float 0.0
+)
+end
+comment -- Removal on the pool and on a `List`, side by side, so the contrast is
+comment -- visible rather than asserted. The pool despawns by hand against `live`; the
+comment -- list culls through the mandated call. Both reorder, and only one says so in
+comment -- its name. Rocks that left the canvas go in order; rocks that were hit do not
+comment -- need to.
+ident drift
 (
 ident rocks
 !
@@ -1675,21 +2332,252 @@ ident compact
 ident rocks
 !
 )
-return
-unless
-ident tick
-%
-int 60
-==
-int 0
-comment -- statement modifier over a bool condition
-ident n
-:=
-ident spawn
+ident spend
 (
 ident field
 !
+)
+ident hits
+:=
+ident strike
+(
+ident rocks
+!
 ,
+ident field
+!
+)
+ident cull
+(
+ident rocks
+!
+)
+comment -- A hit scores and sounds. A second hit inside the first one's tone stops it
+comment -- before the handle is written over, or nothing could ever stop it again.
+if
+ident hits
+>
+int 0
+then
+ident score
+!
++=
+ident hits
+ident hush
+(
+ident tone
+!
+)
+comment -- One voice, one call. `play` returns a handle and never absence: there is
+comment -- no voice cap to be exhausted (ch6 §5.1.3, §5.2.3). No abbreviation appears
+comment -- in any field name (ch6 §1.1.4).
+ident voice
+:=
+$
+.
+ident audio
+.
+ident play
+(
+{
+ident waveform
+=
+$
+.
+ident audio
+.
+ident Waveform
+.
+ident square
+,
+ident frequency
+=
+float 440.0
+,
+ident amplitude
+=
+float 0.4
+,
+ident pan
+=
+float 0.0
+,
+}
+)
+comment -- `set` is one call with a patch whose absent fields mean unchanged; there
+comment -- are no per-parameter setters (ch6 §5.2.5). The change ramps linearly over
+comment -- one frame, in Hz and not in cents (ch6 §5.3.1, §5.3.2).
+$
+.
+ident audio
+.
+ident set
+(
+ident voice
+,
+{
+ident frequency
+=
+float 660.0
+}
+)
+ident tone
+!
+=
+ident voice
+ident tone_ends
+!
+=
+ident tick
++
+ident TONE_FRAMES
+end
+ident hush
+(
+ident tone
+!
+)
+unless
+ident tick
+<
+ident tone_ends
+comment -- A hit on the ship starts the round again.
+if
+ident crashed
+(
+ident ship
+,
+ident rocks
+)
+then
+ident rocks
+!
+.
+ident truncate
+(
+int 0
+)
+ident score
+!
+=
+int 0
+ident flash_ends
+!
+=
+ident tick
++
+ident FLASH_FRAMES
+end
+comment -- Two rocks a second.
+if
+ident tick
+%
+int 30
+==
+int 0
+then
+ident rocks
+!
+.
+ident push
+(
+ident nth_rock
+(
+ident tick
+/
+int 30
+)
+)
+rescue
+return
+end
+comment -- ---------------------------------------------------------------------
+comment -- Chapter 6: the standard library.
+comment -- ---------------------------------------------------------------------
+comment -- The target is a parameter, never fetched: there is no `$.graphics.screen()`
+comment -- (ch6 §4.2.6). UFCS gives the short spelling and is the same function as the
+comment -- qualified one (ch6 §1.7).
+comment -- No program types `1280`. `canvas_size` is a constant folded at compile time,
+comment -- not a query -- there is nothing to ask, and it leaks no bit about the
+comment -- player's hardware (ch5 §9.2). The real window size is not exposed at all
+comment -- (ch5 §9.15), and what the runner does with the difference is the fit:
+comment -- one uniform `k`, centred, with opaque black bars the program cannot reach
+comment -- (ch5 §9.5, §9.10, §9.11).
+ident screen
+!
+.
+ident fill_rect
+(
+{
+ident position
+=
+$
+.
+ident vec2
+(
+float 0.0
+,
+float 0.0
+)
+,
+ident size
+=
+$
+.
+ident graphics
+.
+ident canvas_size
+,
+ident paint
+=
+$
+.
+ident rgb8
+(
+int 12
+,
+int 12
+,
+int 16
+)
+,
+}
+)
+comment -- Every descriptor carries `paint`, not `color`: `Color` is a `Paint` variant
+comment -- and is no longer a field type anywhere (ch6 §4.3.7). `blend` is per-call and
+comment -- defaults to `alpha` (ch6 §4.5.3, §4.5.4).
+comment --
+comment -- A shape is placed by its top-left corner (ch6 §4.6.6) and a shot by its
+comment -- centre, so the corner is half a size back.
+for
+ident p
+in
+ident positions
+(
+ident field
+)
+do
+ident screen
+!
+.
+ident fill_ellipse
+(
+{
+ident position
+=
+ident p
+-
+$
+.
+ident vec2
+(
+float 4.0
+,
+float 4.0
+)
+,
+ident size
+=
 $
 .
 ident vec2
@@ -1698,9 +2586,352 @@ float 8.0
 ,
 float 8.0
 )
+,
+ident paint
+=
+$
+.
+ident rgb8
+(
+int 220
+,
+int 90
+,
+int 40
 )
-comment -- The spawn's grid cell, in the integer vector set (ch6 §12.3). Asserted
-comment -- rather than drawn: this program has no grid, and the line exists because
+,
+ident blend
+=
+$
+.
+ident graphics
+.
+ident Blend
+.
+ident additive
+,
+}
+)
+end
+comment -- The declared asset, drawn. Nothing here names a path or checks readiness:
+comment -- `rock` is a name the compiler knows and the runner has already resolved
+comment -- (ch5 §8.1, §8.3). A sprite is placed by its centre, and with no `paint` it
+comment -- is filled with its own image (ch6 §4.7.1, §4.7.3).
+for
+ident r
+in
+ident rocks
+do
+ident screen
+!
+.
+ident fill_sprite
+(
+{
+ident image
+=
+ident rock
+,
+ident position
+=
+ident r
+.
+ident pos
+,
+ident size
+=
+$
+.
+ident vec2
+(
+ident r
+.
+ident radius
+*
+float 2.0
+,
+ident r
+.
+ident radius
+*
+float 2.0
+)
+,
+}
+)
+end
+comment -- The ship. A missing sprite draws nothing, and so does a correct transparent
+comment -- one. The debug image is a mandated *value*, reached explicitly -- never a
+comment -- fallback an implementation substitutes (ch6 §4.9.10) -- and this program,
+comment -- which has no art for its ship, reaches for it.
+comment --
+comment -- A colour as the `paint` fills the sprite's shape and drops its picture (ch6
+comment -- §4.7.4), which is wrong for a sprite and right for a hit flash.
+if
+ident tick
+<
+ident flash_ends
+then
+ident screen
+!
+.
+ident fill_sprite
+(
+{
+ident image
+=
+$
+.
+ident graphics
+.
+ident debug_image
+,
+ident position
+=
+ident ship
+,
+ident size
+=
+$
+.
+ident vec2
+(
+ident SHIP_RADIUS
+*
+float 2.0
+,
+ident SHIP_RADIUS
+*
+float 2.0
+)
+,
+ident paint
+=
+$
+.
+ident rgb8
+(
+int 255
+,
+int 255
+,
+int 255
+)
+,
+}
+)
+else
+ident screen
+!
+.
+ident fill_sprite
+(
+{
+ident image
+=
+$
+.
+ident graphics
+.
+ident debug_image
+,
+ident position
+=
+ident ship
+,
+ident size
+=
+$
+.
+ident vec2
+(
+ident SHIP_RADIUS
+*
+float 2.0
+,
+ident SHIP_RADIUS
+*
+float 2.0
+)
+,
+}
+)
+end
+comment -- `fill_text`, never `draw_text`: the pair is reserved and `draw_` does not
+comment -- exist (ch6 §4.4.3, §4.8.8). `text` is `[]u8` because drawn text is not
+comment -- necessarily a literal (ch6 §4.8.7) -- which is exactly what `format` returns.
+comment -- A `{...}` literal needs a target type, so this one is annotated (ch3 §5.1);
+comment -- the type lives in `$.graphics` because one-module-per-area covers types as
+comment -- well as functions (ch6 §1.6).
+ident tally
+:
+!
+[
+int 32
+]
+ident u8
+=
+{
+[
+_
+]
+=
+int 0
+}
+ident score_desc
+:
+$
+.
+ident graphics
+.
+ident TextDesc
+=
+{
+ident text
+=
+ident format
+(
+ident tally
+!
+,
+string "score {}"
+,
+ident score
+)
+,
+ident font
+=
+$
+.
+ident graphics
+.
+ident default_font
+,
+ident font_size
+=
+float 16.0
+,
+ident position
+=
+$
+.
+ident vec2
+(
+float 8.0
+,
+float 8.0
+)
+,
+ident anchor
+=
+$
+.
+ident vec2
+(
+float 0.0
+,
+float 0.0
+)
+,
+ident paint
+=
+$
+.
+ident rgb8
+(
+int 255
+,
+int 255
+,
+int 255
+)
+,
+}
+ident screen
+!
+.
+ident fill_text
+(
+ident score_desc
+)
+comment -- `measure_text` is pure, takes no target, and takes the *same* descriptor,
+comment -- so what is measured is what is drawn (ch6 §4.8.1, §4.8.2).
+ident metrics
+:=
+$
+.
+ident graphics
+.
+ident measure_text
+(
+ident score_desc
+)
+comment -- A stroke is a path with thickness, and `thickness` is not `width` because
+comment -- `width` is already the x of a `size` (ch6 §4.6.1, §4.5.7). The band of a
+comment -- stroked ellipse is not constant width, and the spec says so rather than
+comment -- letting implementations differ (ch6 §4.6.4).
+ident screen
+!
+.
+ident stroke_rect
+(
+{
+ident position
+=
+$
+.
+ident vec2
+(
+float 4.0
+,
+float 4.0
+)
+,
+ident size
+=
+$
+.
+ident vec2
+(
+ident metrics
+.
+ident advance
++
+float 8.0
+,
+float 24.0
+)
+,
+ident thickness
+=
+float 2.0
+,
+ident paint
+=
+$
+.
+ident rgb8
+(
+int 255
+,
+int 255
+,
+int 255
+)
+,
+}
+)
+comment -- What happens once a second. It comes after the drawing, and inside an `if`
+comment -- rather than behind a `return`, so that every turn draws.
+if
+ident tick
+%
+int 60
+==
+int 0
+then
+comment -- A grid cell, in the integer vector set (ch6 §12.3). Asserted rather than
+comment -- drawn: this program has no grid, and the line exists because
 comment -- `$.ivec2` had no spelling until #119 and nothing exercised it.
 $
 .
@@ -1887,7 +3118,9 @@ ident secs
 ,
 ident glyphs
 ,
-ident n
+ident field
+.
+ident live
 )
 $
 .
@@ -1960,451 +3193,6 @@ ident banner_radius
 ident reach
 )
 )
-)
-comment -- ---------------------------------------------------------------------
-comment -- Chapter 6: the standard library.
-comment -- ---------------------------------------------------------------------
-comment -- Input is an ambient *constant*, not ambient state: the runner latches it
-comment -- once before this entry runs, so two calls in one frame cannot disagree
-comment -- (ch6 §6.8.1, §6.8.2). Nothing here names a key: `direction` unions the
-comment -- d-pad, the stick and the bound keys, and its magnitude is already dead-zoned
-comment -- and rescaled (ch6 §6.3.4, §6.3.5).
-ident move
-:=
-$
-.
-ident input
-.
-ident direction
-(
-)
-if
-$
-.
-ident input
-.
-ident button_pressed
-(
-$
-.
-ident input
-.
-ident Button
-.
-ident one
-)
-then
-comment -- `one` is the physically-south button on every pad, by the ordinal table
-comment -- and not by a per-platform remap (ch6 §6.2.3, §6.2.4).
-_
-=
-ident spawn
-(
-ident field
-!
-,
-ident move
-*
-float 16.0
-)
-end
-comment -- The target is a parameter, never fetched: there is no `$.graphics.screen()`
-comment -- (ch6 §4.2.6). UFCS gives the short spelling and is the same function as the
-comment -- qualified one (ch6 §1.7).
-comment -- No program types `1280`. `canvas_size` is a constant folded at compile time,
-comment -- not a query -- there is nothing to ask, and it leaks no bit about the
-comment -- player's hardware (ch5 §9.2). The real window size is not exposed at all
-comment -- (ch5 §9.15), and what the runner does with the difference is the fit:
-comment -- one uniform `k`, centred, with opaque black bars the program cannot reach
-comment -- (ch5 §9.5, §9.10, §9.11).
-ident screen
-!
-.
-ident fill_rect
-(
-{
-ident position
-=
-$
-.
-ident vec2
-(
-float 0.0
-,
-float 0.0
-)
-,
-ident size
-=
-$
-.
-ident graphics
-.
-ident canvas_size
-,
-ident paint
-=
-$
-.
-ident rgb8
-(
-int 12
-,
-int 12
-,
-int 16
-)
-,
-}
-)
-comment -- Every descriptor carries `paint`, not `color`: `Color` is a `Paint` variant
-comment -- and is no longer a field type anywhere (ch6 §4.3.7). `blend` is per-call and
-comment -- defaults to `alpha` (ch6 §4.5.3, §4.5.4).
-for
-ident p
-in
-ident positions
-(
-ident field
-)
-do
-ident screen
-!
-.
-ident fill_ellipse
-(
-{
-ident position
-=
-ident p
-,
-ident size
-=
-$
-.
-ident vec2
-(
-float 8.0
-,
-float 8.0
-)
-,
-ident paint
-=
-$
-.
-ident rgb8
-(
-int 220
-,
-int 90
-,
-int 40
-)
-,
-ident blend
-=
-$
-.
-ident graphics
-.
-ident Blend
-.
-ident additive
-,
-}
-)
-end
-comment -- A stroke is a path with thickness, and `thickness` is not `width` because
-comment -- `width` is already the x of a `size` (ch6 §4.6.1, §4.5.7). The band of a
-comment -- stroked ellipse is not constant width, and the spec says so rather than
-comment -- letting implementations differ (ch6 §4.6.4).
-ident screen
-!
-.
-ident stroke_rect
-(
-{
-ident position
-=
-ident lo
-,
-ident size
-=
-ident hi
--
-ident lo
-,
-ident thickness
-=
-float 2.0
-,
-ident paint
-=
-$
-.
-ident rgb8
-(
-int 255
-,
-int 255
-,
-int 255
-)
-,
-}
-)
-comment -- `fill_text`, never `draw_text`: the pair is reserved and `draw_` does not
-comment -- exist (ch6 §4.4.3, §4.8.8). `text` is `[]u8` because drawn text is not
-comment -- necessarily a literal (ch6 §4.8.7) -- which is exactly what `format` above
-comment -- returned.
-comment -- A `{...}` literal needs a target type, so this one is annotated (ch3 §5.1);
-comment -- the type lives in `$.graphics` because one-module-per-area covers types as
-comment -- well as functions (ch6 §1.6).
-ident label_desc
-:
-$
-.
-ident graphics
-.
-ident TextDesc
-=
-{
-ident text
-=
-ident line
-,
-ident font
-=
-$
-.
-ident graphics
-.
-ident default_font
-,
-ident font_size
-=
-float 16.0
-,
-ident position
-=
-$
-.
-ident vec2
-(
-float 8.0
-,
-float 8.0
-)
-,
-ident anchor
-=
-$
-.
-ident vec2
-(
-float 0.0
-,
-float 0.0
-)
-,
-ident paint
-=
-$
-.
-ident rgb8
-(
-int 255
-,
-int 255
-,
-int 255
-)
-,
-}
-ident screen
-!
-.
-ident fill_text
-(
-ident label_desc
-)
-comment -- `measure_text` is pure, takes no target, and takes the *same* descriptor,
-comment -- so what is measured is what is drawn (ch6 §4.8.1, §4.8.2).
-ident metrics
-:=
-$
-.
-ident graphics
-.
-ident measure_text
-(
-ident label_desc
-)
-comment -- The declared asset, drawn. Nothing here names a path or checks readiness:
-comment -- `rock` is a name the compiler knows and the runner has already resolved
-comment -- (ch5 §8.1, §8.3).
-ident screen
-!
-.
-ident fill_sprite
-(
-{
-ident image
-=
-ident rock
-,
-ident position
-=
-$
-.
-ident vec2
-(
-ident metrics
-.
-ident advance
-+
-float 40.0
-,
-float 8.0
-)
-,
-ident size
-=
-$
-.
-ident vec2
-(
-float 16.0
-,
-float 16.0
-)
-,
-ident paint
-=
-$
-.
-ident rgb8
-(
-int 255
-,
-int 255
-,
-int 255
-)
-,
-}
-)
-comment -- A missing sprite draws nothing, and so does a correct transparent one. The
-comment -- debug image is a mandated *value*, reached explicitly -- never a fallback an
-comment -- implementation substitutes (ch6 §4.9.10).
-ident screen
-!
-.
-ident fill_sprite
-(
-{
-ident image
-=
-$
-.
-ident graphics
-.
-ident debug_image
-,
-ident position
-=
-$
-.
-ident vec2
-(
-ident metrics
-.
-ident advance
-+
-float 16.0
-,
-float 8.0
-)
-,
-ident size
-=
-$
-.
-ident vec2
-(
-float 16.0
-,
-float 16.0
-)
-,
-ident paint
-=
-$
-.
-ident rgb8
-(
-int 255
-,
-int 255
-,
-int 255
-)
-,
-}
-)
-comment -- One voice, one call. `play` returns a handle and never absence: there is no
-comment -- voice cap to be exhausted (ch6 §5.1.3, §5.2.3). No abbreviation appears in
-comment -- any field name (ch6 §1.1.4).
-ident voice
-:=
-$
-.
-ident audio
-.
-ident play
-(
-{
-ident waveform
-=
-$
-.
-ident audio
-.
-ident Waveform
-.
-ident square
-,
-ident frequency
-=
-float 440.0
-,
-ident amplitude
-=
-float 0.4
-,
-ident pan
-=
-float 0.0
-,
-}
-)
-comment -- `set` is one call with a patch whose absent fields mean unchanged; there are
-comment -- no per-parameter setters (ch6 §5.2.5). The change ramps linearly over one
-comment -- frame, in Hz and not in cents (ch6 §5.3.1, §5.3.2).
-$
-.
-ident audio
-.
-ident set
-(
-ident voice
-,
-{
-ident frequency
-=
-float 660.0
-}
 )
 comment -- The cursor is `SampleFrames`, and converting it takes the device rate as an
 comment -- argument so a stale-rate division is unspellable (ch6 §5.2.6, §5.2.7).
@@ -2527,4 +3315,5 @@ _
 ident frame_names
 .
 ident len
+end
 end
