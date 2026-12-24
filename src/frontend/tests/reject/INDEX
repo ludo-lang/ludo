@@ -126,10 +126,13 @@ ch2 3.3     case        distinct-from-base.ludo
 ch2 4.3     case        match-misses-none.ludo match-misses-variant.ludo
 ch2 4.4     case        match-guard.ludo
 ch2 4.5     case        match-misses-variant.ludo
-ch2 4.5.1   case        match-misspelled-variant.ludo match-repeated-variant.ludo
+ch2 4.5.1   case        match-repeated-variant.ludo
 ch2 4.5.2   case        match-dead-catch-all.ludo match-wildcard-first.ludo
-ch2 4.5.3   case        match-misspelled-variant.ludo
+ch2 4.5.3   case        match-misspelled-variant.ludo match-misspelled-qualified.ludo
+ch2 4.6     case        match-bare-name-on-integer.ludo match-misspelled-variant.ludo
 ch2 4.6.1   case        bare-variant.ludo variant-without-payload.ludo
+ch2 4.6.2   case        match-bare-variant-in-payload.ludo match-none-in-payload.ludo
+ch2 4.6.3   case        match-misspelled-qualified.ludo match-qualified-arm.ludo match-qualified-payload.ludo
 ch2 4.7     case        match-as-value.ludo
 ch2 5.2     case        generic-body-operator.ludo
 ch2 5.3     none        where a type question is answered; a rule for implementations, not programs
@@ -405,3 +408,4 @@ ch8 5.17.3  none        what conformance claims and measures; a rule for impleme
 ch8 5.19    none        what conformance claims and measures; a rule for implementations, not programs
 ch8 10.3    none        what conformance claims and measures; a rule for implementations, not programs
 ch8 13.2    none        what conformance claims and measures; a rule for implementations, not programs
+ch8 13.5    none        restates ch2 4.6 and 4.6.3, to say what they miss

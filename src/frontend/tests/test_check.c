@@ -2727,6 +2727,59 @@ static void check_band6(void) {
     }
 }
 
+/* ch2 4.6-4.6.3 (#162, ADR-0062): what a name in a pattern is depends on where
+   it stands. Hit has more variants than any case names, so each match ends in
+   a `_` that is reachable without deciding nested coverage. */
+#define ARM(pattern) "    " pattern " then\n      return 1.0\n    end\n"
+#define ON(type, arms) "fn f(s: " type ") -> f32\n  match s do\n" arms "  end\nend\n"
+#define HIT "type Hit = enum\n  miss\n  far\n  on(Shape)\n  maybe(?Shape)\n  at(f32)\nend\n"
+#define ON_HIT(pattern) HIT ON("Hit", ARM(pattern) ARM("_"))
+
+static const struct {
+    const char *source;
+    const char *code;
+} pattern_names[] = {
+    /* A whole arm: a bare name is a variant or an error, first or last. */
+    {ON("Shape", ARM("point") ARM("circle(r)")), ""},
+    {ON("Shape", ARM("pont") ARM("circle(r)")), "bootstrap:check-unknown-variant"},
+    {ON("Shape", ARM("circle(r)") ARM("pont")), "bootstrap:check-unknown-variant"},
+    {ON("Shape", ARM("circle") ARM("point")), "bootstrap:check-arity"},
+    {ON("?f32", ARM("some(x)") ARM("nonee")), "bootstrap:check-unknown-variant"},
+    {ON("Shape", ARM("Shape.point") ARM("circle(r)")), "bootstrap:check-pattern-spelling"},
+    {ON("Shape", ARM("point") ARM("Shape.circle(r)")), "bootstrap:check-pattern-spelling"},
+    {ON("i32", ARM("n")), "bootstrap:check-pattern-spelling"},
+    /* Its uses are not reported a second time. */
+    {"fn f(s: Shape) -> f32\n  match s do\n    other then\n      return size(other)\n    end\n"
+     "  end\nend\nfn size(s: Shape) -> f32\n  1.0\nend\n",
+     "bootstrap:check-unknown-variant"},
+    /* Inside a payload: a bare name binds, and a variant is qualified. */
+    {ON_HIT("on(s2)"), ""},
+    {ON_HIT("on(pont)"), ""}, /* the hole ch2 4.5.3 records */
+    {ON_HIT("on(Shape.point)"), ""},
+    {ON_HIT("on(circle(r))"), ""},
+    {ON_HIT("on(_)"), ""},
+    {ON_HIT("on(point)"), "bootstrap:check-pattern-spelling"},
+    {ON_HIT("on(circle)"), "bootstrap:check-arity"},
+    {ON_HIT("on(Shape.pont)"), "bootstrap:check-unknown-variant"},
+    {ON_HIT("on(Shape.circle)"), "bootstrap:check-arity"},
+    {ON_HIT("on(Shape.circle(r))"), "bootstrap:check-pattern-spelling"},
+    {ON_HIT("on(Shpe.point)"), "bootstrap:check-unknown-type"},
+    {ON_HIT("on(Hit.miss)"), "bootstrap:check-mismatch"},
+    {ON_HIT("at(Shape.point)"), "bootstrap:check-mismatch"},
+    /* An optional has no name to qualify `none` with. */
+    {ON_HIT("maybe(m)"), ""},
+    {ON_HIT("maybe(some(x))"), ""},
+    {ON_HIT("maybe(some(Shape.point))"), ""},
+    {ON_HIT("maybe(none)"), "bootstrap:check-pattern-spelling"},
+    {ON_HIT("maybe(some)"), "bootstrap:check-arity"},
+};
+
+static void check_pattern_names(void) {
+    for (size_t i = 0; i < sizeof pattern_names / sizeof pattern_names[0]; i++) {
+        expect_only(pattern_names[i].source, pattern_names[i].code);
+    }
+}
+
 LUDO_TEST_MAIN({
     /* ch1 5.6.1: an unannotated const takes its initialiser's type, and a
        bare literal has none. */
@@ -2748,14 +2801,10 @@ LUDO_TEST_MAIN({
            "  end\nend\n",
            "bootstrap:check-non-exhaustive");
     expect("fn f(s: Shape) -> f32\n  match s do\n    point then\n      return 0.0\n    end\n"
-           "    other then\n      return 1.0\n    end\n  end\nend\n",
+           "    _ then\n      return 1.0\n    end\n  end\nend\n",
            "");
 
-    /* ch2 4.5.1-4.5.3 (#162): an arm the earlier arms cover is an error. A
-       misspelled variant is a binding, so the arms after it are dead. */
-    expect("fn f(s: Shape) -> f32\n  match s do\n    pont then\n      return 0.0\n    end\n"
-           "    circle(r) then\n      return r\n    end\n  end\nend\n",
-           "bootstrap:check-unreachable-arm");
+    /* ch2 4.5.1-4.5.3 (#162): an arm the earlier arms cover is an error. */
     expect("fn f(s: Shape) -> f32\n  match s do\n    _ then\n      return 0.0\n    end\n"
            "    point then\n      return 1.0\n    end\n  end\nend\n",
            "bootstrap:check-unreachable-arm");
@@ -2764,20 +2813,15 @@ LUDO_TEST_MAIN({
         "    point then\n      return 1.0\n    end\n    circle(r) then\n      return r\n    end\n"
         "  end\nend\n",
         "bootstrap:check-unreachable-arm");
-    expect(
-        "fn f(s: Shape) -> f32\n  match s do\n    point then\n      return 0.0\n    end\n"
-        "    circle(r) then\n      return r\n    end\n    other then\n      return 1.0\n    end\n"
-        "  end\nend\n",
-        "bootstrap:check-unreachable-arm");
+    expect("fn f(s: Shape) -> f32\n  match s do\n    point then\n      return 0.0\n    end\n"
+           "    circle(r) then\n      return r\n    end\n    _ then\n      return 1.0\n    end\n"
+           "  end\nend\n",
+           "bootstrap:check-unreachable-arm");
     expect("fn f(x: ?i32) -> i32\n  match x do\n    none then\n      return 0\n    end\n"
            "    some(n) then\n      return n\n    end\n    _ then\n      return 1\n    end\n"
            "  end\nend\n",
            "bootstrap:check-unreachable-arm");
-    /* ch2 4.5.3: the one case left open -- a misspelling in the last arm that
-       stands for the one uncovered variant runs as intended. */
-    expect("fn f(s: Shape) -> f32\n  match s do\n    circle(r) then\n      return r\n    end\n"
-           "    pont then\n      return 0.0\n    end\n  end\nend\n",
-           "");
+    check_pattern_names();
 
     /* ch2 9.10: ?T is never used where T is required. */
     expect("fn f(x: ?Rock) -> f32\n  x.radius\nend\n", "bootstrap:check-optional-as-value");

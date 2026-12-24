@@ -4230,6 +4230,7 @@ static ludo_type_id check_expr_kind(checker *c, ludo_node_id id, ludo_type_id ex
     case LUDO_AST_ARM:
     case LUDO_AST_PATTERN_IDENT:
     case LUDO_AST_PATTERN_VARIANT:
+    case LUDO_AST_PATTERN_QUALIFIED:
     case LUDO_AST_PATTERN_STRUCT:
     case LUDO_AST_PATTERN_FIELD:
     case LUDO_AST_PATTERN_LITERAL:
@@ -4762,10 +4763,10 @@ static void check_return(checker *c, ludo_node_id id) {
 
 typedef struct coverage {
     bool all;
-    bool refutable_nested;  /* a payload pattern that could fail: not decided here */
-    uint64_t tags;          /* variants an earlier arm matches whole */
-    uint64_t partial;       /* variants only a refutable payload pattern has met */
-    ludo_node_id catch_all; /* the arm pattern that set `all`, for the report */
+    bool refutable_nested; /* a payload pattern that could fail: not decided here */
+    uint64_t tags;         /* variants an earlier arm matches whole */
+    uint64_t partial;      /* variants only a refutable payload pattern has met */
+    bool unknown;          /* a bare name was refused: what it meant to cover is not known */
 } coverage;
 
 static void variant_payload(checker *c, ludo_type_id scrutinee, ludo_node_id variant,
@@ -4808,30 +4809,95 @@ static bool sum_type(const checker *c, ludo_type_id type) {
     return tkind(c, type) == LUDO_TYPE_ENUM || tkind(c, type) == LUDO_TYPE_OPTIONAL;
 }
 
+/* Where a pattern stands, which decides what a bare name in it is (ch2 4.6). */
+typedef enum pattern_place { WHOLE_ARM, INSIDE_PATTERN } pattern_place;
+
+static void names_variant(checker *c, ludo_node_id id, ludo_node_id variant, uint32_t index) {
+    c->facts[id].ref = LUDO_REF_VARIANT;
+    c->facts[id].target = variant;
+    c->facts[id].index = index;
+}
+
+/* A bare name is a variant as a whole arm and a binding inside a pattern
+   (ch2 4.6, 4.6.2). One that is refused still binds, so its uses are not
+   reported again. */
+static bool check_bare_pattern(checker *c, ludo_node_id id, ludo_type_id type,
+                               pattern_place place) {
+    uint32_t index = 0;
+    bool found = false;
+    ludo_node_id variant = sum_type(c, type) ? pattern_variant(c, type, id, &index, &found) : 0;
+    if (!found && place == INSIDE_PATTERN) {
+        bind(c, id, type, false, false);
+        return false;
+    }
+    bool optional = tkind(c, type) == LUDO_TYPE_OPTIONAL;
+    if (found && (optional ? index == 1 : first(c, variant) != 0)) {
+        report(c, id, "bootstrap:check-arity", "this variant carries a payload", id);
+    } else if (found && place == WHOLE_ARM) {
+        names_variant(c, id, variant, index);
+        return true;
+    } else if (found && optional) {
+        report(c, id, "bootstrap:check-pattern-spelling",
+               "`none` is not matched inside a pattern: bind the value, and match it on its own",
+               id);
+    } else if (found) {
+        report(c, id, "bootstrap:check-pattern-spelling",
+               "inside a pattern a bare name binds: qualify the variant with its type", id);
+    } else if (sum_type(c, type)) {
+        report(c, id, "bootstrap:check-unknown-variant",
+               "the type declares no such variant, and a catch-all arm is `_`", id);
+    } else if (!soft(c, type)) {
+        report(c, id, "bootstrap:check-pattern-spelling",
+               "a bare name as an arm is a variant, and this type has none: a catch-all arm is `_`",
+               id);
+    }
+    bind(c, id, simple(LUDO_TYPE_INVALID), false, false);
+    return true;
+}
+
+/* `Shape.point`: a variant without a payload, inside a pattern (ch2 4.6.3). */
+static bool check_qualified_pattern(checker *c, ludo_node_id id, ludo_type_id type,
+                                    pattern_place place) {
+    ludo_node_id written = first(c, id);
+    ludo_type_id owner = resolve_type(c, written);
+    if (soft(c, owner) || soft(c, type)) {
+        return true;
+    }
+    if (owner != type || tkind(c, type) != LUDO_TYPE_ENUM) {
+        report(c, id, "bootstrap:check-mismatch", "this names a variant of another type", id);
+        return true;
+    }
+    uint32_t index = 0;
+    ludo_node_id variant = find_variant(c, type_at(c, type)->decl, id, &index);
+    if (variant == 0) {
+        report(c, id, "bootstrap:check-unknown-variant", "the type declares no such variant", id);
+        return true;
+    }
+    names_variant(c, id, variant, index);
+    if (next(c, written) != 0) {
+        report(c, id, "bootstrap:check-pattern-spelling",
+               "a variant with a payload is written without its type", id);
+    } else if (first(c, variant) != 0) {
+        report(c, id, "bootstrap:check-arity", "this variant carries a payload", id);
+    } else if (place == WHOLE_ARM) {
+        report(c, id, "bootstrap:check-pattern-spelling",
+               "a whole arm names its variant without the type", id);
+    }
+    return true;
+}
+
 /* Binds what a pattern binds and returns whether it can fail. */
-static bool check_pattern(checker *c, ludo_node_id id, ludo_type_id type) {
+static bool check_pattern(checker *c, ludo_node_id id, ludo_type_id type, pattern_place place) {
     c->facts[id].type = type;
     ludo_ast_kind kind = kind_of(c, id);
     if (kind == LUDO_AST_PATTERN_DISCARD) {
         return false;
     }
     if (kind == LUDO_AST_PATTERN_IDENT) {
-        uint32_t index = 0;
-        bool found = false;
-        ludo_node_id variant = sum_type(c, type) ? pattern_variant(c, type, id, &index, &found) : 0;
-        if (!found) {
-            bind(c, id, type, false, false);
-            return false;
-        }
-        /* ch2 4.6: the scrutinee's type declares it, so it is a variant. */
-        bool payload = tkind(c, type) == LUDO_TYPE_OPTIONAL ? index == 1 : first(c, variant) != 0;
-        if (payload) {
-            report(c, id, "bootstrap:check-arity", "this variant carries a payload", id);
-        }
-        c->facts[id].ref = LUDO_REF_VARIANT;
-        c->facts[id].target = variant;
-        c->facts[id].index = index;
-        return true;
+        return check_bare_pattern(c, id, type, place);
+    }
+    if (kind == LUDO_AST_PATTERN_QUALIFIED) {
+        return check_qualified_pattern(c, id, type, place);
     }
     if (kind != LUDO_AST_PATTERN_VARIANT) {
         if (kind != LUDO_AST_ERROR) {
@@ -4852,9 +4918,7 @@ static bool check_pattern(checker *c, ludo_node_id id, ludo_type_id type) {
         report(c, id, "bootstrap:check-unknown-variant", "the type declares no such variant", id);
         return true;
     }
-    c->facts[id].ref = LUDO_REF_VARIANT;
-    c->facts[id].target = variant;
-    c->facts[id].index = index;
+    names_variant(c, id, variant, index);
     ludo_type_id payload[16];
     size_t count = 0;
     variant_payload(c, type, variant, payload, &count);
@@ -4868,7 +4932,7 @@ static bool check_pattern(checker *c, ludo_node_id id, ludo_type_id type) {
     size_t i = 0;
     bool refutable = false;
     for (ludo_node_id it = first(c, id); it != 0; it = next(c, it), i++) {
-        refutable = check_pattern(c, it, payload[i]) || refutable;
+        refutable = check_pattern(c, it, payload[i], INSIDE_PATTERN) || refutable;
     }
     c->nested[id] = refutable;
     return true;
@@ -4903,15 +4967,8 @@ static void name_uncovered(checker *c, ludo_node_id match, ludo_type_id type, ui
 static void check_reachable(checker *c, const coverage *covered, ludo_node_id pattern,
                             bool refutable, uint64_t full) {
     if (covered->all) {
-        if (kind_of(c, covered->catch_all) == LUDO_AST_PATTERN_IDENT) {
-            /* ch2 4.5.3: name the binding, which is where a misspelling is. */
-            report(c, pattern, "bootstrap:check-unreachable-arm",
-                   "an earlier bare name is a binding, not a variant, so it matches every value",
-                   covered->catch_all);
-        } else {
-            report(c, pattern, "bootstrap:check-unreachable-arm",
-                   "an earlier `_` arm matches every value", pattern);
-        }
+        report(c, pattern, "bootstrap:check-unreachable-arm",
+               "an earlier `_` arm matches every value", pattern);
         return;
     }
     if (!refutable) {
@@ -4951,7 +5008,11 @@ static void check_match(checker *c, ludo_node_id id) {
     for (ludo_node_id arm = next(c, scrutinee); arm != 0; arm = next(c, arm)) {
         ludo_node_id pattern = first(c, arm);
         scope outer = enter_scope(c);
-        bool refutable = check_pattern(c, pattern, decided ? type : simple(LUDO_TYPE_PENDING));
+        /* A facade's enum has variants, which this band does not read. */
+        bool bare = kind_of(c, pattern) == LUDO_AST_PATTERN_IDENT;
+        bool known = decided || (bare && tkind(c, type) != LUDO_TYPE_FACADE);
+        bool refutable =
+            check_pattern(c, pattern, known ? type : simple(LUDO_TYPE_PENDING), WHOLE_ARM);
         for (size_t i = outer.locals; i < c->local_count; i++) {
             bool moves = move_only(c, c->locals[i].type);
             if (moves || carries_view(c, c->locals[i].type)) {
@@ -4966,10 +5027,9 @@ static void check_match(checker *c, ludo_node_id id) {
             check_reachable(c, &covered, pattern, refutable, full);
         }
         if (!refutable) {
-            if (!covered.all) {
-                covered.catch_all = pattern;
-            }
             covered.all = true;
+        } else if (c->facts[pattern].ref == LUDO_REF_BINDS) {
+            covered.unknown = true;
         } else if (c->facts[pattern].ref == LUDO_REF_VARIANT) {
             if (kind_of(c, pattern) == LUDO_AST_PATTERN_VARIANT && c->nested[pattern]) {
                 covered.refutable_nested = true;
@@ -4983,7 +5043,7 @@ static void check_match(checker *c, ludo_node_id id) {
         check_block(c, next(c, pattern));
         leave_scope(c, outer);
     }
-    if (!decided || covered.all) {
+    if (!decided || covered.all || covered.unknown) {
         return;
     }
     if ((covered.tags & full) != full) {
@@ -5192,6 +5252,7 @@ static void check_statement(checker *c, ludo_node_id id) {
     case LUDO_AST_ARM:
     case LUDO_AST_PATTERN_IDENT:
     case LUDO_AST_PATTERN_VARIANT:
+    case LUDO_AST_PATTERN_QUALIFIED:
     case LUDO_AST_PATTERN_STRUCT:
     case LUDO_AST_PATTERN_FIELD:
     case LUDO_AST_PATTERN_LITERAL:

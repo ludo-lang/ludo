@@ -2057,6 +2057,7 @@ static flow eval_kind(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *ou
     case LUDO_AST_ARM:
     case LUDO_AST_PATTERN_IDENT:
     case LUDO_AST_PATTERN_VARIANT:
+    case LUDO_AST_PATTERN_QUALIFIED:
     case LUDO_AST_PATTERN_STRUCT:
     case LUDO_AST_PATTERN_FIELD:
     case LUDO_AST_PATTERN_LITERAL:
@@ -2096,6 +2097,9 @@ static bool matches(ludo_interp *in, frame *f, ludo_node_id pattern, const ludo_
     }
     if (fact->ref != LUDO_REF_VARIANT || value->tag != fact->index) {
         return false;
+    }
+    if (kind == LUDO_AST_PATTERN_QUALIFIED) {
+        return true; /* ch2 4.6: it has no payload, and its child is its type */
     }
     size_t i = 0;
     for (ludo_node_id it = first(in, pattern); it != 0; it = next(in, it), i++) {
@@ -2394,6 +2398,7 @@ static flow exec_kind(ludo_interp *in, frame *f, ludo_node_id id) {
     case LUDO_AST_ARM:
     case LUDO_AST_PATTERN_IDENT:
     case LUDO_AST_PATTERN_VARIANT:
+    case LUDO_AST_PATTERN_QUALIFIED:
     case LUDO_AST_PATTERN_STRUCT:
     case LUDO_AST_PATTERN_FIELD:
     case LUDO_AST_PATTERN_LITERAL:

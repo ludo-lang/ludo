@@ -63,6 +63,7 @@ keep source order. Attributes precede a declaration's other children.
 | bind-condition | expression; token is the bound name |
 | unsafe | block |
 | match / arm | scrutinee + arms / pattern + block |
+| pattern-qualified | named-type before the last `.`, then payload patterns, which checking refuses; token is the variant |
 | pattern-variant / pattern-struct / pattern-field | payload patterns / field patterns / pattern |
 | unary / cast / binary | operand / operand + type / left + right; token records operator |
 | member / optional-member | receiver; token records member name |
@@ -74,7 +75,8 @@ keep source order. Attributes precede a declaration's other children.
 | rescue / handler | fallible expression + tail / handler block (token names error binding) |
 
 Names, literals, break/continue, markers, root and discard have no children.
-`IdentPattern` deliberately stays unresolved between binding and nullary variant.
+`IdentPattern` deliberately stays unresolved between binding and nullary variant:
+checking decides from where it stands (ch2 §4.6).
 A bracket argument that can be both a name/type and an expression retains the
 expression shape; type checking interprets it in the role the receiver requires.
 A bare `T rescue` argument retains a fallible-type node over that neutral name

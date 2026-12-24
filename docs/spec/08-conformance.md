@@ -635,7 +635,7 @@ which fixed the requirement to record.)
 | The passive-segment MUST | Already covered by P1, which fails if a reload overwrites `persist`. A second property would test the mechanism rather than the observable. (ADR-0041 §9.) |
 | The admission test | Binds spec authorship, not implementations — §8. A conformance clause here would be a second statement of criterion 4. (ADR-0028 §10.) |
 | The display the runner reopens on | Runner-owned state the program cannot see, so there is nothing a program-driven test can observe. (ADR-0040.) |
-| `match` exhaustiveness and unreachable arms | Compile-time rules whose violation is a compile error ch2 §4.3 and §4.5.1 already mandate, so a property would restate a diagnostic. The silent case, a misspelled variant still accepted as a binding, is a hole in the rule, not a missing test (§13.5). (#162; ch2 §19.7.) |
+| `match` exhaustiveness and unreachable arms | Compile-time rules whose violation is a compile error ch2 §4.3 and §4.5.1 already mandate, so a property would restate a diagnostic. The silent case, a misspelled variant inside a payload without its type, is a hole in the rule, not a missing test (§13.5). (#162; ch2 §19.7; ADR-0062.) |
 | Const evaluation, generic integer parameters, view derivation, allocator shape, string representation, removal costs | Compile-time rules whose violation is a compile error chapters 1–4 already mandate. A property would restate a diagnostic. (ADR-0045; ADR-0047; ADR-0042; ADR-0043; ADR-0048; ADR-0050.) |
 
 ---
@@ -1063,16 +1063,14 @@ every row:
    does not control (§7.3).
 
 **13.5 Known holes.** A row the evidence shows is weaker than its clause reads.
-Recorded here and owned by the ticket named, so a reader doesn't take the
-clause at face value in the meantime:
+Recorded here with the ticket that owns it or the ADR that accepts it, so a
+reader doesn't take the clause at face value:
 
-- **A misspelled variant in a `match` arm can still be a binding** (ch2 §4.6;
-  ch1 §8.5). ch2 §4.5.1 rejects it whenever an arm follows it or the other arms
-  already cover the type. Two cases remain (ch2 §4.5.3): a misspelling in the
-  last arm that stands for the one uncovered variant, and one inside a payload
-  with no later arm. Each `match` runs as written, but its binding catches any
-  variant added later, so the row's second half fails silently for it.
-  ([#162](https://github.com/ludo-lang/ludo/issues/162).)
+- **A misspelled variant inside a payload can still be a binding** (ch2 §4.5.3).
+  As a whole arm, or written with its type, it is an error (ch2 §4.6, §4.6.3).
+  Written inside a payload without its type, as `on(pont)`, it binds and matches
+  every payload, so a variant added later to that payload's type is caught
+  silently. No ticket owns this: ADR-0062 §3 accepts it.
 
 **13.6 A decision that adds a guarantee adds a row.** It names the guarantee's
 support from §13.2's four. A decision that changes a guarantee's support edits

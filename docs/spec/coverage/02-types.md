@@ -16,7 +16,7 @@ happened in each case.
 
 ---
 
-**Absorbed here:** ADR-0017, ADR-0043, ADR-0059.
+**Absorbed here:** ADR-0017, ADR-0043, ADR-0059, ADR-0062.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -384,9 +384,19 @@ of #9 alone would find the chapter contradicting it.
 #162 authors a checking rule over existing patterns. It reverses no clause and
 moves no budget, so it is repaired in the text (ADR-0044 §6) without an ADR. It
 was found by comparison with an external language's list of contracts that
-mislead, not by transcription, and it opens no new hole. #162's option (a), a
-bare pattern name that always means a variant, stays open there: it is a grammar
-decision, and it is the only one that closes §4.5.3's two remaining cases.
+mislead, not by transcription, and it opens no new hole. It left
+open what a bare name denotes, which is a decision and has an ADR.
+
+| ADR-0062 clause | Landed |
+|---|---|
+| §1 A bare name is a variant as a whole arm and a binding inside a pattern; `_` is the only catch-all | §4.6, §4.5, §4.5.2; ch1 §8.5 |
+| §1 A binding may not take a variant's name; `none` is not matched inside a pattern | §4.6.2 |
+| §1 The qualified form, and one spelling at each place | §4.6.3; ch1 §8.2, §8.5.1, `QualifiedPattern` |
+| §2 The rejected rules | Rationale. **Explicitly dropped** |
+| §3 The misspelling that still binds | §4.5.3; ch8 §13.5 |
+| §4 No #24 delta | Nothing to transcribe; ch1 §13 does not move |
+
+The repair opens no new hole. `reference.ludo` writes no form it changes.
 
 **[#176](https://github.com/ludo-lang/ludo/issues/176) added §5.4.1**, a pointer to ch3 §3.3.1, which carries
 ADR-0060's rule. It changes no clause here: §5.2 and §5.3 hold because the rule

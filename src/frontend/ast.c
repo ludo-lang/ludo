@@ -116,6 +116,8 @@ const char *ludo_ast_kind_name(ludo_ast_kind kind) {
         return "pattern-ident";
     case LUDO_AST_PATTERN_VARIANT:
         return "pattern-variant";
+    case LUDO_AST_PATTERN_QUALIFIED:
+        return "pattern-qualified";
     case LUDO_AST_PATTERN_STRUCT:
         return "pattern-struct";
     case LUDO_AST_PATTERN_FIELD:
@@ -188,6 +190,7 @@ bool ludo_ast_kind_has_token_text(ludo_ast_kind kind) {
     case LUDO_AST_BIND_CONDITION:
     case LUDO_AST_PATTERN_IDENT:
     case LUDO_AST_PATTERN_VARIANT:
+    case LUDO_AST_PATTERN_QUALIFIED:
     case LUDO_AST_PATTERN_FIELD:
     case LUDO_AST_PATTERN_LITERAL:
     case LUDO_AST_IDENT:

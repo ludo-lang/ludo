@@ -171,23 +171,25 @@ reported again, so fix these first.
 | Seen | Cause | Write |
 |---|---|---|
 | `bootstrap:check-unknown-variant` — the type declares no such variant | A misspelled or missing variant in `Shape.square`, or in a pattern. | `Shape.point` |
+| `bootstrap:check-unknown-variant` — the type declares no such variant, and a catch-all arm is `_` | A bare name as a whole arm that is not a variant: a misspelling, or a name meant to catch everything (ch2 §4.6). | `point then`, not `pont then`; `_ then`, not `other then` |
+| `bootstrap:check-pattern-spelling` — a bare name as an arm is a variant, and this type has none: a catch-all arm is `_` | A bare name as a whole arm over a number, a string or a struct (ch2 §4.6). | `_ then`; name the value before the `match` to use it |
+| `bootstrap:check-pattern-spelling` — inside a pattern a bare name binds: qualify the variant with its type | A variant's bare name inside a payload, whether the variant was meant or the binding only has its name (ch2 §4.6.2). | `on(Shape.point)`; to bind, use another name |
+| `bootstrap:check-pattern-spelling` — `none` is not matched inside a pattern: bind the value, and match it on its own | `none` inside a payload. `?T` has no name to qualify it with (ch2 §4.6.2). | `on(m) then`, and inside it `match m do none then … end` |
+| `bootstrap:check-pattern-spelling` — a whole arm names its variant without the type | `Shape.point then` (ch2 §4.6.3). | `point then` |
+| `bootstrap:check-pattern-spelling` — a variant with a payload is written without its type | `Shape.circle(r)` in a pattern (ch2 §4.6.3). | `circle(r)` |
+| `bootstrap:check-mismatch` — this names a variant of another type | A qualified variant whose type is not the one at that place (ch2 §4.6.3). For a `?Shape`, the `some(...)` is missing. | `on(Shape.point)`; `maybe(some(Shape.point))` |
 | `bootstrap:check-arity` — this variant carries a payload | A payload variant written without its payload, in an expression or a pattern. | `Shape.circle(1.0)`; in a pattern, `circle(r)` |
 | `bootstrap:check-arity` — the pattern does not match the payload | A pattern with the wrong number of payload fields. | `circle(a)` |
 | `bootstrap:check-mismatch` — a variant pattern on a non-sum type | A `name(...)` pattern where the scrutinee is not an `enum` or `?T` (ch2 §4.6). | Match on a sum type, or replace the `match` with `if`. |
 | `bootstrap:check-non-exhaustive` — the match does not cover this variant | An `enum` variant has no arm (ch2 §4.3); the subject names it. | Add the arm: `circle(r) then` / `return r` / `end` |
 | `bootstrap:check-non-exhaustive` — the match does not cover a variant | Arms that cannot cover the type, such as literal arms on a `?T`. | Arms for `none` and `some(x)`, or `_ then … end` |
-| `bootstrap:check-unreachable-arm` — an earlier bare name is a binding, not a variant, so it matches every value | A bare arm name that is not a variant of the type, most often a misspelling, binds the whole value, so no later arm can run (ch2 §4.5.1, §4.6). The subject is that earlier name, not the arm reported. | Spell the variant: `point then`, not `pont then` |
 | `bootstrap:check-unreachable-arm` — an earlier `_` arm matches every value | A `_` arm before other arms. A catch-all is legal only last (ch2 §4.5.2). | Move `_ then … end` to the end, or delete it. |
-| `bootstrap:check-unreachable-arm` — the earlier arms cover every variant, so this arm never runs | A last `_` or binding arm after arms for every variant (ch2 §4.5.2). | Delete the arm. |
+| `bootstrap:check-unreachable-arm` — the earlier arms cover every variant, so this arm never runs | A last `_` arm after arms for every variant (ch2 §4.5.2). | Delete the arm. |
 | `bootstrap:check-unreachable-arm` — an earlier arm already matches every value of this variant | A variant with two arms, or a payload pattern after an arm that took the whole payload. | Delete the later arm, or merge their bodies. |
 
-A **misspelled variant name can still raise nothing** in two places (ch2 §4.5.3; issue
-#162):
-- in the last arm, when it stands for the one variant no earlier arm covers;
-- inside a payload, in an arm no later arm follows (`some(pont)` last).
-
-The match then runs as intended, but the name is a binding, not the variant. Compare each
-bare pattern name against the type's declaration.
+A **misspelled variant name raises nothing** in one place (ch2 §4.5.3): inside a payload,
+without its type. `on(pont)` binds `pont` and matches every payload. Write a variant inside a
+payload as `on(Shape.point)`, where a misspelling is an error.
 
 ## Arrays, literals and casts
 

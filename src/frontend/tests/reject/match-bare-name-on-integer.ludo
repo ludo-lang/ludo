@@ -1,0 +1,11 @@
+-- rejects: ch2 §4.6
+-- An integer has no variants, so a bare name is no arm: the catch-all is `_`.
+-- expect: bootstrap:check-pattern-spelling 7:5-7:6 n
+
+fn f(i: i32) -> i32
+  match i do
+    n then
+      return 1
+    end
+  end
+end

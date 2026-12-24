@@ -737,6 +737,37 @@ static ludo_node_id expression(parser *p) { return expression_impl(p, false); }
 
 static ludo_node_id expression_argument(parser *p) { return expression_impl(p, true); }
 
+/* The patterns between a variant's parentheses, the `(` already read. */
+static void payload_patterns(parser *p, ludo_node_id id) {
+    do {
+        add(p, id, pattern(p));
+    } while (!p->exhausted && eat(p, LUDO_TOK_COMMA));
+    expect(p, LUDO_TOK_RPAREN, id);
+}
+
+/* `Shape.point`, `world.Shape.point`: the last name is the variant and what is
+   before it is its type. */
+static ludo_node_id qualified_pattern(parser *p) {
+    size_t start = p->pos;
+    ludo_node_id type = node(p, LUDO_AST_NAMED_TYPE, start);
+    if (eat(p, LUDO_TOK_DOLLAR)) {
+        add(p, type, node(p, LUDO_AST_ROOT, start));
+        expect(p, LUDO_TOK_DOT, type);
+    }
+    do {
+        add(p, type, identifier(p));
+        (void)finish(p, type, start);
+        expect(p, LUDO_TOK_DOT, type);
+    } while (!p->exhausted && peek(p) == LUDO_TOK_IDENT && ahead(p) == LUDO_TOK_DOT);
+    ludo_node_id id = node(p, LUDO_AST_PATTERN_QUALIFIED, p->pos);
+    add(p, id, type);
+    expect(p, LUDO_TOK_IDENT, id);
+    if (eat(p, LUDO_TOK_LPAREN)) {
+        payload_patterns(p, id); /* the checker refuses it, naming `circle(r)` */
+    }
+    return id;
+}
+
 static ludo_node_id pattern(parser *p) {
     if (!enter(p)) {
         return 0;
@@ -762,13 +793,13 @@ static ludo_node_id pattern(parser *p) {
             }
         } while (!p->exhausted);
         expect(p, LUDO_TOK_RBRACE, id);
+    } else if (peek(p) == LUDO_TOK_DOLLAR ||
+               (peek(p) == LUDO_TOK_IDENT && ahead(p) == LUDO_TOK_DOT)) {
+        id = qualified_pattern(p);
     } else if (eat(p, LUDO_TOK_IDENT)) {
         if (eat(p, LUDO_TOK_LPAREN)) {
             id = node(p, LUDO_AST_PATTERN_VARIANT, start);
-            do {
-                add(p, id, pattern(p));
-            } while (!p->exhausted && eat(p, LUDO_TOK_COMMA));
-            expect(p, LUDO_TOK_RPAREN, id);
+            payload_patterns(p, id);
         } else {
             id = node(p, LUDO_AST_PATTERN_IDENT, start);
         }

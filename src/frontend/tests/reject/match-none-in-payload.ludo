@@ -1,0 +1,24 @@
+-- rejects: ch2 §4.6.2
+-- `?T` has no name to qualify `none` with: the payload is bound and matched.
+-- expect: bootstrap:check-pattern-spelling 17:8-17:12 none
+
+type Shape = enum
+  point
+  circle(f32)
+end
+type Hit = enum
+  miss
+  far
+  on(?Shape)
+end
+
+fn f(h: Hit) -> f32
+  match h do
+    on(none) then
+      return 1.0
+    end
+    _ then
+      return 0.0
+    end
+  end
+end

@@ -231,12 +231,16 @@ MatchArm        ::= Pattern "then" Block "end"
    "end" and is not itself the start of a Pattern. *)
 
 Pattern         ::= VariantPattern
+                  | QualifiedPattern
                   | StructPattern
                   | LiteralPattern
                   | IdentPattern
                   | "_"
 
 VariantPattern  ::= Identifier "(" Pattern ( "," Pattern )* ")"
+
+QualifiedPattern ::= ( "$" "." )? Identifier ( "." Identifier )+
+                     ( "(" Pattern ( "," Pattern )* ")" )?
 
 StructPattern   ::= "{" FieldPattern ( "," FieldPattern )* ","? "}"
 
@@ -246,9 +250,11 @@ LiteralPattern  ::= Literal
 
 IdentPattern    ::= Identifier
 
-(* IdentPattern is one parse node meaning either a fresh binding or a nullary
-   variant of the scrutinee's type. The distinction is a checking question, not
-   a parsing one, so #22 guarantee 1 holds. There are no guards, no
+(* IdentPattern is one parse node: a nullary variant as a whole arm, a fresh
+   binding inside another pattern. In QualifiedPattern the last Identifier is
+   the variant and what is before it is its type. Which form is legal where is
+   a checking question (ch2 section 4.6), not a parsing one, so #22 guarantee 1
+   holds. There are no guards, no
    or-patterns and no range patterns (#11). *)
 
 (* ---- 1.6 Expressions ----------------------------------------------------- *)

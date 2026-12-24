@@ -2306,6 +2306,30 @@ static void check_reclaimed(void) {
              "    maybe! = $.vec2(y, 0.0)\n"
              "  end\n"
              "end\n",
+        /* ch2 4.6.3: a qualified variant inside a payload, beside one that binds. */
+        STEP "type Shape = enum\n"
+             "  dot\n"
+             "  ring(i32)\n"
+             "end\n"
+             "type Hit = enum\n"
+             "  miss\n"
+             "  far\n"
+             "  on(Shape)\n"
+             "end\n"
+             "fn score(h: Hit) -> i32\n"
+             "  match h do\n"
+             "    on(Shape.dot) then\n"
+             "      return 1\n"
+             "    end\n"
+             "    _ then\n"
+             "      return 2\n"
+             "    end\n"
+             "  end\n"
+             "end\n" FRAME "  $.assert(score(Hit.on(Shape.dot)) == 1, \"dot\")\n"
+             "  $.assert(score(Hit.on(Shape.ring(3))) == 2, \"ring\")\n"
+             "  $.assert(score(Hit.miss) == 2, \"miss\")\n"
+             "  tick! += 1\n"
+             "end\n",
     };
     enum { TURNS = 200, SETTLED = 150 };
     for (size_t i = 0; i < sizeof programs / sizeof programs[0] * LUDO_STUB_TABLE_COUNT; i++) {

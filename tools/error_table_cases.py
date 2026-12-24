@@ -13,6 +13,7 @@ table documents that as a hazard rather than as a row.
 P = ("type Rock = struct\n  radius: f32 = 4.0\nend\n"
      "type Shape = enum\n  point\n  circle(f32)\nend\n"
      "type Id = distinct u32\n")
+HIT = (P + "type Hit = enum\n  miss\n  far\n  on(Shape)\n  maybe(?Shape)\nend\n")
 RANKED = ("type Ranked[T] = interface\n  fn rank(v: T) -> f32\nend\n"
           "fn rank(v: Rock) -> f32\n  v.radius\nend\n")
 ERR = "type Err = enum\n  bad\n  worse(i32)\nend\n"
@@ -224,14 +225,32 @@ CASES = [
  ("bootstrap:check-extern-class", "an extern item is an image, font, shader or storage",
   'extern picture rock = "art/rock.png"\n', 'extern image rock = "art/rock.png"\n'),
  # --- match reachability (ch2 §4.5.1) -------------------------------------
- ("bootstrap:check-unreachable-arm", "an earlier bare name is a binding, not a variant, so it matches every value",
-  P + 'fn f(s: Shape) -> f32\n  match s do\n    pont then\n      return 0.0\n    end\n    circle(r) then\n      return r\n    end\n  end\nend\n',
-  P + 'fn f(s: Shape) -> f32\n  match s do\n    point then\n      return 0.0\n    end\n    circle(r) then\n      return r\n    end\n  end\nend\n'),
+ ("bootstrap:check-unknown-variant", "the type declares no such variant, and a catch-all arm is `_`",
+  P + 'fn f(s: Shape) -> f32\n  match s do\n    circle(r) then\n      return r\n    end\n    pont then\n      return 0.0\n    end\n  end\nend\n',
+  P + 'fn f(s: Shape) -> f32\n  match s do\n    circle(r) then\n      return r\n    end\n    point then\n      return 0.0\n    end\n  end\nend\n'),
+ ("bootstrap:check-pattern-spelling", "a bare name as an arm is a variant, and this type has none: a catch-all arm is `_`",
+  'fn f(n: i32) -> i32\n  match n do\n    other then\n      return 1\n    end\n  end\nend\n',
+  'fn f(n: i32) -> i32\n  match n do\n    _ then\n      return 1\n    end\n  end\nend\n'),
+ ("bootstrap:check-pattern-spelling", "inside a pattern a bare name binds: qualify the variant with its type",
+  HIT + 'fn f(h: Hit) -> f32\n  match h do\n    on(point) then\n      return 1.0\n    end\n    _ then\n      return 0.0\n    end\n  end\nend\n',
+  HIT + 'fn f(h: Hit) -> f32\n  match h do\n    on(Shape.point) then\n      return 1.0\n    end\n    _ then\n      return 0.0\n    end\n  end\nend\n'),
+ ("bootstrap:check-pattern-spelling", "`none` is not matched inside a pattern: bind the value, and match it on its own",
+  HIT + 'fn f(h: Hit) -> f32\n  match h do\n    maybe(none) then\n      return 1.0\n    end\n    _ then\n      return 0.0\n    end\n  end\nend\n',
+  HIT + 'fn f(h: Hit) -> f32\n  match h do\n    maybe(m) then\n      match m do\n        none then\n          return 1.0\n        end\n        some(_) then\n          return 2.0\n        end\n      end\n    end\n    _ then\n      return 0.0\n    end\n  end\nend\n'),
+ ("bootstrap:check-pattern-spelling", "a whole arm names its variant without the type",
+  P + 'fn f(s: Shape) -> f32\n  match s do\n    circle(r) then\n      return r\n    end\n    Shape.point then\n      return 0.0\n    end\n  end\nend\n',
+  P + 'fn f(s: Shape) -> f32\n  match s do\n    circle(r) then\n      return r\n    end\n    point then\n      return 0.0\n    end\n  end\nend\n'),
+ ("bootstrap:check-pattern-spelling", "a variant with a payload is written without its type",
+  HIT + 'fn f(h: Hit) -> f32\n  match h do\n    on(Shape.circle(r)) then\n      return 1.0\n    end\n    _ then\n      return 0.0\n    end\n  end\nend\n',
+  HIT + 'fn f(h: Hit) -> f32\n  match h do\n    on(circle(r)) then\n      return 1.0\n    end\n    _ then\n      return 0.0\n    end\n  end\nend\n'),
+ ("bootstrap:check-mismatch", "this names a variant of another type",
+  HIT + 'fn f(h: Hit) -> f32\n  match h do\n    maybe(Shape.point) then\n      return 1.0\n    end\n    _ then\n      return 0.0\n    end\n  end\nend\n',
+  HIT + 'fn f(h: Hit) -> f32\n  match h do\n    maybe(some(Shape.point)) then\n      return 1.0\n    end\n    _ then\n      return 0.0\n    end\n  end\nend\n'),
  ("bootstrap:check-unreachable-arm", "an earlier `_` arm matches every value",
   P + 'fn f(s: Shape) -> f32\n  match s do\n    _ then\n      return 0.0\n    end\n    circle(r) then\n      return r\n    end\n  end\nend\n',
   P + 'fn f(s: Shape) -> f32\n  match s do\n    circle(r) then\n      return r\n    end\n    _ then\n      return 0.0\n    end\n  end\nend\n'),
  ("bootstrap:check-unreachable-arm", "the earlier arms cover every variant, so this arm never runs",
-  P + 'fn f(s: Shape) -> f32\n  match s do\n    point then\n      return 0.0\n    end\n    circle(r) then\n      return r\n    end\n    other then\n      return 1.0\n    end\n  end\nend\n',
+  P + 'fn f(s: Shape) -> f32\n  match s do\n    point then\n      return 0.0\n    end\n    circle(r) then\n      return r\n    end\n    _ then\n      return 1.0\n    end\n  end\nend\n',
   P + 'fn f(s: Shape) -> f32\n  match s do\n    point then\n      return 0.0\n    end\n    circle(r) then\n      return r\n    end\n  end\nend\n'),
  ("bootstrap:check-unreachable-arm", "an earlier arm already matches every value of this variant",
   P + 'fn f(s: Shape) -> f32\n  match s do\n    point then\n      return 0.0\n    end\n    circle(r) then\n      return r\n    end\n    point then\n      return 1.0\n    end\n  end\nend\n',
@@ -564,7 +583,7 @@ CASES = [
   'fn f(t: Seconds)\nend\n',
   'fn f(t: $.Seconds)\nend\n'),
  # --- silences: accepted programs the table warns about --------------------
- (None, "a misspelled variant in the last arm, standing for the one uncovered variant (#162)",
-  P + 'fn f(s: Shape) -> f32\n  match s do\n    circle(r) then\n      return r\n    end\n    pont then\n      return 0.0\n    end\n  end\nend\n',
-  P + 'fn f(s: Shape) -> f32\n  match s do\n    circle(r) then\n      return r\n    end\n    point then\n      return 0.0\n    end\n  end\nend\n'),
+ (None, "a misspelled variant inside a payload, without its type (ch2 §4.5.3)",
+  HIT + 'fn f(h: Hit) -> f32\n  match h do\n    on(pont) then\n      return 1.0\n    end\n    _ then\n      return 0.0\n    end\n  end\nend\n',
+  HIT + 'fn f(h: Hit) -> f32\n  match h do\n    on(Shape.point) then\n      return 1.0\n    end\n    _ then\n      return 0.0\n    end\n  end\nend\n'),
 ]
