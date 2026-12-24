@@ -120,20 +120,18 @@ give way to spec-assigned codes when those exist:
 | `bootstrap:lex-bad-escape` | unsupported escape or invalid scalar escape |
 | `bootstrap:lex-malformed-number` | numeric token has invalid digits or glued-on text |
 
-The checker's codes (#143) follow the same rule, under `bootstrap:check-`:
-`ambiguous-literal`, `ambiguous-none`, `literal-range`, `mismatch`,
-`operator`, `condition`, `arity`, `unknown-name`, `unknown-type`,
-`unknown-variant`, `not-a-type`, `not-a-value`, `not-callable`,
-`generic-value`, `uninferred`, `optional-as-value`, `immutable`,
-`unmarked-mutation`, `not-a-place`, `non-exhaustive`, `missing-return`,
-`not-constant`, `extern-class`, `duplicate` and `no-loop`. Band 2 (#144) adds
-`interface-as-type`, `not-an-interface`, `unsatisfied`, `orphan-impl`,
-`ambiguous-member`, `no-error-set`, `ambiguous-error-set`, `not-an-error-set`,
-`ambiguous-fallible`, `not-fallible`, `rescue-on-optional`, `or-on-fallible`,
-`propagation`, `error-set-mismatch`, `handler-falls-through` and
-`unused-fallible`. Each message ends in the name it is about.
-`src/frontend/tests/test_check.c` is the reject side for each rule a band
-introduced.
+The checker's codes follow the same rule, under `bootstrap:check-`. Each code and
+message, with its cause and the repair, is a row of
+`.agents/skills/ludo/references/errors.md`, which `tools/check-error-table.py` holds
+to the source. Each message ends in the name it is about.
+`src/frontend/tests/test_check.c` tests a rule and its accept side in memory;
+`src/frontend/tests/reject/` is one program per clause that rejects one, through
+the driver, and its `INDEX` says which clauses those are and how to add a case.
+
+Every checker diagnostic carries the entity ch7 §7.1 requires: the name the
+message quotes, the type where a clause says to name the type, and otherwise the
+top-level declaration the error is in. Lexer and parser diagnostics carry none
+(ch7 §7.4).
 
 `ludo_diagnostic_json` writes one version-1 compile/error envelope to the
 caller's buffer, with no newline, no stream, no invented entity and no guessed

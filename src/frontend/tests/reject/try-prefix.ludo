@@ -1,0 +1,17 @@
+-- rejects: ch1 §7.16, ch2 §10.12
+-- There is no `try` prefix.
+-- expect: bootstrap:parse-syntax 16:7-16:8
+-- cascade: errors that follow from this one are not listed
+
+type Err = enum
+  bad
+end
+
+fn g(n: i32) -> i32 rescue Err
+  return Err.bad if n < 0
+  n
+end
+
+fn f(n: i32) -> i32 rescue Err
+  try g(n)
+end

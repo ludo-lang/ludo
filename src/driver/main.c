@@ -1,5 +1,6 @@
 /* The CLI. Owns the filesystem, the terminal and the process; one consumer of
    frontend/ among several (ADR-0020). */
+#include "load.h"
 #include "ludo_frontend.h"
 #include "ludo_interp.h"
 
@@ -7,32 +8,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-/* The whole file in one caller-owned buffer, which is what the frontend takes
-   (#130: sources arrive as buffers the caller owns). NULL on any failure. */
-static char *read_file(const char *path, size_t *len) {
-    FILE *f = fopen(path, "rb");
-    if (f == NULL) {
-        return NULL;
-    }
-    char *buf = NULL;
-    long size = -1;
-    if (fseek(f, 0, SEEK_END) == 0) {
-        size = ftell(f);
-    }
-    if (size >= 0 && fseek(f, 0, SEEK_SET) == 0) {
-        /* driver/ owns the process, and this buffer is the caller-owned source
-           #130 hands to the frontend -- not frontend memory, so not the arena's. */
-        buf = malloc((size_t)size + 1); /* ludo-allow-malloc */
-    }
-    if (buf != NULL && fread(buf, 1, (size_t)size, f) != (size_t)size) {
-        free(buf); /* ludo-allow-malloc */
-        buf = NULL;
-    }
-    (void)fclose(f);
-    *len = (size_t)size;
-    return buf;
-}
 
 /* Token text as one dump line can carry it: tabs, control bytes and the
    backslash escaped, everything else -- UTF-8 included -- verbatim. */
@@ -56,10 +31,12 @@ static void print_text(const char *text, size_t len) {
    Whitespace is left out; the tiling it belongs to is the fuzz target's to
    check, not a reviewer's. Exits 1 if any token carries a lex error. */
 static int dump_tokens(const char *path) {
+    ludo_arena arena = {0};
     size_t len = 0;
-    char *src = read_file(path, &len);
+    char *src = read_file(&arena, path, &len);
     if (src == NULL) {
         (void)fprintf(stderr, "ludo: cannot read %s\n", path);
+        ludo_arena_destroy(&arena);
         return 2;
     }
     int status = 0;
@@ -84,7 +61,7 @@ static int dump_tokens(const char *path) {
         }
         (void)putchar('\n');
     }
-    free(src); /* ludo-allow-malloc */
+    ludo_arena_destroy(&arena);
     return status;
 }
 
@@ -131,11 +108,29 @@ static bool print_ast(const ludo_parsed_file *file) {
     return !ferror(stdout);
 }
 
+static bool print_diagnostics(const ludo_session *session, const ludo_diagnostic *diagnostics,
+                              size_t count) {
+    for (size_t i = 0; i < count; i++) {
+        size_t size = ludo_diagnostic_json(session, &diagnostics[i], NULL, 0);
+        char *json = malloc(size); /* ludo-allow-malloc */
+        if (json == NULL) {
+            return false;
+        }
+        (void)ludo_diagnostic_json(session, &diagnostics[i], json, size);
+        (void)fwrite(json, 1, size, stderr);
+        (void)fputc('\n', stderr);
+        free(json); /* ludo-allow-malloc */
+    }
+    return true;
+}
+
 static int dump_ast(const char *path) {
+    ludo_arena arena = {0};
     size_t length = 0;
-    char *source = read_file(path, &length);
+    char *source = read_file(&arena, path, &length);
     if (source == NULL) {
         (void)fprintf(stderr, "ludo: cannot read %s\n", path);
+        ludo_arena_destroy(&arena);
         return 2;
     }
     ludo_session *session = NULL;
@@ -144,78 +139,72 @@ static int dump_ast(const char *path) {
     if (ludo_session_create(&session) == LUDO_FRONTEND_OK &&
         ludo_parse_file(session, path, source, length, &file) == LUDO_FRONTEND_OK) {
         status = print_ast(file) ? (file->diagnostic_count == 0 ? 0 : 1) : 2;
-        for (size_t i = 0; i < file->diagnostic_count; i++) {
-            const ludo_diagnostic *diagnostic = &file->diagnostics[i];
-            size_t size = ludo_diagnostic_json(diagnostic, NULL, 0);
-            char *json = malloc(size); /* ludo-allow-malloc */
-            if (json == NULL) {
-                status = 2;
-                break;
-            }
-            (void)ludo_diagnostic_json(diagnostic, json, size);
-            (void)fwrite(json, 1, size, stderr);
-            (void)fputc('\n', stderr);
-            free(json); /* ludo-allow-malloc */
+        if (!print_diagnostics(session, file->diagnostics, file->diagnostic_count)) {
+            status = 2;
         }
     } else {
         (void)fputs("ludo: parser resource exhausted\n", stderr);
     }
     ludo_session_destroy(session);
-    free(source); /* ludo-allow-malloc */
+    ludo_arena_destroy(&arena);
     return status;
 }
 
-static bool print_diagnostics(const ludo_diagnostic *diagnostics, size_t count) {
-    for (size_t i = 0; i < count; i++) {
-        size_t size = ludo_diagnostic_json(&diagnostics[i], NULL, 0);
-        char *json = malloc(size); /* ludo-allow-malloc */
-        if (json == NULL) {
-            return false;
-        }
-        (void)ludo_diagnostic_json(&diagnostics[i], json, size);
-        (void)fwrite(json, 1, size, stderr);
-        (void)fputc('\n', stderr);
-        free(json); /* ludo-allow-malloc */
+/* Loads a program and checks it. 0 with *checked set, 1 when its mapping was
+   refused, whose diagnostics are printed, 2 on a host failure. */
+static int load_and_check(const char *path, loaded_program *program,
+                          const ludo_checked_program **checked) {
+    load_status status = load_program(path, program);
+    if (status == LOAD_REJECTED) {
+        return print_diagnostics(program->session, program->diagnostics, program->diagnostic_count)
+                   ? 1
+                   : 2;
     }
-    return true;
-}
-
-/* Parse and check one file: diagnostics to stderr as NDJSON, then one line per
-   top-level declaration a later band still owns. Exit 0 clean, 1 with source
-   diagnostics, 2 on a host failure. */
-static int check_file(const char *path) {
-    size_t length = 0;
-    char *source = read_file(path, &length);
-    if (source == NULL) {
-        (void)fprintf(stderr, "ludo: cannot read %s\n", path);
+    if (status == LOAD_FAILED) {
+        (void)fprintf(stderr, "ludo: %s%s%s\n", program->message, program->path != NULL ? " " : "",
+                      program->path != NULL ? program->path : "");
         return 2;
     }
-    ludo_session *session = NULL;
-    const ludo_parsed_file *file = NULL;
-    const ludo_checked_file *checked = NULL;
-    int status = 2;
-    if (ludo_session_create(&session) == LUDO_FRONTEND_OK &&
-        ludo_parse_file(session, path, source, length, &file) == LUDO_FRONTEND_OK &&
-        ludo_check_file(session, file, &checked) == LUDO_FRONTEND_OK) {
+    if (ludo_check_program(program->session, program->entry, checked) != LUDO_FRONTEND_OK) {
+        (void)fputs("ludo: frontend resource exhausted\n", stderr);
+        return 2;
+    }
+    return 0;
+}
+
+/* Check the program an entry file starts: diagnostics to stderr as NDJSON, then
+   one line per top-level declaration a later band still owns, the entry file's
+   first and any other module's under its file. Exit 0 clean, 1 with source
+   diagnostics, 2 on a host failure. */
+static int check(const char *path) {
+    loaded_program program;
+    const ludo_checked_program *checked = NULL;
+    int status = load_and_check(path, &program, &checked);
+    if (status == 0) {
         status = checked->diagnostic_count == 0 ? 0 : 1;
-        if (!print_diagnostics(checked->diagnostics, checked->diagnostic_count)) {
+        if (!print_diagnostics(program.session, checked->diagnostics, checked->diagnostic_count)) {
             status = 2;
         }
-        for (ludo_node_id it = file->ast.nodes[file->ast.root].first_child; it != 0;
-             it = file->ast.nodes[it].next_sibling) {
-            if (checked->facts[it].state == LUDO_CHECK_PENDING) {
+        for (size_t m = checked->module_count; m-- != 0;) {
+            const ludo_module *module = &checked->modules[m];
+            const ludo_ast *ast = &module->file->ast;
+            for (ludo_node_id it = ast->nodes[ast->root].first_child; it != 0;
+                 it = ast->nodes[it].next_sibling) {
+                if (checked->facts[module->base + it].state != LUDO_CHECK_PENDING) {
+                    continue;
+                }
                 size_t name_length = 0;
-                const char *name = ludo_node_text(file, it, &name_length);
-                (void)printf("pending %s ", ludo_ast_kind_name(file->ast.nodes[it].kind));
+                const char *name = ludo_node_text(module->file, it, &name_length);
+                (void)printf("pending %s ", ludo_ast_kind_name(ast->nodes[it].kind));
                 print_text(name, name_length);
+                if (module->file != program.entry) {
+                    (void)printf(" in %s", module->file->name);
+                }
                 (void)putchar('\n');
             }
         }
-    } else {
-        (void)fputs("ludo: frontend resource exhausted\n", stderr);
     }
-    ludo_session_destroy(session);
-    free(source); /* ludo-allow-malloc */
+    unload_program(&program);
     return status;
 }
 
@@ -257,11 +246,10 @@ static void bindings_free(bindings *b) {
     free(b->slots);  /* ludo-allow-malloc */
 }
 
-static bool bindings_resolve(const ludo_checked_file *checked, bindings *b) {
-    const ludo_ast *ast = &checked->file->ast;
+static bool bindings_resolve(const ludo_checked_program *checked, bindings *b) {
+    const ludo_ast *ast = &checked->ast;
     size_t externs = 0;
-    for (ludo_node_id it = ast->nodes[ast->root].first_child; it != 0;
-         it = ast->nodes[it].next_sibling) {
+    for (ludo_node_id it = 1; it < ast->count; it++) {
         externs += ast->nodes[it].kind == LUDO_AST_EXTERN_ITEM ? 1u : 0u;
     }
     *b = (bindings){0};
@@ -272,14 +260,14 @@ static bool bindings_resolve(const ludo_checked_file *checked, bindings *b) {
     if (b->images == NULL || b->slots == NULL || b->names == NULL) {
         return false;
     }
-    for (ludo_node_id it = ast->nodes[ast->root].first_child; it != 0;
-         it = ast->nodes[it].next_sibling) {
+    /* Every module's: any of them may declare an asset (ch5 8.2). */
+    for (ludo_node_id it = 1; it < ast->count; it++) {
         const ludo_node_fact *fact = &checked->facts[it];
         if (ast->nodes[it].kind != LUDO_AST_EXTERN_ITEM || fact->state != LUDO_CHECK_CHECKED) {
             continue;
         }
         size_t length = 0;
-        const char *text = ludo_node_text(checked->file, it, &length);
+        const char *text = ludo_program_text(checked, it, &length);
         char *name = malloc(length + 1); /* ludo-allow-malloc */
         if (name == NULL) {
             return false;
@@ -289,19 +277,22 @@ static bool bindings_resolve(const ludo_checked_file *checked, bindings *b) {
         b->names[b->name_count++] = name;
         ludo_extern_class class_id = checked->types[fact->type].extern_class;
         if (class_id == LUDO_EXTERN_IMAGE) {
-            b->images[b->image_count] = (ludo_image_binding){name, (uint32_t)b->image_count + 1u};
+            b->images[b->image_count] =
+                (ludo_image_binding){name, (uint32_t)b->image_count + 1u, it};
             b->image_count++;
         } else if (class_id == LUDO_EXTERN_STORAGE) {
-            b->slots[b->slot_count] = (ludo_storage_binding){name, (uint32_t)b->slot_count + 1u};
+            b->slots[b->slot_count] =
+                (ludo_storage_binding){name, (uint32_t)b->slot_count + 1u, it};
             b->slot_count++;
         }
-        /* Fonts and shaders are band 6's: the evaluator refuses them first. */
+        /* A font or a shader gets no binding, and the evaluator refuses to load
+           one: the reference program declares neither. */
     }
     return true;
 }
 
 typedef struct report {
-    const ludo_parsed_file *file;
+    const ludo_parsed_file *file; /* the module whose tree is being walked */
     size_t regions;
 } report;
 
@@ -332,9 +323,14 @@ static void print_region(void *context, ludo_node_id id, size_t unreached) {
     r->regions++;
 }
 
+/* Two seconds of frames and one more. One frame cannot tell a persist that
+   survives from one that is re-initialised (#134), and reference.ludo draws
+   once a second: the 61st turn is the first to see what the 60th left. */
+enum { COVERAGE_TURNS = 121 };
+
 /* Runs the program against every stub table and unions what it executed. */
-static bool run_tables(const ludo_checked_file *checked, const bindings *b, bool *executed) {
-    size_t nodes = checked->file->ast.count;
+static bool run_tables(const ludo_checked_program *checked, const bindings *b, bool *executed) {
+    size_t nodes = checked->ast.count;
     for (size_t t = 0; t < LUDO_STUB_TABLE_COUNT; t++) {
         ludo_stub_state state;
         ludo_host host;
@@ -342,6 +338,7 @@ static bool run_tables(const ludo_checked_file *checked, const bindings *b, bool
         ludo_interp *in = NULL;
         ludo_stub_host(&state, &host, ludo_stub_tables[t]);
         ludo_stub_constants(&constants);
+        constants.style = ludo_program_style(checked);
         constants.images = b->images;
         constants.image_count = b->image_count;
         constants.storage_slots = b->slots;
@@ -352,12 +349,14 @@ static bool run_tables(const ludo_checked_file *checked, const bindings *b, bool
             (void)putchar('\n');
             return false;
         }
-        /* Two frames, because one cannot tell a persist that survives from one
-           that is re-initialised (#134). */
-        for (int f = 1; status == LUDO_INTERP_OK && f <= 2; f++) {
-            ludo_interp_status turn = ludo_interp_frame(in, ludo_stub_frame(&state));
-            (void)printf("; frame %d %s", f, interp_status_name(turn));
+        int turns = 0;
+        while (status == LUDO_INTERP_OK && turns < COVERAGE_TURNS) {
+            turns++;
+            status = ludo_interp_frame(in, ludo_stub_frame(&state));
             ludo_stub_next_frame(&state);
+        }
+        if (turns != 0) {
+            (void)printf("; %d frames, the last %s", turns, interp_status_name(status));
         }
         (void)putchar('\n');
         const bool *bits = ludo_interp_executed(in);
@@ -374,52 +373,53 @@ static bool run_tables(const ludo_checked_file *checked, const bindings *b, bool
    whatever it finds, 1 if the program has diagnostics and cannot run, 2 on a
    host failure or a malformed exempt list. */
 static int coverage(const char *path, const char *exempt_path) {
-    size_t length = 0;
+    ludo_arena arena = {0};
     size_t exempt_length = 0;
-    char *source = read_file(path, &length);
-    char *exempt_text = read_file(exempt_path, &exempt_length);
+    char *exempt_text = read_file(&arena, exempt_path, &exempt_length);
     ludo_coverage_exempt exempt;
     size_t bad_line = 0;
-    if (source == NULL || exempt_text == NULL) {
-        (void)fprintf(stderr, "ludo: cannot read %s\n", source == NULL ? path : exempt_path);
-        free(source);      /* ludo-allow-malloc */
-        free(exempt_text); /* ludo-allow-malloc */
+    if (exempt_text == NULL) {
+        (void)fprintf(stderr, "ludo: cannot read %s\n", exempt_path);
+        ludo_arena_destroy(&arena);
         return 2;
     }
     if (!ludo_coverage_exempt_parse(exempt_text, exempt_length, &exempt, &bad_line)) {
         (void)fprintf(stderr, "%s:%zu: not `node|subtree <kind> <reason>`\n", exempt_path,
                       bad_line);
-        free(source);      /* ludo-allow-malloc */
-        free(exempt_text); /* ludo-allow-malloc */
+        ludo_arena_destroy(&arena);
         return 2;
     }
-    ludo_session *session = NULL;
-    const ludo_parsed_file *file = NULL;
-    const ludo_checked_file *checked = NULL;
+    loaded_program program;
+    const ludo_checked_program *checked = NULL;
     bindings b = {0};
     bool *executed = NULL;
     ludo_node_id *stack = NULL;
-    int status = 2;
-    if (ludo_session_create(&session) != LUDO_FRONTEND_OK ||
-        ludo_parse_file(session, path, source, length, &file) != LUDO_FRONTEND_OK ||
-        ludo_check_file(session, file, &checked) != LUDO_FRONTEND_OK) {
-        (void)fputs("ludo: frontend resource exhausted\n", stderr);
+    int status = load_and_check(path, &program, &checked);
+    if (status != 0) {
         goto done;
     }
     if (checked->diagnostic_count != 0) {
-        status = print_diagnostics(checked->diagnostics, checked->diagnostic_count) ? 1 : 2;
+        status = print_diagnostics(program.session, checked->diagnostics, checked->diagnostic_count)
+                     ? 1
+                     : 2;
         goto done;
     }
-    executed = calloc(file->ast.count, sizeof *executed); /* ludo-allow-malloc */
-    stack = malloc(file->ast.count * sizeof *stack);      /* ludo-allow-malloc */
+    status = 2;
+    executed = calloc(checked->ast.count, sizeof *executed); /* ludo-allow-malloc */
+    stack = malloc(checked->ast.count * sizeof *stack);      /* ludo-allow-malloc */
     if (executed == NULL || stack == NULL || !bindings_resolve(checked, &b) ||
         !run_tables(checked, &b, executed)) {
         (void)fputs("ludo: interpreter resource exhausted\n", stderr);
         goto done;
     }
-    report r = {file, 0};
-    size_t total = ludo_coverage_unreached(&file->ast, executed, &exempt, file->ast.root, stack,
-                                           print_region, &r);
+    report r = {NULL, 0};
+    size_t total = 0;
+    for (size_t m = checked->module_count; m-- != 0;) { /* the entry file first */
+        const ludo_module *module = &checked->modules[m];
+        r.file = module->file;
+        total += ludo_coverage_unreached(&module->file->ast, executed + module->base, &exempt,
+                                         module->file->ast.root, stack, print_region, &r);
+    }
     (void)printf("%zu unreached node%s in %zu region%s\n", total, total == 1 ? "" : "s", r.regions,
                  r.regions == 1 ? "" : "s");
     status = ferror(stdout) ? 2 : 0;
@@ -427,9 +427,8 @@ done:
     bindings_free(&b);
     free(stack);    /* ludo-allow-malloc */
     free(executed); /* ludo-allow-malloc */
-    ludo_session_destroy(session);
-    free(exempt_text); /* ludo-allow-malloc */
-    free(source);      /* ludo-allow-malloc */
+    unload_program(&program);
+    ludo_arena_destroy(&arena);
     return status;
 }
 
@@ -441,7 +440,7 @@ int main(int argc, char **argv) {
         return dump_ast(argv[2]);
     }
     if (argc == 3 && strcmp(argv[1], "check") == 0) {
-        return check_file(argv[2]);
+        return check(argv[2]);
     }
     if (argc == 4 && strcmp(argv[1], "coverage") == 0) {
         return coverage(argv[2], argv[3]);

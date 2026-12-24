@@ -1,0 +1,10 @@
+-- rejects: ch1 §11.3, ch1 §11.6
+-- Entry 1: a binding without its type.
+-- expect: bootstrap:check-explicit-binding 8:3-8:4 x
+
+#explicit
+
+fn f(n: i32) -> i32
+  x := n
+  x
+end

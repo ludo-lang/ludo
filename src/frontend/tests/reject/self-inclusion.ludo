@@ -1,0 +1,8 @@
+-- rejects: ch2 §14.1
+-- `?Node` is stored by value, so this never ends.
+-- expect: bootstrap:check-self-inclusion 7:3-7:14 Node
+
+type Node = struct
+  value: i32
+  next: ?Node
+end

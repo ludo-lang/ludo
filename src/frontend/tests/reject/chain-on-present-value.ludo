@@ -1,0 +1,11 @@
+-- rejects: ch2 §9.8
+-- `?.` needs a `?T` on its left.
+-- expect: bootstrap:check-mismatch 10:3-10:12 radius
+
+type Rock = struct
+  radius: f32 = 4.0
+end
+
+fn f(r: Rock) -> ?f32
+  r?.radius
+end

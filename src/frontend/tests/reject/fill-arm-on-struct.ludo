@@ -1,0 +1,11 @@
+-- rejects: ch3 §5.10.4
+-- One value cannot fill fields of different types.
+-- expect: bootstrap:check-fill-arm 10:5-10:14 Rock
+
+type Rock = struct
+  radius: f32 = 4.0
+end
+
+fn f() -> Rock
+  { [_] = 0.0 }
+end

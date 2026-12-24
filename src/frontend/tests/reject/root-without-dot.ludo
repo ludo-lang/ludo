@@ -1,0 +1,7 @@
+-- rejects: ch1 §2.5
+-- `$` MUST be followed by `.`.
+-- expect: bootstrap:parse-syntax 7:1-7:4
+
+fn f()
+  x := $
+end

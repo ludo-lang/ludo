@@ -1,0 +1,6 @@
+-- rejects: ch5 §4.1.4
+-- `tick` outlives the frame, so replacing it is a write into it.
+-- expect: bootstrap:check-unmarked-mutation 6:1-6:5 tick
+
+persist tick: !u64 = 0
+tick = 1

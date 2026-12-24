@@ -1,0 +1,6 @@
+-- rejects: ch1 Â§1.1
+-- A file that is not well-formed UTF-8 is rejected wherever the bytes are.
+-- expect: bootstrap:lex-invalid-utf8 5:1-5:8
+
+-- café
+const N: i32 = 1

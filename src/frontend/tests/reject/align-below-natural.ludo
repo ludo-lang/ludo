@@ -1,0 +1,8 @@
+-- rejects: ch3 §8.3.1
+-- An `f32` needs four, so two would be a packed struct.
+-- expect: bootstrap:check-align 5:1-5:10 Rock
+
+#align(2)
+type Rock = struct
+  radius: f32
+end

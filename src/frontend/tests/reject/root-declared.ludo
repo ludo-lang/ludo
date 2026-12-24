@@ -1,0 +1,6 @@
+-- rejects: ch1 §2.5
+-- A program MUST NOT declare `$`.
+-- expect: bootstrap:parse-syntax 6:7-6:8
+-- cascade: errors that follow from this one are not listed
+
+const $: i32 = 1

@@ -1,0 +1,6 @@
+-- rejects: ch1 §10.4
+-- A value parameter is an array length only on its own.
+-- expect: bootstrap:check-value-parameter 5:21-5:26 f
+
+fn f[N: usize](xs: [N * 2]u8)
+end

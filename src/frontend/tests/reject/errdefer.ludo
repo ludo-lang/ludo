@@ -1,0 +1,11 @@
+-- rejects: ch1 §6.9, ch2 §10.18
+-- There is no `errdefer`.
+-- expect: bootstrap:parse-syntax 10:12-10:13
+-- cascade: errors that follow from this one are not listed
+
+fn g()
+end
+
+fn f()
+  errdefer g()
+end

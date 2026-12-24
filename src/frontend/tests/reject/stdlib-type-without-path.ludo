@@ -1,0 +1,7 @@
+-- rejects: ch6 §12.4.3
+-- `Seconds` is spelled `$.Seconds`.
+-- expect: bootstrap:check-unknown-type 5:9-5:16 Seconds
+
+fn f(t: Seconds) -> f64
+  t as f64
+end

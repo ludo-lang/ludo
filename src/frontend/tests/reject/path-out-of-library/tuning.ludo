@@ -1,0 +1,1 @@
+pub const SPEED: f32 = 2.0

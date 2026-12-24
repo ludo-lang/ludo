@@ -1,0 +1,5 @@
+-- rejects: ch5 §8.1
+-- Nothing says where the bytes are.
+-- expect: bootstrap:check-extern-path 5:1-5:18 rock
+
+extern image rock

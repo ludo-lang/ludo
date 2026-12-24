@@ -209,6 +209,14 @@ static ludo_host_status stub_storage_write(void *context, ludo_storage_id slot,
     return state->answers.storage_write_status;
 }
 
+/* Discarded: a headless run is read for what it executed, and #139's report is
+   already on the output this would interleave with. */
+static void stub_print(void *context, const uint8_t *bytes, size_t len) {
+    (void)context;
+    (void)bytes;
+    (void)len;
+}
+
 /* ---------------------------------------------------------------------- */
 /* Wiring                                                                  */
 /* ---------------------------------------------------------------------- */
@@ -238,6 +246,7 @@ void ludo_stub_host(ludo_stub_state *state, ludo_host *host, const ludo_stub_ans
     host->audio_cursor = stub_audio_cursor;
     host->set_render_scale = stub_set_render_scale;
     host->storage_write = stub_storage_write;
+    host->print = stub_print;
 }
 
 void ludo_stub_constants(ludo_host_constants *constants) {
@@ -247,11 +256,12 @@ void ludo_stub_constants(ludo_host_constants *constants) {
 
     constants->canvas_size.x = 1280.0f;
     constants->canvas_size.y = 720.0f;
-    constants->style = LUDO_STYLE_CRISP;
+    constants->style = LUDO_STYLE_CRISP; /* the caller's too: ludo_program_style */
     constants->default_font = 1u;
     constants->debug_image = 2u;
     constants->screen = 3u;
     constants->sample_rate = 48000;
+    constants->failing_allocation = 0u; /* every one has memory */
 
     /* The caller's, from the program's declarations. */
     constants->images = NULL;

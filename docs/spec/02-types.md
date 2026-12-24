@@ -694,6 +694,12 @@ Injection is **by static type** and it does not flatten (§9.5): a `?T` used whe
 `?(?T)` is expected is a present `?T`. The rule is **authored by this chapter**
 — see §19.5, which authors the same rule for a fallible type.
 
+**9.11.1 A `!` argument is not injected.** The callee writes the caller's own
+place, so the argument's type MUST be the parameter's type: an `!?i32` parameter
+does not take a place of type `i32`, which could not hold the `none` written to
+it. The one exception is a container lent as a view (ch3 §6.1). (Authored by repair, spec review —
+[#129](https://github.com/ludo-lang/ludo/issues/129).)
+
 ---
 
 ## 10. Failure: fallible types and error sets
@@ -758,6 +764,13 @@ type as:
   [#144](https://github.com/ludo-lang/ludo/issues/144).)
 
 (#10 Q5, Q7, Q16.)
+
+**10.8.1** **In a function that returns nothing, and in the frame entry,
+`rescue return` leaves the function and discards the error.** Its return type
+has nowhere to carry one, and the tail is written at the call, so the reader sees
+the choice. A function that returns a value and is not fallible still has no
+value to leave with, and `rescue return` in one is a compile error. (Authored by repair, Band 6 —
+[#148](https://github.com/ludo-lang/ludo/issues/148).)
 
 **10.9** `rescue` is legal **only where a fallible value is produced**. Applying
 it elsewhere is a compile error naming the expression. (#10, the notation test.)
@@ -953,6 +966,15 @@ bytes can become a `string`.** (ADR-0043 §1, §3.)
 **17.2** **A `string` widens implicitly to `[]u8` at parameter position, and
 there is no conversion in the other direction.** (ADR-0043 §2.)
 
+**17.2.1 Parameter position is where a value is handed over**: an argument, a
+returned value (ch3 §6.7), and an item or a field assignment of a descriptor,
+which is the argument of the facade call it is written for (ch6 §4.5.3's `text`).
+There the widening and §9.11's injection compose, so a literal is also usable as
+a `?[]u8`. A binding, a `persist`, an `or` default and a plain assignment are not
+parameter position: `v: []u8 = "abc"` is a compile error, and `v := "abc"` holds a
+`string`, which widens where it is used. (Authored by repair, spec review —
+[#129](https://github.com/ludo-lang/ludo/issues/129).)
+
 **17.3** Because a `string`'s referent outlives every frame, reload and image
 swap, a `string` **may be stored in a struct, `persist`ed, and used as a
 container key** — an escape permission **derived** from §17.1, not granted as an
@@ -985,6 +1007,26 @@ is handed and returns a view of exactly what it wrote.
 
 (ADR-0043 §4.)
 
+**17.5.1** **What each hole writes is fixed**, so one program's text is the same
+on every target:
+
+- an **integer** in decimal, with a leading `-` when it is negative;
+- a **float** in decimal, never with an exponent, with at least one digit on
+  each side of the point: `1.0`, `-0.5`, `0.0001`. Its digits are the value
+  correctly rounded to the fewest significant digits that read back as the same
+  value at the operand's own width, a tie going to the even digit. The others are
+  `inf`, `-inf` and `nan`;
+- a **`bool`** as `true` or `false`;
+- a **`char`** as its UTF-8;
+- a **`string`** or **`[]u8`** as its text, with U+FFFD for each invalid
+  sequence (§17.8.1), so that what `format` wrote is always valid UTF-8.
+
+The holes are read before any byte is written. A `{` or `}` that is not part of
+a `{}` is an ordinary character. **Truncation stops at the first scalar that does
+not fit and drops everything after it**, a later one that would fit included.
+(Authored by repair, Band 6 —
+[#148](https://github.com/ludo-lang/ludo/issues/148).)
+
 **17.6** **`TextBuf[N: usize]`** is a fixed-capacity text buffer: a struct of
 `bytes: [N]u8` and `len: usize`, **both of which the mandated declaration
 defaults** — `bytes` to `N` zero bytes and `len` to `0` — so that `= {}` is a
@@ -1000,6 +1042,12 @@ are readable by a caller who cares. (ADR-0043 §5, as amended by ADR-0045, which
 discharges its condition and fixes the declaration's spelling — chapter 1
 §14.10.)
 
+**17.6.1** `append` and `clear` change the buffer, so each takes its receiver
+marked: `name!.append(text)`. `append` keeps §17.5's rule for what does not fit:
+whole scalars or nothing. `len` is read as `name.len` and is not assigned; the
+methods are the only writers. (Authored by repair, Band 6 —
+[#148](https://github.com/ludo-lang/ludo/issues/148).)
+
 **17.7** **Iteration: `chars()` survives, `bytes()` does not.** `bytes()` is the
 identity function under §17.2 and **is not in the language**. `chars()` decodes
 UTF-8 and yields `char` (§2.6). **Both are defined on `[]u8`**, and `string`
@@ -1008,6 +1056,13 @@ reaches them through the widening. (ADR-0043 §8.)
 **17.8** **`[]u8` is not validated UTF-8**, and an invalid sequence yields
 U+FFFD when decoded. **Never a fault and never a fallible return.** (ADR-0043
 §8.)
+
+**17.8.1** An invalid sequence yields **one U+FFFD per maximal subpart**: the
+longest run of bytes that starts a well-formed sequence and does not finish it, or
+one byte where none starts. This is the Unicode Standard's recommended practice
+(its §3.9), and a count of `chars()` differs between implementations without it.
+(Authored by repair, Band 6 —
+[#148](https://github.com/ludo-lang/ludo/issues/148).)
 
 **17.9** **String literals are UTF-8 and carry a hidden NUL** outside `len`;
 nothing else does (chapter 1 §1.1, §3.6). The guarantee attaches to the blob, not

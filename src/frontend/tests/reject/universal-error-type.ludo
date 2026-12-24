@@ -1,0 +1,7 @@
+-- rejects: ch2 §10.5
+-- There is no universal `Error` type.
+-- expect: bootstrap:check-unknown-type 5:22-5:27 Error
+
+fn f() -> i32 rescue Error
+  return 1
+end

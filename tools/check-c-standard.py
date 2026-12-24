@@ -55,7 +55,7 @@ RULES = [
 
 
 def _is_test(path: str) -> bool:
-    return "/tests/" in path or path == "src/test.h"
+    return "/tests/" in path or path in ("src/test.h", "src/test_program.h")
 
 
 def strip_noise(line: str) -> str:

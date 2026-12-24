@@ -926,14 +926,16 @@ module
           member graphics
             root
   persist tick
-    named-type
-      ident u64
+    mutable-type
+      named-type
+        ident u64
     literal 0
   persist name
-    named-type
-      ident TextBuf
-      generic-args
-        literal 32
+    mutable-type
+      named-type
+        ident TextBuf
+        generic-args
+          literal 32
     aggregate
   persist field
     mutable-type
@@ -1193,10 +1195,11 @@ module
       let
         bindings
           ident buf
-        array-type
-          literal 32
-          named-type
-            ident u8
+        mutable-type
+          array-type
+            literal 32
+            named-type
+              ident u8
         aggregate
           keyed-item
             discard
@@ -1234,10 +1237,11 @@ module
       let
         bindings
           ident edge
-        array-type
-          literal 32
-          named-type
-            ident u8
+        mutable-type
+          array-type
+            literal 32
+            named-type
+              ident u8
         aggregate
           keyed-item
             discard
@@ -1503,6 +1507,7 @@ module
         bindings
           ident elapsed
         named-type
+          root
           ident Seconds
         call
           member seconds

@@ -1,0 +1,13 @@
+-- rejects: ch5 §3.7
+-- A top-level binding is outside every frame.
+-- expect: bootstrap:check-stored-target 13:9-13:16 view
+
+type View = struct
+  screen: ?Target = none
+end
+
+fn empty() -> View
+  {}
+end
+
+view := empty()

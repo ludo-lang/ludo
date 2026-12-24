@@ -1,0 +1,5 @@
+-- rejects: ch5 §3.3
+-- Only the entry file declares the frame entry.
+-- expect: bootstrap:check-module-frame side.ludo:1:1-2:4 side
+
+use "./side.ludo"

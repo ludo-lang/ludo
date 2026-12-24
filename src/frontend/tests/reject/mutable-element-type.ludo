@@ -1,0 +1,7 @@
+-- rejects: ch1 §9.2, ch2 §12.3
+-- `!` marks a place and is not a type constructor.
+-- expect: bootstrap:parse-syntax 6:12-6:13
+-- cascade: errors that follow from this one are not listed
+
+fn f(xs: []!f32)
+end

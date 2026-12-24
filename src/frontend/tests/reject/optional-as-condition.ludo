@@ -1,0 +1,13 @@
+-- rejects: ch1 §6.12, ch2 §16.4
+-- There is no truthiness; the error names the type.
+-- expect: bootstrap:check-condition 10:6-10:7 ?Rock
+
+type Rock = struct
+  radius: f32 = 4.0
+end
+
+fn f(r: ?Rock)
+  if r then
+    return
+  end
+end

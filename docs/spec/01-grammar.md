@@ -121,6 +121,12 @@ context does not determine it, the program is a compile error naming the
 ambiguity — never a silent pick.** (#11, inference: "numeric literals default,
 and the ambiguous case is a named compile error, never a silent pick.")
 
+**3.2.1 A `-` and the integer literal after it are one value for the range
+check**, so a signed type's least value has a spelling: `-128` is an `i8`, though
+`128` is not. It holds for the literal alone: `-(128)` and `-(-128)` are out of
+range. The two stay two tokens (§3.1). (Authored by repair, spec review —
+[#129](https://github.com/ludo-lang/ludo/issues/129).)
+
 **3.3** Float literals denote the value written. An implementation MUST NOT
 reassociate or otherwise re-evaluate a float expression: float evaluation is
 exactly as written. (ADR-0016 §7.)
@@ -735,6 +741,17 @@ ADR-0029. The four rejected spellings are:
 4. **A UFCS call.** `a.f(b)` MUST be written as the qualified call.
 
 (ADR-0029 §4.)
+
+**11.3.1** Entry 1 is about a binding of **one name**. A destructuring binding
+(§6.3) has no typed form to be rewritten as, so it is legal in an `#explicit`
+module. (Authored by repair —
+[#149](https://github.com/ludo-lang/ludo/issues/149).)
+
+**11.3.2** Entry 2 is about a target that **has** a name. A fixed array's type,
+`[N]T`, is not a `NamedType`, so §3.9 gives its literal no prefix to write, and
+the bare form is legal in an `#explicit` module where the binding, field or
+parameter states the type. (Authored by repair, Band 3 —
+[#145](https://github.com/ludo-lang/ludo/issues/145).)
 
 **11.4** Explicitly permitted in an `#explicit` module, recorded so it is not
 re-litigated: **descriptor field defaults**, **`+=`**, **the implicit tail

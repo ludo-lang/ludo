@@ -86,6 +86,12 @@ or the build. (#12 call 2; ch4 §13.6.)
 **2.2** **The entry file's top level executes**, in source order, and it is the
 only place statements run outside a frame entry. (#26 call 1.)
 
+**2.2.1** **The top level is in no function**, so a `return` there, and a
+`rescue return`, has nothing to leave and is a **compile error**. A top level
+that must stop early raises a fault (§6), or puts the work in a function that
+returns. (Authored by repair, Band 5 —
+[#147](https://github.com/ludo-lang/ludo/issues/147).)
+
 **2.3** **An imported module's top level never executes.** That rule and its
 consequences are chapter 4's (ch4 §13.1–§13.3). A statement — as opposed to a
 declaration — at the top level of an imported module is a **compile error**
@@ -112,6 +118,14 @@ other edit. (#26 call 1; #6's monotonic addition.)
 view.** A frame entry MAY read them and MUST NOT mutate them. General top-level
 mutable state does not exist; `persist` is the only mutable cross-frame channel
 (§4.1). (#26 call 3.)
+
+**2.6.1** The frame entry runs again and its body is **checked as a loop's is**: a
+top-level view that a mark in the body kills is dead at the top of the next
+frame, so using it anywhere in the body is the error chapter 3 §7 gives. It is not
+a loop for `break` and `continue`, which have none to leave. A move-only
+top-level binding is lent and never moved, for the same reason a `persist` is
+(ch3 §3.1.1). (Authored by repair, Band 6 —
+[#148](https://github.com/ludo-lang/ludo/issues/148).)
 
 **2.7** **Top-level code cannot draw.** No `Target` exists at top level, because
 the target exists only as a parameter of the frame entry (§3.4). A program that
@@ -188,6 +202,14 @@ frames, allocated once, its initialiser run at startup**. Reload is the runner
 doing something extra with that state, not a second meaning, and a beginner need
 not be told about reload to use `persist`. (#17 §9.)
 
+**4.1.4** **A `persist` is written through only when its type carries `!`**
+(`persist tick: !u64 = 0`), like every other binding (ch2 §12.2). Without it the
+declaration is state that survives and never changes. **Replacing it whole is a
+write into it and carries the mark**: `tick! = 0`. The unmarked rebinding of
+chapter 2 §12.2.1 is a local's, and a `persist` is a place that outlives the
+frame and not a local. (Authored by repair, Band 5 —
+[#147](https://github.com/ludo-lang/ludo/issues/147).)
+
 ### 4.2 Where it may appear
 
 **4.2.1** **A `persist` declaration may appear only at the top level of the
@@ -205,6 +227,14 @@ and passes it. (#17 §2; ch4 §13.5.)
 **4.2.4** Aggregating every `persist` value under one named root is a
 **documented idiom and not a language rule**. Nothing distinguishes it from N
 flat declarations, and an implementation MUST NOT prefer either shape. (#17 §2.)
+
+**4.2.5** **A `persist`, and a binding of the entry file's top level, is in scope
+in two places**: the top level below its declaration, and the frame entry. A
+function that names one is a **compile error**, and so is a top-level statement
+above the declaration; a function takes the value as a parameter, as §4.2.3
+already has a library do. This is what makes a signature say everything a call
+can change. (Authored by repair, Band 5 —
+[#147](https://github.com/ludo-lang/ludo/issues/147).)
 
 ### 4.3 The initialiser is required
 
@@ -243,7 +273,8 @@ declares a default for both of its fields, so the empty literal names every
 field that has no default, of which there are none. This is not an implicit
 zero — the default is written in the type's declaration, which is exactly the
 distinction chapter 2 §9.6 draws. The decision ADR-0045 makes is unaffected.
-(ADR-0045 §8; ch3 §5.7; ch2 §9.6, §17.6.)
+The reference program's line also carries `!`, because its frame writes the
+buffer (§4.1.4). (ADR-0045 §8; ch3 §5.7; ch2 §9.6, §17.6.)
 
 **4.3.4** An initialiser is an ordinary expression and **may be fallible**. What
 happens when it fails is §4.6.
@@ -668,6 +699,14 @@ program types `1280`. It is folded at compile time and reads no backend state.
 **9.3** **`$.graphics.set_canvas(<style>)` is a top-level statement** that takes
 the style token directly; there is no descriptor type and there is no size
 argument. (ADR-0013 §5, as amended by ADR-0032 §5; ch6 §4.2.7.)
+
+**9.3.1** **The argument is a variant of `$.graphics.Style`, written in the
+call, and the call is a statement of its own**, not one inside a block or under
+a modifier. The style belongs to the window (§9.4), so an implementation reads
+it from the program before top level runs. A style computed by top-level code
+would arrive after the window it describes; any other argument or position is a
+**compile error**. A program with no call has `crisp` (ch6 §4.2.2). (Authored by repair, Band 5 —
+[#147](https://github.com/ludo-lang/ludo/issues/147).)
 
 **9.4** **The style token is immutable for the process's life.** An
 implementation MUST reject a `set_canvas` call anywhere but the entry file's top

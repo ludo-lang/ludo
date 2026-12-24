@@ -725,3 +725,32 @@ rather than by reading.
   one unsourced decision is the `ivec` prefix against §1.1.4, recorded in place
   at §12.3.3 with the precedent bounded to the blessed math set. No ADR is
   written: nothing here reverses a decision (ADR-0044 §6).
+
+## 19. Repairs after the chapter landed
+
+| Ticket | Hole | Repair |
+|---|---|---|
+| [#147](https://github.com/ludo-lang/ludo/issues/147) | ADR-0013 §7 and ADR-0033 §9 name `$.print` and the reference program calls it; §12.1 closed the root without it, and nothing gave its signature | §12.1, §12.6; ch8 §9.3.1, §9.3.1.2 |
+| [#147](https://github.com/ludo-lang/ludo/issues/147) | §8.1 gives a slot the form of an asset, and ch5 §8.2 lets an asset be declared in any module because it is immutable; a slot is not, and no clause said which rule it follows | §8.2.1 |
+| [#148](https://github.com/ludo-lang/ludo/issues/148) | Signatures print `int`, which ch2 §2.1 does not have, and defaults no clause explains | §1.8 |
+| [#148](https://github.com/ludo-lang/ludo/issues/148) | §3.7 ships three quantities and no source gives one a base type (open since [#133](https://github.com/ludo-lang/ludo/issues/133)) | §3.7.1 |
+| [#148](https://github.com/ludo-lang/ludo/issues/148) | `$.rgb8` had no parameter types and no word on alpha | §4.3.7.1 |
+| [#148](https://github.com/ludo-lang/ludo/issues/148) | §4.3.7 types every `paint` a `Paint` and §4.3.8 refuses to convert a `Color`, while the reference program writes a `Color` there | §4.3.8.1 |
+| [#148](https://github.com/ludo-lang/ludo/issues/148) | §4.4.1 printed `target: Target`; drawing writes to it, the frame entry marks it and the program writes `screen!` | §4.4.1 |
+| [#148](https://github.com/ludo-lang/ludo/issues/148) | Three descriptor fields have a stated default and nothing said whether the rest do | §4.5.8 |
+| [#148](https://github.com/ludo-lang/ludo/issues/148) | §5.2.1 plays a `VoiceDesc` whose fields no clause lists | §5.2.8 |
+| [#148](https://github.com/ludo-lang/ludo/issues/148) | §8.4 types `write` `-> !`, which is no type, and names no error set | §8.4.1 |
+| [#129](https://github.com/ludo-lang/ludo/issues/129) | §8.4.1 said `WriteError` does not absorb `OutOfMemory`; ch3 §9.6.1 and ADR-0042 §3 say every mandated facade error set does | §8.4.1, conformed |
+
+`$.print` is a #24 delta of one root name, which §12.1 asks to be counted at
+chapter 8 §9.3 and is. Every row is repaired in the text without an ADR
+(ADR-0044 §6). ADR-0052 §5's snippet prints an element of a vector column, which
+§12.6.3 does not admit; the snippet illustrates a view's death and decides no
+signature.
+
+[#148](https://github.com/ludo-lang/ludo/issues/148) also corrected the reference program, which declared `elapsed: Seconds` in
+the bare spelling §12.4.3 refuses. It opened no new hole here and leaves these to
+a ticket: §12.4.2 writes the math types `$.Vec2` while ADR-0016 §1 and the
+reference program write `$.vec2`; no clause spells a `Color` with alpha, says when
+a one-shot oscillator voice ends, says whether a NaN amplitude is §5.7.8's bug, or
+says what the latch reads while top level runs.

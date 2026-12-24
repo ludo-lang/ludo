@@ -1,0 +1,6 @@
+-- rejects: ch5 §9.3.1
+-- The window opens before the binding has a value.
+-- expect: bootstrap:check-canvas-style 6:23-6:28 style
+
+style := $.graphics.Style.smooth
+$.graphics.set_canvas(style)

@@ -1,0 +1,11 @@
+-- rejects: ch3 §6.3
+-- A view is never a struct field.
+-- expect: bootstrap:check-stored-view 10:3-10:14 all
+
+type Rock = struct
+  radius: f32 = 4.0
+end
+
+type Belt = struct
+  all: []Rock
+end

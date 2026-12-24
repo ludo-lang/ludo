@@ -1,0 +1,11 @@
+-- rejects: ch2 §10.6.1
+-- A returned `Err` could be either side.
+-- expect: bootstrap:check-ambiguous-fallible 9:11-9:25 Err
+
+type Err = enum
+  bad
+end
+
+fn f() -> Err rescue Err
+  return Err.bad
+end

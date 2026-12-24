@@ -1,0 +1,8 @@
+-- rejects: ch1 §7.3
+-- Inequality is `!=`; `~` is only bitwise.
+-- expect: bootstrap:parse-syntax 7:6-7:7
+-- cascade: errors that follow from this one are not listed
+
+fn f(a: i32) -> bool
+  a ~= 2
+end

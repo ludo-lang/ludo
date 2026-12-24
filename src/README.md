@@ -12,10 +12,11 @@ library when it exists.
 says cannot be retrofitted, and it has a build, a coding standard and CI —
 which exist *before* the code they check (#135). There is a **lexer** (#141),
 a **parser with a session-owned AST** (#142), and the first band of a
-**checker and evaluator** grown region by region over `reference.ludo` (#143).
+**checker and evaluator** grown region by region over `reference.ludo` (#143),
+over **every module the program's `use` lines reach** (#146).
 [`frontend/AST.md`](frontend/AST.md) describes the tree and recovery contract;
-`ludo ast FILE` dumps it and `ludo check FILE` checks it, both emitting ch7 JSON
-diagnostics. `make coverage` runs it headless and lists what never executed (#139).
+`ludo ast FILE` dumps it and `ludo check FILE` checks the program FILE enters, both
+emitting ch7 JSON diagnostics. `make coverage` runs it headless and lists what never executed (#139).
 
 ## What this is for
 
@@ -67,7 +68,9 @@ not say this in as many words.
 
 Recorded so they are not mistaken for omissions. From #49's scope, which the
 move to one repository does not touch: **codegen of any kind, the platform
-layer, and the runner.** This directory is the prototype #49 describes.
+layer, and the runner.** This directory is the prototype #49 describes. The
+exception since is `platform/`, the SDL3 host the played reference program needs
+([#129](https://github.com/ludo-lang/ludo/issues/129)); see *The SDL3 host* below.
 
 ## This directory holds the toolchain, and there is no second repository
 
@@ -133,7 +136,7 @@ vector is a test.
 
 Settled by #134, built by [#139](https://github.com/ludo-lang/ludo/issues/139).
 `ludo coverage FILE EXEMPT` (`make coverage`) runs the program against each stub
-table for two frames, unions the evaluator's execution bits, and prints each
+table for 121 frames, two seconds of play, unions the evaluator's execution bits, and prints each
 **maximal unreached region** — one line for an uncalled function, not one per node in
 it — with its position and node count. It exits 0 whatever it finds: there is **no
 threshold, no percentage and no CI gate**, because the destination is *played*.
@@ -144,17 +147,21 @@ per line with its reason. A kind missing from it is counted, so a new AST kind s
 up in the report until someone says why it should not. `test_interp` reads the same
 file, so the band tests and the report cannot disagree about what counts.
 
-The frame is band 6's ([#148](https://github.com/ludo-lang/ludo/issues/148)):
-`ludo_interp_frame` is refused as UNCHECKED today, and the loop calls it anyway, so the
-report starts telling the truth the day the body runs.
+The frame runs since [#148](https://github.com/ludo-lang/ludo/issues/148), which is why
+there are 121 of them: the program spawns and saves on whole seconds. What stays listed is
+true. The program calls none of its band 1 to 3 functions from the frame, and six
+`rescue return` tails follow an allocating call, which no stub table makes fail. The
+tests do: `failing_allocation` in the host's constants names the one call that finds no
+memory, and with it `test_interp` runs every node of the frame, and the fault of a
+`persist` that cannot be allocated (ch5 §4.6.1).
 
 ## The frontend's API is a session, and the AST crosses as concrete structs
 
 Settled by [#130](https://github.com/ludo-lang/ludo/issues/130). The seam above says
 where the boundary is; this says what crosses it.
 
-`frontend/` is entered through a **session**: the caller creates one against a module
-mapping, adds source buffers, and checks it. Per-file parse and the lexer are exposed
+`frontend/` is entered through a **session**: the caller creates one, adds source
+buffers, supplies the module mapping over them, and checks an entry file. Per-file parse and the lexer are exposed
 underneath, because a formatter is a per-file consumer — but a program is not a pile of
 files, and ch8 P6's incremental re-check needs something that can hold one. The session
 is **immutable in the prototype**, with `replace_source` reserved by shape rather than
@@ -178,7 +185,8 @@ leave as ch7 values; one unit renders a message to a **caller-supplied buffer** 
 which is not ambient I/O and is where ch7 §8.1's obligation lands. The newline, the
 stream and the human form are `driver/`'s (ch7 §11.1, §1.2). **Diagnostics are the only
 channel for errors in the program under compilation**; status codes cover allocation
-failure and ch4 §7.4's duplicate root name, and nothing else.
+failure and misuse, and nothing else. Misuse is a mapping that is not one: ch4 §7.4's
+duplicate root name, §2.2.2's second `library` line, or an index out of range.
 
 **`driver/` builds the module mapping.** ch4 §7.1 makes it a required input complete
 before compilation begins, §7.2 forbids the compiler to search, and §8.1 puts the
@@ -192,7 +200,8 @@ is not designed, because no second consumer exists yet to shape it.
 **No globals, no thread-local state, no internal synchronization, and two sessions on
 two threads never interact** — ADR-0020's *no assumed threads* made checkable, and the
 `wasm32` shape it keeps while deferring the target. The public surface is one umbrella
-header per library, a `ludo_` prefix on everything exported, no varargs and no `errno`.
+header per library, beside `ludo_arena.h`, which the frontend, the interpreter and the
+driver all allocate from, a `ludo_` prefix on everything exported, no varargs and no `errno`.
 The C11 subset, the coding standard and the sanitizer CI are
 [#131](https://github.com/ludo-lang/ludo/issues/131)'s, not this.
 
@@ -242,8 +251,7 @@ the root `Makefile`, `.clang-format`, `build.yml` and `nightly.yml` — landed u
 [#135](https://github.com/ludo-lang/ludo/issues/135), which is where the map began carrying
 execution. They are the **first code this map produced**, and they landed **before** the code
 they check: a coding standard adopted after the code exists is a migration, not a standard.
-`src/platform/` stays out of the build and out of CI until it has code, which leaves **how CI
-acquires SDL3** open; it waits on *which OS first*.
+`src/platform/` waited on *which OS first* and on how CI acquires SDL3; #150 settled both, below.
 
 ## The lexer is a pull iterator, and its proof is a committed dump
 
@@ -287,7 +295,7 @@ code produces no false diagnostic, and every diagnostic is about a construct
 the checker claims to understand. `ludo check` lists the PENDING declarations.
 
 **What the checker learns is a side table, never the tree.** Types are interned
-in one table per file with the primitives at fixed ids; one `ludo_node_fact`
+in one table per program with the primitives at fixed ids; one `ludo_node_fact`
 per node holds the node's type, what it refers to (a declaration, a local, a
 field, a variant) and, for a call to a generic, its **instantiation**. The
 **instantiation cache** is keyed by (declaration, type arguments) — `first[T]`
@@ -343,6 +351,213 @@ Three more holes were repaired:
   discharging function (ch2 §5.5.1).
 - Nothing said what a `rescue` handler yields (ch2 §10.8: it diverges).
 
+**Band 3** ([#145](https://github.com/ludo-lang/ludo/issues/145)), lines
+281–467, adds fixed arrays, `List` and `Handle`, literals, views, casts, ranges
+and multiple returns.
+
+- **Constants are checked before types**, because an array length folds from
+  them. The order is `distinct` types, constants, types, signatures, impls,
+  bodies. A length uses the constant folder, not a second one, and the folder
+  now covers floats and casts, over the functions the evaluator calls.
+- **A dead view is found by reading the body once, in textual order.** Each
+  local that holds a view keeps the set of locals it derives from; a mark, a
+  move or a rebinding of one of those kills it. The body leaves a list of
+  events (use, take, block open, block close), and a loop's end reads its part
+  of that list a second time for the next turn (ch3 §7.2.1). There is no alias,
+  range, region or lifetime reasoning, and ch3 §7.8 says none is to be added.
+- **A moved container is the same check**: a dead local with another message.
+- **A returned group is a type inside the compiler only.** `check_expr` rejects
+  it, and the destructuring binding and the `return` call `check_grouped`
+  instead, so no other position can accept one by accident.
+- **The evaluator reads places without copying them.** `locate` yields the cell
+  an expression names, so `rocks[i].radius` copies one number and a view shares
+  its container's items. A local's value has its own cell, so a `!` argument
+  stays valid while the caller's frame grows.
+- **A fault names its node**: the innermost expression that faulted, or an
+  assert's condition, with the message's literal beside it (ch5 §6.5.1). The
+  report itself is not written yet.
+- **`List` has the two removals this region calls**, `swap_remove` and
+  `truncate`. Band 6 added `push`, `reserve`, `List.from` and the writable loop;
+  the pairwise loop stays pending.
+
+The harness runs band 3 too: nothing before the frame body calls it.
+
+Eleven holes were repaired, listed in
+[`coverage/03-memory.md`](../docs/spec/coverage/03-memory.md) §5.2, where the
+ones left open are named as well. The widest is ch3 §7.2.1: the rule for a dead
+view said *later in the body*, which decides nothing about a loop's next turn.
+
+**Band 4** ([#146](https://github.com/ludo-lang/ludo/issues/146)) adds `use` in both
+its forms, so the reference program is an entry file, `hud.ludo` and the two files of
+`vec_utils`.
+
+- **`driver/load.c` finds the files, and `frontend/modules.c` decides what they mean.**
+  The loader scans `libs/` beside the entry file (ch4 §8.1), follows each path
+  reference, parses everything, and calls `ludo_session_supply` once, before anything
+  is checked. The mapping it hands over holds no path: directories are indices, a path
+  reference is the `use` node that wrote it, and each file comes with the name a `use`
+  would bind, which only diagnostics quote. The frontend reads
+  each claim from the `library` line itself, and refuses a mapping with two claims on
+  one name (ch4 §7.4). `check` and `coverage` load the same way.
+- **A file that is not there is left out of the mapping**, and the frontend reports it
+  at the `use`. The loader reports only what it cannot read.
+- **A program's nodes are one table.** Node *n* of a module is node `base + n` of the
+  program, and the entry file's base is 0, so one id names a declaration in any module
+  and every side table, the execution bits included, stays an array. Execution bits per
+  module are the run that starts at its base, and `ludo coverage` reports by file.
+- **Only what a `use` reaches is checked.** A broken library that nothing uses is not
+  reported.
+- **A name is looked up in the module it is written in.** `mod.name` is a fact on the
+  access that points at the declaration, exactly as a bare name's is; the name before
+  the dot points at the module. The evaluator reads the first and never searches.
+- **A `use` that fails is reported once.** The name it would have bound stays bound, to
+  nothing, and what is written through it is not reported again.
+- **A diagnostic can have a second place** (ch7 §6.3): the other claim on a name, and
+  where a dead view or a moved value died. Each location carries the file's name beside
+  its session id.
+
+`hud.ludo` and `vec-utils` need no facade, so the harness runs both files whole, and no
+region of either is unreached.
+
+Three holes were repaired: nothing said how the key `vec-utils` reaches the claim
+`vec_utils` (ch4 §7.2.1), what two `use` lines binding one name mean (§4.4.1), or
+whether two modules may use each other (§4.5: they may).
+
+**Band 5** ([#147](https://github.com/ludo-lang/ludo/issues/147)) adds the entry file's
+top level, `persist`, the `extern` items and the first two calls under `$.` that reach the
+runner.
+
+- **Top level is one body.** `check_top_level` reads the entry file's statements and
+  `persist` declarations in source order, after every function, with the machinery a
+  function body uses. A `persist` is bound like a local, so views, moves and scope follow
+  the rules that already exist; its references point at the declaration, whose value lives
+  in the interpreter's `globals` and so outlives any frame.
+- **`ludo_interp_create` starts the program** in ch5 §2.4's order: the constants fold, every
+  module's `extern` items resolve, then top level runs with each `persist` initialiser at its
+  own place in it. A fault leaves the interpreter readable and the program stopped.
+- **`ludo_interp_global` lends a `persist` as a place.** That is how a test passes one to a
+  function between two frames and sees it survive, with no frame body to run.
+- **A call under `$.` is a row.** `ludo_facade_calls` in `facades.c` holds each call's path
+  and signature, and `ludo_facade_types` each closed enum's variants. The callee's fact carries a
+  `ludo_facade_call`, and `eval_facade` has one case per value. The host gained one entry
+  point, `print`; `set_canvas` has none, because the driver reads the style with
+  `ludo_program_style` before the program runs.
+- **An asset is bound by its declaration**, because two modules may each declare a `rock`.
+  A binding with no `decl` names an item of the entry file. The loader reports the
+  directory each asset's path leads to, so a path across a library boundary is refused; it
+  does not look for the asset, and what one is on disk is undecided.
+
+Seven holes were repaired: what `return` means at top level (ch5 §2.2.1), that a `persist` is
+written only with a mark (§4.1.4), who may name one (§4.2.5), that the canvas style is written
+in the call (§9.3.1), that a container never moves out of a `persist` (ch3 §3.1.1), that a
+storage slot is the entry file's (ch6 §8.2.1), and what `$.print` takes (ch6 §12.6).
+
+**Band 6** ([#148](https://github.com/ludo-lang/ludo/issues/148)) adds the frame body, so
+`ludo check` lists no pending declaration in the reference program and
+`ludo_interp_frame` runs it against the host.
+
+- **The frame is checked as a body that runs again** (ch5 §2.6.1), with the machinery loops
+  already had: a view that dies at the end of one turn is dead at the top of the next. A
+  top-level binding is a constant in it.
+- **The five facades are rows, as band 5's two calls were.** `facades.c` has a table each for
+  their types, descriptor fields, constant values and calls; `eval_facade` turns a call into
+  one host entry point, with every default filled in. The evaluator decides nothing a host
+  should: colours, angles and units cross as the program wrote them.
+- **What the clauses make a fault, the evaluator faults on, before the host is asked**: an
+  infinite voice amplitude, pan or frequency (ch6 §5.7.8).
+- **UFCS looks in one module**, the one that declares the receiver's type (ch2 §13.1). The
+  receiver is argument zero, marks included, so a method call is checked and run as a call.
+- **`format` writes text the prototype can promise** (ch2 §17.5.1). `interp/text.c` owns it:
+  the shortest float digits that read back, whole scalars or none, U+FFFD for a bad byte.
+- **A container made from `Scratch` is derived from it as a view is** (ch3 §9.7.1), so its
+  escape is caught by the rules for views, and two of them cannot be alive together. The
+  second half is a cost, stated there.
+- **Evaluator memory is one arena for the interpreter's life.** `scratch` is not reset, so a
+  long run grows. That suits a test of 121 frames; a playable build has to reclaim it.
+
+The harness records every call the program makes on the host, as text, and compares two
+whole frames under each table; it checks the `persist` state at each of 121 frames. The
+three host answers that branch the program are each seen both ways: whether a button is
+pressed, whether the render scale is above one half, and whether the save fitted. So are the
+three that arrive in the middle of an expression: `measure_text`, `$.audio.cursor()` and the
+handle `play` returns.
+
+Sixteen holes were repaired, listed in the chapters' ledgers under
+[`coverage/`](../docs/spec/coverage/). The widest are the base types of `Seconds`,
+`Radians` and `SampleFrames` (ch6 §3.7.1), what a hole in `format` writes (ch2 §17.5.1) and
+what may hold a `Scratch` list (ch3 §9.7.1). The reference program changed twice: `buf` and
+`edge` carry the `!` their writes need, and `elapsed` is a `$.Seconds`.
+
+Still pending, because the program has none: comparing text, voices or colours, `match` on a
+facade's enum, the pairwise loop, a descriptor literal in an `#explicit` module, and the
+facade calls the program does not make.
+
+**The review of the six bands** ([#129](https://github.com/ludo-lang/ludo/issues/129))
+closed what probing found the checker accepting:
+
+- **What a value wraps, it moves** (ch3 §3.1.2): `consume` in `check.c` looks through
+  `some(…)`, `or`, `rescue` and groups, and the values of a `return` move in order.
+- **A call is judged whole** (ch3 §7.3.1). Moves, loans and kills are events in the list
+  that already replayed a loop, so a view is checked against what the later arguments do,
+  and a loop's next turn against a view the last one took.
+- **A generic is judged by its signature** (ch3 §6.3.3), and a view does not leave through a
+  `!` parameter (§7.1.3).
+
+Two holes stay open because each needs a decision, with a program for each in
+[`coverage/03-memory.md`](../docs/spec/coverage/03-memory.md) §5.2: a generic body may copy
+a `T` that is a container, and a function type does not say which parameters are marked.
+
+## The programs the compiler must refuse are a corpus
+
+[#149](https://github.com/ludo-lang/ludo/issues/149). The reference program proves what the
+compiler accepts; `frontend/tests/reject/` proves what it refuses. Each file, or
+directory for a program of several, is one ill-formed program with its expected code, position and entity in its header, taken from
+the spec. `make check` runs `ludo check` over each and reads the JSON it writes, so ch7's
+rendering is tested on the path a user gets.
+
+[`INDEX`](frontend/tests/reject/INDEX) lists every clause whose wording rejects a program,
+with the files that cover it or the band it waits for. `tools/check-reject-corpus.py` fails
+on a clause that is missing, and on one still waiting for a band that has landed. **How a
+band adds a case is at the top of that file.**
+
+Writing it found rejections the landed bands owed and did not make: `_` as a value, a
+mutation mark off the root, a field that does not exist, an operator or a field on a type
+parameter, a type that contains itself, an unknown attribute, an untyped binding in an
+`#explicit` file, a call with too few arguments, a constant that overflows or divides by
+zero, and a bare `$`. It also found two holes, both repaired: nothing rejected a constant
+that depends on itself (ch4 §12.3.1), and nothing said what `#explicit` asks of a
+destructuring binding, which has no typed form (ch1 §11.3.1).
+
+Every checker diagnostic also now carries ch7 §7.1's named entity.
+
+Constant folding and the evaluator share `ludo_integer_op`, `ludo_float_op` and
+`ludo_number_cast`, so ch4 §12.10 (a constant never
+differs from the run-time value) does not rest on two copies agreeing.
+
+## The SDL3 host is Linux first, over one pinned SDL3
+
+Settled by [#150](https://github.com/ludo-lang/ludo/issues/150). **Linux is the first
+playable OS**, so that the reference program can be playtested on the machine it is
+developed on. macOS and Windows stay the compile-only checks they were, over everything
+but `platform/`.
+
+**`tools/build-sdl3.sh` is the pin**: the upstream release, its SHA-256 and the build
+flags. It verifies the archive before unpacking it and builds a **static** library into
+`.deps/sdl3`, which git ignores, so the host links one SDL version whatever the
+distribution ships. The script's own hash is both the prefix's stamp and CI's cache key:
+an up-to-date prefix is left alone, and any edit to the pin rebuilds it.
+
+**Every backend SDL would probe for is named in the flags**, on or off, because SDL
+otherwise builds whatever the host's headers allow. On are X11, Vulkan for SDL_GPU, ALSA
+and PulseAudio, and the build fails if one of them is missing. Native Wayland is off, so a
+Wayland desktop runs the host through XWayland.
+
+**Only the `platform-*` targets need any of this.** `make check`, `make cross` and the
+rest build without SDL3, CMake or a network, and CI keeps the SDL3 build in its own job.
+
+What exists is a window that opens and closes. `platform/` does not implement `interp/`'s
+host interface yet, and the `ludo` CLI does not link it.
+
 ## Building it
 
 ```sh
@@ -354,7 +569,10 @@ make format     # apply .clang-format
 make standard   # the ban list a grep can see
 make tokens     # regenerate the committed token dump after editing reference.ludo
 make ast        # and the AST dump
+make reject-corpus  # the ill-formed programs alone; `make check` runs them too
 make fuzz       # libFuzzer over the lexer (FUZZ_CC=clang, FUZZ_TIME=60)
+make sdl3       # download, verify and build the pinned SDL3 (Linux; once)
+make platform-check   # open an SDL3 window under ASan + UBSan; builds SDL3 if needed
 ```
 
 **`zig` 0.15.1 or newer** on a development host, and CI pins that exact version — `zig cc` is
@@ -365,3 +583,14 @@ dependency ADR-0020 calls it; `make cross` is the one target that needs `zig` sp
 `clang-format` — so the `Makefile` fetches the pinned release through `uvx`, which a host
 needs on its path. `make CLANG_FORMAT=clang-format format` uses a local one instead, at the
 risk of formatting differently from CI.
+
+**The SDL3 host needs more**, and only it does: a C compiler as `cc`, CMake, `curl`,
+`pkg-config`, and the X11, ALSA and PulseAudio headers. On Debian or Ubuntu:
+
+```sh
+sudo apt-get install -y $(tools/build-sdl3.sh --packages)
+```
+
+The first `make sdl3` takes a minute or two; `SDL3_JOBS=2` limits its parallelism.
+`make platform-check` opens a real window, so without a display run it as `xvfb-run -a make
+platform-check` (package `xvfb`), which is what CI does. `make clean` leaves `.deps/` alone.

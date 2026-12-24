@@ -3,3 +3,4 @@
 build/
 .claude/worktrees/
 .worktrees/
+.deps/

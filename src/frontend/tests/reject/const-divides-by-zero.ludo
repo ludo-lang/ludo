@@ -1,0 +1,6 @@
+-- rejects: ch4 §12.9
+-- It fails the build; it is not a fault.
+-- expect: bootstrap:check-constant-division 6:16-6:24 N
+
+const ZERO: i32 = 0
+const N: i32 = 8 / ZERO

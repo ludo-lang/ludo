@@ -1,0 +1,11 @@
+-- rejects: ch3 §7.3.1
+-- Two parameters would write one list.
+-- expect: bootstrap:check-dead-view 10:8-10:11 xs
+-- second: 10:13-10:15
+
+fn join(to: !List[i32], from: !List[i32])
+end
+
+fn f(xs: !List[i32])
+  join(xs!, xs!)
+end

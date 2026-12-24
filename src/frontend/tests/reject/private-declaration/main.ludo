@@ -1,0 +1,14 @@
+-- rejects: ch4 §5.5, ch4 §5.5.2
+-- Private means not visible outside its file: a function, a constant and a type
+-- of the same program, and a function of a library.
+-- expect: bootstrap:check-private 12:17-12:22 Panel
+-- expect: bootstrap:check-private 13:3-13:12 width
+-- expect: bootstrap:check-private 13:17-13:24 GAP
+-- expect: bootstrap:check-private 13:27-13:37 near
+
+use "./hud.ludo"
+use "maths"
+
+fn f(panel: hud.Panel) -> f32
+  hud.width() + hud.GAP + maths.near()
+end

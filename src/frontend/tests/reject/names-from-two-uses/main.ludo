@@ -1,0 +1,12 @@
+-- rejects: ch4 §4.4.1
+-- Two files bind `draw`, and a function takes the name `text`.
+-- expect: bootstrap:check-duplicate 7:1-7:23 draw
+-- expect: bootstrap:check-duplicate 10:1-12:4 text
+
+use "./hud/draw.ludo"
+use "./menu/draw.ludo"
+use "./hud/text.ludo"
+
+fn text() -> i32
+  draw.width()
+end

@@ -1,0 +1,7 @@
+library maths
+
+use "./scale.ludo"
+
+pub fn half(x: f32) -> f32
+  scale.halve(x)
+end

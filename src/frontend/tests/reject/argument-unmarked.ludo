@@ -1,0 +1,15 @@
+-- rejects: ch1 §7.10
+-- A `!` parameter takes a marked place.
+-- expect: bootstrap:check-unmarked-mutation 14:5-14:6 r
+
+type Rock = struct
+  radius: f32 = 4.0
+end
+
+fn g(r: !Rock)
+  r!.radius = 1.0
+end
+
+fn f(r: !Rock)
+  g(r)
+end

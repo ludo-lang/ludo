@@ -1,0 +1,6 @@
+-- rejects: ch1 §4.5, ch4 §2.4
+-- There is no aliasing form of `use`.
+-- expect: bootstrap:parse-syntax 6:17-6:19
+-- cascade: errors that follow from this one are not listed
+
+use "vec-utils" as v

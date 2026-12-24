@@ -25,16 +25,18 @@ ALL_CFLAGS = $(STD) $(WARNINGS) $(OPT) $(INCLUDES) $(EXTRA) $(CFLAGS)
 # fmod and fmodf: float % (ch2 16.2) evaluated at the operand's own width.
 LDLIBS = -lm
 
-# platform/ is the SDL3 host and has no code; it is deliberately not wired
-# into the build or CI until it does (#131).
+# platform/, the SDL3 host, is not among these: it needs SDL's headers, and
+# everything built from these lists must build without them (#150).
 FRONTEND_SRC = src/frontend/frontend.c src/frontend/lexer.c src/frontend/arena.c \
                src/frontend/parser.c src/frontend/ast.c src/frontend/diagnostic.c \
-               src/frontend/check.c
-INTERP_SRC = src/interp/interp.c src/interp/stub_host.c src/interp/eval.c src/interp/coverage.c
-DRIVER_SRC = src/driver/main.c
+               src/frontend/check.c src/frontend/facades.c src/frontend/literal.c \
+               src/frontend/modules.c src/frontend/integer.c
+INTERP_SRC = src/interp/interp.c src/interp/stub_host.c src/interp/eval.c src/interp/text.c \
+             src/interp/coverage.c
+DRIVER_SRC = src/driver/main.c src/driver/load.c
 
-FRONTEND_HEADERS = $(wildcard src/frontend/include/*.h) src/frontend/arena.h src/frontend/session.h
-HEADERS = $(FRONTEND_HEADERS) $(wildcard src/interp/include/*.h) src/test.h
+FRONTEND_HEADERS = $(wildcard src/frontend/include/*.h) src/frontend/session.h src/frontend/facades.h
+HEADERS = $(FRONTEND_HEADERS) $(wildcard src/interp/include/*.h) src/interp/text.h src/test.h src/test_program.h
 
 LIB_SRC = $(FRONTEND_SRC) $(INTERP_SRC)
 
@@ -54,36 +56,38 @@ PARSER_INPUTS = $(wildcard src/frontend/tests/corpus/parser/*) $(FUZZ_INPUTS) \
 # without being copied in.
 FUZZ_SRC = src/frontend/tests/fuzz_lexer.c
 FUZZ_CORPUS = src/frontend/tests/corpus/lexer
-FUZZ_INPUTS = $(wildcard $(FUZZ_CORPUS)/*) $(wildcard docs/spec/reference/*.ludo)
+FUZZ_INPUTS = $(wildcard $(FUZZ_CORPUS)/*) $(wildcard docs/spec/reference/*.ludo) \
+              $(wildcard src/frontend/tests/reject/*.ludo) \
+              $(wildcard src/frontend/tests/reject/*/*.ludo)
 
-.PHONY: all test check cross clean format format-check standard tokens tokens-check ast ast-check coverage error-table fuzz fuzz-lexer fuzz-parser
+.PHONY: all test check cross clean format format-check standard tokens tokens-check ast ast-check coverage error-table reject-corpus fuzz fuzz-lexer fuzz-parser
 
 all: $(BUILD)/ludo
 
 $(BUILD):
 	mkdir -p $(BUILD)
 
-$(BUILD)/ludo: $(DRIVER_SRC) $(LIB_SRC) $(HEADERS) | $(BUILD)
+$(BUILD)/ludo: $(DRIVER_SRC) src/driver/load.h $(LIB_SRC) $(HEADERS) | $(BUILD)
 	$(CC) $(ALL_CFLAGS) -o $@ $(DRIVER_SRC) $(LIB_SRC) $(LDLIBS)
 
-$(BUILD)/test_frontend: src/frontend/tests/test_frontend.c $(FRONTEND_SRC) $(FRONTEND_HEADERS) src/test.h | $(BUILD)
-	$(CC) $(ALL_CFLAGS) -o $@ src/frontend/tests/test_frontend.c $(FRONTEND_SRC)
+$(BUILD)/test_frontend: src/frontend/tests/test_frontend.c $(FRONTEND_SRC) $(FRONTEND_HEADERS) src/test.h src/test_program.h | $(BUILD)
+	$(CC) $(ALL_CFLAGS) -o $@ src/frontend/tests/test_frontend.c $(FRONTEND_SRC) $(LDLIBS)
 
-$(BUILD)/test_parser: src/frontend/tests/test_parser.c $(FRONTEND_SRC) $(FRONTEND_HEADERS) src/test.h | $(BUILD)
-	$(CC) $(ALL_CFLAGS) -o $@ src/frontend/tests/test_parser.c $(FRONTEND_SRC)
+$(BUILD)/test_parser: src/frontend/tests/test_parser.c $(FRONTEND_SRC) $(FRONTEND_HEADERS) src/test.h src/test_program.h | $(BUILD)
+	$(CC) $(ALL_CFLAGS) -o $@ src/frontend/tests/test_parser.c $(FRONTEND_SRC) $(LDLIBS)
 
-$(BUILD)/test_check: src/frontend/tests/test_check.c $(FRONTEND_SRC) $(FRONTEND_HEADERS) src/test.h | $(BUILD)
-	$(CC) $(ALL_CFLAGS) -o $@ src/frontend/tests/test_check.c $(FRONTEND_SRC)
+$(BUILD)/test_check: src/frontend/tests/test_check.c $(FRONTEND_SRC) $(FRONTEND_HEADERS) src/test.h src/test_program.h | $(BUILD)
+	$(CC) $(ALL_CFLAGS) -o $@ src/frontend/tests/test_check.c $(FRONTEND_SRC) $(LDLIBS)
 
 $(BUILD)/test_interp: src/interp/tests/test_interp.c $(LIB_SRC) $(HEADERS) | $(BUILD)
 	$(CC) $(ALL_CFLAGS) -o $@ src/interp/tests/test_interp.c $(INTERP_SRC) $(FRONTEND_SRC) $(LDLIBS)
 
-$(BUILD)/fuzz_replay: src/frontend/tests/fuzz_replay.c $(FUZZ_SRC) $(FRONTEND_SRC) $(FRONTEND_HEADERS) src/test.h | $(BUILD)
-	$(CC) $(ALL_CFLAGS) -o $@ src/frontend/tests/fuzz_replay.c $(FUZZ_SRC) $(FRONTEND_SRC)
+$(BUILD)/fuzz_replay: src/frontend/tests/fuzz_replay.c $(FUZZ_SRC) $(FRONTEND_SRC) $(FRONTEND_HEADERS) src/test.h src/test_program.h | $(BUILD)
+	$(CC) $(ALL_CFLAGS) -o $@ src/frontend/tests/fuzz_replay.c $(FUZZ_SRC) $(FRONTEND_SRC) $(LDLIBS)
 
 # One binary per library; the exit code is the verdict. The corpus replay and
 # the token dump ride along, so `make check` runs both under the sanitizers.
-test: $(TESTS) $(BUILD)/fuzz_replay $(BUILD)/fuzz_parser_replay tokens-check ast-check error-table
+test: $(TESTS) $(BUILD)/fuzz_replay $(BUILD)/fuzz_parser_replay tokens-check ast-check error-table reject-corpus
 	@for t in $(TESTS); do echo "run $$t"; $$t || exit 1; done
 	@echo "run $(BUILD)/fuzz_replay"; $(BUILD)/fuzz_replay $(FUZZ_INPUTS)
 	@echo "run $(BUILD)/fuzz_parser_replay"; $(BUILD)/fuzz_parser_replay $(PARSER_INPUTS)
@@ -98,7 +102,7 @@ ast-check: $(BUILD)/ludo
 	  || { echo "AST dump invalid or out of date: run make ast and review the diff"; exit 1; }
 
 $(BUILD)/fuzz_parser_replay: src/frontend/tests/fuzz_replay.c src/frontend/tests/fuzz_parser.c $(FRONTEND_SRC) $(FRONTEND_HEADERS) | $(BUILD)
-	$(CC) $(ALL_CFLAGS) -o $@ src/frontend/tests/fuzz_replay.c src/frontend/tests/fuzz_parser.c $(FRONTEND_SRC)
+	$(CC) $(ALL_CFLAGS) -o $@ src/frontend/tests/fuzz_replay.c src/frontend/tests/fuzz_parser.c $(FRONTEND_SRC) $(LDLIBS)
 
 # #49's hole-finder (#139): run the reference program headless against every
 # stub table and print what never executed. A report, not a gate, so neither
@@ -111,6 +115,12 @@ coverage: $(BUILD)/ludo
 # diagnostic, and every verified fix still checks clean (tools/check-error-table.py).
 error-table: $(BUILD)/ludo
 	@python3 tools/check-error-table.py $(BUILD)/ludo
+
+# One ill-formed program per clause that rejects one (#149): the driver's own
+# output against each file's header, and the index against the spec. How to add
+# a case is at the top of src/frontend/tests/reject/INDEX.
+reject-corpus: $(BUILD)/ludo
+	@python3 tools/check-reject-corpus.py $(BUILD)/ludo
 
 tokens: $(BUILD)/ludo
 	$(BUILD)/ludo tokens $(TOKEN_SRC) > $(TOKEN_DUMP)
@@ -125,9 +135,9 @@ tokens-check: $(BUILD)/ludo
 # minimised and committed to $(FUZZ_CORPUS) by hand.
 FUZZ_CC ?= clang
 FUZZ_TIME ?= 60
-$(BUILD)/fuzz_lexer: $(FUZZ_SRC) $(FRONTEND_SRC) $(FRONTEND_HEADERS) src/test.h | $(BUILD)
+$(BUILD)/fuzz_lexer: $(FUZZ_SRC) $(FRONTEND_SRC) $(FRONTEND_HEADERS) src/test.h src/test_program.h | $(BUILD)
 	$(FUZZ_CC) $(STD) $(WARNINGS) -O1 -g $(INCLUDES) -fsanitize=fuzzer,address,undefined \
-	  -fno-sanitize-recover=all -o $@ $(FUZZ_SRC) $(FRONTEND_SRC)
+	  -fno-sanitize-recover=all -o $@ $(FUZZ_SRC) $(FRONTEND_SRC) $(LDLIBS)
 
 fuzz: fuzz-lexer fuzz-parser
 
@@ -138,7 +148,7 @@ fuzz-lexer: $(BUILD)/fuzz_lexer
 
 $(BUILD)/fuzz_parser: src/frontend/tests/fuzz_parser.c $(FRONTEND_SRC) $(FRONTEND_HEADERS) | $(BUILD)
 	$(FUZZ_CC) $(STD) $(WARNINGS) -O1 -g $(INCLUDES) -fsanitize=fuzzer,address,undefined \
-	  -fno-sanitize-recover=all -o $@ src/frontend/tests/fuzz_parser.c $(FRONTEND_SRC)
+	  -fno-sanitize-recover=all -o $@ src/frontend/tests/fuzz_parser.c $(FRONTEND_SRC) $(LDLIBS)
 
 fuzz-parser: $(BUILD)/fuzz_parser
 	mkdir -p $(BUILD)/fuzz-parser-corpus
@@ -154,7 +164,37 @@ fuzz-parser: $(BUILD)/fuzz_parser
 check:
 	$(MAKE) BUILD="$(BUILD)/san" EXTRA="$(SAN) $(EXTRA)" test
 
-# Compile-only cross checks. ADR-0020's single-binary cross-compilation claim
+# The SDL3 host (#150), apart from everything above so that `make check` needs
+# neither SDL3, cmake nor a network. tools/build-sdl3.sh is the pin; the first
+# `make sdl3` downloads and builds it, and later ones do nothing. The prefix is
+# outside $(BUILD) so that `make clean` does not cost an SDL build.
+SDL3_PREFIX ?= .deps/sdl3
+SDL3_STAMP = $(SDL3_PREFIX)/ludo-sdl3.stamp
+PLATFORM_SRC = src/platform/window.c
+PLATFORM_HEADERS = $(wildcard src/platform/include/*.h)
+# -isystem: our warning set is not SDL's. The libraries are what a static SDL
+# itself needs; X11 and the audio servers are loaded at run time.
+PLATFORM_CFLAGS = -Isrc/platform/include -isystem $(SDL3_PREFIX)/include
+PLATFORM_LDLIBS = $(SDL3_PREFIX)/lib/libSDL3.a -lm -ldl -lpthread
+
+.PHONY: sdl3 platform-test platform-check
+sdl3: $(SDL3_STAMP)
+
+$(SDL3_STAMP): tools/build-sdl3.sh
+	tools/build-sdl3.sh $(SDL3_PREFIX)
+
+$(BUILD)/test_window: src/platform/tests/test_window.c $(PLATFORM_SRC) $(PLATFORM_HEADERS) src/test.h src/test_program.h $(SDL3_STAMP) | $(BUILD)
+	$(CC) $(ALL_CFLAGS) $(PLATFORM_CFLAGS) -o $@ src/platform/tests/test_window.c $(PLATFORM_SRC) $(PLATFORM_LDLIBS)
+
+platform-test: $(BUILD)/test_window
+	$(BUILD)/test_window
+
+# Opens a window, so it needs an X server: on a host without a display,
+# `xvfb-run -a make platform-check`, which is what CI runs.
+platform-check:
+	$(MAKE) BUILD="$(BUILD)/san" EXTRA="$(SAN) $(EXTRA)" platform-test
+
+# Compile-only cross checks, of everything but platform/. ADR-0020's single-binary cross-compilation claim
 # is untested without them. zig cc only; a swapped CC will not have --target.
 cross:
 	$(MAKE) cross-each TARGET=aarch64-macos

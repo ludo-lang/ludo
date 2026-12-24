@@ -1,0 +1,7 @@
+-- rejects: ch3 §9.12, ch5 §4.5.8
+-- A function takes an allocator as a parameter; `heap` is not ambient.
+-- expect: bootstrap:check-heap 6:8-6:12 heap
+
+fn f()
+  a := heap
+end

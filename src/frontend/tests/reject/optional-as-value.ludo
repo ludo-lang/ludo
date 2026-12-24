@@ -1,0 +1,7 @@
+-- rejects: ch2 §9.10
+-- A `?T` is never used where `T` is required.
+-- expect: bootstrap:check-mismatch 6:3-6:4 n
+
+fn f(n: ?i32) -> i32
+  n
+end

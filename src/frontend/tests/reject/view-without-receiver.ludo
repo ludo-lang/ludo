@@ -1,0 +1,8 @@
+-- rejects: ch3 §6.5
+-- No parameter, so no receiver to derive the view from.
+-- expect: bootstrap:check-view-return 5:11-5:16 f
+
+fn f() -> []i32
+  a: [2]i32 = { 1, 2 }
+  a[0..<1]
+end

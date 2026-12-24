@@ -18,7 +18,7 @@ ludo_host_status ludo_host_check(const ludo_host *host) {
         host->fill_text == NULL || host->fill_sprite == NULL || host->measure_text == NULL ||
         host->play == NULL || host->stop == NULL || host->set_voice == NULL ||
         host->audio_cursor == NULL || host->set_render_scale == NULL ||
-        host->storage_write == NULL) {
+        host->storage_write == NULL || host->print == NULL) {
         return LUDO_HOST_ERR_INCOMPLETE;
     }
     return LUDO_HOST_OK;
@@ -62,6 +62,40 @@ ludo_storage_id ludo_storage_by_name(const ludo_host_constants *constants, const
     }
     for (size_t i = 0; i < constants->storage_slot_count; i++) {
         if (strcmp(constants->storage_slots[i].name, name) == 0) {
+            return constants->storage_slots[i].id;
+        }
+    }
+    return LUDO_HANDLE_NONE;
+}
+
+/* The bindings a host resolved from the declarations carry the node; one that a
+   caller wrote by hand names an item of the entry file. */
+static bool binds(const ludo_checked_program *program, ludo_node_id item, ludo_node_id decl,
+                  const char *name) {
+    if (decl != 0) {
+        return decl == item;
+    }
+    size_t length = 0;
+    const char *text = ludo_program_text(program, item, &length);
+    return ludo_program_module(program, item) == &program->modules[program->module_count - 1] &&
+           strlen(name) == length && memcmp(name, text, length) == 0;
+}
+
+ludo_image_id ludo_image_of(const ludo_host_constants *constants,
+                            const ludo_checked_program *program, ludo_node_id item) {
+    for (size_t i = 0; i < constants->image_count; i++) {
+        if (binds(program, item, constants->images[i].decl, constants->images[i].name)) {
+            return constants->images[i].id;
+        }
+    }
+    return LUDO_HANDLE_NONE;
+}
+
+ludo_storage_id ludo_storage_of(const ludo_host_constants *constants,
+                                const ludo_checked_program *program, ludo_node_id item) {
+    for (size_t i = 0; i < constants->storage_slot_count; i++) {
+        if (binds(program, item, constants->storage_slots[i].decl,
+                  constants->storage_slots[i].name)) {
             return constants->storage_slots[i].id;
         }
     }

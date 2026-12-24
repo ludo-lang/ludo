@@ -1,0 +1,404 @@
+# The reject corpus (#149): which clause of the spec rejects a program, and
+# which file here proves it.
+#
+# Each .ludo file, and each directory, is one ill-formed program, replayed by `make check` through
+# the sanitized `ludo check`; tools/check-reject-corpus.py compares the JSON
+# the driver writes with the file's header, and this index with the spec.
+#
+# To add a case:
+#   1. Write <what-it-does>.ludo, the smallest program that breaks the clause
+#      and nothing else. Take the expectation from the spec, not from a run.
+#        -- rejects: ch2 §4.3, ch2 §4.5
+#        -- One line saying what is wrong with it.
+#        -- expect: bootstrap:check-non-exhaustive 11:3-15:6 circle
+#      A position is line:column, 1-based, columns in bytes, the end exclusive;
+#      after it the entity (ch7 §7.1), which lexer and parser errors omit. One
+#      `expect` line per diagnostic, in any order, and nothing else may be
+#      reported. `-- cascade` lifts that last part, for a syntax error the
+#      parser recovers from by misreading what follows. An error about two
+#      places (ch7 §6.3) has the other on the line after its `expect`:
+#        -- second: 9:8-9:10
+#      A program of several files is a directory instead, named for the case.
+#      Its entry file is main.ludo, which holds the header; the other files sit
+#      where its `use` lines look for them, libraries under libs/. A position in
+#      another file starts with its path from main.ludo's directory:
+#        -- expect: bootstrap:check-private libs/geo/geo.ludo:4:3-4:9 area
+#   2. Give each clause its `case` line below, naming the file or directory.
+#   3. A band that lands goes on the `landed` line. Every line still waiting for
+#      it is then a finding: write the case, or say here why there is none.
+#
+# One line per clause and status; a clause met in parts has several:
+#   <chapter> <clause> case <file>...       rejected today, by these files
+#   <chapter> <clause> band3..band6 <what>  rejected once that band lands
+#   <chapter> <clause> unscheduled <what>   a rejection no band's region reaches
+#   <chapter> <clause> none <why>           its wording rejects no program
+#
+# The checker knows a clause by its wording ("is a compile error", "MUST NOT",
+# ...). A clause that only says "There is no `X`" is not demanded here; it is
+# listed when it has a case, so look for those by reading.
+
+landed frontend band1 band2 band3 band4 band5 band6
+
+# Chapter 1
+ch1 1.1     case        utf8-in-comment.ludo utf8-in-string.ludo
+ch1 1.3     case        semicolon.ludo
+ch1 2.2     case        discard-as-name.ludo discard-as-value.ludo
+ch1 2.3     case        keyword-as-name.ludo
+ch1 2.4     case        type-keyword-as-name.ludo
+ch1 2.5     case        root-declared.ludo root-without-dot.ludo
+ch1 3.1.1   case        number-runs-into-name.ludo
+ch1 3.2     case        literal-without-context.ludo
+ch1 3.2.1   case        below-least-value.ludo
+ch1 3.3     none        the evaluation of a well-formed literal; a rule for implementations, not programs
+ch1 3.4     case        character-literal.ludo string-spans-line.ludo unknown-escape.ludo
+ch1 3.5     case        string-from-bytes.ludo
+ch1 3.7     case        nil.ludo
+ch1 3.10    case        literal-without-type.ludo
+ch1 4.5     case        use-alias.ludo
+ch1 5.6     case        const-calls-fn.ludo
+ch1 5.6.1   case        const-without-type.ludo
+ch1 5.7     case        function-literal.ludo nested-fn.ludo
+ch1 5.8     case        parameter-without-type.ludo return-type-omitted.ludo
+ch1 5.9     case        argument-missing.ludo
+ch1 5.10    case        group-bound-to-one-name.ludo
+ch1 5.13    case        persist-without-initialiser.ludo
+ch1 5.14    case        extern-class-unknown.ludo extern-fn-renamed.ludo
+ch1 6.1     case        local-const.ludo
+ch1 6.2     case        third-binding-form.ludo
+ch1 6.4     case        assign-to-call.ludo
+ch1 6.5     case        compound-assign-as-value.ludo increment.ludo
+ch1 6.5.1   case        expression-statement.ludo
+ch1 6.7     none        what a checker looks at; the error it leads to is ch1 §6.7.2
+ch1 6.7.2   case        if-falls-off-end.ludo loop-falls-off-end.ludo
+ch1 6.8     case        break-outside-loop.ludo labelled-break.ludo
+ch1 6.8     case        break-out-of-frame.ludo
+ch1 6.9     case        errdefer.ludo
+ch1 6.11    case        bind-condition-in-for.ludo
+ch1 6.12    case        optional-as-condition.ludo
+ch1 6.13    case        modifier-else.ludo unless-block.ludo
+ch1 6.14    unscheduled the statement after a `:=` condition used as a modifier diverges; binding conditions are in no band's region
+ch1 7.2     case        exponent-operator.ludo floor-division-operator.ludo
+ch1 7.3     case        lua-inequality.ludo
+ch1 7.7     case        inclusive-range.ludo
+ch1 7.7.1   case        slice-by-descending-range.ludo
+ch1 7.7.3   case        slice-by-descending-range.ludo
+ch1 7.7.4   none        says an empty range is not an error
+ch1 7.10    case        argument-unmarked.ludo mark-on-field.ludo
+ch1 7.10a   case        mark-on-slice.ludo
+ch1 7.10b   case        mark-on-dereference.ludo
+ch1 7.10c   unscheduled `&` of an expression that is not a place; address-of is in no band's region
+ch1 7.13    case        cast-to-mutable.ludo
+ch1 7.14.1  none        how `rescue return` parses
+ch1 7.16    case        question-propagation.ludo try-prefix.ludo
+ch1 8.3     case        match-guard.ludo
+ch1 8.4     case        or-pattern.ludo range-pattern.ludo
+ch1 8.5.1   none        points at ch2 §4.5.1
+ch1 8.6     none        points at ch2 §4.3
+ch1 9.2     case        mutable-element-type.ludo
+ch1 9.7     case        bang-error-type.ludo
+ch1 9.7.1   none        how the parser resolves an ambiguity without name lookup
+ch1 9.8     none        how the parser resolves an ambiguity without name lookup
+ch1 10.3    case        value-parameter-type.ludo
+ch1 10.4    case        length-computes-on-parameter.ludo
+ch1 10.9    case        length-not-const.ludo length-not-usize.ludo length-over-wide.ludo
+ch1 11.1    case        explicit-on-declaration.ludo
+ch1 11.1.1  case        explicit-with-space.ludo
+ch1 11.3    case        explicit-bare-literal.ludo explicit-untyped-binding.ludo
+ch1 11.6    case        explicit-untyped-binding.ludo
+ch1 12.2    case        attribute-unknown.ludo explicit-on-declaration.ludo
+ch1 12.3    case        field-level-align.ludo
+ch1 14.8    none        the reason for a rule; the rule is ch1 §7.3
+
+# Chapter 2
+ch2 1.5     case        promoted-field.ludo
+ch2 1.8     case        overloaded-fn.ludo
+ch2 2.2     case        bool-from-integer.ludo
+ch2 2.4     case        isize.ludo
+ch2 2.5     none        float evaluation; a rule for implementations, not programs
+ch2 2.8     case        implicit-widening.ludo mixed-operands.ludo
+ch2 2.9.6   case        cast-integer-to-char.ludo
+ch2 2.9.7   case        cast-from-bool.ludo
+ch2 2.9.8   case        const-lossy-cast.ludo
+ch2 2.9.7a  unscheduled pointer casts are `unsafe`, in no band's region
+ch2 3.1     case        distinct-arithmetic.ludo
+ch2 3.2     case        quantity-product.ludo
+ch2 3.3     case        distinct-from-base.ludo
+ch2 4.3     case        match-misses-none.ludo match-misses-variant.ludo
+ch2 4.4     case        match-guard.ludo
+ch2 4.5     case        match-misses-variant.ludo
+ch2 4.5.1   case        match-misspelled-variant.ludo match-repeated-variant.ludo
+ch2 4.5.2   case        match-dead-catch-all.ludo match-wildcard-first.ludo
+ch2 4.5.3   case        match-misspelled-variant.ludo
+ch2 4.6.1   case        bare-variant.ludo variant-without-payload.ludo
+ch2 4.7     case        match-as-value.ludo
+ch2 5.2     case        generic-body-operator.ludo
+ch2 5.3     none        where a type question is answered; a rule for implementations, not programs
+ch2 5.4     case        undeclared-satisfaction.ludo
+ch2 5.5     case        generic-body-comparison.ludo generic-body-field.ludo generic-body-operator.ludo
+ch2 5.5.1   case        ambiguous-member.ludo
+ch2 5.8     case        generic-as-value.ludo
+ch2 6.2     case        undeclared-satisfaction.ludo
+ch2 6.4     case        interface-as-type.ludo
+ch2 6.7.3   case        impl-lists-members.ludo impl-undischarged.ludo impl-wrong-signature.ludo
+ch2 6.7.3.1 case        impl-arguments-omitted.ludo
+ch2 6.7.5   case        pub-impl.ludo
+ch2 6.7.6   case        orphan-impl.ludo impl-for-another-modules-type
+ch2 6.7.7   case        impl-for-fn-type.ludo
+ch2 7.3     case        function-literal.ludo nested-fn.ludo
+ch2 7.5     case        function-value-as-method.ludo
+ch2 8.3     none        run-time faults, and the build modes they ignore
+ch2 9.1     case        nil.ludo
+ch2 9.3     none        a design rejected: no type has a zero value
+ch2 9.4     none        how a type is modelled; the visible errors are ch2 §10.13
+ch2 9.5     case        nested-optional-flattened.ludo
+ch2 9.6     case        binding-without-initialiser.ludo
+ch2 9.6     case        literal-omits-field.ludo
+ch2 9.8     case        chain-on-present-value.ludo or-fallback-type.ludo
+ch2 9.10    case        field-of-optional.ludo optional-as-value.ludo
+ch2 9.11.1  case        argument-not-injected.ludo
+ch2 10.1    case        propagate-from-infallible.ludo
+ch2 10.4    none        what a callee's change may do; a rule for implementations, not programs
+ch2 10.5    case        universal-error-type.ludo
+ch2 10.6    case        elided-set-ambiguous.ludo
+ch2 10.6.0a case        elided-set-missing.ludo rescue-names-another-modules-set
+ch2 10.6.1  case        success-is-error-type.ludo
+ch2 10.7    case        propagate-other-set.ludo
+ch2 10.8    case        rescue-default-type.ludo rescue-handler-falls-through.ludo
+ch2 10.8.1  case        rescue-return-without-value.ludo
+ch2 10.9    case        rescue-on-infallible.ludo
+ch2 10.11   case        fallible-unused.ludo
+ch2 10.12   case        implicit-propagation.ludo question-propagation.ludo try-prefix.ludo
+ch2 10.13   case        or-on-fallible.ludo rescue-on-optional.ludo
+ch2 10.18   case        errdefer.ludo
+ch2 11.1    case        parameter-without-type.ludo
+ch2 11.2    case        return-type-omitted.ludo
+ch2 11.5    case        literal-without-context.ludo none-without-context.ludo uninferred-parameter.ludo
+ch2 12.2    case        write-unmarked-parameter.ludo
+ch2 12.2.1  case        parameter-rebound.ludo write-without-mark.ludo
+ch2 12.3    case        mutable-element-type.ludo
+ch2 13.1    case        method-of-another-module
+ch2 13.2    none        how UFCS resolves; a rule for implementations, not programs
+ch2 13.4    case        method-of-another-module
+ch2 13.5    case        function-value-as-method.ludo
+ch2 14.1    case        self-inclusion-cycle.ludo self-inclusion.ludo type-cycle-across-modules
+ch2 15.3    case        const-calls-fn.ludo
+ch2 16.1    case        struct-operator.ludo vector-product.ludo vector-quotient.ludo
+ch2 16.3    case        and-on-integer.ludo
+ch2 16.4    case        optional-as-condition.ludo
+ch2 17.1    case        string-from-bytes.ludo
+ch2 17.2    case        string-from-bytes.ludo
+ch2 17.2.1  case        text-bound-as-bytes.ludo
+ch2 17.5    case        format-hole-count.ludo format-hole-type.ludo format-string-computed.ludo
+
+# Chapter 3
+ch3 1.4     none        a rule for implementations, not programs
+ch3 1.5     none        a rule for implementations, not programs
+ch3 2.4     case        view-kept-past-the-call.ludo view-of-local-into-caller.ludo
+ch3 3.1.1   case        move-out-of-borrow.ludo persist-container-moved.ludo borrow-moved-inside-some.ludo receiver-moved-under-view.ludo
+ch3 3.1.2   case        moved-inside-some.ludo borrow-moved-inside-some.ludo scratch-list-inside-some.ludo one-list-returned-twice.ludo
+ch3 3.2     case        use-after-move.ludo use-after-struct-moved.ludo moved-inside-some.ludo one-list-returned-twice.ludo
+ch3 3.3     case        use-after-struct-moved.ludo
+ch3 5.3     case        literal-without-type.ludo
+ch3 5.5     case        list-from-bare-literal.ludo
+ch3 5.10.1  case        array-literal-too-short.ludo fill-arm-not-last.ludo
+ch3 5.10.3  case        discard-as-index.ludo
+ch3 5.10.4  case        fill-arm-on-struct.ludo
+ch3 5.10.5  none        a rule for implementations, not programs
+ch3 6.3     case        view-in-container.ludo view-in-field.ludo view-kept-past-the-call.ludo
+ch3 6.3     case        view-in-persist.ludo
+ch3 6.3.1   case        view-in-payload.ludo
+ch3 6.3.2   case        text-desc-in-field.ludo text-of-local-into-caller.ludo
+ch3 6.3.3   case        view-stored-by-generic.ludo
+ch3 6.5     case        view-of-local-returned.ludo view-without-receiver.ludo
+ch3 6.5.1   case        receiver-moved-under-view.ludo
+ch3 6.12    case        mark-on-slice.ludo
+ch3 7.1     case        dead-view-other-branch.ludo dead-view.ludo
+ch3 7.1.3   case        view-of-local-into-caller.ludo text-of-local-into-caller.ludo
+ch3 7.2     case        dead-view-other-branch.ludo
+ch3 7.2.1   case        view-in-loop.ludo
+ch3 7.3.1   case        view-beside-its-list.ludo list-lent-twice.ludo
+ch3 7.4.3   case        view-of-temporary.ludo
+ch3 8.2     none        a rule for implementations, not programs
+ch3 8.2.2   none        a diagnostic this spec does not mandate
+ch3 8.3.1   case        align-below-natural.ludo align-not-const.ludo align-not-power-of-two.ludo
+ch3 8.5     none        a rule for implementations, not programs
+ch3 9.6.3   none        what makes an `OutOfMemory`; the clause refuses no spelling
+ch3 9.7     case        scratch-in-field.ludo
+ch3 9.7.1   case        scratch-list-into-persist.ludo scratch-list-by-value.ludo scratch-list-returned.ludo scratch-list-inside-some.ludo
+ch3 9.10    case        persist-on-own-allocator.ludo
+ch3 9.12    case        heap-in-function.ludo heap-at-top-level.ludo
+ch3 10.8    none        a design rejected; the writable loop is ch3 §12.2.2
+ch3 10.9    unscheduled a columnar pool of a type with a field that is not plain data; pools are in no band's region
+ch3 10.10   unscheduled `pool.column!`: pools are in no band's region
+ch3 11.3    none        which types ship, and why
+ch3 11.10   case        persist-allocation-rescued.ludo
+ch3 12.2    case        mutate-while-iterating.ludo
+ch3 12.2.2  unscheduled `for x in xs!` over a pool; pools are in no band's region
+ch3 14.2    case        group-bound-to-one-name.ludo
+ch3 15.2    none        a design rejected: there are no destructors
+ch3 15.3    case        fallible-unused.ludo
+ch3 15.5    unscheduled a resource type left unconsumed; no resource type is in a band's region
+ch3 16.2.2  case        mark-on-dereference.ludo
+ch3 20      none        a closed question; the rule is ch3 §12.2.2
+
+# Chapter 4
+ch4 1.4     none        a rule for implementations, not programs
+ch4 2.2.1   none        a rule for implementations, not programs
+ch4 2.2.2   case        second-library-in-directory second-library-in-file.ludo
+ch4 2.4     case        use-alias.ludo
+ch4 2.5     none        a rule for implementations, not programs
+ch4 2.6     none        a rule for implementations, not programs
+ch4 2.7     none        a rule for implementations, not programs
+ch4 3.2     case        path-into-library path-into-library-elsewhere path-out-of-library
+ch4 3.4     case        path-stem.ludo path-without-extension.ludo
+ch4 3.5     case        path-to-no-file.ludo path-without-extension.ludo
+ch4 3.6     case        asset-out-of-library asset-into-library
+ch4 4.2     case        dependency-not-used
+ch4 4.4.1   case        names-from-two-uses
+ch4 5.3     none        a rule for implementations, not programs
+ch4 5.4     case        reexport.ludo reexport-through-module
+ch4 5.5     case        private-declaration private-in-library
+ch4 5.5.2   case        private-declaration
+ch4 6.2     case        duplicate-root-name
+ch4 6.5     case        duplicate-root-name
+ch4 7.2     case        use-of-unknown-library.ludo use-of-folder-name
+ch4 7.4     case        duplicate-root-name
+ch4 7.8     none        a rule for implementations, not programs
+ch4 8.4     case        duplicate-root-name
+ch4 8.8     none        a rule for implementations, not programs
+ch4 9.3     case        library-claims-root.ludo
+ch4 9.4     none        a rule for implementations, not programs
+ch4 12.2    case        const-calls-fn.ludo
+ch4 12.3    none        a rule for implementations, not programs
+ch4 12.3.1  case        const-cycle.ludo constant-cycle-across-modules
+ch4 12.6    case        const-calls-fn.ludo
+ch4 12.9    case        const-divides-by-zero.ludo const-overflows.ludo const-lossy-cast.ludo length-negative.ludo length-over-wide.ludo
+ch4 13.2    none        a rule for implementations, not programs
+ch4 13.4    case        persist-in-module persist-in-library
+
+# Chapter 5
+ch5 1.2     none        a rule for implementations, not programs
+ch5 2.2.1   case        return-at-top-level.ludo rescue-return-at-top-level.ludo
+ch5 2.3     case        statement-in-module binding-in-module
+ch5 2.5     none        a rule for implementations, not programs
+ch5 2.6     case        top-level-binding-in-frame.ludo
+ch5 2.6.1   case        dead-view-next-frame.ludo break-out-of-frame.ludo
+ch5 2.8     none        a rule for implementations, not programs
+ch5 3.1     none        a rule for implementations, not programs
+ch5 3.2     case        second-frame.ludo
+ch5 3.3     case        frame-in-module
+ch5 3.4     case        frame-parameters.ludo frame-parameter-unmarked.ludo
+ch5 3.6     none        a rule for implementations, not programs
+ch5 3.7     case        target-in-persist.ludo target-in-binding.ludo
+ch5 3.8     none        a rule for implementations, not programs
+ch5 3.10    none        the absence of a call to reset `scratch`; there is nothing to name
+ch5 4.1.4   case        persist-written-without-mark.ludo persist-not-mutable.ludo
+ch5 4.2.1   case        persist-in-module persist-in-library
+ch5 4.2.3   case        persist-in-library
+ch5 4.2.4   none        a rule for implementations, not programs
+ch5 4.2.5   case        persist-named-in-function.ludo persist-named-above.ludo binding-named-in-function.ludo
+ch5 4.3.1   case        persist-without-initialiser.ludo
+ch5 4.5.3   case        persist-holds-function.ludo
+ch5 4.5.4   none        a rule for implementations, not programs
+ch5 4.5.7   case        persist-on-own-allocator.ludo
+ch5 4.5.8   case        heap-in-function.ludo heap-at-top-level.ludo
+ch5 4.6.3   case        persist-allocation-rescued.ludo
+ch5 5.9     none        a rule for implementations, not programs
+ch5 5.11    none        a rule for implementations, not programs
+ch5 6.1.2   none        points at ch2 §10.11
+ch5 6.1.6   none        a rule for implementations, not programs
+ch5 6.2.2   none        a rule for implementations, not programs
+ch5 6.2.3   none        a rule for implementations, not programs
+ch5 6.4.1   none        a rule for implementations, not programs
+ch5 6.5.2   none        a rule for implementations, not programs
+ch5 7.7     none        a rule for implementations, not programs
+ch5 7.8     none        a rule for implementations, not programs
+ch5 7.9     none        says these words are ordinary identifiers
+ch5 8.1     none        a rule for implementations, not programs
+ch5 8.1     case        asset-without-path.ludo
+ch5 8.2     case        asset-out-of-library asset-into-library
+ch5 8.4     none        a missing asset is a fault, not a compile error
+ch5 9.3.1   case        canvas-style-computed.ludo canvas-set-under-condition.ludo
+ch5 9.4     case        canvas-set-twice.ludo canvas-set-in-function.ludo canvas-set-under-condition.ludo
+ch5 9.7     none        a rule for implementations, not programs
+ch5 9.9     none        a rule for implementations, not programs
+ch5 9.14    none        a rule for implementations, not programs
+ch5 10.3    none        a rule for implementations, not programs
+ch5 10.4    none        a rule for implementations, not programs
+ch5 10.5    none        a rule for implementations, not programs
+ch5 11.3    none        a rule for implementations, not programs
+ch5 11.6    none        a rule for implementations, not programs
+ch5 11.9    none        advice to a program about a value the runner can change
+
+# Chapter 6
+ch6 2.3     none        a rule for implementations, not programs
+ch6 2.8     none        a rule for implementations, not programs
+ch6 3.8     none        a rule for implementations, not programs
+ch6 4.1.2   none        a rule for implementations, not programs
+ch6 4.1.6   none        a rule for implementations, not programs
+ch6 4.2.3   none        a rule for implementations, not programs
+ch6 4.4.1   case        draw-on-unmarked-target.ludo
+ch6 4.5.8   case        descriptor-without-paint.ludo
+ch6 4.7.2   none        a rule for implementations, not programs
+ch6 4.9.6   none        a rule for implementations, not programs
+ch6 4.9.9   unscheduled an image slice that outlives its parent; slices are in no band's region
+ch6 4.10.2  none        names the stdlib does not have; using one is the unknown name of ch1 §2.6
+ch6 4.11.8  none        a rule for implementations, not programs
+ch6 4.11.9  none        a rule for implementations, not programs
+ch6 5.1.1   none        a rule for implementations, not programs
+ch6 5.1.3   none        a rule for implementations, not programs
+ch6 5.2.5   none        a rule for implementations, not programs
+ch6 5.4.8   none        a rule for implementations, not programs
+ch6 5.5.3   none        a rule for implementations, not programs
+ch6 5.6.4   none        a rule for implementations, not programs
+ch6 5.7.3   none        a rule for implementations, not programs
+ch6 5.7.6   none        a rule for implementations, not programs
+ch6 6.2.1   none        a rule for implementations, not programs
+ch6 6.3.4   none        a rule for implementations, not programs
+ch6 6.4.2   none        a rule for implementations, not programs
+ch6 6.4.3   none        a rule for implementations, not programs
+ch6 6.4.6   none        a rule for implementations, not programs
+ch6 6.4.10  none        a rule for implementations, not programs
+ch6 6.5.8   none        a rule for implementations, not programs
+ch6 6.5.9   none        a rule for implementations, not programs
+ch6 7.5     none        an out-of-range scale is clamped silently (§7.12), a constant one included
+ch6 7.7     none        a rule for implementations, not programs
+ch6 7.10    none        a rule for implementations, not programs
+ch6 7.22    none        names the stdlib does not have; using one is the unknown name of ch1 §2.6
+ch6 8.2     case        storage-with-path.ludo
+ch6 8.2.1   case        storage-in-module
+ch6 8.9     none        an over-long write is an error value at run time
+ch6 9.3     unscheduled a shader declaration built without the shader rung; shaders are in no band's region
+ch6 9.13    none        a rule for implementations, not programs
+ch6 9.17    unscheduled a `#vertex` or `#fragment` function called from CPU code; shaders are in no band's region
+ch6 9.26    unscheduled a WGSL type ludo cannot name; shaders are in no band's region
+ch6 12.2.3  none        a rule for implementations, not programs
+ch6 12.4.3  case        stdlib-type-without-path.ludo
+ch6 12.6.3  case        print-number.ludo
+
+# Chapter 7
+ch7 1.2     none        what a diagnostic looks like or who owns it; a rule for implementations, not programs
+ch7 2.4     none        what a diagnostic looks like or who owns it; a rule for implementations, not programs
+ch7 3.2     none        what a diagnostic looks like or who owns it; a rule for implementations, not programs
+ch7 5.5     none        what a diagnostic looks like or who owns it; a rule for implementations, not programs
+ch7 5.6.1   none        what a diagnostic looks like or who owns it; a rule for implementations, not programs
+ch7 5.6.4   none        what a diagnostic looks like or who owns it; a rule for implementations, not programs
+ch7 6.3     case        duplicate-root-name second-library-in-directory
+ch7 7.4     none        what a diagnostic looks like or who owns it; a rule for implementations, not programs
+ch7 8.1     case        utf8-in-string.ludo
+ch7 12.1    none        what a diagnostic looks like or who owns it; a rule for implementations, not programs
+ch7 14      none        what a diagnostic looks like or who owns it; a rule for implementations, not programs
+
+# Chapter 8
+ch8 1.3     none        what conformance claims and measures; a rule for implementations, not programs
+ch8 2.8     unscheduled a shader declaration built without the shader rung; shaders are in no band's region
+ch8 3.2     none        what conformance claims and measures; a rule for implementations, not programs
+ch8 3.6     none        what conformance claims and measures; a rule for implementations, not programs
+ch8 3.8     none        what conformance claims and measures; a rule for implementations, not programs
+ch8 5.2.3   none        what conformance claims and measures; a rule for implementations, not programs
+ch8 5.4.1   none        what conformance claims and measures; a rule for implementations, not programs
+ch8 5.9     case        semicolon.ludo
+ch8 5.17.3  none        what conformance claims and measures; a rule for implementations, not programs
+ch8 5.19    none        what conformance claims and measures; a rule for implementations, not programs
+ch8 10.3    none        what conformance claims and measures; a rule for implementations, not programs
+ch8 13.2    none        what conformance claims and measures; a rule for implementations, not programs

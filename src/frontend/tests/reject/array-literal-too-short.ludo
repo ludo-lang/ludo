@@ -1,0 +1,8 @@
+-- rejects: ch3 §5.10.1
+-- Two of four items, and no fill arm for the rest.
+-- expect: bootstrap:check-literal-arity 6:15-6:23 [4]i32
+
+fn f() -> usize
+  a: [4]i32 = { 1, 2 }
+  a.len
+end

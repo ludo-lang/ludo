@@ -3,6 +3,7 @@
    grows the corpus, and these are the cases the band itself introduced. */
 #include "ludo_frontend.h"
 #include "test.h"
+#include "test_program.h"
 
 #include <string.h>
 
@@ -15,11 +16,23 @@ static const char prelude[] = "type Rock = struct\n"
                               "end\n"
                               "type Id = distinct u32\n";
 
-/* The first check diagnostic's code, or "" for a clean file. */
-static const char *verdict(const char *body, char *buffer, size_t capacity) {
+static bool any_pending(const ludo_checked_program *checked) {
+    const ludo_ast *ast = &checked->file->ast;
+    for (ludo_node_id it = ast->nodes[ast->root].first_child; it != 0;
+         it = ast->nodes[it].next_sibling) {
+        if (checked->facts[it].state == LUDO_CHECK_PENDING) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* The first check diagnostic's code, or "" for a clean file, or "pending" for
+   a clean one that a caller wanted checked whole and was not. */
+static const char *verdict(const char *body, bool whole, char *buffer, size_t capacity) {
     ludo_session *session = NULL;
     const ludo_parsed_file *file = NULL;
-    const ludo_checked_file *checked = NULL;
+    const ludo_checked_program *checked = NULL;
     const char *code = "host-failure";
     size_t prelude_length = sizeof prelude - 1;
     size_t length = prelude_length + strlen(body);
@@ -30,23 +43,28 @@ static const char *verdict(const char *body, char *buffer, size_t capacity) {
     memcpy(buffer + prelude_length, body, strlen(body) + 1);
     if (ludo_session_create(&session) == LUDO_FRONTEND_OK &&
         ludo_parse_file(session, "case.ludo", buffer, length, &file) == LUDO_FRONTEND_OK &&
-        ludo_check_file(session, file, &checked) == LUDO_FRONTEND_OK) {
+        ludo_check_program(session, file, &checked) == LUDO_FRONTEND_OK) {
         code = file->diagnostic_count != 0      ? "parse-error"
-               : checked->diagnostic_count == 0 ? ""
-                                                : checked->diagnostics[0].code;
+               : checked->diagnostic_count != 0 ? checked->diagnostics[0].code
+               : whole && any_pending(checked)  ? "pending"
+                                                : "";
     }
     ludo_session_destroy(session);
     return code;
 }
 
-static void expect(const char *body, const char *code) {
+static void expect_verdict(const char *body, bool whole, const char *code) {
     char buffer[2048];
-    const char *got = verdict(body, buffer, sizeof buffer);
+    const char *got = verdict(body, whole, buffer, sizeof buffer);
     if (strcmp(got, code) != 0) {
         (void)fprintf(stderr, "expected '%s', got '%s' for:\n%s\n", code, got, body);
     }
     LUDO_CHECK(strcmp(got, code) == 0);
 }
+
+static void expect(const char *body, const char *code) { expect_verdict(body, false, code); }
+
+static void expect_whole(const char *body, const char *code) { expect_verdict(body, true, code); }
 
 /* Band 2 (#144): interfaces, bounded generics and the failure line. */
 
@@ -125,6 +143,2477 @@ static void check_band2(void) {
     /* ch2 10.6.1: the returned value's static type picks the side. */
     expect(ERR "fn h(n: i32) -> i32 rescue Err\n  return Err.worse(n) if n < 0\n  n\nend\n", "");
     expect(ERR "fn h(n: i32) -> i32 rescue Err\n  return true\nend\n", "bootstrap:check-mismatch");
+}
+
+/* The accept side of the rejections tests/reject/ witnesses (#149): the nearest
+   legal program to each, and what one check must not say about another's. */
+static void check_accepts(void) {
+    /* ch2 14.1: an indirection ends the chain, and so does a signature. */
+    expect("type Node = struct\n  children: List[Node]\n  visit: fn(Node) -> ?Node\nend\n", "");
+    expect("type A = struct\n  b: ?Rock\n  c: Rock\nend\ntype B = struct\n  a: A\nend\n", "");
+    /* ch4 12.9: the fold agrees with the evaluator at the edges. */
+    expect("const A: u8 = 255 - 0\nconst B: u8 = ~A\nconst C: i32 = -(1 - 3) % 2\n"
+           "const D: u32 = 1 << 31\nconst E: i64 = -9223372036854775807 - 1\n",
+           "");
+    expect("const A: u8 = 1 << 8\n", "bootstrap:check-constant-overflow");
+    expect("const A: i32 = 1 << 31\n", "bootstrap:check-constant-overflow");
+    expect("const A: usize = 3 - 4\n", "bootstrap:check-constant-overflow");
+    expect("const A: i32 = 1 % 0\n", "bootstrap:check-constant-division");
+    expect("const Z: i32 = 0\nconst A: bool = 1 / Z == 2\n", "bootstrap:check-constant-division");
+    /* ch2 2.5: a float quotient by zero is a value. */
+    expect("const A: f32 = 1.0 / 0.0\n", "");
+    /* ch4 12.3.1: reading a constant twice, or a later one, is no cycle. */
+    expect("const A: i32 = B + B\nconst B: i32 = 1\n", "");
+    /* ch1 5.9: a default is what lets a call pass fewer arguments. */
+    expect("fn g(a: i32, b: i32 = 1) -> i32\n  a + b\nend\nfn f() -> i32\n  g(1)\nend\n", "");
+    expect("fn g(a: i32, b: i32 = 1) -> i32\n  a + b\nend\nfn f() -> i32\n  g()\nend\n",
+           "bootstrap:check-arity");
+    /* ch2 13.1: a call through a dot may be UFCS. */
+    expect("fn grow(r: Rock) -> f32\n  r.radius\nend\nfn f(r: Rock) -> f32\n  r.grow()\nend\n", "");
+    /* ch1 12.2: each attribute on the declaration it marks. */
+    expect("#align(16)\ntype B = struct\n  x: f32 = 0.0\nend\n#vertex\nfn v()\nend\n"
+           "#fragment\nfn p()\nend\n",
+           "");
+    expect("#vertex\ntype B = struct\n  x: f32 = 0.0\nend\n", "bootstrap:check-unknown-attribute");
+}
+
+/* ---- Band 3 (#145): memory, views and container operations -------------------
+
+   One program per rule and per shape a rule decides, accepts beside rejects:
+   the tracking in ch3 3 and 7 is textual, so an accepted neighbour is what
+   shows a rejection is not merely coarse. "" is clean and checked whole;
+   "pending" is clean with a declaration a later band owns. */
+
+typedef struct band3_case {
+    const char *code;
+    const char *body;
+} band3_case;
+
+static const band3_case band3_cases[] = {
+    /* const length declared below */
+    {"", "type B = struct\n"
+         "  b: [N * 2]u8\n"
+         "end\n"
+         "const N: usize = 4\n"},
+    /* zero length */
+    {"", "fn f() -> usize\n"
+         "  a: [0]i32 = {}\n"
+         "  a.len\n"
+         "end\n"},
+    /* empty literal, N > 0 */
+    {"bootstrap:check-literal-arity", "fn f() -> usize\n"
+                                      "  a: [2]i32 = {}\n"
+                                      "  a.len\n"
+                                      "end\n"},
+    /* too many items */
+    {"bootstrap:check-literal-arity", "fn f() -> usize\n"
+                                      "  a: [2]i32 = { 1, 2, 3 }\n"
+                                      "  a.len\n"
+                                      "end\n"},
+    /* nested literals */
+    {"", "fn f() -> i32\n"
+         "  g: [2][2]i32 = { { 1, 2 }, { 3, 4 } }\n"
+         "  g[1][0]\n"
+         "end\n"},
+    /* fill beside items */
+    {"", "fn f() -> i32\n"
+         "  a: [4]i32 = { 1, [_] = 2 }\n"
+         "  a[3]\n"
+         "end\n"},
+    /* fill arm of zero elements */
+    {"", "fn f() -> i32\n"
+         "  a: [1]i32 = { 1, [_] = 2 }\n"
+         "  a[0]\n"
+         "end\n"},
+    /* two fill arms */
+    {"bootstrap:check-fill-arm", "fn f() -> i32\n"
+                                 "  a: [4]i32 = { [_] = 2, [_] = 3 }\n"
+                                 "  a[3]\n"
+                                 "end\n"},
+    /* length mismatch */
+    {"bootstrap:check-mismatch", "fn g(a: [2]i32)\n"
+                                 "end\n"
+                                 "fn f(a: [3]i32)\n"
+                                 "  g(a)\n"
+                                 "end\n"},
+    /* keyed item in array */
+    {"bootstrap:check-literal-item", "fn f() -> i32\n"
+                                     "  a: [4]i32 = { [2] = 2 }\n"
+                                     "  a[3]\n"
+                                     "end\n"},
+    /* positional struct literal */
+    {"bootstrap:check-literal-item", "fn f() -> Rock\n"
+                                     "  { 1.0 }\n"
+                                     "end\n"},
+    /* unknown literal field */
+    {"bootstrap:check-unknown-field", "fn f() -> Rock\n"
+                                      "  { size = 1.0 }\n"
+                                      "end\n"},
+    /* field written twice */
+    {"bootstrap:check-duplicate", "fn f() -> Rock\n"
+                                  "  { radius = 1.0, radius = 2.0 }\n"
+                                  "end\n"},
+    /* item of wrong type */
+    {"bootstrap:check-mismatch", "fn f() -> Rock\n"
+                                 "  { radius = true }\n"
+                                 "end\n"},
+    /* all defaulted */
+    {"", "fn f() -> Rock\n"
+         "  {}\n"
+         "end\n"},
+    /* prefixed literal */
+    {"", "fn f() -> f32\n"
+         "  r := Rock{ radius = 1.0 }\n"
+         "  r.radius\n"
+         "end\n"},
+    /* literal into optional */
+    {"", "fn f() -> ?Rock\n"
+         "  { radius = 1.0 }\n"
+         "end\n"},
+    /* literal as argument */
+    {"", "fn g(r: Rock) -> f32\n"
+         "  r.radius\n"
+         "end\n"
+         "fn f() -> f32\n"
+         "  g({ radius = 1.0 })\n"
+         "end\n"},
+    /* self-inclusion through array */
+    {"bootstrap:check-self-inclusion", "type Node = struct\n"
+                                       "  kids: [4]Node\n"
+                                       "end\n"},
+    /* List breaks a cycle */
+    {"", "type Node = struct\n"
+         "  kids: List[Node]\n"
+         "end\n"},
+    /* literal for a number */
+    {"bootstrap:check-mismatch", "fn f() -> i32\n"
+                                 "  { 1 }\n"
+                                 "end\n"},
+    /* literal element in array of moves */
+    {"bootstrap:check-fill-arm", "fn f(xs: List[i32]) -> usize\n"
+                                 "  a: [2]List[i32] = { [_] = xs }\n"
+                                 "  a.len\n"
+                                 "end\n"},
+    /* index wrong type */
+    {"bootstrap:check-index", "fn f(xs: []i32, i: i32) -> i32\n"
+                              "  xs[i]\n"
+                              "end\n"},
+    /* index a struct */
+    {"bootstrap:check-index", "fn f(r: Rock) -> f32\n"
+                              "  r[0]\n"
+                              "end\n"},
+    /* range of i32 slices */
+    {"bootstrap:check-index", "fn f(xs: []i32, i: i32) -> usize\n"
+                              "  v := xs[0..<i]\n"
+                              "  v.len\n"
+                              "end\n"},
+    /* mixed range */
+    {"bootstrap:check-operator", "fn f(a: i32, b: u32)\n"
+                                 "  for i in a..<b do\n"
+                                 "    _ = i\n"
+                                 "  end\n"
+                                 "end\n"},
+    /* float range */
+    {"bootstrap:check-operator", "fn f(a: f32)\n"
+                                 "  for i in a..<a do\n"
+                                 "    _ = i\n"
+                                 "  end\n"
+                                 "end\n"},
+    /* range over i32 */
+    {"", "fn f(n: i32) -> i32\n"
+         "  t: i32 = 0\n"
+         "  for i in 0..<n do\n"
+         "    t += i\n"
+         "  end\n"
+         "  t\n"
+         "end\n"},
+    /* range bound to a name */
+    {"", "fn f(xs: []i32) -> usize\n"
+         "  r := 1..<xs.len\n"
+         "  v := xs[r]\n"
+         "  v.len\n"
+         "end\n"},
+    /* assign to a slice */
+    {"bootstrap:check-not-a-place", "fn f(xs: ![]i32)\n"
+                                    "  xs![0..<1] = xs[1..<2]\n"
+                                    "end\n"},
+    /* assign to len */
+    {"bootstrap:check-not-a-place", "fn f(xs: !List[i32])\n"
+                                    "  xs!.len = 0\n"
+                                    "end\n"},
+    /* write through unmarked view param */
+    {"bootstrap:check-immutable", "fn f(xs: []i32)\n"
+                                  "  xs![0] = 1\n"
+                                  "end\n"},
+    /* two literals range */
+    {"bootstrap:check-ambiguous-literal", "fn f()\n"
+                                          "  for i in 0..<3 do\n"
+                                          "    _ = i\n"
+                                          "  end\n"
+                                          "end\n"},
+    /* array, List and view as []T */
+    {"", "fn g(xs: []i32) -> usize\n"
+         "  xs.len\n"
+         "end\n"
+         "fn f(a: [2]i32, l: List[i32], v: []i32) -> usize\n"
+         "  g(a) + g(l) + g(v) + g(a[0..<1])\n"
+         "end\n"},
+    /* element type differs */
+    {"bootstrap:check-mismatch", "fn g(xs: []i32)\n"
+                                 "end\n"
+                                 "fn f(a: [2]u32)\n"
+                                 "  g(a)\n"
+                                 "end\n"},
+    /* generic over a view takes an array */
+    {"", "fn g[T](xs: []T) -> T\n"
+         "  xs[0]\n"
+         "end\n"
+         "fn f(a: [2]i32) -> i32\n"
+         "  g(a)\n"
+         "end\n"},
+    /* ! view wants mark */
+    {"bootstrap:check-unmarked-mutation", "fn grow(xs: ![]i32)\n"
+                                          "  xs![0] = 1\n"
+                                          "end\n"
+                                          "fn f()\n"
+                                          "  a: ![2]i32 = { 1, 2 }\n"
+                                          "  grow(a)\n"
+                                          "end\n"},
+    /* ! view marked */
+    {"", "fn grow(xs: ![]i32)\n"
+         "  xs![0] = 1\n"
+         "end\n"
+         "fn f()\n"
+         "  a: ![2]i32 = { 1, 2 }\n"
+         "  grow(a!)\n"
+         "  grow(a![0..<1])\n"
+         "end\n"},
+    /* mark of immutable binding */
+    {"bootstrap:check-immutable", "fn grow(xs: ![]i32)\n"
+                                  "  xs![0] = 1\n"
+                                  "end\n"
+                                  "fn f()\n"
+                                  "  a: [2]i32 = { 1, 2 }\n"
+                                  "  grow(a!)\n"
+                                  "end\n"},
+    /* retake after mark */
+    {"", "fn grow(xs: ![]i32)\n"
+         "  xs![0] = 1\n"
+         "end\n"
+         "fn f() -> usize\n"
+         "  a: ![2]i32 = { 1, 2 }\n"
+         "  v := a[0..<1]\n"
+         "  grow(a!)\n"
+         "  v = a[0..<2]\n"
+         "  v.len\n"
+         "end\n"},
+    /* view killed by whole assignment */
+    {"bootstrap:check-dead-view", "fn f() -> i32\n"
+                                  "  a: ![2]i32 = { 1, 2 }\n"
+                                  "  v := a[0..<1]\n"
+                                  "  a = { 3, 4 }\n"
+                                  "  v[0]\n"
+                                  "end\n"},
+    /* view of a view dies with first origin */
+    {"bootstrap:check-dead-view", "fn grow(xs: ![]i32)\n"
+                                  "  xs![0] = 1\n"
+                                  "end\n"
+                                  "fn f() -> usize\n"
+                                  "  a: ![2]i32 = { 1, 2 }\n"
+                                  "  v := a[0..<2]\n"
+                                  "  w := v[0..<1]\n"
+                                  "  grow(a!)\n"
+                                  "  w.len\n"
+                                  "end\n"},
+    /* two views live */
+    {"", "fn grow(xs: ![]i32)\n"
+         "  xs![0] = 1\n"
+         "end\n"
+         "fn f() -> usize\n"
+         "  a: ![2]i32 = { 1, 2 }\n"
+         "  v := a[0..<2]\n"
+         "  w := a[0..<1]\n"
+         "  v.len + w.len\n"
+         "end\n"},
+    /* helper(xs!, v) */
+    {"bootstrap:check-dead-view", "fn h(xs: ![]i32, v: []i32)\n"
+                                  "end\n"
+                                  "fn f()\n"
+                                  "  a: ![2]i32 = { 1, 2 }\n"
+                                  "  v := a[0..<2]\n"
+                                  "  h(a!, v)\n"
+                                  "end\n"},
+    /* helper(v, xs!) */
+    {"bootstrap:check-dead-view", "fn h(v: []i32, xs: ![]i32)\n"
+                                  "end\n"
+                                  "fn f()\n"
+                                  "  a: ![2]i32 = { 1, 2 }\n"
+                                  "  v := a[0..<2]\n"
+                                  "  h(v, a!)\n"
+                                  "end\n"},
+    /* unbound views beside a mark */
+    {"", "fn h(v: []i32, xs: ![]i32)\n"
+         "end\n"
+         "fn f()\n"
+         "  a: ![2]i32 = { 1, 2 }\n"
+         "  h(a[0..<1], a!)\n"
+         "end\n"},
+    /* view used on the next turn */
+    {"bootstrap:check-dead-view", "fn grow(xs: ![]i32)\n"
+                                  "  xs![0] = 1\n"
+                                  "end\n"
+                                  "fn f(n: i32)\n"
+                                  "  a: ![2]i32 = { 1, 2 }\n"
+                                  "  v := a[0..<2]\n"
+                                  "  for i in 0..<n do\n"
+                                  "    _ = v.len\n"
+                                  "    grow(a!)\n"
+                                  "  end\n"
+                                  "end\n"},
+    /* view retaken each turn */
+    {"", "fn grow(xs: ![]i32)\n"
+         "  xs![0] = 1\n"
+         "end\n"
+         "fn f(n: i32)\n"
+         "  a: ![2]i32 = { 1, 2 }\n"
+         "  for i in 0..<n do\n"
+         "    v := a[0..<2]\n"
+         "    _ = v.len\n"
+         "    grow(a!)\n"
+         "  end\n"
+         "end\n"},
+    /* retake at loop head */
+    {"", "fn grow(xs: ![]i32)\n"
+         "  xs![0] = 1\n"
+         "end\n"
+         "fn f(n: i32)\n"
+         "  a: ![2]i32 = { 1, 2 }\n"
+         "  v := a[0..<2]\n"
+         "  for i in 0..<n do\n"
+         "    v = a[0..<2]\n"
+         "    _ = v.len\n"
+         "    grow(a!)\n"
+         "  end\n"
+         "end\n"},
+    /* retake only in a branch */
+    {"bootstrap:check-dead-view", "fn grow(xs: ![]i32)\n"
+                                  "  xs![0] = 1\n"
+                                  "end\n"
+                                  "fn f(on: bool) -> usize\n"
+                                  "  a: ![2]i32 = { 1, 2 }\n"
+                                  "  v := a[0..<2]\n"
+                                  "  grow(a!)\n"
+                                  "  if on then\n"
+                                  "    v = a[0..<1]\n"
+                                  "  end\n"
+                                  "  v.len\n"
+                                  "end\n"},
+    /* retake under a modifier */
+    {"bootstrap:check-dead-view", "fn grow(xs: ![]i32)\n"
+                                  "  xs![0] = 1\n"
+                                  "end\n"
+                                  "fn f(on: bool) -> usize\n"
+                                  "  a: ![2]i32 = { 1, 2 }\n"
+                                  "  v := a[0..<2]\n"
+                                  "  grow(a!)\n"
+                                  "  v = a[0..<1] if on\n"
+                                  "  v.len\n"
+                                  "end\n"},
+    /* view outlives origin */
+    {"bootstrap:check-dead-view", "fn f(on: bool, p: []i32) -> usize\n"
+                                  "  v := p[0..<1]\n"
+                                  "  if on then\n"
+                                  "    a: [2]i32 = { 1, 2 }\n"
+                                  "    v = a[0..<1]\n"
+                                  "  end\n"
+                                  "  v.len\n"
+                                  "end\n"},
+    /* while condition reads dead view */
+    {"bootstrap:check-dead-view", "fn grow(xs: ![]i32)\n"
+                                  "  xs![0] = 1\n"
+                                  "end\n"
+                                  "fn f()\n"
+                                  "  a: ![2]i32 = { 1, 2 }\n"
+                                  "  v := a[0..<2]\n"
+                                  "  while v[0] < 1 do\n"
+                                  "    grow(a!)\n"
+                                  "  end\n"
+                                  "end\n"},
+    /* for over a view whose origin is marked */
+    {"bootstrap:check-dead-view", "fn grow(xs: ![]i32)\n"
+                                  "  xs![0] = 1\n"
+                                  "end\n"
+                                  "fn f()\n"
+                                  "  a: ![2]i32 = { 1, 2 }\n"
+                                  "  for x in a[0..<1] do\n"
+                                  "    grow(a!)\n"
+                                  "  end\n"
+                                  "end\n"},
+    /* break carries a death out */
+    {"bootstrap:check-dead-view", "fn grow(xs: ![]i32)\n"
+                                  "  xs![0] = 1\n"
+                                  "end\n"
+                                  "fn f(on: bool) -> usize\n"
+                                  "  a: ![2]i32 = { 1, 2 }\n"
+                                  "  v := a[0..<2]\n"
+                                  "  while on do\n"
+                                  "    grow(a!)\n"
+                                  "    break if on\n"
+                                  "    v = a[0..<1]\n"
+                                  "  end\n"
+                                  "  v.len\n"
+                                  "end\n"},
+    /* continue carries a death round */
+    {"bootstrap:check-dead-view", "fn grow(xs: ![]i32)\n"
+                                  "  xs![0] = 1\n"
+                                  "end\n"
+                                  "fn f(on: bool)\n"
+                                  "  a: ![2]i32 = { 1, 2 }\n"
+                                  "  v := a[0..<2]\n"
+                                  "  while on do\n"
+                                  "    _ = v.len\n"
+                                  "    grow(a!)\n"
+                                  "    continue if on\n"
+                                  "    v = a[0..<1]\n"
+                                  "  end\n"
+                                  "end\n"},
+    /* view of a temporary bound */
+    {"bootstrap:check-temporary-view", "fn mk() -> [2]i32\n"
+                                       "  { 1, 2 }\n"
+                                       "end\n"
+                                       "fn f() -> usize\n"
+                                       "  v := mk()[0..<1]\n"
+                                       "  v.len\n"
+                                       "end\n"},
+    /* view of a temporary read at once */
+    {"", "fn mk() -> [2]i32\n"
+         "  { 1, 2 }\n"
+         "end\n"
+         "fn f() -> usize\n"
+         "  mk()[0..<1].len\n"
+         "end\n"},
+    /* writable view local */
+    {"", "fn grow(xs: ![]i32)\n"
+         "  xs![0] = 1\n"
+         "end\n"
+         "fn f()\n"
+         "  a: ![2]i32 = { 1, 2 }\n"
+         "  v := a![0..<2]\n"
+         "  v![0] = 3\n"
+         "  grow(v!)\n"
+         "end\n"},
+    /* unmarked view is not writable */
+    {"bootstrap:check-immutable", "fn f()\n"
+                                  "  a: ![2]i32 = { 1, 2 }\n"
+                                  "  v := a[0..<2]\n"
+                                  "  v![0] = 3\n"
+                                  "end\n"},
+    /* marking a view leaves its sibling */
+    {"", "fn f() -> usize\n"
+         "  a: ![2]i32 = { 1, 2 }\n"
+         "  v := a![0..<2]\n"
+         "  w := v[0..<1]\n"
+         "  v![0] = 3\n"
+         "  w.len\n"
+         "end\n"},
+    /* writable annotated view needs mark */
+    {"bootstrap:check-unmarked-mutation", "fn f()\n"
+                                          "  a: ![2]i32 = { 1, 2 }\n"
+                                          "  v: ![]i32 = a[0..<2]\n"
+                                          "  v![0] = 3\n"
+                                          "end\n"},
+    /* view payload in enum */
+    {"bootstrap:check-stored-view", "type E = enum\n"
+                                    "  a([]i32)\n"
+                                    "end\n"},
+    /* optional view in a field */
+    {"bootstrap:check-stored-view", "type E = struct\n"
+                                    "  a: ?[]i32\n"
+                                    "end\n"},
+    /* array of views */
+    {"bootstrap:check-stored-view", "fn f(a: [2][]i32)\n"
+                                    "end\n"},
+    /* view from receiver */
+    {"", "fn f(xs: []i32) -> []i32\n"
+         "  xs[0..<1]\n"
+         "end\n"},
+    /* view via local */
+    {"", "fn f(xs: []i32) -> []i32\n"
+         "  v := xs[0..<1]\n"
+         "  v\n"
+         "end\n"},
+    /* view of second parameter */
+    {"bootstrap:check-view-return", "fn f(xs: []i32, ys: []i32) -> []i32\n"
+                                    "  ys\n"
+                                    "end\n"},
+    /* writable return type */
+    {"bootstrap:check-view-return", "fn f(xs: ![]i32) -> ![]i32\n"
+                                    "  xs\n"
+                                    "end\n"},
+    /* optional view */
+    {"", "fn f(xs: []i32) -> ?[]i32\n"
+         "  return none if xs.len == 0\n"
+         "  xs[0..<1]\n"
+         "end\n"},
+    /* view via call of a local */
+    {"bootstrap:check-view-return", "fn head(xs: []i32) -> []i32\n"
+                                    "  xs[0..<1]\n"
+                                    "end\n"
+                                    "fn f(xs: []i32) -> []i32\n"
+                                    "  a: [2]i32 = { 1, 2 }\n"
+                                    "  head(a)\n"
+                                    "end\n"},
+    /* view via call dies */
+    {"bootstrap:check-dead-view", "fn grow(xs: ![]i32)\n"
+                                  "  xs![0] = 1\n"
+                                  "end\n"
+                                  "fn head(xs: []i32) -> []i32\n"
+                                  "  xs[0..<1]\n"
+                                  "end\n"
+                                  "fn f() -> usize\n"
+                                  "  a: ![2]i32 = { 1, 2 }\n"
+                                  "  v := head(a)\n"
+                                  "  grow(a!)\n"
+                                  "  v.len\n"
+                                  "end\n"},
+    /* writable through call */
+    {"", "fn grow(xs: ![]i32)\n"
+         "  xs![0] = 1\n"
+         "end\n"
+         "fn head(xs: []i32) -> []i32\n"
+         "  xs[0..<1]\n"
+         "end\n"
+         "fn f()\n"
+         "  a: ![2]i32 = { 1, 2 }\n"
+         "  grow(head(a!))\n"
+         "end\n"},
+    /* moved into argument */
+    {"bootstrap:check-moved", "fn eat(xs: List[i32])\n"
+                              "end\n"
+                              "fn f(xs: List[i32]) -> usize\n"
+                              "  eat(xs)\n"
+                              "  xs.len\n"
+                              "end\n"},
+    /* lent as view does not move */
+    {"", "fn see(xs: []i32)\n"
+         "end\n"
+         "fn f(xs: List[i32]) -> usize\n"
+         "  see(xs)\n"
+         "  xs.len\n"
+         "end\n"},
+    /* moved twice in a loop */
+    {"bootstrap:check-moved", "fn eat(xs: List[i32])\n"
+                              "end\n"
+                              "fn f(xs: List[i32], n: i32)\n"
+                              "  for i in 0..<n do\n"
+                              "    eat(xs)\n"
+                              "  end\n"
+                              "end\n"},
+    /* move out of ! parameter */
+    {"bootstrap:check-move-out", "fn f(xs: !List[i32]) -> usize\n"
+                                 "  ys := xs\n"
+                                 "  ys.len\n"
+                                 "end\n"},
+    /* move out of a view */
+    {"bootstrap:check-move-out", "fn f(xs: []List[i32]) -> usize\n"
+                                 "  ys := xs[0]\n"
+                                 "  ys.len\n"
+                                 "end\n"},
+    /* move of a field moves the root */
+    {"bootstrap:check-moved", "type Bag = struct\n"
+                              "  items: List[i32]\n"
+                              "end\n"
+                              "fn f(b: Bag) -> usize\n"
+                              "  xs := b.items\n"
+                              "  b.items.len + xs.len\n"
+                              "end\n"},
+    /* move then return */
+    {"", "fn f(xs: List[i32]) -> List[i32]\n"
+         "  ys := xs\n"
+         "  ys\n"
+         "end\n"},
+    /* view dies when origin moves */
+    {"bootstrap:check-dead-view", "fn eat(xs: List[i32])\n"
+                                  "end\n"
+                                  "fn f(xs: List[i32]) -> usize\n"
+                                  "  v := xs[0..<1]\n"
+                                  "  eat(xs)\n"
+                                  "  v.len\n"
+                                  "end\n"},
+    /* early return moves only there */
+    {"", "fn f(xs: List[i32], on: bool) -> List[i32]\n"
+         "  return xs if on\n"
+         "  xs\n"
+         "end\n"},
+    /* moved in a branch */
+    {"bootstrap:check-moved", "fn eat(xs: List[i32])\n"
+                              "end\n"
+                              "fn f(xs: List[i32], on: bool) -> usize\n"
+                              "  if on then\n"
+                              "    eat(xs)\n"
+                              "  end\n"
+                              "  xs.len\n"
+                              "end\n"},
+    /* hand the container to a ! parameter */
+    {"bootstrap:check-structural-iteration", "fn cut(xs: !List[i32])\n"
+                                             "  xs!.truncate(0)\n"
+                                             "end\n"
+                                             "fn f(xs: !List[i32])\n"
+                                             "  for x in xs do\n"
+                                             "    cut(xs!)\n"
+                                             "  end\n"
+                                             "end\n"},
+    /* element write while iterating */
+    {"", "fn f(xs: !List[i32])\n"
+         "  for x in xs do\n"
+         "    xs![0] = x\n"
+         "  end\n"
+         "end\n"},
+    /* pairwise loop pending */
+    {"pending", "fn f(xs: List[i32])\n"
+                "  for i, x in xs do\n"
+                "  end\n"
+                "end\n"},
+    /* structural mutation in writable loop */
+    {"bootstrap:check-structural-iteration", "fn f(xs: !List[i32])\n"
+                                             "  for x in xs! do\n"
+                                             "    xs!.truncate(0)\n"
+                                             "  end\n"
+                                             "end\n"},
+    /* unmarked method */
+    {"bootstrap:check-unmarked-mutation", "fn f(xs: !List[i32])\n"
+                                          "  xs.truncate(0)\n"
+                                          "end\n"},
+    /* method on immutable */
+    {"bootstrap:check-immutable", "fn f(xs: List[i32])\n"
+                                  "  xs!.truncate(0)\n"
+                                  "end\n"},
+    /* clear */
+    {"bootstrap:check-no-such-method", "fn f(xs: !List[i32])\n"
+                                       "  xs!.clear()\n"
+                                       "end\n"},
+    /* swap_remove index type */
+    {"bootstrap:check-mismatch", "fn f(xs: !List[i32], i: i32)\n"
+                                 "  _ = xs!.swap_remove(i)\n"
+                                 "end\n"},
+    /* for over a number */
+    {"pending", "fn f(n: i32)\n"
+                "  for i in n do\n"
+                "  end\n"
+                "end\n"},
+    /* destructure */
+    {"", "fn two(n: i32) -> i32, bool\n"
+         "  return n, true\n"
+         "end\n"
+         "fn f() -> i32\n"
+         "  a, _ := two(1)\n"
+         "  a\n"
+         "end\n"},
+    /* forward a group */
+    {"", "fn two(n: i32) -> i32, bool\n"
+         "  return n, true\n"
+         "end\n"
+         "fn f() -> i32, bool\n"
+         "  two(1)\n"
+         "end\n"
+         "fn g() -> i32, bool\n"
+         "  return two(1)\n"
+         "end\n"},
+    /* forward a different group */
+    {"bootstrap:check-group", "fn two(n: i32) -> i32, bool\n"
+                              "  return n, true\n"
+                              "end\n"
+                              "fn f() -> i32, i32\n"
+                              "  two(1)\n"
+                              "end\n"},
+    /* destructure too few */
+    {"bootstrap:check-group", "fn t() -> i32, i32, i32\n"
+                              "  return 1, 2, 3\n"
+                              "end\n"
+                              "fn f() -> i32\n"
+                              "  a, b := t()\n"
+                              "  a + b\n"
+                              "end\n"},
+    /* destructure one value */
+    {"bootstrap:check-group", "fn f(n: i32) -> i32\n"
+                              "  a, b := n\n"
+                              "  a\n"
+                              "end\n"},
+    /* group as argument */
+    {"bootstrap:check-group", "fn two(n: i32) -> i32, bool\n"
+                              "  return n, true\n"
+                              "end\n"
+                              "fn g(n: i32)\n"
+                              "end\n"
+                              "fn f()\n"
+                              "  g(two(1))\n"
+                              "end\n"},
+    /* group discarded whole */
+    {"bootstrap:check-group", "fn two(n: i32) -> i32, bool\n"
+                              "  return n, true\n"
+                              "end\n"
+                              "fn f()\n"
+                              "  _ = two(1)\n"
+                              "end\n"},
+    /* group as statement */
+    {"bootstrap:check-group", "fn two(n: i32) -> i32, bool\n"
+                              "  return n, true\n"
+                              "end\n"
+                              "fn f()\n"
+                              "  two(1)\n"
+                              "end\n"},
+    /* wrong count returned */
+    {"bootstrap:check-arity", "fn f() -> i32, i32\n"
+                              "  return 1, 2, 3\n"
+                              "end\n"},
+    /* one value for a group */
+    {"bootstrap:check-arity", "fn f() -> i32, i32\n"
+                              "  return 1\n"
+                              "end\n"},
+    /* two values for one */
+    {"bootstrap:check-arity", "fn f() -> i32\n"
+                              "  return 1, 2\n"
+                              "end\n"},
+    /* wrong type in a group */
+    {"bootstrap:check-mismatch", "fn f() -> i32, bool\n"
+                                 "  return 1, 2\n"
+                                 "end\n"},
+    /* view beside a value */
+    {"", "fn f(xs: []i32) -> []i32, i32\n"
+         "  return xs[0..<1], 1\n"
+         "end\n"
+         "fn g(xs: []i32) -> usize\n"
+         "  v, _ := f(xs)\n"
+         "  v.len\n"
+         "end\n"},
+    /* view in a group dies */
+    {"bootstrap:check-dead-view", "fn grow(xs: ![]i32)\n"
+                                  "  xs![0] = 1\n"
+                                  "end\n"
+                                  "fn t(xs: []i32) -> []i32, i32\n"
+                                  "  return xs, 1\n"
+                                  "end\n"
+                                  "fn g() -> usize\n"
+                                  "  a: ![2]i32 = { 1, 2 }\n"
+                                  "  v, _ := t(a)\n"
+                                  "  grow(a!)\n"
+                                  "  v.len\n"
+                                  "end\n"},
+    /* casts */
+    {"", "fn f(a: i32, b: f32, c: u8, d: Id, e: usize) -> f64\n"
+         "  _ = d as u32\n"
+         "  _ = (a as u32) as Id\n"
+         "  _ = b as u8\n"
+         "  _ = e as f32\n"
+         "  c as f64\n"
+         "end\n"},
+    /* distinct to other */
+    {"bootstrap:check-cast", "fn f(d: Id) -> i32\n"
+                             "  d as i32\n"
+                             "end\n"},
+    /* struct cast */
+    {"bootstrap:check-cast", "fn f(r: Rock) -> i32\n"
+                             "  r as i32\n"
+                             "end\n"},
+    /* constant cast */
+    {"", "const A: i32 = 255\n"
+         "const B: u8 = A as u8\n"
+         "const C: f32 = 1.5\n"
+         "const D: f64 = C as f64\n"},
+    /* constant float cast loses */
+    {"bootstrap:check-constant-cast", "const C: f32 = 1.5\n"
+                                      "const D: i32 = C as i32\n"},
+    /* same-width reinterpretation folds */
+    {"", "const C: i32 = -1\n"
+         "const D: u32 = C as u32\n"},
+    /* narrowing a negative loses */
+    {"bootstrap:check-constant-cast", "const C: i32 = -1\n"
+                                      "const D: u8 = C as u8\n"},
+    /* big int to float loses */
+    {"bootstrap:check-constant-cast", "const C: i32 = 16777217\n"
+                                      "const D: f32 = C as f32\n"},
+    /* align 16 */
+    {"", "#align(16)\n"
+         "type B = struct\n"
+         "  x: f32\n"
+         "end\n"},
+    /* align const */
+    {"", "const A: usize = 16\n"
+         "#align(A)\n"
+         "type B = struct\n"
+         "  x: f32\n"
+         "end\n"},
+    /* align zero */
+    {"bootstrap:check-align", "#align(0)\n"
+                              "type B = struct\n"
+                              "  x: f32\n"
+                              "end\n"},
+    /* align below nested */
+    {"bootstrap:check-align", "#align(16)\n"
+                              "type In = struct\n"
+                              "  x: f32\n"
+                              "end\n"
+                              "#align(8)\n"
+                              "type B = struct\n"
+                              "  x: In\n"
+                              "end\n"},
+    /* scoped array param by index */
+    {"", "fn f(a: !Rock, xs: ![]Rock)\n"
+         "  xs![0].radius = a.radius\n"
+         "end\n"},
+    /* dead in handler */
+    {"bootstrap:check-dead-view", "type E = enum\n"
+                                  "  bad\n"
+                                  "end\n"
+                                  "fn grow(xs: ![]i32)\n"
+                                  "  xs![0] = 1\n"
+                                  "end\n"
+                                  "fn g() -> i32 rescue E\n"
+                                  "  1\n"
+                                  "end\n"
+                                  "fn f() -> usize\n"
+                                  "  a: ![2]i32 = { 1, 2 }\n"
+                                  "  v := a[0..<2]\n"
+                                  "  n := g() rescue e then\n"
+                                  "    grow(a!)\n"
+                                  "    return 0\n"
+                                  "  end\n"
+                                  "  _ = n\n"
+                                  "  v.len\n"
+                                  "end\n"},
+    /* match binding a view dies */
+    {"bootstrap:check-dead-view", "fn grow(xs: ![]i32)\n"
+                                  "  xs![0] = 1\n"
+                                  "end\n"
+                                  "fn h(xs: []i32) -> ?[]i32\n"
+                                  "  xs\n"
+                                  "end\n"
+                                  "fn f() -> usize\n"
+                                  "  a: ![2]i32 = { 1, 2 }\n"
+                                  "  match h(a) do\n"
+                                  "    some(v) then\n"
+                                  "      grow(a!)\n"
+                                  "      return v.len\n"
+                                  "    end\n"
+                                  "    none then\n"
+                                  "      return 0\n"
+                                  "    end\n"
+                                  "  end\n"
+                                  "end\n"},
+    /* payload moves out */
+    {"bootstrap:check-moved", "fn eat(xs: List[i32])\n"
+                              "end\n"
+                              "fn f(m: ?List[i32]) -> bool\n"
+                              "  match m do\n"
+                              "    some(l) then\n"
+                              "      eat(l)\n"
+                              "    end\n"
+                              "    none then\n"
+                              "    end\n"
+                              "  end\n"
+                              "  n := m\n"
+                              "  _ = n\n"
+                              "  true\n"
+                              "end\n"},
+    /* match on a list payload by ref */
+    {"", "fn f(m: ?[]i32) -> usize\n"
+         "  match m do\n"
+         "    some(l) then\n"
+         "      return l.len\n"
+         "    end\n"
+         "    none then\n"
+         "      return 0\n"
+         "    end\n"
+         "  end\n"
+         "end\n"},
+    /* or over views */
+    {"", "fn f(m: ?[]i32, d: []i32) -> usize\n"
+         "  v := m or d\n"
+         "  v.len\n"
+         "end\n"},
+    /* or over views, one dies */
+    {"bootstrap:check-dead-view", "fn grow(xs: ![]i32)\n"
+                                  "  xs![0] = 1\n"
+                                  "end\n"
+                                  "fn f(m: ?[]i32) -> usize\n"
+                                  "  a: ![2]i32 = { 1, 2 }\n"
+                                  "  v := m or a\n"
+                                  "  grow(a!)\n"
+                                  "  v.len\n"
+                                  "end\n"},
+    /* compound assign on element */
+    {"", "fn f(xs: ![]i32)\n"
+         "  xs![0] += 1\n"
+         "  xs![1] = xs[0]\n"
+         "end\n"},
+    /* rebinding revives a moved list */
+    {"", "fn eat(xs: List[i32])\n"
+         "end\n"
+         "fn f(xs: List[i32], ys: List[i32]) -> usize\n"
+         "  l := xs\n"
+         "  eat(l)\n"
+         "  l = ys\n"
+         "  l.len\n"
+         "end\n"},
+    /* self move in assignment */
+    {"bootstrap:check-moved", "fn f(xs: List[i32], ys: List[i32]) -> usize\n"
+                              "  l := xs\n"
+                              "  l = xs\n"
+                              "  l.len\n"
+                              "end\n"},
+    /* unknown indexed name */
+    {"bootstrap:check-unknown-name", "fn f() -> usize\n"
+                                     "  zzz[0]\n"
+                                     "end\n"},
+    /* array compared */
+    {"pending", "fn f(a: [2]i32, b: [2]i32) -> bool\n"
+                "  a == b\n"
+                "end\n"},
+    /* optional chain len */
+    {"", "type T = struct\n"
+         "  a: [2]i32\n"
+         "end\n"
+         "fn f(t: ?T) -> usize\n"
+         "  t?.a.len or 0\n"
+         "end\n"},
+    /* generic returns list */
+    {"", "fn id[T](x: T) -> T\n"
+         "  x\n"
+         "end\n"
+         "fn f(xs: List[i32]) -> usize\n"
+         "  ys := id(xs)\n"
+         "  ys.len\n"
+         "end\n"},
+    /* generic call moves */
+    {"bootstrap:check-moved", "fn id[T](x: T) -> T\n"
+                              "  x\n"
+                              "end\n"
+                              "fn f(xs: List[i32]) -> usize\n"
+                              "  ys := id(xs)\n"
+                              "  ys.len + xs.len\n"
+                              "end\n"},
+    /* view through generic dies */
+    {"bootstrap:check-dead-view", "fn grow(xs: ![]i32)\n"
+                                  "  xs![0] = 1\n"
+                                  "end\n"
+                                  "fn id[T](x: T) -> T\n"
+                                  "  x\n"
+                                  "end\n"
+                                  "fn f() -> usize\n"
+                                  "  a: ![2]i32 = { 1, 2 }\n"
+                                  "  v := id(a[0..<1])\n"
+                                  "  grow(a!)\n"
+                                  "  v.len\n"
+                                  "end\n"},
+    /* nested loops death */
+    {"bootstrap:check-dead-view", "fn grow(xs: ![]i32)\n"
+                                  "  xs![0] = 1\n"
+                                  "end\n"
+                                  "fn f(n: i32)\n"
+                                  "  a: ![2]i32 = { 1, 2 }\n"
+                                  "  v := a[0..<1]\n"
+                                  "  for i in 0..<n do\n"
+                                  "    for j in 0..<n do\n"
+                                  "      _ = v.len\n"
+                                  "    end\n"
+                                  "    grow(a!)\n"
+                                  "  end\n"
+                                  "end\n"},
+    /* array replaced under its loop */
+    {"bootstrap:check-structural-iteration", "fn f()\n"
+                                             "  a: ![2]i32 = { 1, 2 }\n"
+                                             "  for x in a do\n"
+                                             "    a = { x, x }\n"
+                                             "  end\n"
+                                             "end\n"},
+    /* sibling field written under a loop */
+    {"", "type B = struct\n"
+         "  n: i32\n"
+         "  items: List[i32]\n"
+         "end\n"
+         "fn f(b: !B)\n"
+         "  for x in b.items do\n"
+         "    b!.n = x\n"
+         "  end\n"
+         "end\n"},
+    /* panic as a tail */
+    {"", "fn f() -> i32\n"
+         "  $.panic(\"no\")\n"
+         "end\n"},
+    /* assert without message */
+    {"bootstrap:check-arity", "fn f()\n"
+                              "  $.assert(true)\n"
+                              "end\n"},
+    /* assert non-bool */
+    {"bootstrap:check-mismatch", "fn f(n: i32)\n"
+                                 "  $.assert(n, \"x\")\n"
+                                 "end\n"},
+    /* handle field */
+    {"", "type T = struct\n"
+         "  h: ?Handle[Rock]\n"
+         "end\n"
+         "fn f(a: Handle[Rock], b: Handle[Rock]) -> bool\n"
+         "  a == b\n"
+         "end\n"},
+    /* handles of different types */
+    {"bootstrap:check-mismatch", "fn f(a: Handle[Rock], b: Handle[Shape]) -> bool\n"
+                                 "  a == b\n"
+                                 "end\n"},
+    /* List arity */
+    {"bootstrap:check-arity", "fn f(a: List[i32, i32])\n"
+                              "end\n"},
+    /* List of blessed */
+    {"", "fn f(a: List[$.vec2]) -> f32\n"
+         "  a[0].x\n"
+         "end\n"},
+    /* ivec2 component */
+    {"", "fn f(a: $.ivec2) -> i32\n"
+         "  a.y\n"
+         "end\n"},
+};
+
+static void check_band3(void) {
+    for (size_t i = 0; i < sizeof band3_cases / sizeof band3_cases[0]; i++) {
+        expect_whole(band3_cases[i].body, band3_cases[i].code);
+    }
+}
+
+/* The spec review (#129): what moves or dies under `some`, a group, a generic,
+   a `!` parameter, a loop's next turn or another argument (ch3 3.1.2, 6.3.3,
+   6.5.1, 7.1.3, 7.2.1, 7.3.1). */
+static const band3_case wrapped_cases[] = {
+    {"bootstrap:check-moved", "fn f(l: List[i32]) -> usize\n"
+                              "  x := some(l)\n"
+                              "  l.len\n"
+                              "end\n"},
+    {"bootstrap:check-move-out", "fn f(l: !List[i32]) -> ?List[i32]\n"
+                                 "  return some(l)\n"
+                                 "end\n"},
+    {"bootstrap:check-move-out", "fn f(l: !List[i32]) -> ?List[i32]\n"
+                                 "  some(l)\n"
+                                 "end\n"},
+    {"bootstrap:check-move-out", "persist p: !List[i32] = List.from(heap, { 1 })\n"
+                                 "x := some(p)\n"},
+    {"bootstrap:check-scratch-escape", "persist p: !?List[i32] = none\n"
+                                       "frame(screen: !Target, scratch: !Scratch)\n"
+                                       "  l: List[i32] = List.from(scratch!, { 1 }) rescue return\n"
+                                       "  p! = some(l)\n"
+                                       "end\n"},
+    {"bootstrap:check-moved", "type Bag = struct\n"
+                              "  items: List[i32]\n"
+                              "end\n"
+                              "fn f(b: Bag) -> usize\n"
+                              "  x := some(b)?.items\n"
+                              "  b.items.len\n"
+                              "end\n"},
+    {"bootstrap:check-move-out", "type Bag = struct\n"
+                                 "  items: List[i32]\n"
+                                 "end\n"
+                                 "fn f(b: !?Bag, c: Bag) -> usize\n"
+                                 "  x := (b or c).items\n"
+                                 "  1\n"
+                                 "end\n"},
+    {"bootstrap:check-moved", "fn f(l: List[i32]) -> List[i32], List[i32]\n"
+                              "  return l, l\n"
+                              "end\n"},
+    {"bootstrap:check-moved", "fn f(l: List[i32]) -> ?List[i32], List[i32]\n"
+                              "  return some(l), l\n"
+                              "end\n"},
+    {"bootstrap:check-moved", "fn f(l: List[i32]) -> List[i32], usize\n"
+                              "  return l, l.len\n"
+                              "end\n"},
+    {"", "fn f(l: List[i32]) -> usize, List[i32]\n"
+         "  return l.len, l\n"
+         "end\n"},
+    {"", "fn f(l: List[i32], c: bool) -> List[i32], usize\n"
+         "  if c then\n"
+         "    return l, 1\n"
+         "  end\n"
+         "  n := l.len\n"
+         "  return l, n\n"
+         "end\n"},
+    {"bootstrap:check-move-out", "fn f(l: List[i32]) -> List[i32], []i32\n"
+                                 "  return l, l[0..<1]\n"
+                                 "end\n"},
+    {"bootstrap:check-move-out", "fn f(l: List[i32]) -> []i32, List[i32]\n"
+                                 "  return l[0..<1], l\n"
+                                 "end\n"},
+    {"bootstrap:check-stored-view", "fn boxed[T](x: T) -> [2]T\n"
+                                    "  { x, x }\n"
+                                    "end\n"
+                                    "fn f(p: []i32) -> usize\n"
+                                    "  a := boxed(p[0..<2])\n"
+                                    "  a.len\n"
+                                    "end\n"},
+    {"bootstrap:check-view-escape", "fn f(d: !?[]u8)\n"
+                                    "  b: [4]u8 = { [_] = 65 }\n"
+                                    "  d! = b[0..<1]\n"
+                                    "end\n"},
+    {"bootstrap:check-view-escape", "fn f(d: !$.graphics.TextDesc)\n"
+                                    "  b: [4]u8 = { [_] = 65 }\n"
+                                    "  d!.text = b\n"
+                                    "end\n"},
+    {"bootstrap:check-view-escape", "fn f(d: !$.graphics.TextDesc, v: []u8)\n"
+                                    "  d!.text = v\n"
+                                    "end\n"},
+    {"bootstrap:check-view-escape", "fn f(d: !$.graphics.TextDesc, e: $.graphics.TextDesc)\n"
+                                    "  d! = e\n"
+                                    "end\n"},
+    {"bootstrap:check-view-escape", "fn f(d: ![]u8, v: []u8)\n"
+                                    "  d! = v\n"
+                                    "end\n"},
+    {"", "fn f(d: !?[]u8)\n"
+         "  d! = none\n"
+         "end\n"},
+    {"", "fn f(d: !$.graphics.TextDesc)\n"
+         "  d!.text = d.text[0..<1]\n"
+         "end\n"},
+    {"bootstrap:check-dead-view", "fn g(v: []i32, l: !List[i32])\n"
+                                  "  _ = l!.push(1)\n"
+                                  "end\n"
+                                  "fn f(l: !List[i32])\n"
+                                  "  g(l[0..<1], l!)\n"
+                                  "end\n"},
+    {"bootstrap:check-dead-view", "fn g(v: []i32, n: i32) -> i32\n"
+                                  "  n\n"
+                                  "end\n"
+                                  "fn grow(l: !List[i32]) -> i32\n"
+                                  "  _ = l!.push(1)\n"
+                                  "  1\n"
+                                  "end\n"
+                                  "fn f(l: !List[i32]) -> i32\n"
+                                  "  g(l[0..<1], grow(l!))\n"
+                                  "end\n"},
+    {"bootstrap:check-mismatch", "fn g(l: !?List[i32])\n"
+                                 "  l! = none\n"
+                                 "end\n"
+                                 "fn f(l: !List[i32]) -> usize\n"
+                                 "  g(l!)\n"
+                                 "  l.len\n"
+                                 "end\n"},
+    {"bootstrap:check-mismatch", "fn g(l: !?i32)\n"
+                                 "  l! = none\n"
+                                 "end\n"
+                                 "fn f() -> i32\n"
+                                 "  x: !i32 = 1\n"
+                                 "  g(x!)\n"
+                                 "  x\n"
+                                 "end\n"},
+    {"bootstrap:check-dead-view", "fn g(a: !List[i32], b: !List[i32]) -> i32\n"
+                                  "  v := a[0..<1]\n"
+                                  "  _ = b!.push(1)\n"
+                                  "  v[0]\n"
+                                  "end\n"
+                                  "fn f(l: !List[i32]) -> i32\n"
+                                  "  g(l!, l!)\n"
+                                  "end\n"},
+    {"bootstrap:check-dead-view", "fn look(v: []i32)\n"
+                                  "end\n"
+                                  "fn f(l: !List[i32], n: i32)\n"
+                                  "  b: [1]i32 = { 1 }\n"
+                                  "  v := b[0..<1]\n"
+                                  "  for i in 0..<n do\n"
+                                  "    _ = l!.push(1)\n"
+                                  "    if i == 0 then\n"
+                                  "      v = l[0..<1]\n"
+                                  "    end\n"
+                                  "    look(v)\n"
+                                  "  end\n"
+                                  "end\n"},
+    {"bootstrap:check-moved", "fn mk(l: List[i32]) -> List[i32] rescue OutOfMemory\n"
+                              "  l\n"
+                              "end\n"
+                              "fn f(l: List[i32]) -> usize\n"
+                              "  r := mk(l)\n"
+                              "  a := r rescue e then\n"
+                              "    return 0\n"
+                              "  end\n"
+                              "  b := r rescue e then\n"
+                              "    return 0\n"
+                              "  end\n"
+                              "  1\n"
+                              "end\n"},
+    {"bootstrap:check-scratch-escape", "persist p: !List[i32] = List.from(heap, { 1 })\n"
+                                       "fn mk(s: !Scratch) -> List[i32], i32\n"
+                                       "  a: List[i32] = List.from(s!, { 1 }) rescue e then\n"
+                                       "    $.panic(\"x\")\n"
+                                       "  end\n"
+                                       "  return a, 1\n"
+                                       "end\n"
+                                       "frame(screen: !Target, scratch: !Scratch)\n"
+                                       "  a, b := mk(scratch!)\n"
+                                       "  p! = a\n"
+                                       "end\n"},
+    {"", "fn look(v: []i32)\n"
+         "end\n"
+         "fn f(l: !List[i32], n: i32)\n"
+         "  b: [1]i32 = { 1 }\n"
+         "  v := b[0..<1]\n"
+         "  for i in 0..<n do\n"
+         "    _ = l!.push(1)\n"
+         "    v = l[0..<1]\n"
+         "    look(v)\n"
+         "  end\n"
+         "  look(v)\n"
+         "end\n"},
+    {"bootstrap:check-dead-view", "fn look(v: []i32)\n"
+                                  "end\n"
+                                  "fn f(l: !List[i32], n: i32)\n"
+                                  "  b: [1]i32 = { 1 }\n"
+                                  "  v := b[0..<1]\n"
+                                  "  for i in 0..<n do\n"
+                                  "    _ = l!.push(1)\n"
+                                  "    if i == 0 then\n"
+                                  "      v = l[0..<1]\n"
+                                  "    end\n"
+                                  "  end\n"
+                                  "  look(v)\n"
+                                  "end\n"},
+    {"", "fn look(v: []i32)\n"
+         "end\n"
+         "fn f(l: !List[i32], n: i32)\n"
+         "  b: [1]i32 = { 1 }\n"
+         "  v := b[0..<1]\n"
+         "  for i in 0..<n do\n"
+         "    look(v)\n"
+         "    _ = l!.push(1)\n"
+         "    if i == 0 then\n"
+         "      v = l[0..<1]\n"
+         "      continue\n"
+         "    end\n"
+         "    v = b[0..<1]\n"
+         "  end\n"
+         "end\n"},
+    {"bootstrap:check-dead-view", "fn look(v: []i32)\n"
+                                  "end\n"
+                                  "fn f(l: !List[i32], n: i32)\n"
+                                  "  b: [1]i32 = { 1 }\n"
+                                  "  v := b[0..<1]\n"
+                                  "  for i in 0..<n do\n"
+                                  "    _ = l!.push(1)\n"
+                                  "    if i == 0 then\n"
+                                  "      v = l[0..<1]\n"
+                                  "      continue\n"
+                                  "    end\n"
+                                  "    if i == 1 then\n"
+                                  "      continue\n"
+                                  "    end\n"
+                                  "    v = b[0..<1]\n"
+                                  "  end\n"
+                                  "  look(v)\n"
+                                  "end\n"},
+    {"", "fn look(v: []i32)\n"
+         "end\n"
+         "fn f(l: !List[i32], n: i32)\n"
+         "  v := l[0..<1]\n"
+         "  for i in 0..<n do\n"
+         "    look(v)\n"
+         "    v = l[0..<1]\n"
+         "  end\n"
+         "  look(v)\n"
+         "  _ = l!.push(1)\n"
+         "end\n"},
+    {"", "fn look(v: []i32)\n"
+         "end\n"
+         "fn f(l: !List[i32], n: i32)\n"
+         "  b: [1]i32 = { 1 }\n"
+         "  v := b[0..<1]\n"
+         "  while n > 0 do\n"
+         "    look(v)\n"
+         "    v = l[0..<1]\n"
+         "    break if n > 1\n"
+         "  end\n"
+         "  look(v)\n"
+         "end\n"},
+    {"", "fn f(l: List[i32], n: i32) -> List[i32], usize\n"
+         "  for i in 0..<n do\n"
+         "    return l, 1 if i == 3\n"
+         "  end\n"
+         "  return l, 2\n"
+         "end\n"},
+    {"bootstrap:check-moved", "fn eat(l: List[i32])\n"
+                              "end\n"
+                              "fn f(l: List[i32], n: i32)\n"
+                              "  for i in 0..<n do\n"
+                              "    if i == 3 then\n"
+                              "      eat(l)\n"
+                              "    end\n"
+                              "  end\n"
+                              "end\n"},
+    {"bootstrap:check-moved", "fn eat(l: List[i32]) -> i32\n"
+                              "  1\n"
+                              "end\n"
+                              "fn f(l: List[i32]) -> i32\n"
+                              "  x := eat(l)\n"
+                              "  return x if x > 3\n"
+                              "  l.len as i32\n"
+                              "end\n"},
+    {"bootstrap:check-moved", "type Bag = struct\n"
+                              "  a: List[i32]\n"
+                              "  b: List[i32]\n"
+                              "end\n"
+                              "fn f(l: List[i32]) -> Bag\n"
+                              "  { a = l, b = l }\n"
+                              "end\n"},
+    {"", "type Bag = struct\n"
+         "  a: List[i32]\n"
+         "end\n"
+         "fn f(l: List[i32], n: i32) -> Bag\n"
+         "  if n > 0 then\n"
+         "    return { a = l }\n"
+         "  end\n"
+         "  k := l.len\n"
+         "  return { a = l }\n"
+         "end\n"},
+    {"", "type Bag = struct\n"
+         "  a: List[i32]\n"
+         "end\n"
+         "fn f(b: Bag) -> []i32\n"
+         "  b.a[0..<1]\n"
+         "end\n"},
+    {"bootstrap:check-dead-view", "fn grow(l: !List[i32]) -> usize\n"
+                                  "  _ = l!.push(1)\n"
+                                  "  0\n"
+                                  "end\n"
+                                  "fn f(l: !List[i32]) -> i32\n"
+                                  "  l[0..<1][grow(l!)]\n"
+                                  "end\n"},
+    {"", "fn grow(l: !List[i32]) -> usize\n"
+         "  _ = l!.push(1)\n"
+         "  0\n"
+         "end\n"
+         "fn f(l: !List[i32]) -> i32\n"
+         "  l[grow(l!)]\n"
+         "end\n"},
+    {"bootstrap:check-dead-view", "fn grow(l: !List[i32]) -> usize\n"
+                                  "  _ = l!.push(1)\n"
+                                  "  0\n"
+                                  "end\n"
+                                  "fn f(l: !List[i32]) -> i32\n"
+                                  "  v := l[0..<1]\n"
+                                  "  v[grow(l!)]\n"
+                                  "end\n"},
+    {"bootstrap:check-dead-view", "fn grow(l: !List[u8]) -> i32\n"
+                                  "  _ = l!.push(1)\n"
+                                  "  1\n"
+                                  "end\n"
+                                  "fn f(l: !List[u8])\n"
+                                  "  b: ![8]u8 = { [_] = 0 }\n"
+                                  "  $.print(format(b!, \"{} {}\", l[0..<1], grow(l!)))\n"
+                                  "end\n"},
+    {"bootstrap:check-dead-view", "fn grow(l: !List[i32]) -> i32\n"
+                                  "  _ = l!.push(1)\n"
+                                  "  1\n"
+                                  "end\n"
+                                  "fn f(l: !List[i32]) -> []i32, i32\n"
+                                  "  return l[0..<1], grow(l!)\n"
+                                  "end\n"},
+    {"", "fn grow(l: !List[i32]) -> i32\n"
+         "  _ = l!.push(1)\n"
+         "  1\n"
+         "end\n"
+         "fn f(l: !List[i32]) -> i32, []i32\n"
+         "  return grow(l!), l[0..<1]\n"
+         "end\n"},
+    {"bootstrap:check-dead-view", "fn grow(l: !List[i32]) -> i32\n"
+                                  "  _ = l!.push(1)\n"
+                                  "  1\n"
+                                  "end\n"
+                                  "fn g(x: !i32, n: i32)\n"
+                                  "  x! = n\n"
+                                  "end\n"
+                                  "fn f(l: !List[i32])\n"
+                                  "  g(l![0], grow(l!))\n"
+                                  "end\n"},
+    {"bootstrap:check-dead-view", "fn g(x: !i32, l: !List[i32])\n"
+                                  "  _ = l!.push(1)\n"
+                                  "  x! = 2\n"
+                                  "end\n"
+                                  "fn f(l: !List[i32])\n"
+                                  "  g(l![0], l!)\n"
+                                  "end\n"},
+    {"", "fn grow(l: !List[i32]) -> i32\n"
+         "  _ = l!.push(1)\n"
+         "  1\n"
+         "end\n"
+         "fn g(n: i32, x: !i32)\n"
+         "  x! = n\n"
+         "end\n"
+         "fn f(l: !List[i32])\n"
+         "  g(grow(l!), l![0])\n"
+         "end\n"},
+    {"", "fn grow(l: !List[i32]) -> i32\n"
+         "  _ = l!.push(1)\n"
+         "  1\n"
+         "end\n"
+         "fn g(l: !List[i32], n: i32)\n"
+         "  _ = l!.push(n)\n"
+         "end\n"
+         "fn f(l: !List[i32])\n"
+         "  g(l!, grow(l!))\n"
+         "  _ = l!.push(grow(l!))\n"
+         "end\n"},
+    {"bootstrap:check-dead-view", "fn growo(l: !List[List[i32]]) -> i32\n"
+                                  "  _ = l!.reserve(10)\n"
+                                  "  1\n"
+                                  "end\n"
+                                  "fn f(l: !List[List[i32]])\n"
+                                  "  _ = l![0].push(growo(l!))\n"
+                                  "end\n"},
+    {"bootstrap:check-dead-view", "fn eat(l: List[i32]) -> i32\n"
+                                  "  1\n"
+                                  "end\n"
+                                  "fn g(l: !List[i32], n: i32)\n"
+                                  "end\n"
+                                  "fn f(n: i32)\n"
+                                  "  l: !List[i32] = mk()\n"
+                                  "  g(l!, eat(l))\n"
+                                  "end\n"
+                                  "fn mk() -> List[i32]\n"
+                                  "  $.panic(\"x\")\n"
+                                  "end\n"},
+    {"bootstrap:check-moved", "fn g(v: []i32, m: List[i32])\n"
+                              "end\n"
+                              "fn f(l: List[i32])\n"
+                              "  g(l[0..<1], l)\n"
+                              "end\n"},
+    {"bootstrap:check-moved", "fn g(m: List[i32], v: []i32)\n"
+                              "end\n"
+                              "fn f(l: List[i32])\n"
+                              "  g(l, l[0..<1])\n"
+                              "end\n"},
+    {"bootstrap:check-dead-view", "fn g(v: []i32, m: !List[i32])\n"
+                                  "end\n"
+                                  "fn f(l: !List[i32])\n"
+                                  "  g(l, l!)\n"
+                                  "end\n"},
+    {"", "fn g(v: usize, m: !List[i32])\n"
+         "end\n"
+         "fn f(l: !List[i32])\n"
+         "  g(l.len, l!)\n"
+         "end\n"},
+    {"", "fn g(a: ![]i32, b: []i32, c: []i32)\n"
+         "end\n"
+         "fn f(l: !List[i32])\n"
+         "  g(l![0..<1], l[1..<2], l[2..<3])\n"
+         "  g(l!, l, l)\n"
+         "end\n"},
+    {"", "fn g(a: !List[i32], b: []i32)\n"
+         "end\n"
+         "fn f(l: !List[i32], m: !List[i32])\n"
+         "  g(l!, m)\n"
+         "  g(m!, l)\n"
+         "end\n"},
+    {"bootstrap:check-dead-view", "fn grow(l: !List[i32]) -> i32\n"
+                                  "  _ = l!.push(1)\n"
+                                  "  1\n"
+                                  "end\n"
+                                  "type R = struct\n"
+                                  "  n: i32\n"
+                                  "end\n"
+                                  "fn g(r: R, v: []i32, n: i32)\n"
+                                  "end\n"
+                                  "fn f(l: !List[i32], r: R)\n"
+                                  "  r.g(l[0..<1], grow(l!))\n"
+                                  "end\n"},
+    {"", "fn id[T](x: T) -> T\n"
+         "  x\n"
+         "end\n"
+         "fn f(p: []i32, l: List[i32], o: ?[]i32) -> usize\n"
+         "  a := id(p[0..<1])\n"
+         "  b := id(l)\n"
+         "  c := id(o)\n"
+         "  a.len + b.len\n"
+         "end\n"},
+    {"", "fn may[T](x: T, on: bool) -> ?T\n"
+         "  if on then\n"
+         "    return x\n"
+         "  end\n"
+         "  none\n"
+         "end\n"
+         "fn f(p: []i32) -> usize\n"
+         "  v := may(p, true) or p\n"
+         "  v.len\n"
+         "end\n"},
+    {"bootstrap:check-dead-view", "fn id[T](x: T) -> ?T\n"
+                                  "  x\n"
+                                  "end\n"
+                                  "fn f(l: !List[i32]) -> usize\n"
+                                  "  v := id(l[0..<1])\n"
+                                  "  _ = l!.push(1)\n"
+                                  "  match v do\n"
+                                  "  some(x) then\n"
+                                  "    return x.len\n"
+                                  "  end\n"
+                                  "  none then\n"
+                                  "    return 0\n"
+                                  "  end\n"
+                                  "  end\n"
+                                  "end\n"},
+    {"bootstrap:check-stored-view", "fn boxed[T](x: T) -> [2]T\n"
+                                    "  { x, x }\n"
+                                    "end\n"
+                                    "fn f(s: !Scratch)\n"
+                                    "  a := boxed(s)\n"
+                                    "end\n"},
+    {"", "fn boxed[T](x: T) -> [2]T\n"
+         "  { x, x }\n"
+         "end\n"
+         "fn f(n: i32) -> i32\n"
+         "  a := boxed(n)\n"
+         "  a[0]\n"
+         "end\n"},
+    {"bootstrap:check-stored-view", "fn boxed[T](x: T, y: !T)\n"
+                                    "end\n"
+                                    "fn f(d: !$.graphics.TextDesc)\n"
+                                    "  boxed(d, d!)\n"
+                                    "end\n"},
+    {"bootstrap:check-dead-view", "persist l: !List[i32] = List.from(heap, { 1 })\n"
+                                  "fn g(v: []i32, l: !List[i32])\n"
+                                  "end\n"
+                                  "frame(screen: !Target, scratch: !Scratch)\n"
+                                  "  g(l[0..<1], l!)\n"
+                                  "end\n"},
+    {"bootstrap:check-moved", "fn f(l: List[i32]) -> usize\n"
+                              "  match some(l) do\n"
+                              "  some(x) then\n"
+                              "    _ = x.len\n"
+                              "  end\n"
+                              "  none then\n"
+                              "  end\n"
+                              "  end\n"
+                              "  l.len\n"
+                              "end\n"},
+    {"bootstrap:check-moved", "fn f(a: ?List[i32], b: List[i32]) -> usize\n"
+                              "  x := a or b\n"
+                              "  b.len\n"
+                              "end\n"},
+    {"bootstrap:check-moved", "fn eat(x: ?List[i32])\n"
+                              "end\n"
+                              "fn f(a: ?List[i32], b: List[i32])\n"
+                              "  eat(some(a or b))\n"
+                              "  eat(a)\n"
+                              "end\n"},
+    {"bootstrap:check-dead-view", "fn f(l: !List[i32]) -> i32\n"
+                                  "  o := some(l[0..<1])\n"
+                                  "  _ = l!.push(1)\n"
+                                  "  match o do\n"
+                                  "  some(v) then\n"
+                                  "    return v[0]\n"
+                                  "  end\n"
+                                  "  none then\n"
+                                  "    return 0\n"
+                                  "  end\n"
+                                  "  end\n"
+                                  "end\n"},
+    {"bootstrap:check-view-return", "fn f(n: i32) -> ?[]i32\n"
+                                    "  b: [2]i32 = { 1, 2 }\n"
+                                    "  some(b[0..<1])\n"
+                                    "end\n"},
+    {"bootstrap:check-view-return", "fn f(n: i32) -> ?[]i32\n"
+                                    "  b: [2]i32 = { 1, 2 }\n"
+                                    "  b\n"
+                                    "end\n"},
+    {"bootstrap:check-scratch-escape", "fn f(n: i32, s: !Scratch) -> ?List[i32]\n"
+                                       "  l: List[i32] = List.from(s!, { 1 }) rescue e then\n"
+                                       "    return none\n"
+                                       "  end\n"
+                                       "  some(l)\n"
+                                       "end\n"},
+    {"bootstrap:check-scratch-escape", "persist p: !List[i32] = List.from(heap, { 1 })\n"
+                                       "fn mk() -> ?List[i32]\n"
+                                       "  none\n"
+                                       "end\n"
+                                       "frame(screen: !Target, scratch: !Scratch)\n"
+                                       "  l: List[i32] = List.from(scratch!, { 1 }) rescue return\n"
+                                       "  p! = mk() or l\n"
+                                       "end\n"},
+    {"bootstrap:check-scratch-escape", "persist p: !List[List[i32]] = List.from(heap, {})\n"
+                                       "frame(screen: !Target, scratch: !Scratch)\n"
+                                       "  l: List[i32] = List.from(scratch!, { 1 }) rescue return\n"
+                                       "  _ = p!.push(l)\n"
+                                       "end\n"},
+    {"bootstrap:check-scratch-escape", "type Bag = struct\n"
+                                       "  a: ?List[i32] = none\n"
+                                       "end\n"
+                                       "persist p: !Bag = {}\n"
+                                       "frame(screen: !Target, scratch: !Scratch)\n"
+                                       "  l: List[i32] = List.from(scratch!, { 1 }) rescue return\n"
+                                       "  p!.a = l\n"
+                                       "end\n"},
+    {"bootstrap:check-scratch-escape", "persist p: !List[i32] = List.from(heap, { 1 })\n"
+                                       "frame(screen: !Target, scratch: !Scratch)\n"
+                                       "  l: List[i32] = List.from(scratch!, { 1 }) rescue return\n"
+                                       "  match some(l) do\n"
+                                       "  some(x) then\n"
+                                       "    p! = x\n"
+                                       "  end\n"
+                                       "  none then\n"
+                                       "  end\n"
+                                       "  end\n"
+                                       "end\n"},
+    {"bootstrap:check-stored-view", "persist p: ?[]i32 = none\n"},
+    {"bootstrap:check-dead-view", "fn two(xs: []i32) -> []i32, i32\n"
+                                  "  return xs[0..<1], 1\n"
+                                  "end\n"
+                                  "fn f(l: !List[i32]) -> i32\n"
+                                  "  v, n := two(l)\n"
+                                  "  _ = l!.push(1)\n"
+                                  "  v[0]\n"
+                                  "end\n"},
+    {"bootstrap:check-view-return", "fn two(xs: []i32) -> []i32, i32\n"
+                                    "  return xs[0..<1], 1\n"
+                                    "end\n"
+                                    "fn f(n: i32) -> []i32, i32\n"
+                                    "  a: [2]i32 = { 1, 2 }\n"
+                                    "  two(a)\n"
+                                    "end\n"},
+    {"bootstrap:check-dead-view", "fn both[T](x: T, y: T) -> T, T\n"
+                                  "  return x, y\n"
+                                  "end\n"
+                                  "fn f(l: !List[i32], m: []i32) -> i32\n"
+                                  "  a, b := both(m, l[0..<1])\n"
+                                  "  _ = l!.push(1)\n"
+                                  "  b[0]\n"
+                                  "end\n"},
+    {"bootstrap:check-view-return", "fn pick[T](x: T, y: T) -> T\n"
+                                    "  y\n"
+                                    "end\n"
+                                    "fn f(m: []i32) -> []i32\n"
+                                    "  a: [2]i32 = { 1, 2 }\n"
+                                    "  pick(m, a[0..<1])\n"
+                                    "end\n"},
+    {"bootstrap:check-dead-view", "fn pick[T](x: T, y: T) -> ?T\n"
+                                  "  some(y)\n"
+                                  "end\n"
+                                  "fn f(m: []i32, l: !List[i32]) -> usize\n"
+                                  "  v := pick(m, l[0..<1])\n"
+                                  "  _ = l!.push(1)\n"
+                                  "  w := v or m\n"
+                                  "  w.len\n"
+                                  "end\n"},
+    {"bootstrap:check-moved", "fn both[T](x: T, n: i32) -> T, i32\n"
+                              "  return x, n\n"
+                              "end\n"
+                              "fn f(l: List[i32]) -> usize\n"
+                              "  a, b := both(l, 1)\n"
+                              "  l.len\n"
+                              "end\n"},
+    {"bootstrap:check-move-out", "fn f(o: !?List[i32]) -> usize\n"
+                                 "  match o do\n"
+                                 "    some(l) then\n"
+                                 "      k := l\n"
+                                 "      return k.len\n"
+                                 "    end\n"
+                                 "    none then\n"
+                                 "      return 0\n"
+                                 "    end\n"
+                                 "  end\n"
+                                 "end\n"},
+    {"bootstrap:check-move-out", "persist p: !?List[i32] = none\n"
+                                 "fn eat(l: List[i32])\n"
+                                 "end\n"
+                                 "frame(screen: !Target, scratch: !Scratch)\n"
+                                 "  match p do\n"
+                                 "    some(l) then\n"
+                                 "      eat(l)\n"
+                                 "    end\n"
+                                 "    none then\n"
+                                 "    end\n"
+                                 "  end\n"
+                                 "end\n"},
+    {"", "fn n[T](x: T) -> usize\n"
+         "  1\n"
+         "end\n"
+         "fn f(s: !Scratch) -> usize\n"
+         "  n(s)\n"
+         "end\n"},
+    {"bootstrap:check-moved", "fn id[T](x: T) -> T\n"
+                              "  x\n"
+                              "end\n"
+                              "fn f(l: List[i32]) -> List[i32], List[i32]\n"
+                              "  return id(l), l\n"
+                              "end\n"},
+    {"bootstrap:check-moved", "type B = struct\n"
+                              "  a: ?List[i32]\n"
+                              "  b: ?List[i32]\n"
+                              "end\n"
+                              "fn f(l: List[i32]) -> B\n"
+                              "  { a = some(l), b = some(l) }\n"
+                              "end\n"},
+    {"bootstrap:check-moved", "fn f(l: List[i32])\n"
+                              "  a: [2]?List[i32] = { some(l), some(l) }\n"
+                              "end\n"},
+    {"bootstrap:check-scratch-escape", "persist p: !List[i32] = List.from(heap, { 1 })\n"
+                                       "fn id[T](x: T) -> T\n"
+                                       "  x\n"
+                                       "end\n"
+                                       "frame(screen: !Target, scratch: !Scratch)\n"
+                                       "  l: List[i32] = List.from(scratch!, { 1 }) rescue return\n"
+                                       "  p! = id(l)\n"
+                                       "end\n"},
+    {"", "fn swap[T](a: !T, b: !T)\n"
+         "  t := a\n"
+         "  a! = b\n"
+         "  b! = t\n"
+         "end\n"
+         "fn f()\n"
+         "  x: !i32 = 1\n"
+         "  y: !i32 = 2\n"
+         "  swap(x!, y!)\n"
+         "end\n"},
+    {"bootstrap:check-dead-view", "fn f(l: !List[i32]) -> usize\n"
+                                  "  v := l[0..<1]\n"
+                                  "  l! = mk(v)\n"
+                                  "  v.len\n"
+                                  "end\n"
+                                  "fn mk(v: []i32) -> List[i32]\n"
+                                  "  $.panic(\"x\")\n"
+                                  "end\n"},
+};
+
+/* Ch1 3.2.1 and ch2 17.2.1: a type's least literal, and where a string widens. */
+static const band3_case literal_cases[] = {
+    {"bootstrap:check-mismatch", "fn f(p: []u8) -> usize\n"
+                                 "  v := p\n"
+                                 "  v = \"abc\"\n"
+                                 "  v.len\n"
+                                 "end\n"},
+    {"bootstrap:check-mismatch", "fn f(p: ?[]u8) -> usize\n"
+                                 "  v := p or \"abc\"\n"
+                                 "  v.len\n"
+                                 "end\n"},
+    {"", "fn f[T](p: T, n: []u8, m: ?[]u8) -> usize\n"
+         "  n.len\n"
+         "end\n"
+         "fn g(n: i32) -> usize\n"
+         "  f(n, \"abc\", \"de\")\n"
+         "end\n"},
+    {"", "fn f(p: []u8) -> []u8, ?[]u8\n"
+         "  return \"abc\", \"de\"\n"
+         "end\n"},
+    {"", "fn f(p: []u8) -> ?[]u8 rescue OutOfMemory\n"
+         "  \"abc\"\n"
+         "end\n"},
+    {"bootstrap:check-literal-range", "const A: i8 = -129\n"},
+    {"bootstrap:check-literal-range", "const A: i8 = 128\n"},
+    {"bootstrap:check-constant-overflow", "const A: i8 = -(-128)\n"},
+    {"bootstrap:check-literal-range", "const A: i8 = -(128)\n"},
+    {"", "const A: i8 = -128\nconst B: i32 = -2147483648\n"
+         "const C: i64 = -9223372036854775808\n"},
+    {"bootstrap:check-literal-range", "const C: i64 = -9223372036854775809\n"},
+    {"bootstrap:check-literal-range", "const C: i64 = 9223372036854775808\n"},
+    {"bootstrap:check-constant-overflow", "const C: i64 = -(-9223372036854775808)\n"},
+    {"bootstrap:check-operator", "const A: u8 = -1\n"},
+};
+
+static void check_review(void) {
+    for (size_t i = 0; i < sizeof wrapped_cases / sizeof wrapped_cases[0]; i++) {
+        expect_whole(wrapped_cases[i].body, wrapped_cases[i].code);
+    }
+    for (size_t i = 0; i < sizeof literal_cases / sizeof literal_cases[0]; i++) {
+        expect_whole(literal_cases[i].body, literal_cases[i].code);
+    }
+}
+
+/* Band 4 (#146): the mapping, and a program of more than one module. */
+
+static const char geo_source[] = "library geo\n"
+                                 "pub const SIDES: usize = 4\n"
+                                 "pub fn area() -> f32\n  1.0\nend\n";
+
+static void check_supply(void) {
+    static const test_file program[] = {
+        {"main.ludo", "use \"geo\"\n", 0},
+        {"libs/geo/geo.ludo", geo_source, 0},
+        {"libs/geo-fork/root.ludo", geo_source, 0},
+    };
+    const ludo_diagnostic *refused = NULL;
+    size_t count = 0;
+
+    /* ch4 7.4, 6.5: refused when it is supplied, and both claims are places. */
+    ludo_session *session = NULL;
+    test_program files;
+    LUDO_CHECK(ludo_session_create(&session) == LUDO_FRONTEND_OK);
+    LUDO_CHECK(test_program_parse(session, program, 3, &files));
+    LUDO_CHECK(ludo_session_supply(session, &files.mapping, &refused, &count) ==
+               LUDO_FRONTEND_MISUSE);
+    LUDO_CHECK(count == 1);
+    if (count == 1) {
+        LUDO_CHECK(strcmp(refused[0].code, "bootstrap:check-duplicate-library") == 0);
+        LUDO_CHECK(strcmp(refused[0].entity, "geo") == 0);
+        LUDO_CHECK(refused[0].primary.file == files.files[2]->id);
+        LUDO_CHECK(refused[0].secondary_count == 1 &&
+                   refused[0].secondary[0].span.file == files.files[1]->id);
+    }
+    /* Nothing was supplied, so a mapping without the second claim still can
+       be; a second one after it cannot, and it is the caller's error. */
+    files.mapping.file_count = 2;
+    LUDO_CHECK(ludo_session_supply(session, &files.mapping, &refused, &count) == LUDO_FRONTEND_OK);
+    LUDO_CHECK(refused == NULL && count == 0);
+    LUDO_CHECK(ludo_session_supply(session, &files.mapping, &refused, &count) ==
+               LUDO_FRONTEND_MISUSE);
+    LUDO_CHECK(refused == NULL && count == 0);
+    ludo_session_destroy(session);
+
+    /* A mapping that names a file or a directory it does not hold. */
+    LUDO_CHECK(ludo_session_create(&session) == LUDO_FRONTEND_OK);
+    LUDO_CHECK(test_program_parse(session, program, 2, &files));
+    files.directory_of[1] = 9;
+    LUDO_CHECK(ludo_session_supply(session, &files.mapping, &refused, &count) ==
+               LUDO_FRONTEND_MISUSE);
+    files.directory_of[1] = 2;
+    files.mapping.file_count = 3;
+    LUDO_CHECK(ludo_session_supply(session, &files.mapping, &refused, &count) ==
+               LUDO_FRONTEND_MISUSE);
+    LUDO_CHECK(refused == NULL && count == 0);
+    ludo_session_destroy(session);
+}
+
+static void check_modules(void) {
+    /* ch4 4.5: a `use` cycle is no error, and neither is a file that uses
+       itself. The `library` line may come after the names (ch4 2.2.1). */
+    static const test_file program[] = {
+        {"main.ludo",
+         "use \"geo\"\nuse \"./a.ludo\"\n"
+         "const N: usize = geo.SIDES * 2\n"
+         "fn f(xs: [N]f32, p: a.Pair) -> f32\n  geo := xs[0]\n  geo + p.x\nend\n",
+         0},
+        {"a.ludo",
+         "use \"./b.ludo\"\nuse \"./a.ludo\"\n"
+         "pub type Pair = struct\n  x: f32\nend\n"
+         "pub fn twice(n: i32) -> i32\n  b.next(n) + a.one()\nend\n"
+         "pub fn one() -> i32\n  1\nend\n",
+         0},
+        {"b.ludo", "use \"./a.ludo\"\npub fn next(n: i32) -> i32\n  n + a.one()\nend\n", 0},
+        {"libs/geo/geo.ludo", geo_source, 0},
+        {"libs/unused/unused.ludo", "library unused\nfn broken() -> i32\nend\n", 0},
+    };
+    ludo_session *session = NULL;
+    test_program files;
+    LUDO_CHECK(ludo_session_create(&session) == LUDO_FRONTEND_OK);
+    const ludo_checked_program *checked = test_program_check(session, program, 5, &files);
+    LUDO_CHECK(checked != NULL);
+    if (checked != NULL) {
+        LUDO_CHECK(checked->diagnostic_count == 0);
+
+        /* The program is what the entry file reaches: a module follows those
+           it uses, the entry file is last and its node ids are its own. */
+        LUDO_CHECK(checked->module_count == 4);
+        LUDO_CHECK(checked->modules[0].file == files.files[3]);
+        LUDO_CHECK(checked->modules[1].file == files.files[2]);
+        LUDO_CHECK(checked->modules[2].file == files.files[1]);
+        LUDO_CHECK(checked->modules[3].file == files.files[0] && checked->modules[3].base == 0);
+        LUDO_CHECK(ludo_program_module(checked, checked->ast.count) == NULL);
+
+        /* What #147 and #148 read: a `use` and the name it binds point at the
+           module, and the access through it at the declaration. */
+        ludo_node_id area = ludo_checked_lookup(checked, "geo.area", 8);
+        size_t length = 0;
+        LUDO_CHECK(ludo_program_module(checked, area) == &checked->modules[0]);
+        const char *text = ludo_program_text(checked, area, &length);
+        LUDO_CHECK(length == 4 && memcmp(text, "area", 4) == 0);
+        LUDO_CHECK(ludo_checked_lookup(checked, "area", 4) == 0);
+        LUDO_CHECK(ludo_checked_lookup(checked, "b.next", 6) == 0);
+        ludo_node_id use = checked->ast.nodes[checked->ast.root].first_child;
+        LUDO_CHECK(checked->facts[use].ref == LUDO_REF_MODULE);
+        LUDO_CHECK(ludo_program_module(checked, checked->facts[use].target) ==
+                   &checked->modules[0]);
+        LUDO_CHECK(checked->facts[ludo_checked_lookup(checked, "f", 1)].state ==
+                   LUDO_CHECK_CHECKED);
+    }
+    ludo_session_destroy(session);
+
+    /* A session with no mapping: a library use names nothing (ch4 7.2). */
+    expect("use \"geo\"\n", "bootstrap:check-unknown-library");
+}
+
+/* ---- Band 5 (#147): the entry file's top level, and what outlives a frame ----
+   Each case is a whole entry file, and "pending" is one a later band still
+   owns. */
+static const struct {
+    const char *code;
+    const char *source;
+} band5_cases[] = {
+    /* a statement is a program (ch5 2.8) */
+    {"", "$.print(\"hi\")\n"},
+    /* bytes */
+    {"", "type T = struct\n"
+         "  text: [3]u8 = { [_] = 65 }\n"
+         "end\n"
+         "fn show(t: T)\n"
+         "  $.print(t.text)\n"
+         "  $.print(t.text[0..<2])\n"
+         "end\n"},
+    /* print's argument */
+    {"bootstrap:check-mismatch", "$.print(true)\n"},
+    /* print's arity */
+    {"bootstrap:check-arity", "$.print(\"a\", \"b\")\n"},
+    /* a string widens at parameter position (ch2 17.2) */
+    {"", "fn size(text: []u8) -> usize\n"
+         "  text.len\n"
+         "end\n"
+         "n := size(\"four\")\n"},
+    /* a literal's bytes are no one's to kill */
+    {"", "fn same(text: []u8) -> []u8\n"
+         "  text\n"
+         "end\n"
+         "word := \"a\"\n"
+         "view := same(word)\n"
+         "word = \"b\"\n"
+         "$.print(view)\n"},
+    /* statements run in order */
+    {"", "n: i32 = 1\n"
+         "n += 1\n"
+         "while n < 5 do\n"
+         "  n += 1\n"
+         "end\n"
+         "m := n * 2\n"
+         "$.print(\"two\") if m > 2\n"},
+    /* a binding below its use */
+    {"bootstrap:check-unknown-name", "m := n\n"
+                                     "n: i32 = 1\n"},
+    /* a function sees no top-level binding */
+    {"bootstrap:check-unknown-name", "n: i32 = 1\n"
+                                     "fn f() -> i32\n"
+                                     "  n\n"
+                                     "end\n"},
+    /* nothing to return from */
+    {"bootstrap:check-top-level-return", "return\n"},
+    /* nothing to propagate to */
+    {"bootstrap:check-top-level-return", "type Bad = enum\n"
+                                         "  bad\n"
+                                         "end\n"
+                                         "fn get() -> i32 rescue Bad\n"
+                                         "  1\n"
+                                         "end\n"
+                                         "n := get() rescue return\n"},
+    /* the failure handled */
+    {"", "type Bad = enum\n"
+         "  bad\n"
+         "end\n"
+         "fn get() -> i32 rescue Bad\n"
+         "  1\n"
+         "end\n"
+         "n := get() rescue 0\n"
+         "persist m: i32 = get() rescue 2\n"},
+    /* moved at top level */
+    {"bootstrap:check-moved", "fn eat(xs: List[i32]) -> usize\n"
+                              "  xs.len\n"
+                              "end\n"
+                              "fn go(xs: List[i32])\n"
+                              "  a := eat(xs)\n"
+                              "  b := eat(xs)\n"
+                              "end\n"},
+    /* the style */
+    {"", "$.graphics.set_canvas($.graphics.Style.smooth)\n"},
+    /* a style is a value */
+    {"", "fn pick(s: $.graphics.Style) -> $.graphics.Style\n"
+         "  s\n"
+         "end\n"
+         "type T = struct\n"
+         "  style: $.graphics.Style = $.graphics.Style.crisp\n"
+         "end\n"},
+    /* no such style */
+    {"bootstrap:check-unknown-variant", "$.graphics.set_canvas($.graphics.Style.soft)\n"},
+    /* the style twice */
+    {"bootstrap:check-canvas-site", "$.graphics.set_canvas($.graphics.Style.crisp)\n"
+                                    "$.graphics.set_canvas($.graphics.Style.crisp)\n"},
+    /* the style in a function */
+    {"bootstrap:check-canvas-site", "fn f()\n"
+                                    "  $.graphics.set_canvas($.graphics.Style.crisp)\n"
+                                    "end\n"},
+    /* the style in a branch */
+    {"bootstrap:check-canvas-site", "if true then\n"
+                                    "  $.graphics.set_canvas($.graphics.Style.crisp)\n"
+                                    "end\n"},
+    /* the style if */
+    {"bootstrap:check-canvas-site", "$.graphics.set_canvas($.graphics.Style.crisp) if true\n"},
+    /* the style computed */
+    {"bootstrap:check-canvas-style", "fn pick() -> $.graphics.Style\n"
+                                     "  $.graphics.Style.crisp\n"
+                                     "end\n"
+                                     "$.graphics.set_canvas(pick())\n"},
+    /* the rest of the facades */
+    {"pending", "fn f()\n"
+                "  $.graphics.stroke_line(1, 2)\n"
+                "end\n"},
+    /* persist */
+    {"", "persist tick: !u64 = 0\n"
+         "persist name: !TextBuf[32] = {}\n"
+         "persist rock: Rock = { radius = 1.0 }\n"
+         "tick! += 1\n"
+         "rock2 := rock\n"
+         "r := rock.radius\n"},
+    /* persist without ! */
+    {"bootstrap:check-immutable", "persist tick: u64 = 0\n"
+                                  "tick! += 1\n"},
+    /* persist without the mark */
+    {"bootstrap:check-unmarked-mutation", "persist tick: !u64 = 0\n"
+                                          "tick = 1\n"},
+    /* persist without the mark, compound */
+    {"bootstrap:check-unmarked-mutation", "persist tick: !u64 = 0\n"
+                                          "tick += 1\n"},
+    /* persist replaced whole */
+    {"", "persist rock: !Rock = { radius = 1.0 }\n"
+         "rock! = { radius = 2.0 }\n"
+         "rock!.radius = 3.0\n"},
+    /* no initialiser */
+    {"bootstrap:check-persist-initialiser", "persist tick: !u64\n"},
+    /* wrong initialiser */
+    {"bootstrap:check-mismatch", "persist tick: !u64 = true\n"},
+    /* a persist passed on */
+    {"", "persist rock: !Rock = { radius = 1.0 }\n"
+         "fn grow(r: !Rock)\n"
+         "  r!.radius += 1.0\n"
+         "end\n"
+         "grow(rock!)\n"},
+    /* a persist named in a function */
+    {"bootstrap:check-persist-scope", "persist tick: !u64 = 0\n"
+                                      "fn f() -> u64\n"
+                                      "  tick\n"
+                                      "end\n"},
+    /* a persist marked in a function */
+    {"bootstrap:check-persist-scope", "persist tick: !u64 = 0\n"
+                                      "fn f()\n"
+                                      "  tick! += 1\n"
+                                      "end\n"},
+    /* a persist's element in a function */
+    {"bootstrap:check-persist-scope", "persist xs: [2]i32 = { 1, 2 }\n"
+                                      "fn f() -> i32\n"
+                                      "  xs[0]\n"
+                                      "end\n"},
+    /* a persist's method in a function */
+    {"bootstrap:check-persist-scope", "persist xs: !List[i32] = List.from(heap, {})\n"
+                                      "fn f()\n"
+                                      "  xs!.truncate(0)\n"
+                                      "end\n"},
+    /* a persist in a default */
+    {"bootstrap:check-persist-scope", "persist n: i32 = 1\n"
+                                      "type T = struct\n"
+                                      "  n: i32 = n\n"
+                                      "end\n"},
+    /* a persist in a constant */
+    {"bootstrap:check-not-constant", "persist n: i32 = 1\n"
+                                     "const M: i32 = n\n"},
+    /* a parameter of its name */
+    {"", "persist n: i32 = 1\n"
+         "fn f(n: i32) -> i32\n"
+         "  n\n"
+         "end\n"
+         "m := f(n)\n"},
+    /* a persist above its declaration */
+    {"bootstrap:check-persist-scope", "m := n\n"
+                                      "persist n: i32 = 1\n"},
+    /* a persist in its own initialiser */
+    {"bootstrap:check-persist-scope", "persist n: i32 = n\n"},
+    /* a persist from an earlier one */
+    {"", "persist n: i32 = 1\n"
+         "persist m: i32 = n + 1\n"},
+    /* a view in a persist */
+    {"bootstrap:check-stored-view", "persist text: []u8 = \"a\"\n"},
+    /* a function in a persist */
+    {"bootstrap:check-persist-function", "type T = struct\n"
+                                         "  each: ?fn(i32) -> i32 = none\n"
+                                         "end\n"
+                                         "persist all: List[T] = List.from(heap, {})\n"},
+    /* a list that holds itself */
+    {"", "type T = struct\n"
+         "  kids: List[T]\n"
+         "end\n"
+         "persist all: List[T] = List.from(heap, {})\n"},
+    /* a target in a persist */
+    {"bootstrap:check-stored-target", "type T = struct\n"
+                                      "  screen: ?Target = none\n"
+                                      "end\n"
+                                      "persist t: T = {}\n"},
+    /* a target at top level */
+    {"bootstrap:check-stored-target", "t: ?Target = none\n"},
+    /* a target passed on */
+    {"", "fn g(t: Target)\n"
+         "end\n"
+         "fn f(t: Target)\n"
+         "  g(t)\n"
+         "end\n"},
+    /* lists */
+    {"", "persist a: !List[Rock] = List.from(heap, { { radius = 1.0 }, { radius = 2.0 } })\n"
+         "persist b: !List[$.vec2] = List.from(heap, {})\n"
+         "a!.truncate(1)\n"
+         "n := a.len + b.len\n"
+         "r := a[0].radius\n"},
+    /* a list in a struct */
+    {"", "type Bag = struct\n"
+         "  items: List[i32]\n"
+         "end\n"
+         "persist bag: !Bag = { items = List.from(heap, { 1, 2 }) }\n"},
+    /* a list's item */
+    {"bootstrap:check-mismatch", "persist a: List[i32] = List.from(heap, { true })\n"},
+    /* a list's items are bare */
+    {"bootstrap:check-literal-item", "persist a: List[i32] = List.from(heap, { [_] = 1 })\n"},
+    /* a list's arity */
+    {"bootstrap:check-arity", "persist a: List[i32] = List.from(heap)\n"},
+    /* heap at top level */
+    {"bootstrap:check-heap", "xs: List[i32] = List.from(heap, { 1 })\n"},
+    /* heap in a function */
+    {"bootstrap:check-heap", "fn f()\n"
+                             "  h := heap\n"
+                             "end\n"},
+    /* a program's own heap */
+    {"", "fn f(heap: i32) -> i32\n"
+         "  heap\n"
+         "end\n"},
+    /* another allocator */
+    {"bootstrap:check-persist-allocator",
+     "type Pool = struct\n"
+     "  used: usize = 0\n"
+     "end\n"
+     "type Bag = struct\n"
+     "  items: List[i32]\n"
+     "end\n"
+     "persist pool: !Pool = {}\n"
+     "persist bag: Bag = { items = List.from(pool, { 1 }) }\n"},
+    /* an allocation rescued */
+    {"bootstrap:check-persist-rescue",
+     "persist a: List[i32] = List.from(heap, { 1 }) rescue return\n"},
+    /* a list elsewhere */
+    {"pending", "fn f(a: Allocator)\n"
+                "  xs := List.from(a, { 1 as i32 })\n"
+                "end\n"},
+    /* a persist moved out */
+    {"bootstrap:check-move-out", "persist a: !List[i32] = List.from(heap, {})\n"
+                                 "b := a\n"},
+    /* a persist moved out, unmarked */
+    {"bootstrap:check-move-out", "persist a: List[i32] = List.from(heap, {})\n"
+                                 "persist b: List[i32] = a\n"},
+    /* a view of a persist dies at its mark */
+    {"bootstrap:check-dead-view", "persist a: !List[i32] = List.from(heap, { 1 })\n"
+                                  "v := a[0..<1]\n"
+                                  "a!.truncate(0)\n"
+                                  "n := v.len\n"},
+    /* a text buffer's size */
+    {"bootstrap:check-arity", "persist a: TextBuf[1, 2] = {}\n"},
+    /* a text buffer's constant */
+    {"", "const N: usize = 4\n"
+         "persist a: TextBuf[N * 2] = {}\n"},
+    /* a text buffer's size folds */
+    {"bootstrap:check-not-constant", "n: usize = 2\n"
+                                     "persist a: TextBuf[n] = {}\n"},
+    /* text buffers of two sizes */
+    {"bootstrap:check-mismatch", "persist a: TextBuf[4] = {}\n"
+                                 "persist b: TextBuf[8] = a\n"},
+    /* an asset has a path */
+    {"bootstrap:check-extern-path", "extern image rock\n"},
+    /* a slot has none */
+    {"bootstrap:check-extern-path", "extern storage save = \"a\"\n"},
+};
+
+/* A file's name is the caller's: with no mapping to say what the module is
+   called, it is quoted whole and not read as a path. */
+static void check_module_name(void) {
+    ludo_session *session = NULL;
+    const ludo_parsed_file *file = NULL;
+    const ludo_checked_program *checked = NULL;
+    LUDO_CHECK(ludo_session_create(&session) == LUDO_FRONTEND_OK);
+    LUDO_CHECK(ludo_parse_file(session, "a.b/c.d", "return\n", 7, &file) == LUDO_FRONTEND_OK);
+    LUDO_CHECK(ludo_check_program(session, file, &checked) == LUDO_FRONTEND_OK);
+    LUDO_CHECK(checked != NULL && checked->diagnostic_count == 1 &&
+               strcmp(checked->diagnostics[0].entity, "a.b/c.d") == 0);
+    ludo_session_destroy(session);
+}
+
+static void check_band5(void) {
+    for (size_t i = 0; i < sizeof band5_cases / sizeof band5_cases[0]; i++) {
+        expect_whole(band5_cases[i].source, band5_cases[i].code);
+    }
+
+    /* ch3 9.10, ch5 4.5.1: the message names the field that is at fault, and the
+       entity is the declaration. */
+    static const struct {
+        const char *source;
+        const char *path;
+        const char *entity;
+    } paths[] = {
+        {"type Bump = struct\n  used: usize = 0\nend\n"
+         "type Bag = struct\n  items: List[i32]\nend\n"
+         "bump: Bump = {}\n"
+         "persist bag: Bag = { items = List.from(bump, { 1 }) }\n",
+         "`bag.items`", "bag"},
+        {"type Hook = struct\n  run: fn(i32) -> i32\nend\n"
+         "type Pair = struct\n  hooks: [2]Hook\nend\n"
+         "fn double(n: i32) -> i32\n  n + n\nend\n"
+         "persist pair: Pair = { hooks = { { run = double }, { run = double } } }\n",
+         "`pair.hooks.run`", "pair"},
+        {"type View = struct\n  screen: ?Target = none\nend\npersist view: View = {}\n",
+         "`view.screen`", "view"},
+        {"return\n", "nothing to return from", "t"},
+    };
+    for (size_t i = 0; i < sizeof paths / sizeof paths[0]; i++) {
+        ludo_session *session = NULL;
+        test_program files;
+        const test_file program[] = {{"t.ludo", paths[i].source, 0}};
+        LUDO_CHECK(ludo_session_create(&session) == LUDO_FRONTEND_OK);
+        const ludo_checked_program *checked = test_program_check(session, program, 1, &files);
+        LUDO_CHECK(checked != NULL && checked->diagnostic_count == 1 &&
+                   strstr(checked->diagnostics[0].message, paths[i].path) != NULL &&
+                   checked->diagnostics[0].entity != NULL &&
+                   strcmp(checked->diagnostics[0].entity, paths[i].entity) == 0);
+        ludo_session_destroy(session);
+    }
+
+    /* ch5 2.3, 4.2.1, 8.2: what an imported module's top level may hold. A slot
+       is the entry file's (ch6 8.2.1). */
+    static const struct {
+        const char *code;
+        const char *source;
+    } imported[] = {
+        {"", "extern image rock = \"rock.png\"\npub fn art() -> i32\n  1\nend\n"},
+        {"bootstrap:check-module-statement", "$.print(\"side\")\n"},
+        {"bootstrap:check-module-statement", "n: i32 = 1\n"},
+        {"bootstrap:check-module-persist", "persist n: i32 = 1\n"},
+        {"bootstrap:check-module-persist", "persist n: i32\n"},
+        {"bootstrap:check-module-storage", "extern storage save1\n"},
+    };
+    for (size_t i = 0; i < sizeof imported / sizeof imported[0]; i++) {
+        test_file program[] = {{"main.ludo", "use \"./side.ludo\"\n", 0},
+                               {"side.ludo", imported[i].source, 0}};
+        ludo_session *session = NULL;
+        test_program files;
+        LUDO_CHECK(ludo_session_create(&session) == LUDO_FRONTEND_OK);
+        const ludo_checked_program *checked = test_program_check(session, program, 2, &files);
+        LUDO_CHECK(checked != NULL);
+        if (checked != NULL && imported[i].code[0] == '\0') {
+            LUDO_CHECK(checked->diagnostic_count == 0 && !any_pending(checked));
+        } else if (checked != NULL) {
+            /* One mistake is one error, in the module that made it. */
+            LUDO_CHECK(checked->diagnostic_count == 1);
+            LUDO_CHECK(checked->diagnostic_count == 1 &&
+                       strcmp(checked->diagnostics[0].code, imported[i].code) == 0 &&
+                       checked->diagnostics[0].primary.file == files.files[1]->id);
+        }
+        ludo_session_destroy(session);
+    }
+}
+
+/* Band 6 (#148): the frame body and what it calls. Each case is a whole entry
+   file; "pending" is one a later ticket still owns. */
+#define FRAME(body) "frame(screen: !Target, scratch: !Scratch)\n" body "end\n"
+
+static const struct {
+    const char *code;
+    const char *source;
+} band6_cases[] = {
+    /* ch6 8.4.1, ch3 9.6.1: the write's error set absorbs OutOfMemory. */
+    {"", "fn f() -> $.storage.WriteError\n  $.storage.WriteError.OutOfMemory\nend\n"},
+    {"bootstrap:check-unknown-variant",
+     "fn f() -> $.storage.WriteError\n  $.storage.WriteError.full\nend\n"},
+    /* ch5 3.2-3.4: one entry, in the entry file, with these two parameters. */
+    {"", FRAME("")},
+    {"bootstrap:check-duplicate", FRAME("") FRAME("")},
+    {"bootstrap:check-frame-parameters", "frame()\nend\n"},
+    {"bootstrap:check-frame-parameters", "frame(screen: !Target)\nend\n"},
+    {"bootstrap:check-frame-parameters", "frame(screen: Target, scratch: !Scratch)\nend\n"},
+    {"bootstrap:check-frame-parameters", "frame(scratch: !Scratch, screen: !Target)\nend\n"},
+    {"bootstrap:check-frame-parameters", "frame(target: !Target, scratch: !Scratch)\nend\n"},
+    {"bootstrap:check-frame-parameters",
+     "frame(screen: !Target, scratch: !Scratch, dt: f32)\nend\n"},
+    /* ch5 4.2.5: a persist is in scope there, and written through its mark. */
+    {"", "persist n: !i32 = 0\n" FRAME("  n! += 1\n  n! = n * 2\n")},
+    {"bootstrap:check-unmarked-mutation", "persist n: !i32 = 0\n" FRAME("  n += 1\n")},
+    {"bootstrap:check-immutable", "persist n: i32 = 0\n" FRAME("  n! += 1\n")},
+    /* ch5 2.6: a top-level binding is read there and never written. */
+    {"", "k: i32 = 3\n" FRAME("  n := k + 1\n  _ = n\n")},
+    {"bootstrap:check-immutable", "k: i32 = 3\n" FRAME("  k = 4\n")},
+    {"bootstrap:check-immutable", "k: i32 = 3\n" FRAME("  k += 4\n")},
+    {"bootstrap:check-immutable", "k: ![2]i32 = { 1, 2 }\n" FRAME("  k![0] = 4\n")},
+    /* The frame runs again, so what one turn kills the next cannot read. */
+    {"bootstrap:check-dead-view",
+     "persist xs: ![4]i32 = { [_] = 0 }\nv := xs[0..<2]\n" FRAME("  n := v[0]\n  xs![0] = n\n")},
+    {"bootstrap:check-no-loop", FRAME("  break\n")},
+    /* ch2 10.8.1: nothing to hand the failure on to, so the turn ends. */
+    {"",
+     "persist xs: !List[i32] = List.from(heap, { 1 })\n" FRAME("  xs!.push(2) rescue return\n")},
+    {"",
+     "fn f(xs: !List[i32])\n  xs!.reserve(4) rescue return\n  xs!.push(2) rescue return\nend\n"},
+    {"bootstrap:check-propagation",
+     "fn f(xs: !List[i32]) -> i32\n  xs!.push(2) rescue return\n  1\nend\n"},
+    /* ch3 11.6, 11.11: a container call is fallible, with one nominal error. */
+    {"bootstrap:check-unused-fallible", "fn f(xs: !List[i32])\n  xs!.push(2)\nend\n"},
+    {"bootstrap:check-unmarked-mutation",
+     "fn f(xs: !List[i32])\n  xs.push(2) rescue return\nend\n"},
+    {"bootstrap:check-mismatch", "fn f(xs: !List[i32])\n  xs!.push(true) rescue return\nend\n"},
+    {"", "fn f(xs: !List[i32]) -> i32 rescue OutOfMemory\n  xs!.push(2) rescue return\n  1\nend\n"},
+    {"bootstrap:check-error-set-mismatch",
+     "type E = enum\n  bad\nend\nfn f(xs: !List[i32]) -> i32 rescue E\n"
+     "  xs!.push(2) rescue return\n  1\nend\n"},
+    /* ch3 9.7, 11.6: List.from over the frame's arena. */
+    {"", FRAME("  xs: !List[i32] = List.from(scratch!, { 1, 2 }) rescue return\n"
+               "  xs!.push(3) rescue return\n  _ = xs.len\n")},
+    {"bootstrap:check-mismatch", FRAME("  xs: List[i32] = List.from(scratch!, { 1, 2 })\n")},
+    {"bootstrap:check-unmarked-mutation",
+     FRAME("  xs: List[i32] = List.from(scratch, { 1 }) rescue return\n  _ = xs.len\n")},
+    /* ch3 7.5: the next allocation marks the arena, and the list derives from it. */
+    {"bootstrap:check-dead-view",
+     FRAME("  xs: List[i32] = List.from(scratch!, { 1 }) rescue return\n"
+           "  ys: List[i32] = List.from(scratch!, { 1 }) rescue return\n"
+           "  _ = xs.len\n  _ = ys.len\n")},
+    {"bootstrap:check-stored-scratch", "type S = struct\n  arena: Scratch\nend\n"},
+    {"bootstrap:check-stored-scratch", "fn f(xs: List[Scratch])\nend\n"},
+    {"bootstrap:check-scratch-escape",
+     "persist xs: !List[i32] = List.from(heap, { 1 })\n" FRAME(
+         "  ys: List[i32] = List.from(scratch!, { 1 }) rescue return\n  xs! = ys\n")},
+    {"bootstrap:check-scratch-escape",
+     "type Bag = struct\n  items: List[i32]\nend\n" FRAME(
+         "  ys: List[i32] = List.from(scratch!, { 1 }) rescue return\n"
+         "  b: Bag = { items = ys }\n  _ = b.items.len\n")},
+    {"bootstrap:check-scratch-escape",
+     "fn keep(xs: List[i32]) -> usize\n  xs.len\nend\n" FRAME(
+         "  ys: List[i32] = List.from(scratch!, { 1 }) rescue return\n  _ = keep(ys)\n")},
+    {"", "fn make(s: !Scratch) -> List[i32] rescue OutOfMemory\n"
+         "  xs: List[i32] = List.from(s!, { 1 }) rescue return\n  xs\nend\n"},
+    {"bootstrap:check-scratch-escape",
+     "fn make(n: i32, s: !Scratch) -> List[i32] rescue OutOfMemory\n"
+     "  xs: List[i32] = List.from(s!, { n }) rescue return\n  xs\nend\n"},
+    /* ch3 12.2: a writable view per element. */
+    {"", "fn f(xs: !List[i32])\n  for x in xs! do\n    x! = x + 1\n  end\nend\n"},
+    {"", "fn f(rs: !List[Rock])\n  for r in rs! do\n    r!.radius = 1.0\n  end\nend\n"},
+    {"bootstrap:check-immutable",
+     "fn f(xs: !List[i32])\n  for x in xs! do\n    x = 1\n  end\nend\n"},
+    {"bootstrap:check-immutable",
+     "fn f(xs: !List[i32])\n  for x in xs do\n    x! = 1\n  end\nend\n"},
+    {"bootstrap:check-immutable",
+     "fn f(xs: List[i32])\n  for x in xs! do\n    x! = 1\n  end\nend\n"},
+    {"bootstrap:check-structural-iteration",
+     "fn f(xs: !List[i32])\n  for x in xs! do\n    xs!.push(x) rescue return\n  end\nend\n"},
+    {"bootstrap:check-dead-view",
+     "fn f(xs: !List[i32])\n  for x in xs! do\n    xs![0] = 1\n    x! = 2\n  end\nend\n"},
+    {"", "fn f(xs: !List[i32])\n  for x in xs! do\n    x! = 2\n    xs![0] = 1\n  end\nend\n"},
+    /* ch2 17.7: chars yields scalars, of a string or of bytes. */
+    {"", "fn f(b: []u8) -> usize\n  n: usize = 0\n  for c in b.chars() do\n    _ = c\n"
+         "    n += 1\n  end\n  for c in \"abc\".chars() do\n    _ = c\n  end\n  n\nend\n"},
+    {"bootstrap:check-arity", "fn f(b: []u8)\n  for c in b.chars(1) do\n    _ = c\n  end\nend\n"},
+    /* ch2 17.5: the holes are counted and typed here. */
+    {"",
+     "fn f(b: ![]u8, x: f32) -> []u8\n  format(b!, \"{} {}{}{}{}\", x, x > 1.0, \"s\", b, b.len)\n"
+     "end\n"},
+    {"bootstrap:check-format", "fn f(b: ![]u8) -> []u8\n  format(b!, \"{} {}\", b.len)\nend\n"},
+    {"bootstrap:check-format", "fn f(b: ![]u8) -> []u8\n  format(b!, \"{}\", b.len, b.len)\nend\n"},
+    {"bootstrap:check-format", "fn f(b: ![]u8, s: string) -> []u8\n  format(b!, s)\nend\n"},
+    {"bootstrap:check-format", "fn f(b: ![]u8, p: $.vec2) -> []u8\n  format(b!, \"{}\", p)\nend\n"},
+    {"bootstrap:check-format", "fn f(b: ![]u8, r: Rock) -> []u8\n  format(b!, \"{}\", r)\nend\n"},
+    {"bootstrap:check-unmarked-mutation",
+     "fn f(b: ![]u8) -> []u8\n  format(b, \"{}\", b.len)\nend\n"},
+    {"bootstrap:check-mismatch", "fn f(b: ![4]i32)\n  _ = format(b!, \"x\")\nend\n"},
+    {"bootstrap:check-ambiguous-literal", "fn f(b: ![]u8) -> []u8\n  format(b!, \"{}\", 1)\nend\n"},
+    /* ch2 17.10, ch3 7.1: the line derives from the buffer. */
+    {"bootstrap:check-dead-view",
+     FRAME("  b: ![8]u8 = { [_] = 0 }\n  one := format(b!, \"a\")\n  two := format(b!, \"b\")\n"
+           "  $.print(one)\n  $.print(two)\n")},
+    /* ch2 17.6 */
+    {"",
+     "persist t: !TextBuf[8] = {}\n" FRAME("  t!.clear()\n  t!.append(\"abc\")\n  _ = t.len\n")},
+    {"bootstrap:check-unmarked-mutation",
+     "persist t: !TextBuf[8] = {}\n" FRAME("  t.append(\"abc\")\n")},
+    {"bootstrap:check-not-a-place", "persist t: !TextBuf[8] = {}\n" FRAME("  t!.len = 2\n")},
+    /* ch2 13.1, 7.5: a.f(b) is f(a, b) for an f beside a's type. */
+    {"", "fn grown(r: Rock, by: f32) -> f32\n  r.radius + by\nend\n"
+         "fn f(r: Rock) -> f32\n  r.grown(1.0)\nend\n"},
+    {"", "fn grow_by(r: !Rock, by: f32)\n  r!.radius = by\nend\n"
+         "fn f(r: !Rock)\n  r!.grow_by(1.0)\nend\n"},
+    {"bootstrap:check-unmarked-mutation", "fn grow_by(r: !Rock, by: f32)\n  r!.radius = by\nend\n"
+                                          "fn f(r: !Rock)\n  r.grow_by(1.0)\nend\n"},
+    {"bootstrap:check-mismatch", "fn grown(r: Rock, by: f32) -> f32\n  r.radius + by\nend\n"
+                                 "fn f(r: Rock) -> f32\n  r.grown(true)\nend\n"},
+    {"bootstrap:check-arity", "fn grown(r: Rock, by: f32) -> f32\n  r.radius + by\nend\n"
+                              "fn f(r: Rock) -> f32\n  r.grown()\nend\n"},
+    {"bootstrap:check-method-value",
+     "fn f(a: Rock, b: Rock, cmp: fn(Rock, Rock) -> i32) -> i32\n  a.cmp(b)\nend\n"},
+    {"bootstrap:check-no-such-method", "fn f(a: Rock)\n  a.vanish()\nend\n"},
+    /* ch6 4.4.1: the target is marked, and takes the call's own descriptor. */
+    {"", FRAME("  screen!.fill_rect({ position = $.vec2(0.0, 0.0), size = $.graphics.canvas_size,"
+               " paint = $.rgb8(1, 2, 3) })\n"
+               "  $.graphics.fill_rect(screen!, { position = $.vec2(0.0, 0.0),"
+               " size = $.vec2(1.0, 1.0), paint = $.rgb8(1, 2, 3),"
+               " blend = $.graphics.Blend.multiply })\n")},
+    {"bootstrap:check-unmarked-mutation",
+     FRAME("  screen.fill_rect({ position = $.vec2(0.0, 0.0), size = $.vec2(1.0, 1.0),"
+           " paint = $.rgb8(1, 2, 3) })\n")},
+    {"bootstrap:check-missing-field",
+     FRAME("  screen!.fill_rect({ position = $.vec2(0.0, 0.0), size = $.vec2(1.0, 1.0) })\n")},
+    {"bootstrap:check-unknown-field",
+     FRAME("  screen!.fill_rect({ position = $.vec2(0.0, 0.0), size = $.vec2(1.0, 1.0),"
+           " thickness = 1.0, paint = $.rgb8(1, 2, 3) })\n")},
+    {"bootstrap:check-duplicate",
+     FRAME("  screen!.fill_rect({ position = $.vec2(0.0, 0.0), position = $.vec2(1.0, 1.0),"
+           " size = $.vec2(1.0, 1.0), paint = $.rgb8(1, 2, 3) })\n")},
+    {"bootstrap:check-mismatch",
+     FRAME("  screen!.fill_rect({ position = $.vec2(0.0, 0.0), size = $.vec2(1.0, 1.0),"
+           " paint = 3.0 })\n")},
+    {"bootstrap:check-literal-range", FRAME("  _ = $.rgb8(256, 0, 0)\n")},
+    {"bootstrap:check-unknown-variant", FRAME("  _ = $.graphics.Blend.none\n")},
+    /* ch3 6.3.2: a descriptor with text in it is under the view rule. */
+    {"bootstrap:check-dead-view",
+     FRAME("  b: ![8]u8 = { [_] = 0 }\n  line := format(b!, \"a\")\n"
+           "  d: $.graphics.TextDesc = { text = line, font = $.graphics.default_font,"
+           " font_size = 1.0, position = $.vec2(0.0, 0.0), anchor = $.vec2(0.0, 0.0),"
+           " paint = $.rgb8(1, 2, 3) }\n  b![0] = 1\n  screen!.fill_text(d)\n")},
+    {"bootstrap:check-stored-view", "type S = struct\n  d: $.graphics.TextDesc\nend\n"},
+    {"", FRAME("  b: [4]u8 = { [_] = 65 }\n"
+               "  d: $.graphics.TextDesc = { text = b, font = $.graphics.default_font,"
+               " font_size = 1.0, position = $.vec2(0.0, 0.0), anchor = $.vec2(0.0, 0.0),"
+               " paint = $.rgb8(1, 2, 3) }\n"
+               "  w: f32 = $.graphics.measure_text(d).bounds.size.x\n  _ = w\n")},
+    /* ch5 8.1: the asset's name is an Image, and no other class is. */
+    {"", "extern image rock = \"rock.png\"\n" FRAME(
+             "  screen!.fill_sprite({ image = rock, position = $.vec2(0.0, 0.0),"
+             " size = $.vec2(1.0, 1.0) })\n")},
+    {"bootstrap:check-mismatch",
+     "extern storage slot\n" FRAME(
+         "  screen!.fill_sprite({ image = slot, position = $.vec2(0.0, 0.0),"
+         " size = $.vec2(1.0, 1.0) })\n")},
+    /* ch6 5.2, 3.7 */
+    {"", FRAME("  v := $.audio.play({ waveform = $.audio.Waveform.saw, frequency = 1.0,"
+               " amplitude = 1.0, pan = 0.0 })\n  $.audio.set(v, { pan = 0.5 })\n"
+               "  s: $.Seconds = $.audio.seconds($.audio.cursor(), $.audio.sample_rate())\n"
+               "  t := (s + s) as f64\n  _ = t\n")},
+    {"bootstrap:check-missing-field",
+     FRAME("  _ = $.audio.play({ waveform = $.audio.Waveform.saw, frequency = 1.0,"
+           " amplitude = 1.0 })\n")},
+    {"bootstrap:check-mismatch", FRAME("  s: f64 = $.audio.seconds($.audio.cursor(), 48000)\n")},
+    {"bootstrap:check-mismatch",
+     FRAME("  s := $.audio.seconds($.audio.sample_rate(), $.audio.sample_rate())\n")},
+    /* ch6 12.4.3 */
+    {"bootstrap:check-unknown-type", "fn f(s: Seconds)\nend\n"},
+    {"bootstrap:check-unknown-type", "fn f(s: Color)\nend\n"},
+    {"", "fn f(s: $.Seconds, c: $.Color, r: $.Radians)\nend\n"},
+    /* ch6 6: every query's trailing parameters have defaults. */
+    {"", FRAME("  _ = $.input.direction()\n  _ = $.input.direction($.input.Side.right)\n"
+               "  _ = $.input.direction($.input.Side.right, 1)\n"
+               "  _ = $.input.button_pressed($.input.Button.twelve)\n"
+               "  _ = $.input.button_pressed($.input.Button.one, 3)\n")},
+    {"bootstrap:check-arity", FRAME("  _ = $.input.button_pressed()\n")},
+    {"bootstrap:check-arity", FRAME("  _ = $.input.button_pressed($.input.Button.one, 3, 4)\n")},
+    /* ch6 7.12: an argument off the grid is clamped, never refused. */
+    {"",
+     FRAME("  if $.video.render_scale() > 0.5 then\n    $.video.set_render_scale(4.0)\n  end\n")},
+    /* ch6 8.4, 8.10: the write's one failure is a value. */
+    {"", "extern storage slot\n" FRAME("  b: [4]u8 = { [_] = 0 }\n  slot.write(b) rescue return\n"
+                                       "  $.storage.write(slot, b) rescue err then\n"
+                                       "    _ = err\n    return\n  end\n")},
+    {"bootstrap:check-unused-fallible",
+     "extern storage slot\n" FRAME("  b: [4]u8 = { [_] = 0 }\n  slot.write(b)\n")},
+    {"bootstrap:check-mismatch",
+     "extern image rock = \"rock.png\"\n" FRAME(
+         "  b: [4]u8 = { [_] = 0 }\n  $.storage.write(rock, b) rescue return\n")},
+    /* Still later: the calls the program does not make. */
+    {"pending", FRAME("  $.audio.stop_all()\n")},
+    {"pending", FRAME("  _ = $.audio.play({ waveform = $.audio.Waveform.saw, frequency = 1.0,"
+                      " amplitude = 1.0, pan = 0.0, looping = true })\n")},
+};
+
+static void check_band6(void) {
+    for (size_t i = 0; i < sizeof band6_cases / sizeof band6_cases[0]; i++) {
+        expect_whole(band6_cases[i].source, band6_cases[i].code);
+    }
 }
 
 LUDO_TEST_MAIN({
@@ -216,4 +2705,12 @@ LUDO_TEST_MAIN({
     expect("fn f() -> i32\n  0\nend\nfn f() -> i32\n  1\nend\n", "bootstrap:check-duplicate");
 
     check_band2();
+    check_band3();
+    check_review();
+    check_accepts();
+    check_supply();
+    check_modules();
+    check_module_name();
+    check_band5();
+    check_band6();
 })

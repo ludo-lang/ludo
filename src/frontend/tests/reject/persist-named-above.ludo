@@ -1,0 +1,6 @@
+-- rejects: ch5 §4.2.5
+-- Top level runs in order, and `tick` has no value yet.
+-- expect: bootstrap:check-persist-scope 5:6-5:10 tick
+
+n := tick
+persist tick: !u64 = 0

@@ -1,0 +1,5 @@
+-- rejects: ch4 §3.4
+-- The stem is the bound name, and `my-hud` is not an identifier.
+-- expect: bootstrap:check-path-form 5:1-5:20 ./my-hud.ludo
+
+use "./my-hud.ludo"

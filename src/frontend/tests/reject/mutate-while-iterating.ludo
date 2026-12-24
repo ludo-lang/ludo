@@ -1,0 +1,9 @@
+-- rejects: ch3 §12.2
+-- Removal is structural mutation, and the loop has lent `xs`.
+-- expect: bootstrap:check-structural-iteration 7:9-7:27 xs
+
+fn f(xs: !List[i32])
+  for x in xs do
+    _ = xs!.swap_remove(0) if x < 0
+  end
+end

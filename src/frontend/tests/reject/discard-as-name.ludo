@@ -1,0 +1,6 @@
+-- rejects: ch1 §2.2
+-- `_` is the discard token, not an identifier.
+-- expect: bootstrap:parse-syntax 6:7-6:8
+-- cascade: errors that follow from this one are not listed
+
+const _: i32 = 1

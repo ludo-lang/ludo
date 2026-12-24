@@ -1,0 +1,18 @@
+-- rejects: ch2 §10.8
+-- A handler block must diverge: it has no value to yield.
+-- expect: bootstrap:check-handler-falls-through 15:15-17:6 err
+
+type Err = enum
+  bad
+end
+
+fn g(n: i32) -> i32 rescue Err
+  return Err.bad if n < 0
+  n
+end
+
+fn f(n: i32) -> i32
+  g(n) rescue err then
+    _ = err
+  end
+end

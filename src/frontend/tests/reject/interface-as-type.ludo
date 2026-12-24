@@ -1,0 +1,14 @@
+-- rejects: ch2 §6.4
+-- An interface is a constraint, never a type.
+-- expect: bootstrap:check-interface-as-type 13:9-13:15 Ranked
+
+type Rock = struct
+  radius: f32 = 4.0
+end
+
+type Ranked[T] = interface
+  fn rank(v: T) -> f32
+end
+
+fn f(r: Ranked[Rock])
+end

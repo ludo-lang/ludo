@@ -1,0 +1,5 @@
+-- rejects: ch1 §3.1.1
+-- `2x` is one malformed literal, never `2` then `x`.
+-- expect: bootstrap:lex-malformed-number 5:16-5:18
+
+const N: i32 = 2x

@@ -1,0 +1,17 @@
+-- rejects: ch2 §10.12
+-- Propagation is explicit at every call site.
+-- expect: bootstrap:check-mismatch 15:12-15:16 m
+
+type Err = enum
+  bad
+end
+
+fn g(n: i32) -> i32 rescue Err
+  return Err.bad if n < 0
+  n
+end
+
+fn f(n: i32) -> i32 rescue Err
+  m: i32 = g(n)
+  return m
+end

@@ -1,0 +1,8 @@
+-- rejects: ch1 §5.8, ch2 §11.1
+-- Every parameter carries its type.
+-- expect: bootstrap:parse-syntax 6:7-6:8
+-- cascade: errors that follow from this one are not listed
+
+fn f(n) -> i32
+  1
+end

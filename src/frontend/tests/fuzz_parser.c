@@ -3,7 +3,7 @@
    The checker then runs over whatever tree recovery produced (#143): it must
    terminate, keep its diagnostics inside the source, and never index a node,
    a type or an instance it did not mint. */
-#include "../arena.h"
+#include "ludo_arena.h"
 #include "ludo_frontend.h"
 
 #include <stdint.h>
@@ -80,8 +80,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             require(span.offset <= size && span.length <= size - span.offset);
         }
         ludo_arena_destroy(&arena);
-        const ludo_checked_file *checked = NULL;
-        if (ludo_check_file(session, file, &checked) == LUDO_FRONTEND_OK) {
+        const ludo_checked_program *checked = NULL;
+        if (ludo_check_program(session, file, &checked) == LUDO_FRONTEND_OK) {
             require(checked->diagnostic_count >= file->diagnostic_count);
             for (size_t i = 0; i < checked->diagnostic_count; i++) {
                 ludo_span span = checked->diagnostics[i].primary;

@@ -1,0 +1,7 @@
+-- rejects: ch2 §10.13
+-- `rescue` handles failure only; the error names the type.
+-- expect: bootstrap:check-rescue-on-optional 6:3-6:4 ?i32
+
+fn f(n: ?i32) -> i32
+  n rescue 0
+end

@@ -1,0 +1,8 @@
+-- rejects: ch3 §3.1.2, ch3 §3.2
+-- The first value took the list, so there is none for the second.
+-- expect: bootstrap:check-moved 7:14-7:16 xs
+-- second: 7:10-7:12
+
+fn f(xs: List[i32]) -> List[i32], List[i32]
+  return xs, xs
+end

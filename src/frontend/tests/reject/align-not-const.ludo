@@ -1,0 +1,12 @@
+-- rejects: ch3 §8.3.1
+-- `wide` is a function, and an alignment folds from constants.
+-- expect: bootstrap:check-align 9:1-9:13 Rock
+
+fn wide() -> usize
+  8
+end
+
+#align(wide)
+type Rock = struct
+  radius: f32
+end

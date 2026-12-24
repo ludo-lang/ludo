@@ -1,0 +1,7 @@
+-- rejects: ch5 §2.6.1, ch1 §6.8
+-- The frame runs again, and is no loop to leave.
+-- expect: bootstrap:check-no-loop 6:3-6:8 break-out-of-frame
+
+frame(screen: !Target, scratch: !Scratch)
+  break
+end

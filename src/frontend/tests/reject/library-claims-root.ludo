@@ -1,0 +1,6 @@
+-- rejects: ch4 §9.3
+-- `$` is a token and no identifier, so no library can claim it.
+-- expect: bootstrap:parse-syntax 6:9-6:10
+-- cascade: errors that follow from this one are not listed
+
+library $

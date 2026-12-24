@@ -1,0 +1,6 @@
+-- rejects: ch4 §12.9, ch2 §2.9.8
+-- A `u8` cannot hold 300, and a constant neither wraps nor truncates.
+-- expect: bootstrap:check-constant-cast 6:20-6:30 NARROW
+
+const WIDE: i32 = 300
+const NARROW: u8 = WIDE as u8

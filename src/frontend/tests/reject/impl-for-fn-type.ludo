@@ -1,0 +1,10 @@
+-- rejects: ch2 §6.7.7
+-- The blessed `fn` rule takes no `impl`.
+-- expect: bootstrap:parse-syntax 10:6-10:8
+-- cascade: errors that follow from this one are not listed
+
+type Ranked[T] = interface
+  fn rank(v: T) -> f32
+end
+
+impl fn(i32): Ranked[i32]

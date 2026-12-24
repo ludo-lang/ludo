@@ -1,0 +1,11 @@
+-- rejects: ch2 §16.1
+-- No user type ever gets an operator.
+-- expect: bootstrap:check-operator 10:3-10:8 Rock
+
+type Rock = struct
+  radius: f32 = 4.0
+end
+
+fn f(a: Rock, b: Rock) -> Rock
+  a + b
+end

@@ -1,0 +1,8 @@
+-- rejects: ch3 §8.3.1
+-- Three is no alignment.
+-- expect: bootstrap:check-align 5:1-5:10 Rock
+
+#align(3)
+type Rock = struct
+  radius: f32
+end

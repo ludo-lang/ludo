@@ -1,0 +1,8 @@
+-- rejects: ch4 §12.3.1
+-- The errors name every constant on the cycle, and not `C`.
+-- expect: bootstrap:check-constant-cycle 6:20-6:21 A
+-- expect: bootstrap:check-constant-cycle 7:16-7:17 B
+
+const A: i32 = 1 + B
+const B: i32 = A
+const C: i32 = A

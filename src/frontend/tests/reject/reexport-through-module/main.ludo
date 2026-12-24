@@ -1,0 +1,14 @@
+-- rejects: ch4 §5.4
+-- `shapes` uses `geo`; that puts nothing of `geo` in `shapes`.
+-- expect: bootstrap:check-unknown-name 9:3-9:13 geo
+-- expect: bootstrap:check-unknown-name 12:16-12:19 geo
+
+use "./shapes.ludo"
+
+fn f() -> f32
+  shapes.geo.area()
+end
+
+fn g(p: shapes.geo.Point) -> f32
+  0.0
+end

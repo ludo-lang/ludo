@@ -1,0 +1,11 @@
+-- rejects: ch2 §4.7
+-- `match` is a statement and has no value.
+-- expect: bootstrap:parse-syntax 7:8-7:13
+-- cascade: errors that follow from this one are not listed
+
+fn f(x: ?i32)
+  y := match x do
+    _ then
+    end
+  end
+end

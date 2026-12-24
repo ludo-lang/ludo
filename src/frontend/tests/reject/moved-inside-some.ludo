@@ -1,0 +1,9 @@
+-- rejects: ch3 §3.1.2, ch3 §3.2
+-- `some(xs)` holds the list itself, so it moved `xs`.
+-- expect: bootstrap:check-moved 8:3-8:5 xs
+-- second: 7:16-7:18
+
+fn f(xs: List[i32]) -> usize
+  kept := some(xs)
+  xs.len
+end

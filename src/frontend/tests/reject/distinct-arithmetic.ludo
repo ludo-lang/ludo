@@ -1,0 +1,9 @@
+-- rejects: ch2 §3.1
+-- A `distinct` type loses arithmetic.
+-- expect: bootstrap:check-operator 8:3-8:8 EntityId
+
+type EntityId = distinct u32
+
+fn f(a: EntityId, b: EntityId) -> EntityId
+  a + b
+end

@@ -1,0 +1,20 @@
+-- rejects: ch2 §10.7
+-- Crossing error sets takes an explicit conversion.
+-- expect: bootstrap:check-error-set-mismatch 19:3-19:7 g
+
+type Err = enum
+  bad
+end
+
+fn g(n: i32) -> i32 rescue Err
+  return Err.bad if n < 0
+  n
+end
+
+type Other = enum
+  odd
+end
+
+fn f(n: i32) -> i32 rescue Other
+  g(n) rescue return
+end

@@ -1,0 +1,14 @@
+-- rejects: ch3 §9.10, ch5 §4.5.7
+-- The allocator's code is in the image a reload replaces, so the field it backs is named.
+-- expect: bootstrap:check-persist-allocator 14:41-14:45 bag
+
+type Bump = struct
+  used: usize = 0
+end
+
+type Bag = struct
+  items: List[i32]
+end
+
+bump: Bump = {}
+persist bag: !Bag = { items = List.from(bump, { 1 }) }

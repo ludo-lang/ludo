@@ -1,0 +1,5 @@
+-- rejects: ch4 §5.5
+-- The boundary between two files of one library is the same boundary.
+-- expect: bootstrap:check-private libs/maths/maths.ludo:6:3-6:14 halve
+
+use "maths"

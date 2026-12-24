@@ -1,0 +1,8 @@
+-- rejects: ch1 §2.2
+-- `_` is a binding target or a pattern; it holds no value.
+-- expect: bootstrap:check-discard-value 6:12-6:13 f
+
+fn f() -> i32
+  x: i32 = _
+  x
+end

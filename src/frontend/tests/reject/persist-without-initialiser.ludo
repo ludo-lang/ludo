@@ -1,0 +1,5 @@
+-- rejects: ch1 §5.13, ch5 §4.3.1
+-- The grammar admits the form; a `persist` still needs a value to start from.
+-- expect: bootstrap:check-persist-initialiser 5:1-5:19 tick
+
+persist tick: !u64

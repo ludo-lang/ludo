@@ -1,0 +1,5 @@
+-- rejects: ch1 §3.4
+-- `\q` is not in the grammar's `Escape`.
+-- expect: bootstrap:lex-bad-escape 5:19-5:24
+
+const S: string = "a\q"

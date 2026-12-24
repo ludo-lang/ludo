@@ -1,0 +1,11 @@
+-- rejects: ch2 §11.5
+-- No argument fixes `T`.
+-- expect: bootstrap:check-uninferred 10:8-10:14 T
+
+fn make[T]() -> ?T
+  return none
+end
+
+fn f()
+  x := make()
+end

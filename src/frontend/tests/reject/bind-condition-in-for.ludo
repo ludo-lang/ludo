@@ -1,0 +1,9 @@
+-- rejects: ch1 §6.11
+-- A binding condition is not legal in `for`.
+-- expect: bootstrap:parse-syntax 7:14-7:16
+-- cascade: errors that follow from this one are not listed
+
+fn f(xs: []i32)
+  for x in y := xs do
+  end
+end

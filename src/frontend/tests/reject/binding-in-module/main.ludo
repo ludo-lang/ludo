@@ -1,0 +1,5 @@
+-- rejects: ch5 §2.3
+-- A binding is a statement, not a declaration.
+-- expect: bootstrap:check-module-statement hud.ludo:1:1-1:11 hud
+
+use "./hud.ludo"

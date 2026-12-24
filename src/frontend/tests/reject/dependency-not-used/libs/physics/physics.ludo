@@ -1,0 +1,7 @@
+library physics
+
+use "vec-utils"
+
+pub fn mass() -> f32
+  vec_utils.half(2.0)
+end

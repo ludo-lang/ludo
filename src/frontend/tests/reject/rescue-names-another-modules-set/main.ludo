@@ -1,0 +1,9 @@
+-- rejects: ch2 §10.6.0a
+-- The error set a bare `rescue` denotes is one this file names.
+-- expect: bootstrap:check-no-error-set 7:11-7:21 f
+
+use "./net.ludo"
+
+fn f() -> i32 rescue
+  0
+end

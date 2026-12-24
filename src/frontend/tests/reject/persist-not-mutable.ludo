@@ -1,0 +1,6 @@
+-- rejects: ch5 §4.1.4
+-- Without `!` on its type a `persist` never changes.
+-- expect: bootstrap:check-immutable 6:1-6:6 tick
+
+persist tick: u64 = 0
+tick! = 1

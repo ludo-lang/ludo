@@ -1,0 +1,5 @@
+-- rejects: ch5 §2.2.1
+-- No function encloses the top level.
+-- expect: bootstrap:check-top-level-return 5:1-5:7 return-at-top-level
+
+return

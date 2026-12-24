@@ -1,0 +1,13 @@
+-- rejects: ch5 §4.5.3
+-- A reload replaces the code the pointer names.
+-- expect: bootstrap:check-persist-function 13:15-13:19 hook
+
+type Hook = struct
+  run: fn(i32) -> i32
+end
+
+fn double(n: i32) -> i32
+  n + n
+end
+
+persist hook: Hook = { run = double }

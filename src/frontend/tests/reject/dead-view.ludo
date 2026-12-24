@@ -1,0 +1,14 @@
+-- rejects: ch3 §7.1
+-- `grow` takes `xs!`, which kills `v`.
+-- expect: bootstrap:check-dead-view 13:3-13:4 v
+-- second: 12:8-12:10
+
+fn grow(xs: ![]i32)
+end
+
+fn f() -> usize
+  xs: ![4]i32 = { [_] = 0 }
+  v := xs[0..<2]
+  grow(xs!)
+  v.len
+end

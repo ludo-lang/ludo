@@ -1,0 +1,16 @@
+-- rejects: ch2 §5.5.1
+-- Two constraints provide `rank`; the errors name both.
+-- expect: bootstrap:check-ambiguous-member 15:3-15:10 Ranked
+-- expect: bootstrap:check-ambiguous-member 15:3-15:10 Sized
+
+type Ranked[T] = interface
+  fn rank(v: T) -> f32
+end
+
+type Sized[T] = interface
+  fn rank(v: T) -> f32
+end
+
+fn both[T: Ranked[T] + Sized[T]](v: T) -> f32
+  rank(v)
+end

@@ -24,25 +24,10 @@ static bool grow(parser *p, void **data, size_t *capacity, size_t count, size_t 
     if (p->exhausted) {
         return false;
     }
-    if (count < *capacity) {
-        return true;
-    }
-    size_t next = *capacity == 0 ? 64 : *capacity * 2;
-    if (next < *capacity || next > SIZE_MAX / element) {
-        p->exhausted = true;
-        return false;
-    }
-    void *buffer = ludo_arena_alloc(&p->unit->arena, next * element);
-    if (buffer == NULL) {
-        p->exhausted = true;
-        return false;
-    }
-    if (count != 0) {
-        memcpy(buffer, *data, count * element);
-    }
-    *data = buffer;
-    *capacity = next;
-    return true;
+    void *room = ludo_arena_grow(&p->unit->arena, *data, count, capacity, element);
+    p->exhausted = room == NULL;
+    *data = room != NULL ? room : *data;
+    return room != NULL;
 }
 
 static ludo_token token_at(const parser *p, size_t pos) { return p->unit->file.tokens[pos]; }
@@ -128,7 +113,8 @@ static void diagnostic(parser *p, size_t pos, const char *code, const char *mess
         return;
     }
     p->diagnostics = data;
-    p->diagnostics[p->diagnostic_count++] = (ludo_diagnostic){code, message, span_at(p, pos)};
+    p->diagnostics[p->diagnostic_count++] =
+        (ludo_diagnostic){.code = code, .message = message, .primary = span_at(p, pos)};
 }
 
 static ludo_node_id error(parser *p, const char *message) {
@@ -551,6 +537,9 @@ static ludo_node_id postfix(parser *p) {
         id = leaf(p, kind == LUDO_TOK_IDENT ? LUDO_AST_IDENT : LUDO_AST_ROOT);
         can_name = kind == LUDO_TOK_IDENT;
         root_only = kind == LUDO_TOK_DOLLAR;
+        if (root_only && peek(p) != LUDO_TOK_DOT) {
+            expect(p, LUDO_TOK_DOT, id); /* ch1 2.5: `$` is never a value alone */
+        }
     } else if (kind == LUDO_TOK_UNDERSCORE) {
         id = leaf(p, LUDO_AST_DISCARD);
     } else if (eat(p, LUDO_TOK_LPAREN)) {
@@ -1110,7 +1099,10 @@ static ludo_node_id declaration(parser *p) {
             }
         }
     } else {
+        /* The token itself is the error, not what follows it (`pub impl`). */
+        p->pos = keyword;
         id = error(p, "declaration expected");
+        (void)take(p);
     }
     if (id != 0) {
         if (pub) {

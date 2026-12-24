@@ -1,0 +1,12 @@
+-- rejects: ch3 §6.3.3
+-- `[2]T` would keep the view that `T` stands for.
+-- expect: bootstrap:check-stored-view 10:11-10:20 []i32
+
+fn boxed[T](x: T) -> [2]T
+  { x, x }
+end
+
+fn f(xs: []i32) -> usize
+  pair := boxed(xs)
+  pair.len
+end

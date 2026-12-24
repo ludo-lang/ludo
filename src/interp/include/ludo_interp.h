@@ -252,11 +252,15 @@ typedef enum {
 typedef struct {
     const char *name; /* as written in the program's extern declaration */
     ludo_image_id id;
+    /* Which declaration, as a program node id: two modules may each declare a
+       `rock` (ch5 8.2). 0 is the entry file's item of that name. */
+    ludo_node_id decl;
 } ludo_image_binding;
 
 typedef struct {
     const char *name;
     ludo_storage_id id;
+    ludo_node_id decl; /* likewise */
 } ludo_storage_binding;
 
 typedef struct {
@@ -264,7 +268,8 @@ typedef struct {
 
     /* $.graphics.set_canvas(<style>). ch5 9.3 makes it a top-level statement
        and 9.4 makes it immutable for the process's life -- a second call is
-       rejected -- so it is negotiated once and never an entry point. ch6 7.15
+       rejected -- so it is negotiated once and never an entry point. The caller
+       reads it from the program (ludo_program_style). ch6 7.15
        makes it the host's business: crisp stays nearest and smooth stays linear
        for how draws sample their textures, at whatever rate. */
     ludo_style style;
@@ -278,6 +283,12 @@ typedef struct {
     size_t image_count;
     const ludo_storage_binding *storage_slots;
     size_t storage_slot_count;
+
+    /* Which of the program's allocating calls finds no memory, counted from 1 in
+       the order they run; 0, a real host's answer, is none of them. Every such
+       call may fail, whatever was reserved (ch3 11.6), and a test has no other
+       way to see one that does. Only that call fails. */
+    size_t failing_allocation;
 } ludo_host_constants;
 
 /* ---------------------------------------------------------------------- */
@@ -337,8 +348,8 @@ typedef struct {
     float render_scale;
 
     /* $.time.now, as Seconds. Carried at double width because the host measures a
-       monotonic clock and the evaluator narrows when it mints the value; a float
-       seconds counter loses its frame resolution after a few hours of uptime. */
+       monotonic clock and Seconds is an f64 (ch6 3.7.1); a float seconds counter
+       loses its frame resolution after a few hours of uptime. */
     double now_seconds;
 } ludo_frame_input;
 
@@ -385,6 +396,11 @@ typedef struct ludo_host {
        only entry point that returns a status. */
     ludo_host_status (*storage_write)(void *context, ludo_storage_id slot, const uint8_t *bytes,
                                       size_t len);
+
+    /* $.print (ch6 12.6): one line of the program's output, without its line
+       end, which is the host's to add. The bytes are valid only for the call,
+       and need not be UTF-8. It cannot fail that the program would learn of. */
+    void (*print)(void *context, const uint8_t *bytes, size_t len);
 } ludo_host;
 
 /* LUDO_HOST_ERR_INCOMPLETE if any member is NULL, LUDO_HOST_OK otherwise. The
@@ -396,7 +412,7 @@ ludo_host_status ludo_host_check(const ludo_host *host);
    cannot demand. This assertion is that demand: the struct is one context
    pointer plus this many function pointers, so a new member breaks the build
    here and the author is sent to the places that mirror the list. */
-#define LUDO_HOST_ENTRY_POINT_COUNT 12
+#define LUDO_HOST_ENTRY_POINT_COUNT 13
 _Static_assert(sizeof(ludo_host) ==
                    sizeof(void *) + LUDO_HOST_ENTRY_POINT_COUNT * sizeof(void (*)(void)),
                "a ludo_host member was added or removed: update "
@@ -533,6 +549,18 @@ ludo_host_status ludo_constants_check(const ludo_host_constants *constants);
 ludo_image_id ludo_image_by_name(const ludo_host_constants *constants, const char *name);
 ludo_storage_id ludo_storage_by_name(const ludo_host_constants *constants, const char *name);
 
+/* What the bindings give one extern item of the program, or LUDO_HANDLE_NONE.
+   This is the evaluator's lookup; the two above read a bare name. */
+ludo_image_id ludo_image_of(const ludo_host_constants *constants,
+                            const ludo_checked_program *program, ludo_node_id item);
+ludo_storage_id ludo_storage_of(const ludo_host_constants *constants,
+                                const ludo_checked_program *program, ludo_node_id item);
+
+/* The style the program's set_canvas writes, or crisp where there is none
+   (ch6 4.2.2). Read before the program runs, because the window opens with it
+   and it never changes (ch5 9.3.1, 9.4). */
+ludo_style ludo_program_style(const ludo_checked_program *program);
+
 /* ch6 7.11: quantise to the nearest sixteenth in [0.25, 1.0] -- thirteen legal
    values -- and ch6 7.12: clamp out-of-range input silently, never fault.
    ch8 P15 fixes the vector: 1.0, 0.3, 0.25, 0.0, -1.0 and 4.0 return 1.0,
@@ -560,7 +588,7 @@ bool ludo_input_button_released(const ludo_frame_input *input, ludo_button butto
 /* The evaluator (#143)                                                    */
 /* ---------------------------------------------------------------------- */
 
-/* A tree walker over a checked file. It runs only what the checker marked
+/* A tree walker over a checked program. It runs only what the checker marked
    CHECKED: a declaration a later band still owns is refused at the call, not
    guessed at, so a band never runs down a path nothing checked (#129's
    slicing, and #134's bitmap counting executed rather than correct).
@@ -574,10 +602,15 @@ typedef enum ludo_value_kind {
     LUDO_VALUE_BOOL,
     LUDO_VALUE_INT,   /* bits: two's complement, sign-extended from type's width */
     LUDO_VALUE_FLOAT, /* number: an f32's value is exactly representable as one */
-    /* A struct's fields, a variant's payload (tag is the variant), a vec2's two
-       components. Owned: copying the value copies the items. */
+    /* A struct's fields, a variant's payload (tag is the variant), an array's
+       items, a vector's two components, a range's two bounds, a returned
+       group's values. Owned: copying the value copies the items. */
     LUDO_VALUE_AGGREGATE,
+    /* A List's live items; owned, as an AGGREGATE's are. bits is how many the
+       allocation behind items has room for, 0 where nothing said. */
+    LUDO_VALUE_LIST,
     LUDO_VALUE_VIEW,   /* items borrowed from whatever the view reads */
+    LUDO_VALUE_STRING, /* node: the literal, whose token holds the text */
     LUDO_VALUE_FN,     /* fn: the declaration, a non-capturing pointer (ch2 7.1) */
     LUDO_VALUE_HANDLE, /* an extern item the host resolved */
     LUDO_VALUE_REF     /* a ! parameter's place in its caller (ch1 7.10) */
@@ -594,6 +627,7 @@ typedef struct ludo_value {
         uint64_t bits;
         double number;
         ludo_node_id fn;
+        ludo_node_id node;
         uint32_t handle;
         struct ludo_value *ref;
     } as;
@@ -607,26 +641,34 @@ typedef enum ludo_interp_status {
     LUDO_INTERP_BAD_ARGUMENT
 } ludo_interp_status;
 
-/* ch5's fault enumeration, as far as band 1 reaches it. */
+/* ch5's fault enumeration, as far as the landed bands reach it. */
 typedef enum ludo_fault {
     LUDO_FAULT_NONE,
     LUDO_FAULT_OVERFLOW, /* ch2 8.3: integer overflow is always checked */
     LUDO_FAULT_DIVISION_BY_ZERO,
-    LUDO_FAULT_MISSING_ASSET /* ch5 8.4: at top level, before any frame */
+    LUDO_FAULT_MISSING_ASSET, /* ch5 8.4: at top level, before any frame */
+    LUDO_FAULT_OUT_OF_BOUNDS, /* ch3 6.11: an index, a slice or a removal */
+    LUDO_FAULT_ASSERT,        /* ch6 12.2: $.assert on a false condition */
+    LUDO_FAULT_PANIC,         /* ch6 12.2.6 */
+    LUDO_FAULT_ALLOCATION     /* ch5 4.6.1: in a persist initialiser, and only there */
 } ludo_fault;
 
 typedef struct ludo_interp ludo_interp;
 
-/* Loads the program: folds its constants and resolves its extern items
-   against the constants, in declaration order. The checked file, the host and
-   the constants must outlive the interpreter. A FAULT here is ch5 8.4's: the
-   simulation never starts. */
-ludo_interp_status ludo_interp_create(const ludo_checked_file *program, const ludo_host *host,
+/* Starts the program, in ch5 2.4's order: folds every module's constants,
+   resolves every module's extern items against the host's constants, and runs
+   the entry file's top level, its persist initialisers included. The checked
+   program, the host and the constants must outlive the interpreter. After a
+   FAULT the simulation never starts (ch5 6.2.6), and *out is still set, so the
+   fault can be read. UNCHECKED: top level reached a later band's construct. */
+ludo_interp_status ludo_interp_create(const ludo_checked_program *program, const ludo_host *host,
                                       const ludo_host_constants *constants, ludo_interp **out);
 void ludo_interp_destroy(ludo_interp *interp);
 
-/* Calls the top-level function called name. A ! parameter takes a REF to the
-   caller's value, which the call may write. */
+/* Calls the function a name reaches from the entry file, as ludo_checked_lookup
+   reads it: `advance`, or `hud.squared`. Every name below is read that way. A ! parameter takes a
+   REF to the caller's value, which the call may write; a ![]T parameter takes a REF to a view, an
+   array or a List (ch3 6.1). */
 ludo_interp_status ludo_interp_call(ludo_interp *interp, const char *name, const ludo_value *args,
                                     size_t count, ludo_value *result);
 
@@ -640,12 +682,14 @@ ludo_interp_status ludo_interp_call_instance(ludo_interp *interp, const char *na
                                              ludo_value *result);
 
 /* Runs one turn of the frame entry against the latch driver/ took for it
-   (ch6 6.8.1). UNCHECKED while the frame declaration is a later band's, which
-   is every frame today: band 6 (#148) runs the body. The headless run calls it
-   anyway, so the loop around it is real before the body is. */
+   (ch6 6.8.1). The body reads the top level's bindings and writes its persists
+   (ch5 2.6, 4.1); nothing else it binds outlives the turn. UNCHECKED when the
+   program declares no frame, or one that holds a construct no band covers. A
+   program that faulted runs no more frames: the caller stops (ch5 6.2). */
 ludo_interp_status ludo_interp_frame(ludo_interp *interp, const ludo_frame_input *input);
 
-/* A constant's or an extern item's loaded value. */
+/* A constant's or an extern item's loaded value; for a persist, a REF to its
+   place, which a call may be passed and which outlives every frame. */
 ludo_interp_status ludo_interp_global(ludo_interp *interp, const char *name, ludo_value *out);
 
 /* Values a caller builds, for a test or a host. A struct takes its fields by
@@ -662,14 +706,28 @@ ludo_interp_status ludo_interp_make_view(ludo_interp *interp, const ludo_value *
                                          ludo_value *out);
 ludo_interp_status ludo_interp_function(ludo_interp *interp, const char *name, ludo_value *out);
 
+/* A List the caller owns, whose items are copied in. */
+ludo_interp_status ludo_interp_make_list(ludo_interp *interp, const ludo_value *items, size_t count,
+                                         ludo_value *out);
+
 ludo_value ludo_value_f32(float value);
 ludo_value ludo_value_vec2(ludo_interp *interp, float x, float y);
 ludo_value ludo_value_ref(ludo_value *place);
 
-/* One bit per node of the checked file, indexed by node id. */
+/* One bit per node of the checked program, indexed by its node id: a module's
+   bits are the run that starts at its base. */
 const bool *ludo_interp_executed(const ludo_interp *interp);
 
 ludo_fault ludo_interp_fault(const ludo_interp *interp);
+
+/* Where the last call or load faulted: the innermost expression or statement
+   that did. For an assert it is the condition, whose source text the report
+   carries; for a missing asset, the extern item; for a failed allocation, the
+   persist (ch5 6.5.1). 0 when it did not fault. */
+ludo_node_id ludo_interp_fault_node(const ludo_interp *interp);
+
+/* The literal an assert's or a panic's message came from, or 0. */
+ludo_node_id ludo_interp_fault_message(const ludo_interp *interp);
 
 /* ---------------------------------------------------------------------- */
 /* The coverage report (#139)                                              */

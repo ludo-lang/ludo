@@ -1,0 +1,5 @@
+-- rejects: ch3 §9.12, ch5 §4.5.8
+-- Top level is not enough: the position is a `persist` initialiser.
+-- expect: bootstrap:check-heap 5:6-5:10 heap
+
+a := heap

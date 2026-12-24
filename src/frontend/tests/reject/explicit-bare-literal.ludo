@@ -1,0 +1,13 @@
+-- rejects: ch1 §11.3
+-- The bare literal omits the name `Rock`, which `#explicit` asks for.
+-- expect: bootstrap:check-explicit-literal 12:3-12:19 Rock
+
+#explicit
+
+type Rock = struct
+  radius: f32 = 4.0
+end
+
+fn f() -> Rock
+  { radius = 1.0 }
+end

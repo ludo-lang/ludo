@@ -1,9 +1,10 @@
 /* The one heap-owning component. Every allocation belongs to an arena and
    dies wholesale; returned addresses have max_align_t alignment. */
-#include "arena.h"
+#include "ludo_arena.h"
 
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 
 struct ludo_arena_block {
     struct ludo_arena_block *next;
@@ -36,6 +37,25 @@ void *ludo_arena_alloc(ludo_arena *arena, size_t size) {
     void *result = (unsigned char *)block->data + block->used;
     block->used += aligned;
     return result;
+}
+
+void *ludo_arena_grow(ludo_arena *arena, void *items, size_t count, size_t *capacity, size_t size) {
+    if (count < *capacity) {
+        return items;
+    }
+    size_t wider = *capacity == 0 ? 16 : *capacity * 2;
+    if (wider < *capacity || wider > SIZE_MAX / size) {
+        return NULL;
+    }
+    void *fresh = ludo_arena_alloc(arena, wider * size);
+    if (fresh == NULL) {
+        return NULL;
+    }
+    if (count != 0) {
+        memcpy(fresh, items, count * size);
+    }
+    *capacity = wider;
+    return fresh;
 }
 
 void ludo_arena_destroy(ludo_arena *arena) {

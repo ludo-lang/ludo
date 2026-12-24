@@ -1,0 +1,10 @@
+-- rejects: ch3 §9.7.1
+-- The list ends with the frame, and `kept` does not.
+-- expect: bootstrap:check-scratch-escape 9:11-9:15 made
+
+persist kept: !List[i32] = List.from(heap, { 1 })
+
+frame(screen: !Target, scratch: !Scratch)
+  made: List[i32] = List.from(scratch!, { 1, 2 }) rescue return
+  kept! = made
+end

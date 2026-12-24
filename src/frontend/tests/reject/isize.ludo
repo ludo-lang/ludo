@@ -1,0 +1,6 @@
+-- rejects: ch2 §2.4
+-- There is no `isize`.
+-- expect: bootstrap:check-unknown-type 5:9-5:14 isize
+
+fn f(n: isize)
+end

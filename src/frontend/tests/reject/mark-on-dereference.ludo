@@ -1,0 +1,7 @@
+-- rejects: ch1 §7.10b, ch3 §16.2.2
+-- Writing through a pointer is `p!^ = v`, never `p^! = v`.
+-- expect: bootstrap:check-misplaced-mark 6:3-6:6 p
+
+fn f(p: ^i32)
+  p^! = 1
+end

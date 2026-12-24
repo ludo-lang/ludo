@@ -1,0 +1,9 @@
+-- rejects: ch1 §6.7.2
+-- A loop never diverges, whatever its condition.
+-- expect: bootstrap:check-missing-return 5:1-9:4 f
+
+fn f() -> i32
+  while true do
+    return 1
+  end
+end

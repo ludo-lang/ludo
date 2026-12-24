@@ -1,0 +1,9 @@
+-- rejects: ch1 §5.7, ch2 §7.3
+-- Every function is top-level.
+-- expect: bootstrap:parse-syntax 7:3-7:5
+-- cascade: errors that follow from this one are not listed
+
+fn f()
+  fn g()
+  end
+end

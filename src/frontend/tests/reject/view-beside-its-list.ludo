@@ -1,0 +1,11 @@
+-- rejects: ch3 §7.3.1
+-- `grow` may move the storage `v` reads, whichever argument comes first.
+-- expect: bootstrap:check-dead-view 10:8-10:17 xs
+-- second: 10:19-10:21
+
+fn grow(v: []i32, xs: !List[i32])
+end
+
+fn f(xs: !List[i32])
+  grow(xs[0..<1], xs!)
+end

@@ -1,0 +1,7 @@
+-- rejects: ch1 §5.8, ch2 §11.2
+-- A return type is never inferred from the tail.
+-- expect: bootstrap:check-mismatch 6:3-6:4 n
+
+fn f(n: i32)
+  n
+end

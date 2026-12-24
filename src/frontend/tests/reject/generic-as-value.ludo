@@ -1,0 +1,11 @@
+-- rejects: ch2 §5.8
+-- The error names the missing type argument.
+-- expect: bootstrap:check-generic-value 10:8-10:12 T
+
+fn same[T](v: T) -> T
+  v
+end
+
+fn f()
+  g := same
+end

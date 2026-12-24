@@ -315,6 +315,8 @@ complete grammar. It found these gaps by implementing it:
 | ch2 §4.6.1; FnDecl's one `TailExpr` | reference uses qualified enum constructors and explicit multiple-value return |
 | [#152](https://github.com/ludo-lang/ludo/issues/152): where an elided error set ends | §9.7.1; `FallibleType` priority comment |
 | #152: `as T rescue E` | §7.13; `CastExpr` targets `PrefixType` |
+| [#149](https://github.com/ludo-lang/ludo/issues/149): `#explicit` and a destructuring binding, which has no typed form | §11.3.1 |
+| [#129](https://github.com/ludo-lang/ludo/issues/129): a literal is a magnitude, so no spelling reached a signed type's least value | §3.2.1 |
 
 #152 authors a token priority over existing terminals and narrows one target;
 it reverses no clause and moves no budget, so it is repaired in the text

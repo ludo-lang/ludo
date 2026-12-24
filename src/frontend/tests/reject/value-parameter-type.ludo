@@ -1,0 +1,7 @@
+-- rejects: ch1 §10.3
+-- `usize` is the only admitted value parameter type.
+-- expect: bootstrap:check-not-an-interface 5:9-5:12 i32
+
+fn f[N: i32](x: i32) -> i32
+  x
+end

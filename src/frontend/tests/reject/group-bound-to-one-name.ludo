@@ -1,0 +1,12 @@
+-- rejects: ch1 §5.10, ch3 §14.2
+-- A returned group has no type, so one name cannot hold it.
+-- expect: bootstrap:check-group 10:11-10:18 ends
+
+fn ends(n: i32) -> i32, i32
+  return n, n + 1
+end
+
+fn f() -> i32
+  pair := ends(1)
+  0
+end

@@ -1,0 +1,11 @@
+-- rejects: ch2 §9.11.1
+-- `set` writes `none` into a place that holds only an `i32`.
+-- expect: bootstrap:check-mismatch 10:7-10:9 n
+
+fn set(n: !?i32)
+  n! = none
+end
+
+fn f(n: !i32)
+  set(n!)
+end

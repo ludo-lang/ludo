@@ -1,0 +1,9 @@
+-- rejects: ch1 §11.1, ch1 §12.2
+-- `#explicit` marks a module, never a declaration.
+-- expect: bootstrap:check-unknown-attribute 7:1-7:10 explicit
+
+const N: i32 = 1
+
+#explicit
+fn f()
+end

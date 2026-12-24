@@ -1,0 +1,3 @@
+pub type Rock = struct
+  radius: f32
+end

@@ -1,0 +1,5 @@
+-- rejects: ch1 §5.6.1
+-- A bare literal gives an unannotated const no type.
+-- expect: bootstrap:check-ambiguous-literal 5:13-5:15 MAX
+
+const MAX = 64

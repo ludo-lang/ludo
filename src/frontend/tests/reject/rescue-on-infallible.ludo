@@ -1,0 +1,7 @@
+-- rejects: ch2 §10.9
+-- `rescue` applies only to a fallible value.
+-- expect: bootstrap:check-not-fallible 6:3-6:4 n
+
+fn f(n: i32) -> i32
+  n rescue 0
+end

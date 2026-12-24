@@ -1,0 +1,8 @@
+-- rejects: ch3 §5.10.1
+-- The fill arm is written last.
+-- expect: bootstrap:check-fill-arm 6:26-6:27 [4]i32
+
+fn f() -> usize
+  a: [4]i32 = { [_] = 0, 1 }
+  a.len
+end

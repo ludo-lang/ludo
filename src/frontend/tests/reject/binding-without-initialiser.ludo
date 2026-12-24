@@ -1,0 +1,8 @@
+-- rejects: ch2 §9.6
+-- Every binding initialises at its declaration.
+-- expect: bootstrap:parse-syntax 8:1-8:4
+-- cascade: errors that follow from this one are not listed
+
+fn f()
+  x: i32
+end

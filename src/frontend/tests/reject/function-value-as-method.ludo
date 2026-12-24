@@ -1,0 +1,7 @@
+-- rejects: ch2 §7.5, ch2 §13.5
+-- `cmp` is a parameter that holds a function, not a function of the type's module.
+-- expect: bootstrap:check-method-value 6:3-6:8 cmp
+
+fn f(a: i32, b: i32, cmp: fn(i32, i32) -> bool) -> bool
+  a.cmp(b)
+end

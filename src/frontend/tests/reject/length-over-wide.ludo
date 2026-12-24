@@ -1,0 +1,9 @@
+-- rejects: ch4 §12.9, ch1 §10.9
+-- The product does not fit a `usize`, and it does not wrap.
+-- expect: bootstrap:check-constant-overflow 8:11-8:20 Buffer
+
+const BIG: usize = 4294967296
+
+type Buffer = struct
+  bytes: [BIG * BIG]u8
+end

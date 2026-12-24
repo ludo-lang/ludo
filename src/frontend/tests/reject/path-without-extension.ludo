@@ -1,0 +1,5 @@
+-- rejects: ch4 §3.4, ch4 §3.5
+-- No extension is inferred.
+-- expect: bootstrap:check-path-form 5:1-5:12 ./hud
+
+use "./hud"

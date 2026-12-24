@@ -1,0 +1,7 @@
+-- rejects: ch2 §2.8
+-- Nor does an operator convert its operands.
+-- expect: bootstrap:check-operator 6:3-6:8 i32
+
+fn f(a: i32, b: i64) -> i32
+  a + b
+end

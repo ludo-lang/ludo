@@ -1,0 +1,11 @@
+-- rejects: ch1 §8.3, ch2 §4.4
+-- There are no guards.
+-- expect: bootstrap:parse-syntax 8:13-8:15
+-- cascade: errors that follow from this one are not listed
+
+fn f(x: ?i32)
+  match x do
+    some(n) if n > 0 then
+    end
+  end
+end

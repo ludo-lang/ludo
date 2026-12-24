@@ -1,0 +1,7 @@
+-- rejects: ch1 §3.5, ch2 §17.1, ch2 §17.2
+-- No runtime bytes become a `string`.
+-- expect: bootstrap:check-mismatch 6:3-6:4 b
+
+fn f(b: []u8) -> string
+  b
+end

@@ -1,0 +1,5 @@
+use "./left.ludo"
+
+pub type Right = struct
+  other: ?left.Left
+end

@@ -1,0 +1,7 @@
+-- rejects: ch1 §6.8
+-- `break` exits an enclosing loop, and there is none.
+-- expect: bootstrap:check-no-loop 6:3-6:8 f
+
+fn f()
+  break
+end

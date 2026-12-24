@@ -1,0 +1,15 @@
+-- rejects: ch3 §7.2.1
+-- The mark comes later in the body, and so before the next turn.
+-- expect: bootstrap:check-dead-view 11:10-11:11 v
+-- second: 12:5-12:7
+
+fn f(n: i32) -> i32
+  xs: ![2]i32 = { 1, 2 }
+  v := xs[0..<1]
+  s: i32 = 0
+  for i in 0..<n do
+    s += v[0]
+    xs![0] = i
+  end
+  s
+end

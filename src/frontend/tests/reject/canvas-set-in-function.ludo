@@ -1,0 +1,7 @@
+-- rejects: ch5 §9.4
+-- A function can run on any frame.
+-- expect: bootstrap:check-canvas-site 6:3-6:48 set_canvas
+
+fn f()
+  $.graphics.set_canvas($.graphics.Style.crisp)
+end

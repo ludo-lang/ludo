@@ -1,0 +1,11 @@
+-- rejects: ch2 §4.3
+-- `?T` is a sum type like any other.
+-- expect: bootstrap:check-non-exhaustive 6:3-10:6 none
+
+fn f(x: ?i32) -> i32
+  match x do
+    some(n) then
+      return n
+    end
+  end
+end

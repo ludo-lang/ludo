@@ -1,0 +1,3 @@
+use "./speed.ludo"
+
+pub const BIG: i32 = speed.FAST + 1

@@ -1,0 +1,6 @@
+-- rejects: ch4 §2.2.2, ch7 §6.3
+-- One directory claims two names, so nothing says which file is its root.
+-- expect: bootstrap:check-second-library libs/shapes/round.ludo:1:1-1:14 round
+-- second: libs/shapes/flat.ludo:1:1-1:13
+
+use "round"

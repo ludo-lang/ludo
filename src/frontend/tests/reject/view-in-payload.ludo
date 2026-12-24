@@ -1,0 +1,8 @@
+-- rejects: ch3 §6.3.1
+-- A payload is stored as a field is.
+-- expect: bootstrap:check-stored-view 7:11-7:16 some_of
+
+type Pick = enum
+  all
+  some_of([]i32)
+end

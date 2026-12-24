@@ -1,0 +1,10 @@
+-- rejects: ch1 §7.10a, ch3 §6.12
+-- `name[a..<b]!` parses but is an error.
+-- expect: bootstrap:check-misplaced-mark 9:5-9:15 xs
+
+fn g(xs: ![]i32)
+end
+
+fn f(xs: ![]i32)
+  g(xs[0..<2]!)
+end

@@ -1,0 +1,8 @@
+-- rejects: ch1 §1.1, ch7 §8.1
+-- The mismatch quotes the bad literal, and its message is still valid JSON.
+-- expect: bootstrap:check-mismatch 7:3-7:9 f
+-- expect: bootstrap:lex-invalid-utf8 7:3-7:9
+
+fn f() -> i32
+  "caf�"
+end
