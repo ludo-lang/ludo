@@ -33,9 +33,9 @@ jobs:
             valgrind --error-exitcode=1 --leak-check=full --errors-for-leak-kinds=definite "$t"
           done
 
-  # The long fuzz run (#131), against the target that landed with the lexer
-  # (#141). Its committed corpus under src/frontend/tests/corpus/lexer/ is the
-  # regression suite, replayed by every `make check`; this job looks for new
+  # The long fuzz run (#131), one job per target: the lexer's (#141) and the
+  # parser's (#142). Their committed corpora under src/frontend/tests/corpus/ are
+  # the regression suite, replayed by every `make check`; this job looks for new
   # findings, and a kept one is minimised and committed by hand.
   fuzz:
     strategy:
@@ -94,6 +94,6 @@ jobs:
           if [ "$JOB" = fuzz ]; then
             body="$body
 
-          A fuzz finding is kept by hand: download the \`fuzz-lexer-crash\` artifact, minimise it and commit it to \`src/frontend/tests/corpus/lexer/\`, so every \`make check\` replays it."
+          A fuzz finding is kept by hand: download the run's \`fuzz-<target>-crash\` artifact, where \`<target>\` is \`lexer\` or \`parser\`, minimise it and commit it to \`src/frontend/tests/corpus/<target>/\`, so every \`make check\` replays it."
           fi
           gh issue create --title "$title" --label needs-triage --label bug --body "$body"
