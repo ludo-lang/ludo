@@ -2834,9 +2834,13 @@ static ludo_type_id check_args(checker *c, ludo_node_id call, arguments args, ca
 
 /* ---- Constraints and satisfaction (ch2 5.4, 5.5, 6.7) --------------------- */
 
+enum { MAX_CONSTRAINT_ARGS = 16 };
+
 /* A constraint is an interface applied to written arguments (ch2 6.7.3.1).
    Returns the interface's declaration, or 0 when it is a later band's or was
-   reported; the arguments' types are left on their nodes' facts. */
+   reported; the arguments' types are left on their nodes' facts. One that named
+   its interface keeps it as its target either way, so that a member's name is
+   still known, and its own type is soft unless constraint_args may read it. */
 static ludo_node_id resolve_constraint(checker *c, ludo_node_id id) {
     ludo_node_id head = first(c, id);
     ludo_node_id args = child_of_kind(c, id, LUDO_AST_GENERIC_ARGS);
@@ -2865,11 +2869,18 @@ static ludo_node_id resolve_constraint(checker *c, ludo_node_id id) {
     }
     c->facts[id].ref = LUDO_REF_DECL;
     c->facts[id].target = decl;
-    if (child_count(c, args) != child_count(c, child_of_kind(c, decl, LUDO_AST_GENERIC_PARAMS))) {
+    c->facts[id].type = simple(LUDO_TYPE_INVALID);
+    size_t count = child_count(c, args);
+    if (count != child_count(c, child_of_kind(c, decl, LUDO_AST_GENERIC_PARAMS))) {
         report(c, id, "bootstrap:check-arity",
                "the interface's arguments are written out, one per parameter", head);
         return 0;
     }
+    if (count > MAX_CONSTRAINT_ARGS) {
+        c->facts[id].type = pending(c);
+        return 0;
+    }
+    c->facts[id].type = c->facts[decl].type;
     bool settled = true;
     for (ludo_node_id it = first(c, args); it != 0; it = next(c, it)) {
         settled = !soft(c, resolve_type(c, it)) && settled;
@@ -2877,12 +2888,13 @@ static ludo_node_id resolve_constraint(checker *c, ludo_node_id id) {
     return settled ? decl : 0;
 }
 
-/* The written arguments of a resolved constraint, substituted. */
+/* The written arguments of a resolved constraint, substituted: one for each of
+   the interface's parameters, which is what substitute indexes. */
 static size_t constraint_args(checker *c, ludo_node_id constraint, ludo_node_id generics,
                               const ludo_type_id *bound, ludo_type_id *out) {
     size_t count = 0;
     for (ludo_node_id it = first(c, child_of_kind(c, constraint, LUDO_AST_GENERIC_ARGS));
-         it != 0 && count < 16; it = next(c, it)) {
+         it != 0 && count < MAX_CONSTRAINT_ARGS; it = next(c, it)) {
         ludo_type_id type = c->facts[it].type;
         out[count++] = bound != NULL ? substitute(c, type, generics, bound) : type;
     }
@@ -2905,7 +2917,7 @@ static bool satisfied(checker *c, ludo_node_id interface, const ludo_type_id *ar
     for (ludo_node_id param = first(c, c->generics); param != 0; param = next(c, param)) {
         for (ludo_node_id k = first(c, child_of_kind(c, param, LUDO_AST_CONSTRAINTS)); k != 0;
              k = next(c, k)) {
-            ludo_type_id own[16];
+            ludo_type_id own[MAX_CONSTRAINT_ARGS];
             size_t own_count = constraint_args(c, k, 0, NULL, own);
             if (c->facts[k].target == interface && same_args(own, own_count, args, count)) {
                 return true;
@@ -2955,8 +2967,11 @@ static ludo_type_id check_member_call(checker *c, ludo_node_id call, ludo_node_i
     if (soft(c, c->facts[member].type)) {
         return c->facts[member].type;
     }
+    if (soft(c, c->facts[constraint].type)) {
+        return c->facts[constraint].type;
+    }
     ludo_node_id interface = c->facts[constraint].target;
-    ludo_type_id args[16];
+    ludo_type_id args[MAX_CONSTRAINT_ARGS];
     (void)constraint_args(c, constraint, 0, NULL, args);
     ludo_type_id signature = substitute(c, c->facts[member].type,
                                         child_of_kind(c, interface, LUDO_AST_GENERIC_PARAMS), args);
@@ -3098,10 +3113,10 @@ static ludo_type_id check_generic_call(checker *c, ludo_node_id call, arguments 
     for (ludo_node_id param = first(c, generics); param != 0; param = next(c, param)) {
         for (ludo_node_id k = first(c, child_of_kind(c, param, LUDO_AST_CONSTRAINTS)); k != 0;
              k = next(c, k)) {
-            if (c->facts[k].ref != LUDO_REF_DECL) {
+            if (c->facts[k].ref != LUDO_REF_DECL || soft(c, c->facts[k].type)) {
                 continue;
             }
-            ludo_type_id applied[16];
+            ludo_type_id applied[MAX_CONSTRAINT_ARGS];
             size_t applied_count = constraint_args(c, k, generics, bound, applied);
             if (!satisfied(c, c->facts[k].target, applied, applied_count)) {
                 report(c, call, "bootstrap:check-unsatisfied",
@@ -5531,7 +5546,7 @@ static void discharge(checker *c, ludo_node_id id, ludo_node_id constraint) {
     if (interface == 0) {
         return;
     }
-    ludo_type_id args[16];
+    ludo_type_id args[MAX_CONSTRAINT_ARGS];
     size_t count = constraint_args(c, constraint, 0, NULL, args);
     if (satisfied(c, interface, args, count)) {
         report(c, constraint, "bootstrap:check-duplicate", "this satisfaction is already declared",

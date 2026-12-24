@@ -1,0 +1,11 @@
+type Ranked[T] = interface
+  fn rank(v: T) -> f32
+end
+
+fn best[T: Ranked](xs: []T) -> f32
+  for x in xs do
+    r := rank(x)
+    return r
+  end
+  return 0.0
+end

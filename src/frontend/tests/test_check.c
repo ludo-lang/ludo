@@ -27,9 +27,13 @@ static bool any_pending(const ludo_checked_program *checked) {
     return false;
 }
 
+/* What a caller wants beside the first diagnostic. */
+typedef enum { FIRST, WHOLE, ONLY } wanted;
+
 /* The first check diagnostic's code, or "" for a clean file, or "pending" for
-   a clean one that a caller wanted checked whole and was not. */
-static const char *verdict(const char *body, bool whole, char *buffer, size_t capacity) {
+   a clean one that a caller wanted checked WHOLE and was not, or "more-errors"
+   for a file that has a second one where the first was to be the ONLY one. */
+static const char *verdict(const char *body, wanted want, char *buffer, size_t capacity) {
     ludo_session *session = NULL;
     const ludo_parsed_file *file = NULL;
     const ludo_checked_program *checked = NULL;
@@ -44,27 +48,30 @@ static const char *verdict(const char *body, bool whole, char *buffer, size_t ca
     if (ludo_session_create(&session) == LUDO_FRONTEND_OK &&
         ludo_parse_file(session, "case.ludo", buffer, length, &file) == LUDO_FRONTEND_OK &&
         ludo_check_program(session, file, &checked) == LUDO_FRONTEND_OK) {
-        code = file->diagnostic_count != 0      ? "parse-error"
-               : checked->diagnostic_count != 0 ? checked->diagnostics[0].code
-               : whole && any_pending(checked)  ? "pending"
-                                                : "";
+        code = file->diagnostic_count != 0                     ? "parse-error"
+               : want == ONLY && checked->diagnostic_count > 1 ? "more-errors"
+               : checked->diagnostic_count != 0                ? checked->diagnostics[0].code
+               : want == WHOLE && any_pending(checked)         ? "pending"
+                                                               : "";
     }
     ludo_session_destroy(session);
     return code;
 }
 
-static void expect_verdict(const char *body, bool whole, const char *code) {
+static void expect_verdict(const char *body, wanted want, const char *code) {
     char buffer[2048];
-    const char *got = verdict(body, whole, buffer, sizeof buffer);
+    const char *got = verdict(body, want, buffer, sizeof buffer);
     if (strcmp(got, code) != 0) {
         (void)fprintf(stderr, "expected '%s', got '%s' for:\n%s\n", code, got, body);
     }
     LUDO_CHECK(strcmp(got, code) == 0);
 }
 
-static void expect(const char *body, const char *code) { expect_verdict(body, false, code); }
+static void expect(const char *body, const char *code) { expect_verdict(body, FIRST, code); }
 
-static void expect_whole(const char *body, const char *code) { expect_verdict(body, true, code); }
+static void expect_whole(const char *body, const char *code) { expect_verdict(body, WHOLE, code); }
+
+static void expect_only(const char *body, const char *code) { expect_verdict(body, ONLY, code); }
 
 /* Band 2 (#144): interfaces, bounded generics and the failure line. */
 
@@ -74,6 +81,14 @@ static void expect_whole(const char *body, const char *code) { expect_verdict(bo
 #define BEST                                                                                       \
     "fn best[T: Ranked[T]](xs: []T) -> f32\n  r: f32 = 0.0\n  for x in xs do\n"                    \
     "    r = rank(x)\n  end\n  r\nend\n"
+#define BEST_OF(constraint)                                                                        \
+    RANKED "fn best[T: " constraint "](xs: []T) -> f32\n  for x in xs do\n    r := rank(x)\n"      \
+           "    return r\n  end\n  return 0.0\nend\n"                                              \
+           "fn f(xs: []Rock) -> f32\n  best(xs)\nend\n"
+#define FOUR(p, n) p n "0, " p n "1, " p n "2, " p n "3"
+#define SIXTEEN(p) FOUR(p, "0") ", " FOUR(p, "1") ", " FOUR(p, "2") ", " FOUR(p, "3")
+#define FOUR_OF(t) t ", " t ", " t ", " t
+#define SIXTEEN_OF(t) FOUR_OF(t) ", " FOUR_OF(t) ", " FOUR_OF(t) ", " FOUR_OF(t)
 #define ERR "type Err = enum\n  bad\n  worse(i32)\nend\n"
 #define COUNT "fn g(n: i32) -> i32 rescue Err\n  return Err.bad if n < 0\n  n\nend\n"
 
@@ -87,6 +102,19 @@ static void check_band2(void) {
            "fn rank(v: Rock) -> i32\n  1\nend\nimpl Rock: Ranked[Rock]\n",
            "bootstrap:check-unsatisfied");
     expect(RANKED "impl Rock: Ranked\n", "bootstrap:check-arity");
+    /* #161: a constraint with the wrong number of arguments resolves no member
+       call. It is the one mistake reported, in the body and at a caller. */
+    expect_only(BEST_OF("Ranked"), "bootstrap:check-arity");
+    expect_only(BEST_OF("Ranked[T, T]"), "bootstrap:check-arity");
+    /* More arguments than the checker holds are not built, in a body or an impl. */
+    expect_whole("type Many[" SIXTEEN("A") ", Z] = interface\n  fn rank(v: Z) -> f32\nend\n"
+                                           "fn f[T: Many[" SIXTEEN_OF(
+                                               "T") ", T]](x: T) -> f32\n  rank(x)\nend\n",
+                 "pending");
+    expect_whole("type Many[" SIXTEEN("A") ", Z] = interface\n  fn rank(v: Z) -> f32\nend\n"
+                                           "fn rank(v: Rock) -> f32\n  v.radius\nend\n"
+                                           "impl Rock: Many[" SIXTEEN_OF("Rock") ", Rock]\n",
+                 "pending");
     expect(RANKED "impl Rock: Ranked[Rock]\nimpl Rock: Ranked[Rock]\n",
            "bootstrap:check-duplicate");
     expect(RANKED "impl f32: Ranked[f32]\n", "bootstrap:check-orphan-impl");
