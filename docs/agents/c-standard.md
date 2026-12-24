@@ -28,8 +28,9 @@ exceptions to the *rules* but to where the rules bite:
   library code.
 
 `src/platform/` compiles under the same warning set, in targets of its own (`make
-platform-check`) because it needs SDL3's headers. Those are included with `-isystem`: the
-standard is for our code, not SDL's.
+platform-check`) because it needs SDL3's headers; `mixer.c`, which needs none, is in `make
+check` too. SDL's headers are included with `-isystem`: the standard is for our code, not
+SDL's.
 
 ## Banned, and the compiler enforces it
 

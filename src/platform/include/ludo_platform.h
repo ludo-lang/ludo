@@ -1,6 +1,5 @@
-/* The SDL3 host (ADR-0057): the window, the renderer, the input devices and the
- * storage files behind the host interface interp/ declares (#172). Its audio is
- * silent until #173.
+/* The SDL3 host (ADR-0057): the window, the renderer, the input devices, the
+ * sound and the storage files behind the host interface interp/ declares (#172, #173).
  *
  * driver/ owns the loop, and one turn of it is
  *
@@ -34,9 +33,10 @@ typedef struct ludo_platform_config {
     FILE *log;    /* what the host itself has to say */
 } ludo_platform_config;
 
-/* Opens the window and starts the renderer and the input devices. False on
-   failure, with *out NULL, nothing left to close, and the reason in
-   ludo_platform_error. One host at a time. The strings and the streams must
+/* Opens the window and starts the renderer, the input devices and the sound. False
+   on failure, with *out NULL, nothing left to close, and the reason in
+   ludo_platform_error. Having no audio device is not one: a line on the log says so,
+   and the program runs silent. One host at a time. The strings and the streams must
    outlive it. */
 bool ludo_platform_open(const ludo_platform_config *config, ludo_platform **out);
 
@@ -73,8 +73,9 @@ bool ludo_platform_read_slot(const ludo_platform *platform, ludo_storage_id slot
    the window; the input is filled in either way. */
 bool ludo_platform_begin_frame(ludo_platform *platform, ludo_frame_input *input);
 
-/* Shows the frame, then writes changed storage slots to disk. Does not wait: the
-   60 Hz of ch5 10.1 is the caller's. */
+/* Queues the sound until the next turn, shows the frame, then writes changed storage
+   slots to disk. Does not wait: the 60 Hz of ch5 10.1 is the caller's, and a turn
+   that comes more than two steps after the last one leaves a gap in the sound. */
 bool ludo_platform_present(ludo_platform *platform);
 
 /* The first request this host does not support yet, such as "fill_rect with a

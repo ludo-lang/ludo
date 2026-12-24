@@ -1428,10 +1428,10 @@ static flow measured(ludo_interp *in, ludo_type_id type, const ludo_text_metrics
 }
 
 /* ch6 5.7.8: the voice numbers that are bugs, asserted before the host hears
-   them. An amplitude above 1.0 is legal (ch6 5.7.9). */
+   them. A NaN fails the comparison, and an amplitude above 1.0 is legal (ch6 5.7.9). */
 static bool audible(const ludo_voice_patch *of) {
     return !(of->has_frequency && (!isfinite(of->frequency) || of->frequency < 0.0f)) &&
-           !(of->has_amplitude && of->amplitude < 0.0f) && !(of->has_pan && isnan(of->pan));
+           !(of->has_amplitude && !(of->amplitude >= 0.0f)) && !(of->has_pan && isnan(of->pan));
 }
 
 static flow play(ludo_interp *in, const ludo_value *fields, ludo_type_id type, ludo_value *out) {

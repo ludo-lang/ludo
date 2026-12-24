@@ -27,11 +27,12 @@ static bool start(ludo_platform *p) {
                                  SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     return p->window != NULL && open_renderer(p) &&
            SDL_GetRenderOutputSize(p->renderer, &p->output_width, &p->output_height) &&
-           ludo_draw_open(p);
+           ludo_draw_open(p) && ludo_audio_open(p);
 }
 
 /* Everything SDL gave the host, whether or not all of it arrived. */
 static void stop(ludo_platform *p) {
+    ludo_audio_close(p);
     ludo_input_close(p);
     ludo_draw_close(p);
     SDL_DestroyRenderer(p->renderer);
@@ -85,7 +86,7 @@ const char *ludo_platform_storage_failure(const ludo_platform *platform) {
     return platform->storage_failure[0] != '\0' ? platform->storage_failure : NULL;
 }
 
-/* ---- The entry points that are neither drawing nor storage ----------------------- */
+/* ---- The entry points that are neither drawing, sound nor storage ---------------- */
 
 static void host_print(void *context, const uint8_t *bytes, size_t len) {
     ludo_platform *p = context;
@@ -93,43 +94,13 @@ static void host_print(void *context, const uint8_t *bytes, size_t len) {
     (void)fputc('\n', p->config.output);
 }
 
-/* Silence, so that a program runs before #173 gives it a voice. */
-static ludo_voice_id host_play(void *context, const ludo_voice_desc *desc) {
-    ludo_platform *p = context;
-    (void)desc;
-    p->next_voice++;
-    if (p->next_voice == LUDO_HANDLE_NONE) {
-        p->next_voice++;
-    }
-    return p->next_voice;
-}
-
-static void host_stop(void *context, ludo_voice_id voice) {
-    (void)context;
-    (void)voice;
-}
-
-static void host_set_voice(void *context, ludo_voice_id voice, const ludo_voice_patch *patch) {
-    (void)context;
-    (void)voice;
-    (void)patch;
-}
-
-static uint64_t host_audio_cursor(void *context) {
-    (void)context;
-    return 0;
-}
-
 void ludo_platform_wire(ludo_platform *platform, ludo_host *host, ludo_host_constants *constants) {
     *host = (ludo_host){
         .context = platform,
-        .play = host_play,
-        .stop = host_stop,
-        .set_voice = host_set_voice,
-        .audio_cursor = host_audio_cursor,
         .print = host_print,
     };
     ludo_draw_wire(host);
+    ludo_audio_wire(host);
     ludo_storage_wire(host);
     *constants = (ludo_host_constants){
         .canvas_size = {LUDO_CANVAS_WIDTH, LUDO_CANVAS_HEIGHT},
@@ -137,7 +108,7 @@ void ludo_platform_wire(ludo_platform *platform, ludo_host *host, ludo_host_cons
         .default_font = LUDO_DEFAULT_FONT,
         .debug_image = LUDO_DEBUG_IMAGE,
         .screen = LUDO_SCREEN,
-        .sample_rate = 48000, /* #173: the device's */
+        .sample_rate = platform->audio.mixer.rate,
     };
 }
 
@@ -160,6 +131,7 @@ bool ludo_platform_begin_frame(ludo_platform *platform, ludo_frame_input *input)
 }
 
 bool ludo_platform_present(ludo_platform *platform) {
+    ludo_audio_fill(platform); /* first: showing a frame may wait */
     bool shown = ludo_draw_present(platform);
     ludo_storage_flush(platform);
     return shown;

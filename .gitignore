@@ -4,3 +4,6 @@ build/
 .claude/worktrees/
 .worktrees/
 .deps/
+# what `make cross` leaves at the root
+/*.o
+/*.obj

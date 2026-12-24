@@ -579,7 +579,14 @@ the declared images and slots, and turn the loop.
   with another image, the `multiply` blend and the `smooth` style. The call draws nothing, and
   `ludo_platform_unsupported` names the first one, for `driver/` to stop the run
   ([#171](https://github.com/ludo-lang/ludo/issues/171)).
-- **Its audio is silent** until [#173](https://github.com/ludo-lang/ludo/issues/173).
+- **Its sound is mixed here and pushed** ([#173](https://github.com/ludo-lang/ludo/issues/173)).
+  `mixer.c` sums the voices and includes no SDL, so `make check` and `make asan` test it.
+  `audio.c` queues its output once a turn, two 1/60 s steps ahead of the chunk the device
+  takes at once, so a turn more than about one step late is heard as a gap. Without an audio
+  device it says so on the log and runs on SDL's silent `dummy` driver.
+- **The play cursor is derived**: SDL says only how much is queued, which falls a chunk at a
+  time, so the cursor follows SDL's clock between two chunks and is held to what the device
+  took. `make platform-check` prints its error. What the system buffers past SDL is not in it.
 - **The `ludo` CLI does not link it yet**: [#175](https://github.com/ludo-lang/ludo/issues/175)
   owns the loop, its 60 Hz, the button edges (ch6 §6.4.2) and where a program's storage lives.
 

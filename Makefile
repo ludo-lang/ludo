@@ -40,7 +40,10 @@ HEADERS = $(FRONTEND_HEADERS) $(wildcard src/interp/include/*.h) src/interp/text
 
 LIB_SRC = $(FRONTEND_SRC) $(INTERP_SRC)
 
-TESTS = $(BUILD)/test_frontend $(BUILD)/test_parser $(BUILD)/test_check $(BUILD)/test_interp
+# The one file of platform/ that needs no SDL, so `make check` and `make asan` test it.
+MIXER_SRC = src/platform/mixer.c
+
+TESTS = $(BUILD)/test_frontend $(BUILD)/test_parser $(BUILD)/test_check $(BUILD)/test_interp $(BUILD)/test_mixer
 
 # The lexer's committed token dump (#141). Committed rather than generated so a
 # change to what the lexer reads is a diff someone reviews. After an edit to
@@ -81,6 +84,9 @@ $(BUILD)/test_check: src/frontend/tests/test_check.c $(FRONTEND_SRC) $(FRONTEND_
 
 $(BUILD)/test_interp: src/interp/tests/test_interp.c $(LIB_SRC) $(HEADERS) | $(BUILD)
 	$(CC) $(ALL_CFLAGS) -o $@ src/interp/tests/test_interp.c $(INTERP_SRC) $(FRONTEND_SRC) $(LDLIBS)
+
+$(BUILD)/test_mixer: src/platform/tests/test_mixer.c $(MIXER_SRC) src/platform/mixer.h src/frontend/arena.c $(HEADERS) | $(BUILD)
+	$(CC) $(ALL_CFLAGS) -o $@ src/platform/tests/test_mixer.c $(MIXER_SRC) src/frontend/arena.c $(LDLIBS)
 
 $(BUILD)/fuzz_replay: src/frontend/tests/fuzz_replay.c $(FUZZ_SRC) $(FRONTEND_SRC) $(FRONTEND_HEADERS) src/test.h src/test_program.h | $(BUILD)
 	$(CC) $(ALL_CFLAGS) -o $@ src/frontend/tests/fuzz_replay.c $(FUZZ_SRC) $(FRONTEND_SRC) $(LDLIBS)
@@ -182,8 +188,9 @@ asan:
 SDL3_PREFIX ?= .deps/sdl3
 SDL3_STAMP = $(SDL3_PREFIX)/ludo-sdl3.stamp
 PLATFORM_SRC = src/platform/platform.c src/platform/draw.c src/platform/input.c \
-               src/platform/storage.c src/platform/font.c
-PLATFORM_HEADERS = $(wildcard src/platform/include/*.h) src/platform/platform.h
+               src/platform/storage.c src/platform/font.c src/platform/audio.c \
+               $(MIXER_SRC)
+PLATFORM_HEADERS = $(wildcard src/platform/include/*.h) src/platform/platform.h src/platform/mixer.h
 # -isystem: our warning set is not SDL's. The libraries are what a static SDL
 # itself needs; X11 and the audio servers are loaded at run time.
 PLATFORM_CFLAGS = -Isrc/platform/include -isystem $(SDL3_PREFIX)/include

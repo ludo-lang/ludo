@@ -1979,6 +1979,15 @@ static void check_frames(void) {
          "  _ = $.audio.play({ waveform = $.audio.Waveform.sine, frequency = 1.0,\n"
          "    amplitude = -0.5, pan = 0.0 })\n",
          "", LUDO_FAULT_ASSERT},
+        {&ludo_stub_answers_quiet, 1, "", /* ch6 5.7.8.1 */
+         "  _ = $.audio.play({ waveform = $.audio.Waveform.sine, frequency = 1.0,\n"
+         "    amplitude = 0.0 / 0.0, pan = 0.0 })\n",
+         "", LUDO_FAULT_ASSERT},
+        {&ludo_stub_answers_quiet, 1, "",
+         "  v := $.audio.play({ waveform = $.audio.Waveform.sine, frequency = 1.0,\n"
+         "    amplitude = 1.0 / 0.0, pan = 0.0 })\n"
+         "  v.set({ amplitude = 0.0 / 0.0 })\n",
+         "play wave 0 1 Hz inf pan 0 adsr 0 0 1 0 pitch 0 0\n", LUDO_FAULT_ASSERT},
         {&ludo_stub_answers_quiet, 1, "",
          "  v := $.audio.play({ waveform = $.audio.Waveform.sine, frequency = 1.0,\n"
          "    amplitude = 0.5, pan = 0.0 })\n"

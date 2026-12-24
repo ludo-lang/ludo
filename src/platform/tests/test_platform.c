@@ -1,6 +1,6 @@
 /* The SDL3 host through its vtable (#172): frames are read back from the renderer,
-   input goes in as SDL events and a virtual gamepad, and storage survives a second
-   host. Needs an X server and a Vulkan driver.
+   input goes in as SDL events and a virtual gamepad, sound comes out of drivers that
+   need no card, and storage survives a second host. Needs an X server and a Vulkan driver.
 
    The argument is a directory the tests may fill. */
 #include "../platform.h"
@@ -921,6 +921,211 @@ static void gamepads_take_slots_and_reach_the_latch(void) {
     close_host(&f);
 }
 
+/* ---- Sound ----------------------------------------------------------------------- */
+
+/* The tests run on SDL's own dummy and disk drivers: no sound card, real clock. */
+
+/* When the device last took a chunk, told by SDL's device thread. */
+typedef struct device_log {
+    SDL_Mutex *lock;
+    Uint64 at;
+} device_log;
+
+static void SDLCALL log_chunk(void *context, const SDL_AudioSpec *spec, float *samples, int bytes) {
+    device_log *log = context;
+    (void)spec;
+    (void)samples;
+    (void)bytes;
+    SDL_LockMutex(log->lock);
+    log->at = SDL_GetTicksNS();
+    SDL_UnlockMutex(log->lock);
+}
+
+/* The frame being played, counted as the cursor counts: the dummy driver buffers
+   nothing, so that is the last chunk it took, as far in as the time since. */
+static double frame_heard(const platform_audio *a, device_log *log, double chunk) {
+    const double taken = (double)a->written - SDL_GetAudioStreamQueued(a->stream) / 8;
+    SDL_LockMutex(log->lock);
+    const double since = (double)(SDL_GetTicksNS() - log->at) * a->mixer.rate / SDL_NS_PER_SECOND;
+    SDL_UnlockMutex(log->lock);
+    return taken - chunk + SDL_min(since, chunk);
+}
+
+static int SDLCALL by_size(const void *a, const void *b) {
+    const double x = *(const double *)a;
+    const double y = *(const double *)b;
+    return (x > y) - (x < y);
+}
+
+static ludo_voice_desc tone(float amplitude) { /* reference.ludo's */
+    return (ludo_voice_desc){.waveform = LUDO_WAVEFORM_SQUARE,
+                             .frequency = 440.0f,
+                             .amplitude = amplitude,
+                             .amplitude_envelope = {.sustain = 1.0f}};
+}
+
+static uint64_t cursor(fixture *f) { return f->host.audio_cursor(f->host.context); }
+
+/* The cursor's error, and what it would be if the cursor were only what the device
+   has taken. The 95th percentile, because the runner may put either thread to sleep
+   between two reads. */
+static void the_cursor_follows_the_device(void) {
+    enum { SETTLING = 60, TURNS = 240, P95 = TURNS * 95 / 100 };
+    static double errors[TURNS];
+    static double raw[TURNS];
+    fixture f;
+    if (!open_host(&f, 160, 90)) {
+        return;
+    }
+    const platform_audio *a = &f.platform->audio;
+    SDL_AudioSpec spec;
+    int frames = 0;
+    LUDO_CHECK(SDL_GetAudioDeviceFormat(a->device, &spec, &frames));
+    LUDO_CHECK(f.constants.sample_rate == spec.freq);
+    device_log log = {.lock = SDL_CreateMutex()};
+    LUDO_CHECK(SDL_SetAudioPostmixCallback(a->device, log_chunk, &log));
+    uint64_t before = cursor(&f);
+    bool forward = true;
+    for (int i = -SETTLING; i < TURNS; i++) {
+        turn(&f);
+        SDL_DelayNS(SDL_NS_PER_SECOND / 60);
+        const uint64_t now = cursor(&f);
+        const double heard = frame_heard(a, &log, frames);
+        forward = forward && now >= before;
+        before = now;
+        if (i >= 0) {
+            errors[i] = fabs((double)now - heard);
+            raw[i] = fabs((double)a->written - SDL_GetAudioStreamQueued(a->stream) / 8 - heard);
+        }
+    }
+    SDL_qsort(errors, TURNS, sizeof errors[0], by_size);
+    SDL_qsort(raw, TURNS, sizeof raw[0], by_size);
+    const double ms = 1000.0 / spec.freq;
+    (void)printf("audio driver: %s, %d Hz, chunks of %d frames (%.1f ms)\n",
+                 SDL_GetCurrentAudioDriver(), spec.freq, frames, frames * ms);
+    (void)printf("cursor error: median %.1f ms, 95th percentile %.1f ms, largest %.1f ms\n",
+                 errors[TURNS / 2] * ms, errors[P95] * ms, errors[TURNS - 1] * ms);
+    (void)printf("frames taken alone: median %.1f ms, 95th percentile %.1f ms\n",
+                 raw[TURNS / 2] * ms, raw[P95] * ms);
+    LUDO_CHECK(forward);
+    LUDO_CHECK(errors[P95] < frames); /* the bound of ADR-0057 5 */
+    LUDO_CHECK(SDL_SetAudioPostmixCallback(a->device, NULL, NULL));
+    close_host(&f);
+    SDL_DestroyMutex(log.lock);
+}
+
+/* ch6 5.7.2: a late frame is silence, and the cursor goes through it. */
+static void the_cursor_goes_through_an_underrun(void) {
+    fixture f;
+    if (!open_host(&f, 160, 90)) {
+        return;
+    }
+    const int rate = f.constants.sample_rate;
+    for (int i = 0; i < 10; i++) {
+        turn(&f);
+        SDL_Delay(16);
+    }
+    uint64_t before = cursor(&f);
+    Uint64 since = SDL_GetTicksNS();
+    SDL_Delay(400); /* far more than is queued */
+    turn(&f);
+    SDL_Delay(5);
+    double moved = (double)(cursor(&f) - before);
+    double passed = (double)(SDL_GetTicksNS() - since) * rate / SDL_NS_PER_SECOND;
+    LUDO_CHECK(fabs(moved - passed) < rate / 20.0); /* 50 ms: two chunks and a bit */
+    close_host(&f);
+}
+
+/* What the device was given, as SDL's disk driver writes it. */
+static void a_tone_reaches_the_device_and_stops(void) {
+    char path[512];
+    fixture f;
+    (void)snprintf(path, sizeof path, "%s/sound.raw", files);
+    LUDO_CHECK(SDL_setenv_unsafe("SDL_AUDIO_DRIVER", "disk", 1) == 0);
+    LUDO_CHECK(SDL_setenv_unsafe("SDL_AUDIO_DISK_OUTPUT_FILE", path, 1) == 0);
+    /* A quarter of the speed, so that a slow CI runner still keeps ahead of it. */
+    LUDO_CHECK(SDL_setenv_unsafe("SDL_AUDIO_DISK_TIMESCALE", "4", 1) == 0);
+    bool opened = open_host(&f, 160, 90);
+    SDL_AudioSpec spec = {0};
+    if (opened) {
+        LUDO_CHECK(SDL_strcmp(SDL_GetCurrentAudioDriver(), "disk") == 0);
+        LUDO_CHECK(SDL_GetAudioDeviceFormat(f.platform->audio.device, &spec, NULL));
+        turn(&f);
+        const ludo_voice_desc desc = tone(0.5f);
+        ludo_voice_id voice = f.host.play(f.host.context, &desc);
+        LUDO_CHECK(voice != LUDO_HANDLE_NONE);
+        const uint64_t from = f.platform->audio.written;
+        while (f.platform->audio.written < from + (uint64_t)spec.freq / 5) {
+            turn(&f);
+            SDL_Delay(5);
+        }
+        f.host.stop(f.host.context, voice);
+        const uint64_t until = f.platform->audio.written + (uint64_t)spec.freq / 10;
+        while (cursor(&f) < until) {
+            turn(&f);
+            SDL_Delay(5);
+        }
+        close_host(&f);
+    }
+    (void)SDL_unsetenv_unsafe("SDL_AUDIO_DISK_TIMESCALE");
+    (void)SDL_unsetenv_unsafe("SDL_AUDIO_DISK_OUTPUT_FILE");
+    LUDO_CHECK(SDL_setenv_unsafe("SDL_AUDIO_DRIVER", "dummy", 1) == 0);
+    if (!opened) {
+        return;
+    }
+
+    const SDL_AudioSpec left_only = {SDL_AUDIO_F32, 2, spec.freq};
+    size_t size = 0;
+    int length = 0;
+    float *samples = NULL;
+    Uint8 *bytes = SDL_LoadFile(path, &size);
+    LUDO_CHECK(bytes != NULL && SDL_ConvertAudioSamples(&spec, bytes, (int)size, &left_only,
+                                                        (Uint8 **)&samples, &length));
+    const int frames = length / 8;
+    int first = 0;
+    while (first < frames && samples[2 * first] == 0.0f) {
+        first++;
+    }
+    int last = frames - 1;
+    while (last > first && samples[2 * last] == 0.0f) {
+        last--;
+    }
+    /* A fifth of a second or a little more, 440 Hz, at 0.5 through the centre's gain,
+       and it was over before the file was. */
+    int edges = 0;
+    for (int i = first + 1; i <= last; i++) {
+        edges += samples[2 * i - 2] > 0.0f && samples[2 * i] < 0.0f;
+    }
+    const double seconds = (double)(last - first) / spec.freq;
+    LUDO_CHECK(first < frames && last < frames - 1);
+    LUDO_CHECK(seconds > 0.2 && seconds < 0.35);
+    LUDO_CHECK(fabs(edges - 440.0 * seconds) < 2.0);
+    LUDO_CHECK(first < frames && fabsf(samples[2 * first] - 0.35355339f) < 0.001f);
+    LUDO_CHECK(first < frames && samples[2 * first] == samples[2 * first + 1]);
+    SDL_free(samples);
+    SDL_free(bytes);
+}
+
+static void without_a_device_the_program_runs_silent(void) {
+    fixture f;
+    char log[512];
+    LUDO_CHECK(SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "none", SDL_HINT_OVERRIDE));
+    if (open_host(&f, 160, 90)) {
+        (void)written_to(f.log, log, sizeof log);
+        LUDO_CHECK(strstr(log, "no audio device") != NULL);
+        LUDO_CHECK(strchr(log, '\n') == log + strlen(log) - 1);
+        LUDO_CHECK(ludo_constants_check(&f.constants) == LUDO_HOST_OK);
+        const ludo_voice_desc desc = tone(0.4f);
+        LUDO_CHECK(f.host.play(f.host.context, &desc) != LUDO_HANDLE_NONE);
+        uint64_t before = cursor(&f);
+        turn(&f);
+        SDL_Delay(50);
+        LUDO_CHECK(cursor(&f) > before);
+        close_host(&f);
+    }
+    (void)SDL_ResetHint(SDL_HINT_AUDIO_DRIVER);
+}
+
 /* ---- Storage and output ---------------------------------------------------------- */
 
 static bool holds(const fixture *f, ludo_storage_id slot, const uint8_t *want, size_t length) {
@@ -1037,6 +1242,9 @@ int main(int argc, char **argv) {
         return 2;
     }
     files = argv[1];
+    if (SDL_setenv_unsafe("SDL_AUDIO_DRIVER", "dummy", 1) != 0) {
+        return 2;
+    }
     the_window_is_real_and_gpu_draws_it();
     a_failed_open_leaves_nothing_open();
     without_gpu_another_renderer_is_named_and_draws();
@@ -1052,6 +1260,10 @@ int main(int argc, char **argv) {
     the_first_unsupported_request_is_remembered();
     keys_reach_the_latch();
     gamepads_take_slots_and_reach_the_latch();
+    the_cursor_follows_the_device();
+    the_cursor_goes_through_an_underrun();
+    a_tone_reaches_the_device_and_stops();
+    without_a_device_the_program_runs_silent();
     a_storage_slot_survives_a_restart();
     a_write_the_disk_refuses_is_reported_and_not_returned();
     print_writes_one_line();
