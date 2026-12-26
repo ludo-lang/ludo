@@ -1,0 +1,259 @@
+-- The `random` project library, called as a game calls it. test_interp.c puts this file
+-- beside a copy of libs/random and runs it, so an assert that fails fails `make check`.
+--
+-- The seeds are fixed, so nothing here can fail by luck. Each number a seed is said to
+-- give is from a separate xorshift32, written in Python. The library promises those
+-- numbers to games: if one of them has to change here, a game's levels change too.
+
+use "random"
+
+const TURNS:    u32 = 1000
+const SHUFFLES: u32 = 20
+const CARDS:    u32 = 52
+
+type Foe = enum
+  crab
+  squid
+end
+
+type Card = struct
+  suit:  u32
+  value: u32
+end
+
+-- ---------------------------------------------------------------------------
+-- What a seed gives
+-- ---------------------------------------------------------------------------
+
+fn rolls_from(seed: u32, first: i32, second: i32, third: i32)
+  g: !random.Generator = random.seeded(seed)
+  $.assert(g!.roll(1, 1000000) == first, "seeded, the first roll")
+  $.assert(g!.roll(1, 1000000) == second, "seeded, the second roll")
+  $.assert(g!.roll(1, 1000000) == third, "seeded, the third roll")
+end
+
+rolls_from(0, 858952, 896250, 348782)
+rolls_from(1, 365030, 98933, 92300)
+rolls_from(2, 754475, 496956, 348619)
+rolls_from(3, 47056, 800656, 810754)
+rolls_from(7, 130544, 924427, 138942)
+
+fn the_default_rolls()
+  g: !random.Generator = {}
+  $.assert(g!.roll(1, 1000000) == 471716, "the default generator, the first roll")
+  $.assert(g!.roll(1, 1000000) == 366907, "the default generator, the second roll")
+end
+the_default_rolls()
+
+fn seed_7_rolls_a_die()
+  g: !random.Generator = random.seeded(7)
+  expected: [8]i32 = { 6, 3, 6, 1, 1, 1, 2, 4 }
+  for e in expected do
+    $.assert(g!.roll(1, 6) == e, "roll, from seed 7")
+  end
+end
+seed_7_rolls_a_die()
+
+fn seed_7_rolls_as_wide_as_it_can()
+  g: !random.Generator = random.seeded(7)
+  expected: [4]i32 = { -568353105, -1802559222, 1701655293, -1520115740 }
+  for e in expected do
+    $.assert(g!.roll(-2147483648, 2147483647) == e, "the widest roll, from seed 7")
+  end
+end
+seed_7_rolls_as_wide_as_it_can()
+
+fn seed_7_is_between()
+  g: !random.Generator = random.seeded(7)
+  expected: [4]f32 = { 3.1030097, 2.24092698, 4.68859243, 2.4382112 }
+  for e in expected do
+    $.assert(g!.between(2.0, 5.0) == e, "between, from seed 7")
+  end
+end
+seed_7_is_between()
+
+fn seed_7_takes_chances()
+  g: !random.Generator = random.seeded(7)
+  expected: [8]bool = { true, true, false, true, true, false, true, false }
+  for e in expected do
+    $.assert(g!.chance(0.5) == e, "chance, from seed 7")
+  end
+end
+seed_7_takes_chances()
+
+fn seed_7_picks()
+  g: !random.Generator = random.seeded(7)
+  items:    [5]i32 = { 10, 20, 30, 40, 50 }
+  expected: [6]i32 = { 40, 20, 20, 40, 10, 10 }
+  for e in expected do
+    $.assert(g!.pick(items) == e, "pick, from seed 7")
+  end
+end
+seed_7_picks()
+
+fn seed_7_shuffles()
+  g: !random.Generator = random.seeded(7)
+  deck:     ![8]i32 = { 1, 2, 3, 4, 5, 6, 7, 8 }
+  expected: [8]i32 = { 8, 2, 1, 7, 5, 6, 3, 4 }
+  g!.shuffle(deck!)
+  for i in 0..<deck.len do
+    $.assert(deck[i] == expected[i], "shuffle, from seed 7")
+  end
+  -- How many numbers a shuffle takes is part of what a seed gives.
+  $.assert(g!.roll(1, 1000000) == 329326, "the roll after a shuffle")
+end
+seed_7_shuffles()
+
+fn seed_7_weighs()
+  g: !random.Generator = random.seeded(7)
+  weights:  [4]f32 = { 6.0, 0.0, 3.0, 1.0 }
+  expected: [10]usize = { 0, 0, 2, 0, 0, 0, 0, 2, 2, 2 }
+  for e in expected do
+    $.assert(g!.weighted(weights) == e, "weighted, from seed 7")
+  end
+end
+seed_7_weighs()
+
+fn seed_7_is_stirred()
+  g: !random.Generator = random.seeded(7)
+  g!.stir(90)
+  $.assert(g!.roll(1, 1000000) == 630733, "stir, the first roll")
+  $.assert(g!.roll(1, 1000000) == 20745, "stir, the second roll")
+end
+seed_7_is_stirred()
+
+-- ---------------------------------------------------------------------------
+-- Ranges, rates and extremes
+-- ---------------------------------------------------------------------------
+
+fn calls_keep_their_ranges()
+  g: !random.Generator = random.seeded(1)
+  lowest:  bool = false
+  highest: bool = false
+  for turn in 0..<TURNS do
+    r := g!.roll(-3, 3)
+    $.assert(r >= -3 and r <= 3, "roll, in its range")
+    lowest = true if r == -3
+    highest = true if r == 3
+    b := g!.between(-2.0, 5.0)
+    $.assert(b >= -2.0 and b <= 5.0, "between, in its range")
+    $.assert(not g!.chance(0.0), "chance of 0")
+    $.assert(g!.chance(1.0), "chance of 1")
+  end
+  $.assert(lowest and highest, "roll reaches both its ends")
+  $.assert(g!.roll(4, 4) == 4, "roll, of one number")
+  $.assert(g!.between(0.5, 0.5) == 0.5, "between, of one number")
+end
+calls_keep_their_ranges()
+
+fn choices_keep_their_shares()
+  g: !random.Generator = random.seeded(1)
+  foes:    [2]Foe = { Foe.crab, Foe.squid }
+  weights: [4]f32 = { 0.0, 6.0, 0.0, 3.0 }
+  hits:   i32 = 0
+  crabs:  i32 = 0
+  common: i32 = 0
+  for turn in 0..<TURNS do
+    hits += 1 if g!.chance(0.25)
+    crabs += 1 if g!.pick(foes) == Foe.crab
+    w := g!.weighted(weights)
+    $.assert(w == 1 or w == 3, "weighted, never an index of weight 0")
+    common += 1 if w == 1
+  end
+  $.assert(hits > 200 and hits < 300, "chance, about its share")
+  $.assert(crabs > 430 and crabs < 570, "pick, about its share")
+  $.assert(common > 600 and common < 730, "weighted, about its share")
+end
+choices_keep_their_shares()
+
+-- Found by a search: the first number from seed 10684768 makes the lowest fraction there
+-- is, 0, and the first from seed 3274874 makes the highest.
+fn the_lowest_number_is_no_chance()
+  g: !random.Generator = random.seeded(10684768)
+  $.assert(not g!.chance(0.0), "chance of 0, at its lowest")
+  weights: [2]f32 = { 0.0, 1.0 }
+  g! = random.seeded(10684768)
+  $.assert(g!.weighted(weights) == 1, "weighted, at its lowest")
+end
+the_lowest_number_is_no_chance()
+
+fn the_highest_number_stays_in_range()
+  g: !random.Generator = random.seeded(3274874)
+  $.assert(g!.between(-3.0, 5.0) <= 5.0, "between, at its highest")
+  g! = random.seeded(3274874)
+  $.assert(g!.chance(1.0), "chance of 1, at its highest")
+  -- Taken one from the next, these weights round to less than their sum.
+  weights: [7]f32 = { 4.8, 6.3, 9.4, 0.4, 6.1, 0.6, 0.0 }
+  g! = random.seeded(3274874)
+  $.assert(g!.weighted(weights) == 5, "weighted, at its highest")
+end
+the_highest_number_stays_in_range()
+
+-- ---------------------------------------------------------------------------
+-- Lists of a game's own
+-- ---------------------------------------------------------------------------
+
+fn picks_a_struct()
+  g: !random.Generator = random.seeded(1)
+  only: [1]Card = { { suit = 2, value = 11 } }
+  card := g!.pick(only)
+  $.assert(card.suit == 2 and card.value == 11, "pick, a struct")
+end
+picks_a_struct()
+
+persist deck: !List[Card] = List.from(heap, {})
+
+fn shuffles_a_deck(cards: !List[Card])
+  g: !random.Generator = random.seeded(1)
+  for value in 0..<CARDS do
+    _ = cards!.push({ suit = value / 13, value = value })
+  end
+  for turn in 0..<SHUFFLES do
+    g!.shuffle(cards!)
+    seen: ![52]bool = { [_] = false }
+    for c in cards do
+      $.assert(c.suit == c.value / 13, "shuffle, keeps an item whole")
+      $.assert(not seen[c.value as usize], "shuffle, no item twice")
+      seen![c.value as usize] = true
+    end
+    $.assert(cards.len == 52, "shuffle, every item")
+  end
+end
+shuffles_a_deck(deck!)
+
+fn shuffles_next_to_nothing()
+  g: !random.Generator = random.seeded(1)
+  one: ![1]i32 = { 9 }
+  g!.shuffle(one!)
+  $.assert(one[0] == 9, "shuffle, one item")
+  none_left: ![0]i32 = {}
+  g!.shuffle(none_left!)
+end
+shuffles_next_to_nothing()
+
+-- ---------------------------------------------------------------------------
+-- More than one generator
+-- ---------------------------------------------------------------------------
+
+fn a_copy_looks_ahead()
+  g: !random.Generator = random.seeded(1)
+  _ = g!.roll(1, 6)
+  ahead: !random.Generator = g
+  first  := ahead!.roll(1, 1000000)
+  second := ahead!.roll(1, 1000000)
+  $.assert(g!.roll(1, 1000000) == first, "a copy, the next roll")
+  $.assert(g!.roll(1, 1000000) == second, "a copy, the roll after")
+end
+a_copy_looks_ahead()
+
+fn a_stirred_one_goes_its_own_way()
+  g: !random.Generator = random.seeded(1)
+  h: !random.Generator = random.seeded(1)
+  h!.stir(90)
+  alike: i32 = 0
+  for turn in 0..<TURNS do
+    alike += 1 if g!.roll(1, 1000) == h!.roll(1, 1000)
+  end
+  $.assert(alike < 20, "a stirred generator")
+end
+a_stirred_one_goes_its_own_way()

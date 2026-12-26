@@ -109,8 +109,8 @@ is implemented in `src/` like every other normative surface.
   makes it the first real consumer of that mechanism, and a directory in this tree
   is a perfectly good test of it. It is normative (spec ch6), so no
   mandate-status argument pulls it out either.
-- **The project libraries** — `libs/<name>/`, one folder for each, starting with
-  `math`. They are optional, and a game copies the folder it wants into its own
+- **The project libraries** — `libs/<name>/`, one folder for each: `math` and
+  `random`. They are optional, and a game copies the folder it wants into its own
   `libs/` ([ADR-0066](adr/0066-a-project-library-is-optional-and-a-game-copies-it.md)).
   They get repositories of their own when there is an installer
   ([#211](https://github.com/ludo-lang/ludo/issues/211)) or contributors from
