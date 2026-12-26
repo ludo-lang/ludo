@@ -1,0 +1,6 @@
+-- rejects: ch4 §12.2.2
+-- An array lent as a view is a view, as a slice is.
+-- expect: bootstrap:check-not-constant 6:21-6:25 VIEW
+
+const ROOM: [2]i32 = { 1, 2 }
+const VIEW: []i32 = ROOM

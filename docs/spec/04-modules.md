@@ -495,7 +495,8 @@ const NOTES: [4]f32 = { 73.4, 65.4, 58.3, 55.0 }
 **12.2.2 Reading an element or a field of a constant is const-evaluable**, at any
 depth, and so is a constant array's `len`: `LEVELS[1].lives`, `[SIZES[0]]u8`. The
 index MUST be const-evaluable, and one past the end is a compile error under
-§12.9. A slice is a view, and is not const-evaluable. (ADR-0065 §2.)
+§12.9. A view is not const-evaluable, whether it is a slice or a whole array lent
+as one. (ADR-0065 §2.)
 
 **12.3** With no calls there is no recursion, so **non-termination is impossible
 by construction**. An implementation MUST NOT require a step limit, a fuel
@@ -504,7 +505,9 @@ criterion 5, discharged by shape.)
 
 **12.3.1 A constant MUST NOT depend on itself**, directly or through the
 initialisers of other constants, the defaults they take (§12.2.1), or the array
-lengths in its type and in the types that one holds by value. A cycle is a **compile error naming the
+lengths in its type and in the types that one holds by value. **A zero-length
+array counts**: it holds no element, and its type is still built from its
+element's. A cycle is a **compile error naming the
 constants on it**. §12.2 admits *other constants* as operands, and no call is
 needed to write `const A: i32 = B` beside `const B: i32 = A`, so §12.3's
 argument from the absence of calls holds only with this rule beside it.

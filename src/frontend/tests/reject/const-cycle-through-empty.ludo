@@ -1,0 +1,13 @@
+-- rejects: ch4 §12.3.1
+-- An array of no elements is still built from its element's type. Both cycles are named.
+-- expect: bootstrap:check-constant-cycle 9:22-9:24 NONE
+-- expect: bootstrap:check-constant-cycle 13:22-13:24 LESS
+
+type Row = struct
+  cells: [NONE.len]u8
+end
+const NONE: [0]Row = {}
+type Col = struct
+  cells: [LESS.len]u8
+end
+const LESS: [0]Col = {}

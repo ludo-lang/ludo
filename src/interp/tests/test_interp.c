@@ -1525,9 +1525,6 @@ static ludo_interp_status start(ludo_session **session, const test_file *program
                : LUDO_INTERP_UNCHECKED;
 }
 
-/* ch5 2.2, 2.4, 4.4: top level runs once and in source order, each persist's
-   initialiser at its own place in it, and what a persist holds is still there
-   on the next frame. */
 /* ch4 12.2.1 (#197): what an array or struct constant holds, read each way there
    is, from its own module and from another, and unchanged by writes to copies. */
 static void check_built_constants(void) {
@@ -1584,6 +1581,9 @@ static void check_built_constants(void) {
     ludo_session_destroy(session);
 }
 
+/* ch5 2.2, 2.4, 4.4: top level runs once and in source order, each persist's
+   initialiser at its own place in it, and what a persist holds is still there
+   on the next frame. */
 static void check_top_level_run(void) {
     static const test_file program[] = {
         {"main.ludo",

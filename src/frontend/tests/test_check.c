@@ -2053,6 +2053,18 @@ static const band3_case built_cases[] = {
     {"", "const F: [4]usize = { 1, [_] = 7 }\nconst G: [F[3]]i32 = { [_] = 0 }\n"
          "fn f() -> [7]i32\n  G\nend\n"},
     {"bootstrap:check-constant-bounds", "const A: [1]i32 = { 1 }\nconst B: i32 = A[1]\n"},
+    /* a distinct number folds as its base does */
+    {"", "type M = distinct usize\nconst N: usize = 3\nconst X: M = N as M\n"
+         "fn f(a: [X as usize]u8) -> [3]u8\n  a\nend\n"},
+    {"bootstrap:check-mismatch",
+     "type M = distinct usize\nconst N: usize = 3\nconst X: M = N as M\n"
+     "fn f(a: [X as usize]u8) -> [4]u8\n  a\nend\n"},
+    /* no view, and no `or` on an optional; `or` on a bool is as it was */
+    {"bootstrap:check-not-constant", "const A: [1][2]i32 = { { 1, 2 } }\nconst B: ?[]i32 = A[0]\n"},
+    {"bootstrap:check-not-constant", "const A: [1]?usize = { 7 }\nconst B: [1]i32 = { 1 }\n"
+                                     "const C: i32 = B[A[0] or 9]\n"},
+    {"bootstrap:check-not-constant", "const A: [1]?usize = { 7 }\nfn f(x: [A[0] or 0]u8)\nend\n"},
+    {"", "const T: bool = true\nconst B: bool = T or false\n"},
     /* a constant that failed says so once */
     {"bootstrap:check-constant-division", "const A: [1]usize = { 1 / 0 }\n"
                                           "fn f(xs: [A[0]]u8)\nend\n"},
