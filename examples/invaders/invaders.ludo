@@ -197,6 +197,29 @@ fn move_saucer(g: !Game, seed: !u64)
   end
 end
 
+-- Where the saucer is heard, from -1.0 on the left to 1.0 on the right. It falls
+-- silent while nothing moves.
+fn saucer_pan(g: Game) -> ?f32
+  match g.phase do
+    playing then
+      match g.saucer do
+        some(s) then
+          half := $.graphics.canvas_size.x * 0.5
+          pan: f32 = (s.x - half) / half
+          pan = -1.0 if pan < -1.0
+          pan = 1.0 if pan > 1.0
+          return pan
+        end
+        none then
+        end
+      end
+    end
+    _ then
+    end
+  end
+  none
+end
+
 fn drop_bomb(g: !Game, bombs: !List[$.vec2], seed: !u64)
   if g.bomb_wait > 0 then
     g!.bomb_wait -= 1
@@ -437,6 +460,7 @@ persist game: !Game = new_game(Phase.title)
 persist bombs:  !List[$.vec2] = List.from(heap, {})
 persist bursts: !List[Burst] = List.from(heap, {})
 persist sounds: !List[sound.Chirp] = List.from(heap, {})
+persist hum:    !?$.audio.Voice = none
 
 frame(screen: !Target, scratch: !Scratch)
   tick! += 1
@@ -469,6 +493,7 @@ frame(screen: !Target, scratch: !Scratch)
   best! = game.score if game.score > best
   age(bursts!)
   sound.update(sounds!)
+  sound.hover(hum!, saucer_pan(game), tick)
 
   screen!.fill_rect({
     position = $.vec2(0.0, 0.0),

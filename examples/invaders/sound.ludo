@@ -67,3 +67,38 @@ pub fn step(sounds: !List[Chirp], n: u32)
   notes: [4]f32 = { 73.4, 65.4, 58.3, 55.0 }
   chirp(sounds!, $.audio.Waveform.square, notes[(n % 4) as usize], 0.0, 0.3, 7.0)
 end
+
+-- The saucer's warble, a single voice for as long as there is a `pan` to play it
+-- at. The pitch climbs and falls again every 16 frames.
+pub fn hover(hum: !?$.audio.Voice, pan: ?f32, tick: u64)
+  match pan do
+    some(side) then
+      climb: u64 = tick % 16
+      climb = 16 - climb if climb > 8
+      frequency := 620.0 + climb as f32 * 35.0
+      match hum do
+        some(voice) then
+          $.audio.set(voice, { frequency = frequency, pan = side })
+        end
+        none then
+          hum! = $.audio.play({
+            waveform  = $.audio.Waveform.triangle,
+            frequency = frequency,
+            amplitude = 0.2,
+            pan       = side,
+          })
+        end
+      end
+    end
+    none then
+      match hum do
+        some(voice) then
+          $.audio.stop(voice)
+        end
+        none then
+        end
+      end
+      hum! = none
+    end
+  end
+end
