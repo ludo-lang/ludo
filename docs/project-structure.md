@@ -13,7 +13,8 @@ repo?* with a plain no.
 
 **[`ludo-lang/ludo`](https://github.com/ludo-lang/ludo) holds everything**:
 `docs/adr/`, `docs/spec/`, `docs/research/`, `GLOSSARY.md`, `docs/agents/`, the C
-bootstrap under `src/`, the games written in ludo under `examples/`, and one issue tracker.
+bootstrap under `src/`, the games written in ludo under `examples/`, the project libraries under
+`libs/`, and one issue tracker.
 [ADR-0046](adr/0046-the-repository-becomes-a-public-monorepo-in-the-ludo-lang-org.md)
 §3 settled this, and
 [#95](https://github.com/ludo-lang/ludo/issues/95) confirmed it against the four
@@ -108,6 +109,13 @@ is implemented in `src/` like every other normative surface.
   makes it the first real consumer of that mechanism, and a directory in this tree
   is a perfectly good test of it. It is normative (spec ch6), so no
   mandate-status argument pulls it out either.
+- **The project libraries** — `libs/<name>/`, one folder for each, starting with
+  `math`. They are optional, and a game copies the folder it wants into its own
+  `libs/` ([ADR-0066](adr/0066-a-project-library-is-optional-and-a-game-copies-it.md)).
+  They get repositories of their own when there is an installer
+  ([#211](https://github.com/ludo-lang/ludo/issues/211)) or contributors from
+  outside. `examples/invaders/libs/` holds copies, and `tools/check-play.py` fails
+  when one differs from its original.
 - **Conformance harness and corpus** — the spec owes the assertions (issue #19),
   the follow-on effort owes the harness and the corpus. It cannot be written
   before there is a compiler to run it against. Issue #49's completion test is a

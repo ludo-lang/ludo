@@ -18,6 +18,9 @@ status: accepted
 > **Amended by [ADR-0034](0034-the-byte-exact-blit-is-withdrawn-and-the-texel-rule-replaces-it.md):**
 > the Specifiability parenthetical citing a rotated sprite's texel-centre tie-break rule is
 > corrected — no such rule was ever written, and the boundary case is implementation-defined.
+>
+> **Amended by [ADR-0066](0066-a-project-library-is-optional-and-a-game-copies-it.md):** the `sin` in
+> the frame entry is a library's or the program's own — nothing under `$.` supplies one.
 
 > **Absorbed by [spec ch6 §10](../spec/06-stdlib.md):** the chapter is normative; this ADR
 > keeps the argument.

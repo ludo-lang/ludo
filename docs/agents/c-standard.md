@@ -109,7 +109,7 @@ checker (ADR-0051 §6).
 (UBSan over the suite, `-fno-sanitize-recover=all`, with the token dump), `make asan` (the same
 suite under the runner's own `cc`, because `zig cc` drops ASan silently), `make format-check`, `make standard`, `make cross` for the macOS and Windows compile-only checks, and
 `make platform-check` under Xvfb and on lavapipe, a Vulkan driver that needs no GPU, over the pinned SDL3 that `tools/build-sdl3.sh` builds and
-the job caches (#150). `make play-windows` cross-compiles `ludo.exe`, and a `windows-latest` job runs `tools/check-play.py` with it. They run only when `src/`, `docs/spec/reference/`, the `Makefile`,
+the job caches (#150). `make play-windows` cross-compiles `ludo.exe`, and a `windows-latest` job runs `tools/check-play.py` with it. They run only when `src/`, `docs/spec/reference/`, `examples/`, `libs/`, the `Makefile`,
 `.clang-format`, `tools/check-c-standard.py`, `tools/check-reject-corpus.py`,
 `tools/build-sdl3.sh`, `tools/check-asan.sh`, `tools/check-play.py` or `build.yml` changed. The filter is a `changes` job, not a trigger
 filter, so `build-ok` always reports and a docs-only PR is not left waiting on it.

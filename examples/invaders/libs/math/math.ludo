@@ -1,0 +1,115 @@
+-- Scalar math for a game: `use "math"`, then `math.clamp(x, 0.0, 1280.0)`.
+--
+-- To get it, copy this folder into the `libs` folder beside your game's own file. It is
+-- ordinary ludo with nothing to build, so it gives the same numbers everywhere.
+--
+-- Everything is `f32`. Angles are `$.Radians`; `from_degrees` makes one from degrees.
+-- NaN goes in and comes out, except that `min` and `max` promise nothing for it and a
+-- bound of `clamp` may not be one.
+
+library math
+
+pub const PI: f32 = 3.14159265
+
+const TURN:         f32 = 2.0 * PI
+const QUARTER_TURN: f32 = 0.5 * PI
+const SQRT_3:       f32 = 1.7320508
+-- The tangent of 15 degrees.
+const TAN_TWELFTH:  f32 = 0.26794919
+
+pub fn min(a: f32, b: f32) -> f32
+  return a if a < b
+  b
+end
+
+pub fn max(a: f32, b: f32) -> f32
+  return a if a > b
+  b
+end
+
+-- `value`, or the bound it is past. `low` above `high` is a bug, and stops the program.
+pub fn clamp(value: f32, low: f32, high: f32) -> f32
+  $.assert(low <= high, "math.clamp: low is above high")
+  min(max(value, low), high)
+end
+
+pub fn abs(value: f32) -> f32
+  return -value if value < 0.0
+  value
+end
+
+-- The square root. A value below zero is a bug, and stops the program.
+pub fn sqrt(value: f32) -> f32
+  $.assert(not (value < 0.0), "math.sqrt: the value is below zero")
+  -- Zero, infinity and NaN are their own roots, and the steps below cannot find them.
+  return value if value == 0.0 or value * 0.5 == value or value != value
+
+  -- Newton's method. From above the root each step is lower than the last, until there
+  -- is no closer f32, so it ends for every value.
+  guess: f32 = max(value, 1.0)
+  while true do
+    following := 0.5 * (guess + value / guess)
+    return guess if following >= guess
+    guess = following
+  end
+  guess
+end
+
+pub fn from_degrees(degrees: f32) -> $.Radians
+  (degrees * PI / 180.0) as $.Radians
+end
+
+-- Good to 0.000002 between -10 and 10 radians. The error grows slowly with the angle, to
+-- 0.0001 at 1000, so an angle that counts frames for hours should wrap at 2 * PI.
+pub fn sin(angle: $.Radians) -> f32
+  sine(angle as f32)
+end
+
+pub fn cos(angle: $.Radians) -> f32
+  sine(angle as f32 + QUARTER_TURN)
+end
+
+fn sine(angle: f32) -> f32
+  -- The same sine, for an angle within a quarter turn of zero.
+  x: f32 = angle % TURN
+  x = x - TURN if x > PI
+  x = x + TURN if x < -PI
+  x = PI - x if x > QUARTER_TURN
+  x = -PI - x if x < -QUARTER_TURN
+
+  -- The Taylor series, up to the 11th power of x.
+  s := x * x
+  x * (1.0 - s / 6.0 * (1.0 - s / 20.0 * (1.0 - s / 42.0 * (1.0 - s / 72.0 * (1.0 - s / 110.0)))))
+end
+
+-- The angle of the way from (0, 0) to (x, y), from -PI to PI. `y` comes first. To aim, give
+-- it the target's place less your own; from your own place, the angle is 0.
+pub fn atan2(y: f32, x: f32) -> $.Radians
+  up    := abs(y)
+  along := abs(x)
+  angle: f32 = 0.0
+  return angle as $.Radians if up == 0.0 and along == 0.0
+
+  -- The smaller side over the larger one, so that no slope is steep.
+  if up > along then
+    angle = QUARTER_TURN - arctangent(along / up)
+  else
+    angle = arctangent(up / along)
+  end
+  angle = PI - angle if x < 0.0
+  angle = -angle if y < 0.0
+  angle as $.Radians
+end
+
+-- For a slope from 0 to 1. One over the tangent of 15 degrees is measured from 30 degrees,
+-- which leaves the series a slope it is good at.
+fn arctangent(slope: f32) -> f32
+  return shallow_arctangent(slope) unless slope > TAN_TWELFTH
+  PI / 6.0 + shallow_arctangent((slope * SQRT_3 - 1.0) / (slope + SQRT_3))
+end
+
+-- The Taylor series, up to the 9th power of the slope.
+fn shallow_arctangent(slope: f32) -> f32
+  s := slope * slope
+  slope * (1.0 - s * (1.0 / 3.0 - s * (1.0 / 5.0 - s * (1.0 / 7.0 - s / 9.0))))
+end

@@ -31,7 +31,7 @@ jobs:
           QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
           PUSH_BEFORE: ${{ github.event.before }}
           # The committed token dump diffs against docs/spec/reference/ (#141).
-          PATHS: '^(src/|docs/spec/reference/|examples/)|^(Makefile|\.clang-format|tools/check-c-standard\.py|tools/check-reject-corpus\.py|tools/build-sdl3\.sh|tools/check-asan\.sh|tools/check-play\.py|\.github/workflows/build\.yml)$'
+          PATHS: '^(src/|docs/spec/reference/|examples/|libs/)|^(Makefile|\.clang-format|tools/check-c-standard\.py|tools/check-reject-corpus\.py|tools/build-sdl3\.sh|tools/check-asan\.sh|tools/check-play\.py|\.github/workflows/build\.yml)$'
         run: |
           case "$EVENT" in
             pull_request) base="$PR_BASE" ;;
