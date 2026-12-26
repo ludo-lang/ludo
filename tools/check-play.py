@@ -24,6 +24,7 @@ import time
 
 ROOT = Path(__file__).resolve().parent.parent
 REFERENCE = ROOT / "docs/spec/reference/reference.ludo"
+INVADERS = ROOT / "examples/invaders"
 WINDOWS = os.name == "nt"
 FRAME = "frame(screen: !Target, scratch: !Scratch)\n"
 
@@ -104,6 +105,21 @@ def the_reference_program_plays(r):
     files = r.files(REFERENCE)
     check(files is not None and (files / "save1.slot").is_file() and (files / "window").is_file(),
           "its save or its window was not kept")
+
+
+def the_invaders_play(r):
+    """The game itself, then a copy that skips the title, where nothing presses a button."""
+    result = r.run(INVADERS / "invaders.ludo", "--frames", "60")
+    check(result.returncode == 0 and result.stderr == "", "the invaders' title stopped",
+          result.stderr)
+    shutil.copytree(INVADERS, r.directory / "invaders")
+    source = (INVADERS / "invaders.ludo").read_text(encoding="utf-8")
+    title = "persist game: !Game = new_game(Phase.title)"
+    check(source.count(title) == 1, "the invaders no longer start at a title")
+    path = r.program("invaders/invaders", source.replace(title, title.replace("title", "playing")))
+    result = r.run(path, "--frames", "300")
+    check(result.returncode == 0 and result.stderr == "", "the invaders' game stopped",
+          result.stderr)
 
 
 def a_program_with_no_frame_needs_no_display(r):
@@ -221,6 +237,7 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         r = Runner(sys.argv[1], directory)
         the_reference_program_plays(r)
+        the_invaders_play(r)
         a_program_with_no_frame_needs_no_display(r)
         a_fault_is_reported_and_keeps_the_save(r)
         a_missing_asset_says_where_it_looked(r)

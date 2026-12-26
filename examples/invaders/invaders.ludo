@@ -1,0 +1,501 @@
+-- Invaders: hold a line against a swarm that speeds up as you shoot it.
+--
+-- Play it with `make play && build/play/ludo examples/invaders/invaders.ludo`.
+-- The arrow keys, A and D, or a stick move the cannon. Z or a pad's south button
+-- shoots, and starts a game.
+--
+-- This file is the rules and the drawing. What each part of the game knows about
+-- itself is in the module of its name.
+
+use "./boxes.ludo"
+use "./shields.ludo"
+use "./sound.ludo"
+use "./swarm.ludo"
+
+const CANNON_Y:     f32 = 650.0
+const CANNON_SPEED: f32 = 6.0
+const CANNON_EDGE:  f32 = 48.0
+const GROUND_Y:     f32 = 682.0
+const SHOT_SPEED:   f32 = 14.0
+const BOMB_SPEED:   f32 = 5.0
+const MAX_BOMBS:    usize = 4
+const SAUCER_Y:     f32 = 84.0
+const SAUCER_SPEED: f32 = 3.0
+const SAUCER_EVERY: u32 = 1200
+const FIRST_LIVES:  u32 = 3
+const DYING_FRAMES: u32 = 90
+const BURST_FRAMES: u32 = 14
+
+extern image squid_a   = "art/squid_a.png"
+extern image squid_b   = "art/squid_b.png"
+extern image crab_a    = "art/crab_a.png"
+extern image crab_b    = "art/crab_b.png"
+extern image octopus_a = "art/octopus_a.png"
+extern image octopus_b = "art/octopus_b.png"
+extern image saucer    = "art/saucer.png"
+extern image cannon    = "art/cannon.png"
+extern image burst     = "art/burst.png"
+
+type Phase = enum
+  title
+  playing
+  dying(u32)
+  over
+end
+
+type Saucer = struct
+  x:     f32
+  speed: f32
+end
+
+type Burst = struct
+  at:    $.vec2
+  paint: $.Color
+  left:  u32 = BURST_FRAMES
+end
+
+-- Everything a new game starts over. The lists and the best score are not in it:
+-- they outlive a game.
+type Game = struct
+  phase:       Phase = Phase.title
+  swarm:       swarm.Swarm
+  shields:     shields.Shields
+  cannon_x:    f32 = 640.0
+  shot:        ?$.vec2 = none
+  saucer:      ?Saucer = none
+  saucer_wait: u32 = SAUCER_EVERY
+  bomb_wait:   u32 = 90
+  lives:       u32 = FIRST_LIVES
+  wave:        u32 = 0
+  score:       u32 = 0
+end
+
+fn new_game(phase: Phase) -> Game
+  { phase = phase, swarm = swarm.for_wave(0), shields = shields.build() }
+end
+
+-- A Lehmer generator. The product of a 31-bit state and its factor fits a `u64`,
+-- so no step overflows, and a state that starts above zero never reaches it.
+fn random(seed: !u64, below: u64) -> u64
+  seed! = seed * 48271 % 2147483647
+  seed % below
+end
+
+fn cannon_box(g: Game) -> boxes.Box
+  boxes.sized($.vec2(g.cannon_x, CANNON_Y), $.vec2(52.0, 32.0))
+end
+
+fn saucer_box(s: Saucer) -> boxes.Box
+  boxes.sized($.vec2(s.x, SAUCER_Y), $.vec2(64.0, 28.0))
+end
+
+fn bolt_box(at: $.vec2) -> boxes.Box
+  boxes.sized(at, $.vec2(4.0, 20.0))
+end
+
+-- What a shot or a bomb takes out of a shield is wider than what it touches.
+fn blast_box(at: $.vec2) -> boxes.Box
+  boxes.sized(at, $.vec2(20.0, 24.0))
+end
+
+fn kind_paint(k: swarm.Kind) -> $.Color
+  match k do
+    squid then
+      return $.rgb8(255, 120, 200)
+    end
+    crab then
+      return $.rgb8(110, 220, 255)
+    end
+    octopus then
+      return $.rgb8(150, 255, 130)
+    end
+  end
+end
+
+fn add_burst(bursts: !List[Burst], at: $.vec2, paint: $.Color)
+  _ = bursts!.push({ at = at, paint = paint })
+end
+
+fn steer(g: !Game)
+  x: f32 = g.cannon_x + $.input.direction().x * CANNON_SPEED
+  right := $.graphics.canvas_size.x - CANNON_EDGE
+  x = CANNON_EDGE if x < CANNON_EDGE
+  x = right if x > right
+  g!.cannon_x = x
+end
+
+fn shoot(g: !Game, sounds: !List[sound.Chirp])
+  return unless $.input.button_pressed($.input.Button.one)
+  match g.shot do
+    none then
+      g!.shot = $.vec2(g.cannon_x, CANNON_Y - 24.0)
+      sound.shoot(sounds!)
+    end
+    some(_) then
+    end
+  end
+end
+
+-- Where the shot is a frame later: nowhere, if it hit something or left.
+fn fly(g: !Game, from: $.vec2, bursts: !List[Burst], sounds: !List[sound.Chirp],
+       seed: !u64) -> ?$.vec2
+  at := from - $.vec2(0.0, SHOT_SPEED)
+  return none if at.y < 0.0
+
+  if shields.carve(g!.shields, bolt_box(at)) then
+    _ = shields.carve(g!.shields, blast_box(at))
+    return none
+  end
+
+  match swarm.struck_by(g.swarm, bolt_box(at)) do
+    some(i) then
+      kind := swarm.kind_at(i)
+      add_burst(bursts!, swarm.position(g.swarm, i), kind_paint(kind))
+      swarm.kill(g!.swarm, i)
+      g!.score += swarm.points_for(kind)
+      sound.pop(sounds!)
+      return none
+    end
+    none then
+    end
+  end
+
+  match g.saucer do
+    some(s) then
+      if boxes.touch(saucer_box(s), bolt_box(at)) then
+        add_burst(bursts!, $.vec2(s.x, SAUCER_Y), $.rgb8(255, 80, 80))
+        g!.saucer = none
+        g!.score += (random(seed!, 3) as u32 + 1) * 50
+        sound.bonus(sounds!)
+        return none
+      end
+    end
+    none then
+    end
+  end
+  at
+end
+
+fn move_saucer(g: !Game, seed: !u64)
+  match g.saucer do
+    some(s) then
+      x := s.x + s.speed
+      g!.saucer = { x = x, speed = s.speed }
+      g!.saucer = none if x < -40.0 or x > $.graphics.canvas_size.x + 40.0
+    end
+    none then
+      g!.saucer_wait -= 1
+      if g.saucer_wait == 0 then
+        g!.saucer_wait = SAUCER_EVERY
+        if random(seed!, 2) == 0 then
+          g!.saucer = { x = -40.0, speed = SAUCER_SPEED }
+        else
+          g!.saucer = { x = $.graphics.canvas_size.x + 40.0, speed = -SAUCER_SPEED }
+        end
+      end
+    end
+  end
+end
+
+fn drop_bomb(g: !Game, bombs: !List[$.vec2], seed: !u64)
+  if g.bomb_wait > 0 then
+    g!.bomb_wait -= 1
+    return
+  end
+  return if bombs.len >= MAX_BOMBS
+  match swarm.lowest_in_column(g.swarm, random(seed!, 11) as usize) do
+    some(i) then
+      _ = bombs!.push(swarm.position(g.swarm, i) + $.vec2(0.0, 26.0))
+      g!.bomb_wait = random(seed!, 50) as u32 + 15
+    end
+    none then
+    end
+  end
+end
+
+-- One frame of every bomb, and whether one of them reached the cannon.
+fn move_bombs(g: !Game, bombs: !List[$.vec2]) -> bool
+  hit: bool = false
+  for i in bombs.len>..0 do
+    at := bombs[i] + $.vec2(0.0, BOMB_SPEED)
+    bombs![i] = at
+    if boxes.touch(bolt_box(at), cannon_box(g)) then
+      hit = true
+      _ = bombs!.swap_remove(i)
+    elseif shields.carve(g!.shields, bolt_box(at)) then
+      _ = shields.carve(g!.shields, blast_box(at))
+      _ = bombs!.swap_remove(i)
+    elseif at.y > GROUND_Y - 10.0 then
+      _ = bombs!.swap_remove(i)
+    end
+  end
+  hit
+end
+
+-- The swarm wears a shield away by walking through it.
+fn trample(g: !Game)
+  for i in 0..<g.swarm.alive.len do
+    _ = shields.carve(g!.shields, swarm.box_of(g.swarm, i)) if g.swarm.alive[i]
+  end
+end
+
+fn next_wave(g: !Game)
+  g!.wave += 1
+  g!.swarm = swarm.for_wave(g.wave)
+  g!.shields = shields.build()
+  g!.shot = none
+end
+
+fn play(g: !Game, bombs: !List[$.vec2], bursts: !List[Burst], sounds: !List[sound.Chirp],
+        seed: !u64)
+  steer(g!)
+  shoot(g!, sounds!)
+  match g.shot do
+    some(at) then
+      g!.shot = fly(g!, at, bursts!, sounds!, seed!)
+    end
+    none then
+    end
+  end
+
+  if swarm.march(g!.swarm) then
+    sound.step(sounds!, g.swarm.steps)
+    trample(g!)
+  end
+  move_saucer(g!, seed!)
+  drop_bomb(g!, bombs!, seed!)
+
+  if move_bombs(g!, bombs!) then
+    g!.lives -= 1
+    g!.phase = Phase.dying(DYING_FRAMES)
+    add_burst(bursts!, $.vec2(g.cannon_x, CANNON_Y), $.rgb8(255, 200, 80))
+    sound.crash(sounds!)
+  end
+  if swarm.feet(g.swarm) > CANNON_Y - 16.0 then
+    g!.lives = 0
+    g!.phase = Phase.dying(DYING_FRAMES)
+    sound.crash(sounds!)
+  end
+  if g.swarm.living == 0 then
+    next_wave(g!)
+    bombs!.truncate(0)
+  end
+end
+
+fn age(bursts: !List[Burst])
+  for i in bursts.len>..0 do
+    bursts![i].left -= 1
+    _ = bursts!.swap_remove(i) if bursts[i].left == 0
+  end
+end
+
+-- ---------------------------------------------------------------------------
+-- Drawing
+-- ---------------------------------------------------------------------------
+
+fn write(screen: !Target, text: []u8, at: $.vec2, anchor: $.vec2, font_size: f32,
+         paint: $.Color)
+  screen!.fill_text({
+    text      = text,
+    font      = $.graphics.default_font,
+    font_size = font_size,
+    position  = at,
+    anchor    = anchor,
+    paint     = paint,
+  })
+end
+
+fn portrait(k: swarm.Kind, raised: bool) -> $.graphics.Image
+  match k do
+    squid then
+      return squid_b if raised
+      return squid_a
+    end
+    crab then
+      return crab_b if raised
+      return crab_a
+    end
+    octopus then
+      return octopus_b if raised
+      return octopus_a
+    end
+  end
+end
+
+fn draw_invader(screen: !Target, k: swarm.Kind, raised: bool, at: $.vec2)
+  screen!.fill_sprite({
+    image    = portrait(k, raised),
+    position = at,
+    size     = swarm.size_of(k),
+    paint    = kind_paint(k),
+  })
+end
+
+fn draw_swarm(screen: !Target, s: swarm.Swarm)
+  raised := s.steps % 2 == 1
+  for i in 0..<s.alive.len do
+    draw_invader(screen!, swarm.kind_at(i), raised, swarm.position(s, i)) if s.alive[i]
+  end
+end
+
+fn draw_cannon(screen: !Target, at: $.vec2, size: $.vec2)
+  screen!.fill_sprite({
+    image = cannon, position = at, size = size, paint = $.rgb8(255, 200, 80),
+  })
+end
+
+fn draw_game(screen: !Target, g: Game, bombs: []$.vec2)
+  shields.draw(g.shields, screen!, $.rgb8(90, 230, 120))
+  draw_swarm(screen!, g.swarm)
+
+  match g.saucer do
+    some(s) then
+      screen!.fill_sprite({
+        image    = saucer,
+        position = $.vec2(s.x, SAUCER_Y),
+        size     = $.vec2(64.0, 28.0),
+        paint    = $.rgb8(255, 80, 80),
+      })
+    end
+    none then
+    end
+  end
+
+  match g.shot do
+    some(at) then
+      screen!.fill_rect({
+        position = at - $.vec2(2.0, 10.0),
+        size     = $.vec2(4.0, 20.0),
+        paint    = $.rgb8(255, 255, 255),
+      })
+    end
+    none then
+    end
+  end
+
+  for at in bombs do
+    -- A bomb swings from side to side as it falls.
+    side: f32 = 2.0
+    side = -2.0 if (at.y / 20.0) as i32 % 2 == 0
+    screen!.fill_rect({
+      position = at + $.vec2(side - 2.0, -10.0),
+      size     = $.vec2(4.0, 10.0),
+      paint    = $.rgb8(255, 160, 90),
+    })
+    screen!.fill_rect({
+      position = at + $.vec2(-side - 2.0, 0.0),
+      size     = $.vec2(4.0, 10.0),
+      paint    = $.rgb8(255, 160, 90),
+    })
+  end
+end
+
+fn draw_hud(screen: !Target, g: Game, best: u32)
+  white := $.rgb8(255, 255, 255)
+  text: ![32]u8 = { [_] = 0 }
+  write(screen!, format(text!, "SCORE {}", g.score), $.vec2(40.0, 16.0), $.vec2(0.0, 0.0), 24.0,
+        white)
+  write(screen!, format(text!, "BEST {}", best), $.vec2(640.0, 16.0), $.vec2(0.5, 0.0), 24.0,
+        white)
+  write(screen!, format(text!, "WAVE {}", g.wave + 1), $.vec2(1240.0, 16.0), $.vec2(1.0, 0.0),
+        24.0, white)
+  screen!.fill_rect({
+    position = $.vec2(0.0, GROUND_Y),
+    size     = $.vec2($.graphics.canvas_size.x, 2.0),
+    paint    = $.rgb8(90, 230, 120),
+  })
+  for i in 0..<g.lives do
+    draw_cannon(screen!, $.vec2(60.0 + i as f32 * 48.0, 702.0), $.vec2(39.0, 24.0))
+  end
+end
+
+fn draw_title(screen: !Target, tick: u64)
+  middle := $.vec2(0.5, 0.5)
+  white  := $.rgb8(255, 255, 255)
+  write(screen!, "INVADERS", $.vec2(640.0, 180.0), middle, 80.0, $.rgb8(150, 255, 130))
+
+  raised := tick / 30 % 2 == 1
+  kinds: [3]swarm.Kind = { swarm.Kind.squid, swarm.Kind.crab, swarm.Kind.octopus }
+  text: ![32]u8 = { [_] = 0 }
+  for i in 0..<kinds.len do
+    y := 300.0 + i as f32 * 60.0
+    draw_invader(screen!, kinds[i], raised, $.vec2(520.0, y))
+    write(screen!, format(text!, "= {} POINTS", swarm.points_for(kinds[i])), $.vec2(570.0, y),
+          $.vec2(0.0, 0.5), 24.0, white)
+  end
+  write(screen!, "MOVE WITH THE ARROWS OR A STICK", $.vec2(640.0, 520.0), middle, 20.0, white)
+  write(screen!, "PRESS Z OR THE SOUTH BUTTON TO SHOOT", $.vec2(640.0, 560.0), middle, 20.0,
+        white) if tick / 30 % 2 == 0
+end
+
+$.graphics.set_canvas($.graphics.Style.crisp)
+
+persist tick: !u64 = 0
+persist seed: !u64 = 20261226
+persist best: !u32 = 0
+persist game: !Game = new_game(Phase.title)
+persist bombs:  !List[$.vec2] = List.from(heap, {})
+persist bursts: !List[Burst] = List.from(heap, {})
+persist sounds: !List[sound.Chirp] = List.from(heap, {})
+
+frame(screen: !Target, scratch: !Scratch)
+  tick! += 1
+  -- The turns the player waits before a game are what makes two games differ.
+  _ = random(seed!, 2)
+
+  match game.phase do
+    title then
+      game! = new_game(Phase.playing) if $.input.button_pressed($.input.Button.one)
+    end
+    playing then
+      play(game!, bombs!, bursts!, sounds!, seed!)
+    end
+    dying(left) then
+      if left > 0 then
+        game!.phase = Phase.dying(left - 1)
+      else
+        bombs!.truncate(0)
+        game!.shot = none
+        game!.phase = Phase.playing
+        game!.phase = Phase.over if game.lives == 0
+      end
+    end
+    over then
+      if $.input.button_pressed($.input.Button.one) then
+        game! = new_game(Phase.playing)
+      end
+    end
+  end
+  best! = game.score if game.score > best
+  age(bursts!)
+  sound.update(sounds!)
+
+  screen!.fill_rect({
+    position = $.vec2(0.0, 0.0),
+    size     = $.graphics.canvas_size,
+    paint    = $.rgb8(8, 8, 20),
+  })
+  match game.phase do
+    title then
+      draw_title(screen!, tick)
+    end
+    playing then
+      draw_game(screen!, game, bombs)
+      draw_cannon(screen!, $.vec2(game.cannon_x, CANNON_Y), $.vec2(52.0, 32.0))
+    end
+    dying(_) then
+      draw_game(screen!, game, bombs)
+    end
+    over then
+      draw_game(screen!, game, bombs)
+      write(screen!, "GAME OVER", $.vec2(640.0, 440.0), $.vec2(0.5, 0.5), 64.0,
+            $.rgb8(255, 80, 80))
+    end
+  end
+  for b in bursts do
+    screen!.fill_sprite({
+      image = burst, position = b.at, size = $.vec2(52.0, 36.0), paint = b.paint,
+    })
+  end
+  draw_hud(screen!, game, best)
+end

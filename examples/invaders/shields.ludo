@@ -1,0 +1,77 @@
+-- Four shields, each a grid of square cells. A shot, a bomb or an invader takes
+-- away the cells it touches.
+
+use "./boxes.ludo"
+
+const SHIELDS: usize = 4
+const WIDE:    usize = 12
+const HIGH:    usize = 8
+const COUNT:   usize = SHIELDS * WIDE * HIGH
+
+const CELL:    f32 = 8.0
+const LEFT:    f32 = 196.0
+const APART:   f32 = 264.0
+const TOP:     f32 = 530.0
+
+pub type Shields = struct
+  whole: [COUNT]bool = { [_] = true }
+end
+
+-- The rounded top and the doorway are cells that were never there.
+fn is_built(column: usize, row: usize) -> bool
+  from_side: usize = column
+  from_side = WIDE - 1 - column if column >= WIDE / 2
+  return false if from_side + row < 2
+  row < 5 or from_side < 3
+end
+
+pub fn build() -> Shields
+  made: !Shields = {}
+  for i in 0..<COUNT do
+    made!.whole[i] = is_built(i % WIDE, i / WIDE % HIGH)
+  end
+  made
+end
+
+fn cell(i: usize) -> boxes.Box
+  shield := i / (WIDE * HIGH)
+  corner := $.vec2(LEFT + shield as f32 * APART + (i % WIDE) as f32 * CELL,
+                   TOP + (i / WIDE % HIGH) as f32 * CELL)
+  { centre = corner + $.vec2(CELL * 0.5, CELL * 0.5), half = $.vec2(CELL * 0.5, CELL * 0.5) }
+end
+
+-- Takes away every cell inside `hole`, and says whether there was one.
+pub fn carve(s: !Shields, hole: boxes.Box) -> bool
+  return false if hole.centre.y + hole.half.y < TOP
+  hit: bool = false
+  for i in 0..<COUNT do
+    if s.whole[i] and boxes.touch(cell(i), hole) then
+      s!.whole[i] = false
+      hit = true
+    end
+  end
+  hit
+end
+
+-- Each row is drawn as runs of cells, not cell by cell: a whole shield is 14
+-- rectangles in place of 78.
+pub fn draw(s: Shields, screen: !Target, paint: $.Color)
+  start: usize = 0
+  while start < COUNT do
+    if s.whole[start] then
+      stop: usize = start + 1
+      while stop % WIDE != 0 and s.whole[stop] do
+        stop += 1
+      end
+      first := cell(start)
+      screen!.fill_rect({
+        position = first.centre - first.half,
+        size     = $.vec2((stop - start) as f32 * CELL, CELL),
+        paint    = paint,
+      })
+      start = stop
+    else
+      start += 1
+    end
+  end
+end
