@@ -90,8 +90,8 @@ reported again, so fix these first.
 | Seen | Cause | Write |
 |---|---|---|
 | `bootstrap:check-ambiguous-literal` — nothing here fixes this literal's type; annotate it | A bare literal has no type of its own, and nothing around it supplies one (ch1 §5.6.1). Comparing two literals (`1 < 2`) fails the same way. | `const MAX: i32 = 64` |
-| `bootstrap:check-literal-range` — this literal does not fit its type | The value overflows the annotated type. A signed type's least value is written with its sign, `-128`. | `const MAX: u16 = 300` |
-| `bootstrap:check-mismatch` — a float literal where an integer is expected | `1.5` where an integer type is expected. This also fires before an `or` or `rescue` fallback check when the fallback is a float. | `const N: f32 = 1.5` |
+| `bootstrap:check-literal-range` — this literal does not fit its type | The value overflows the annotated type, or the target of the cast it is under: `300 as u8` (ch1 §3.2.2). A signed type's least value is written with its sign, `-128`. | `const MAX: u16 = 300` |
+| `bootstrap:check-mismatch` — a float literal where an integer is expected | `1.5` where an integer type is expected, `3.7 as i32` included (ch1 §3.2.2). This also fires before an `or` or `rescue` fallback check when the fallback is a float. | `const N: f32 = 1.5` |
 | `bootstrap:check-mismatch` — a numeric literal cannot have this type | A number where a `bool` or other non-numeric type is expected. | `const B: bool = true` |
 | `bootstrap:check-not-constant` — a const initialiser folds from literals, constants and operators only | A `const`, or a value in its array or struct literal, calls a function; const evaluation folds expressions and never runs code (ch4 §12.2). `$.vec2(…)` is a call. | `const MAX: i32 = ONE + 1` |
 | `bootstrap:check-not-constant` — a view of a constant is not constant: write the array's type | `const B: []i32 = A`, where `A` is a constant array (ch4 §12.2.2). Running code still lends `A` as a view. | `const B: [2]i32 = A` |
@@ -211,7 +211,7 @@ payload as `on(Shape.point)`, where a misspelling is an error.
 | `bootstrap:check-literal-item` — an array literal takes bare items and one fill arm `[_] = v` | `[2] = v` or `name = v` in an array literal. | `{ 1, 2, [_] = 0 }` |
 | `bootstrap:check-literal-arity` — the literal does not supply this many items; `[_] = v` fills the rest | A literal for `[N]T` has more or fewer than `N` items and no fill arm (ch3 §5.10). `{}` is no exception. | `{ [_] = 0 }` |
 | `bootstrap:check-fill-arm` — the fill arm `[_] = v` is written once, and last | An item or a second fill arm after `[_] = v` (ch3 §5.10.1). | `{ 1, [_] = 0 }` |
-| `bootstrap:check-fill-arm` — the fill arm `[_] = v` is for a fixed array only | `[_] = v` in a struct literal (ch3 §5.10.4). | Name the fields, or leave out the defaulted ones. |
+| `bootstrap:check-fill-arm` — the fill arm `[_] = v` is for a fixed array only | `[_] = v` in a struct literal (ch3 §5.10.4), or in a literal passed as a `[]T` (ch3 §6.3.4). | Name the fields, or leave out the defaulted ones. For a view, write each item. |
 | `bootstrap:check-fill-arm` — a container is not copied, so it cannot fill an array | A fill value that is or holds a `List` (ch3 §3.1). | Write each item. |
 | `bootstrap:check-list-literal` — a List needs an allocator: write `List.from(allocator, {...})` | A bare literal for a `List` (ch3 §5.5). | `xs: List[i32] = List.from(scratch!, { 1, 2 }) rescue return` |
 | `bootstrap:check-mismatch` — a `{...}` literal cannot build this type | A `{…}` where a number, an enum or another type with no literal is expected. | `n: i32 = 1` |
@@ -227,6 +227,7 @@ payload as `on(Shape.point)`, where a misspelling is an error.
 | `bootstrap:check-index` — a descending range does not slice | `xs[n>..0]`: `>..` drives a loop and never a slice (ch1 §7.7.3). | `xs[0..<n]` |
 | `bootstrap:check-cast` — no cast exists from this type to that one | `as` converts between numbers, a `distinct` type and its base, and `char` to `u32`. A `bool` has no cast (ch2 §2.9). | `return 1 if on` then `0` |
 | `bootstrap:check-cast` — an integer is not always a char: use `char.from_u32`, which yields ?char | `n as char` (ch2 §2.9.6). | `char.from_u32(n)` |
+| `bootstrap:check-cast` — a numeric literal has no cast to this type | `1 as bool`, or a literal cast to a struct or a `?T` (ch1 §3.2.2). | `true` |
 | `bootstrap:check-constant-cast` — this cast loses information in a constant | `as` in a `const` whose value does not survive it (ch2 §2.9.8). The same cast at run time is silent. | `const B: i16 = A as i16` |
 | `bootstrap:check-align` — #align takes one constant | `#align` with no argument, or with two. | `#align(16)` |
 | `bootstrap:check-align` — #align takes a constant power of two | `#align(3)`, `#align(0)`, or a name that is no constant (ch3 §8.3.1). | `#align(16)` |
@@ -244,7 +245,7 @@ payload as `on(Shape.point)`, where a misspelling is an error.
 | `bootstrap:check-dead-view` — this view outlives the block that declares its origin | A view of a local, assigned to a name outside the local's block (ch3 §7.1.2). | Declare the container outside the block. |
 | `bootstrap:check-dead-view` — the same expression hands this container on whole, so nothing else in it reads or writes the container | `g(xs[0..<1], xs!)`, `g(xs!, xs!)`, or a nested call that takes `xs!` as a `!List` beside a view of `xs`, in either order (ch3 §7.3.1). | Bind what the other argument reads first: `n := xs[0]`, then `g(n, xs!)` |
 | `bootstrap:check-view-escape` — the caller keeps what is written through a `!` parameter, so a view written there derives from that parameter | A view of a local or of another parameter written to a `!?[]T` or `!$.graphics.TextDesc` parameter (ch3 §7.1.3). The subject is that parameter. | Return the view from a function that takes its container first |
-| `bootstrap:check-temporary-view` — this view reads a value no binding holds; bind the value first | A view of a call's result, bound to a name (ch3 §7.4.3). | `a := make()` then `v := a[0..<1]` |
+| `bootstrap:check-temporary-view` — this view reads a value no binding holds; bind the value first | A view of a call's result, bound to a name (ch3 §7.4.3), or a literal bound as one: `w: []f32 = { 1.0 }` (ch3 §6.3.4). | `a := make()` then `v := a[0..<1]`; `w: [1]f32 = { 1.0 }` |
 | `bootstrap:check-view-return` — a function with no receiver to derive from cannot return a view | `-> []T` on a function with no parameters (ch3 §6.5). | Take the container as the first parameter. |
 | `bootstrap:check-view-return` — a returned view derives from the receiver, the first parameter | The returned view reads a local or a later parameter (ch3 §6.5). | Make its container the first parameter. |
 | `bootstrap:check-view-return` — a returned view is writable when the caller marks the receiver, so drop the ! | `-> ![]T` (ch3 §6.8). | `-> []T`, and call it as `f(xs!)` |

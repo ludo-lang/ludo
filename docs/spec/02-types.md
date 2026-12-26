@@ -137,8 +137,10 @@ two's-complement bit pattern and **truncated or extended to the target's width �
 sign-extending if and only if the source type is signed — then interpreted under
 the target's signedness.** Narrowing, widening and same-width reinterpretation
 are the same operation at three widths; there is no separate reinterpret form.
-Consequences: `300 as u8` is `44`, `-1 as u8` is `255`, `200 as i8` is `-56`,
-`0xFFFFFFFF as i32` is `-1`, and widening from a signed type preserves the value.
+Consequences: a `u32` of 300 `as u8` is `44`, an `i32` of -1 `as u8` is `255`, a
+`u8` of 200 `as i8` is `-56`, a `u32` of `0xFFFFFFFF` `as i32` is `-1`, and widening
+from a signed type preserves the value. A bare literal is not such a source: it has
+the target's type already, so `300 as u8` is a compile error (chapter 1 §3.2.2).
 **ADR-0007's mandated noise generator depends on this row**: its `(x as i32)` over
 `u32` state is a same-width reinterpretation, and any other reading would make
 the spec's own bit-exact formula produce a different sequence on a conforming

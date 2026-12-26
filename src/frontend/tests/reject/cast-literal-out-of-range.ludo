@@ -1,0 +1,7 @@
+-- rejects: ch1 §3.2.2, ch2 §2.9.1
+-- The literal is a u8, and no u8 is 300.
+-- expect: bootstrap:check-literal-range 6:3-6:6 f
+
+fn f() -> u8
+  300 as u8
+end

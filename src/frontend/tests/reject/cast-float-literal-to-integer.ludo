@@ -1,0 +1,7 @@
+-- rejects: ch1 §3.2.2
+-- The literal is an i32, and 3.7 is none.
+-- expect: bootstrap:check-mismatch 6:3-6:6 f
+
+fn f() -> i32
+  3.7 as i32
+end
