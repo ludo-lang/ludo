@@ -3,7 +3,8 @@
 
 The host's own tests call it through its vtable; this is the CLI over it: the loop and
 its rate, the exit status, what goes to stdout and what to stderr, and the files a run
-leaves. `make platform-check` passes the binary it built. On Linux it needs an X server
+leaves. It also compares a game's copy of a project library with the original.
+`make platform-check` passes the binary it built. On Linux it needs an X server
 and a Vulkan driver, as that target does. CI also runs it on Windows, over ludo.exe.
 
 WHAT THIS CANNOT CHECK

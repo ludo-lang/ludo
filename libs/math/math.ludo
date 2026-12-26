@@ -4,8 +4,8 @@
 -- ordinary ludo with nothing to build, so it gives the same numbers everywhere.
 --
 -- Everything is `f32`. Angles are `$.Radians`; `from_degrees` makes one from degrees.
--- NaN goes in and comes out, except that `min` and `max` promise nothing for it and a
--- bound of `clamp` may not be one.
+-- NaN stops nothing, except as a bound of `clamp`. It comes out again, except from `min`,
+-- `max` and `clamp`, which promise nothing for it.
 
 library math
 
@@ -14,8 +14,7 @@ pub const PI: f32 = 3.14159265
 const TURN:         f32 = 2.0 * PI
 const QUARTER_TURN: f32 = 0.5 * PI
 const SQRT_3:       f32 = 1.7320508
--- The tangent of 15 degrees.
-const TAN_TWELFTH:  f32 = 0.26794919
+const TAN_15:       f32 = 0.26794919 -- the tangent of 15 degrees
 
 pub fn min(a: f32, b: f32) -> f32
   return a if a < b
@@ -38,14 +37,15 @@ pub fn abs(value: f32) -> f32
   value
 end
 
--- The square root. A value below zero is a bug, and stops the program.
+-- The square root, good to 1.3 parts in 10 million from 0.0001 to 640000. A value below
+-- zero is a bug, and stops the program.
 pub fn sqrt(value: f32) -> f32
   $.assert(not (value < 0.0), "math.sqrt: the value is below zero")
   -- Zero, infinity and NaN are their own roots, and the steps below cannot find them.
   return value if value == 0.0 or value * 0.5 == value or value != value
 
-  -- Newton's method. From above the root each step is lower than the last, until there
-  -- is no closer f32, so it ends for every value.
+  -- Newton's method, from above the root. It goes on only while a step is lower than the
+  -- last, so it ends for every value.
   guess: f32 = max(value, 1.0)
   while true do
     following := 0.5 * (guess + value / guess)
@@ -59,8 +59,9 @@ pub fn from_degrees(degrees: f32) -> $.Radians
   (degrees * PI / 180.0) as $.Radians
 end
 
--- Good to 0.000002 between -10 and 10 radians. The error grows slowly with the angle, to
--- 0.0001 at 1000, so an angle that counts frames for hours should wrap at 2 * PI.
+-- `sin` and `cos` are good to 0.000002 between -10 and 10 radians. The error grows
+-- slowly with the angle, to 0.0001 for `sin` at 1000, so an angle that counts frames for
+-- hours should wrap at 2 * PI.
 pub fn sin(angle: $.Radians) -> f32
   sine(angle as f32)
 end
@@ -83,7 +84,8 @@ fn sine(angle: f32) -> f32
 end
 
 -- The angle of the way from (0, 0) to (x, y), from -PI to PI. `y` comes first. To aim, give
--- it the target's place less your own; from your own place, the angle is 0.
+-- it the target's place less your own; from your own place, the angle is 0. Good to
+-- 0.000001 radians. Two infinities have no angle, and give NaN.
 pub fn atan2(y: f32, x: f32) -> $.Radians
   up    := abs(y)
   along := abs(x)
@@ -104,7 +106,7 @@ end
 -- For a slope from 0 to 1. One over the tangent of 15 degrees is measured from 30 degrees,
 -- which leaves the series a slope it is good at.
 fn arctangent(slope: f32) -> f32
-  return shallow_arctangent(slope) unless slope > TAN_TWELFTH
+  return shallow_arctangent(slope) unless slope > TAN_15
   PI / 6.0 + shallow_arctangent((slope * SQRT_3 - 1.0) / (slope + SQRT_3))
 end
 

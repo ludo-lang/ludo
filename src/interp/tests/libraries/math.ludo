@@ -2,7 +2,8 @@
 -- beside a copy of libs/math and runs it, so an assert that fails fails `make check`.
 --
 -- Each expected value is Python's: `math.sin(0.25)` for the line that says
--- `sin_is(0.25, ...)`. The errors allowed are the ones the library promises.
+-- `sin_is(0.25, ...)`. The errors allowed for `sin`, `cos`, `atan2` and `sqrt` are
+-- the ones the library promises.
 
 use "math"
 
@@ -313,12 +314,13 @@ fn pointing(at: $.vec2, from: $.vec2) -> $.Radians
 end
 $.assert(near(pointing($.vec2(1.0, 3.0), $.vec2(1.0, 1.0)) as f32, 1.570796327, 0.000001), "aim")
 
--- NaN is a value: it comes out again, and stops nothing.
+-- NaN is a value: it stops nothing, and comes out again where the library says so.
 $.assert(is_nan(math.sqrt(not_a_number())), "sqrt of NaN")
 $.assert(is_nan(math.sin(not_a_number() as $.Radians)), "sin of NaN")
 $.assert(is_nan(math.cos(not_a_number() as $.Radians)), "cos of NaN")
 $.assert(is_nan(math.sin(infinity() as $.Radians)), "sin of infinity")
 $.assert(is_nan(math.atan2(not_a_number(), 1.0) as f32), "atan2 of NaN")
+$.assert(is_nan(math.atan2(infinity(), infinity()) as f32), "atan2 of two infinities")
 $.assert(is_nan(math.abs(not_a_number())), "abs of NaN")
 _ = math.min(not_a_number(), 1.0)
 _ = math.max(not_a_number(), 1.0)
