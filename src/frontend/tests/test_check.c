@@ -2715,6 +2715,25 @@ static const struct {
     {"bootstrap:check-mismatch",
      "extern image rock = \"rock.png\"\n" FRAME(
          "  b: [4]u8 = { [_] = 0 }\n  $.storage.write(rock, b) rescue return\n")},
+    /* ch6 8.4, 8.6: the read's absence is its first launch. 8.6.1: what it gives
+       is a view, never writable and never stored, that no write ends. */
+    {"", "extern storage slot\n" FRAME("  spare: [1]u8 = { 0 }\n"
+                                       "  was := $.storage.read(slot) or spare[0..<0]\n"
+                                       "  slot.write(\"new\") rescue return\n"
+                                       "  $.print(was)\n"
+                                       "  match slot.read() do\n    some(bytes) then\n"
+                                       "      $.print(bytes)\n    end\n"
+                                       "    none then\n    end\n  end\n")},
+    {"bootstrap:check-mismatch",
+     "extern storage slot\n" FRAME("  b: []u8 = $.storage.read(slot)\n  _ = b\n")},
+    {"bootstrap:check-unmarked-mutation",
+     "extern storage slot\n" FRAME("  spare: ![1]u8 = { 0 }\n  b: ![]u8 = $.storage.read(slot) or "
+                                   "spare![0..<0]\n  b![0] = 1\n")},
+    {"bootstrap:check-stored-view",
+     "extern storage slot\npersist kept: !?[]u8 = $.storage.read(slot)\n"},
+    {"bootstrap:check-mismatch",
+     "extern image rock = \"rock.png\"\n" FRAME("  _ = $.storage.read(rock)\n")},
+    {"bootstrap:check-arity", FRAME("  _ = $.storage.read()\n")},
     /* Still later: the calls the program does not make. */
     {"pending", FRAME("  $.audio.stop_all()\n")},
     {"pending", FRAME("  _ = $.audio.play({ waveform = $.audio.Waveform.saw, frequency = 1.0,"

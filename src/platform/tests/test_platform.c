@@ -1132,7 +1132,7 @@ static void without_a_device_the_program_runs_silent(void) {
 static bool holds(const fixture *f, ludo_storage_id slot, const uint8_t *want, size_t length) {
     const uint8_t *bytes = NULL;
     size_t got = 0;
-    return ludo_platform_read_slot(f->platform, slot, &bytes, &got) && got == length &&
+    return f->host.storage_read(f->host.context, slot, &bytes, &got) && got == length &&
            (length == 0 || memcmp(bytes, want, length) == 0);
 }
 
@@ -1154,7 +1154,7 @@ static void a_storage_slot_survives_a_restart(void) {
     const uint8_t *bytes = NULL;
     size_t length = 0;
     LUDO_CHECK(one != LUDO_HANDLE_NONE && two != LUDO_HANDLE_NONE && one != two);
-    LUDO_CHECK(!ludo_platform_read_slot(f.platform, one, &bytes, &length)); /* ch6 8.6 */
+    LUDO_CHECK(!f.host.storage_read(f.host.context, one, &bytes, &length)); /* ch6 8.6 */
 
     LUDO_CHECK(f.host.storage_write(f.host.context, one, (const uint8_t *)"hello", 5) ==
                LUDO_HOST_OK);

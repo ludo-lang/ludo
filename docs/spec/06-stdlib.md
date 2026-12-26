@@ -1456,6 +1456,15 @@ Serialization is a library's job. (ADR-0026 §4; ADR-0014.)
 **8.6** `?[]u8` carries first-launch: **a slot never written reads absent**, and
 the check is the bind. There is **no `exists` predicate**. (ADR-0026 §4; ch2 §9.)
 
+**8.6.1 The view shows what the slot held when it was read.** A later `write` does
+not change it, and the next `read` gives what was written (§8.13). It is
+**runner-owned memory valid until the frame entry returns**, as `text()`'s is
+(§6.5.6), or for the life of the process where top level takes it (ch5 §2.6). No
+binding of the program is its origin, so nothing the program marks or moves ends
+it (ch3 §7), and it is never writable (ch3 §6.8). A slot written with no bytes
+reads present and empty, not absent. (Authored by repair —
+[#200](https://github.com/ludo-lang/ludo/issues/200).)
+
 **8.7 The read resolves before top level runs.** There is no loading state and
 nothing to poll. (ADR-0026 §5.)
 

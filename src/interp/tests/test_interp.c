@@ -101,6 +101,9 @@ static void check_render_scale_grid(void) {
 static void check_stub_tables(void) {
     ludo_stub_state state;
     ludo_host host;
+    ludo_arena memory = {0};
+    const uint8_t *bytes = NULL;
+    size_t length = 0;
     size_t i;
 
     /* quiet: deterministic, and both conditional branches dead. That is the
@@ -114,6 +117,7 @@ static void check_stub_tables(void) {
     LUDO_CHECK(ludo_stub_frame(&state)->render_scale == LUDO_RENDER_SCALE_MIN);
     LUDO_CHECK(!(ludo_stub_frame(&state)->render_scale > 0.5f));
     LUDO_CHECK(host.storage_write(host.context, 1u, NULL, 0u) == LUDO_HOST_OK);
+    LUDO_CHECK(!host.storage_read(host.context, 1u, &bytes, &length));
 
     /* active: every branch reference.ludo takes on a host answer is live. */
     ludo_stub_host(&state, &host, &ludo_stub_answers_active);
@@ -122,6 +126,18 @@ static void check_stub_tables(void) {
     LUDO_CHECK(ludo_stub_frame(&state)->render_scale > 0.5f);
     LUDO_CHECK(host.measure_text(host.context, NULL).advance > 0.0f);
     LUDO_CHECK(host.storage_write(host.context, 1u, NULL, 0u) == LUDO_HOST_OK);
+    LUDO_CHECK(host.storage_read(host.context, 1u, &bytes, &length) && length == 4u);
+
+    /* ch6 8.13: with somewhere to keep it, a write is what the next read gives,
+       of that slot alone. */
+    state.memory = &memory;
+    LUDO_CHECK(host.storage_write(host.context, 1u, (const uint8_t *)"longer", 6u) == LUDO_HOST_OK);
+    LUDO_CHECK(host.storage_read(host.context, 1u, &bytes, &length) && length == 6u &&
+               memcmp(bytes, "longer", 6u) == 0);
+    LUDO_CHECK(host.storage_write(host.context, 1u, NULL, 0u) == LUDO_HOST_OK);
+    LUDO_CHECK(host.storage_read(host.context, 1u, &bytes, &length) && length == 0u);
+    LUDO_CHECK(host.storage_read(host.context, 2u, &bytes, &length) && length == 4u);
+    ludo_arena_destroy(&memory);
 
     /* ch6 7.11: the getter reports the QUANTISED value, never the argument. A
        one-frame run cannot see the difference, and an argument already on the
@@ -1426,6 +1442,15 @@ static ludo_host_status record_storage_write(void *context, ludo_storage_id slot
     return out->stub.storage_write(out->stub.context, slot, bytes, len);
 }
 
+static bool record_storage_read(void *context, ludo_storage_id slot, const uint8_t **bytes,
+                                size_t *len) {
+    recorder *out = context;
+    char line[64];
+    (void)snprintf(line, sizeof line, "read %u", slot);
+    record_line(out, line);
+    return out->stub.storage_read(out->stub.context, slot, bytes, len);
+}
+
 static void recording_host(recorder *out, ludo_stub_state *state, ludo_host *host,
                            const ludo_stub_answers *answers) {
     *out = (recorder){0};
@@ -1443,7 +1468,8 @@ static void recording_host(recorder *out, ludo_stub_state *state, ludo_host *hos
                         .set_voice = record_set_voice,
                         .audio_cursor = record_audio_cursor,
                         .set_render_scale = record_set_render_scale,
-                        .storage_write = record_storage_write};
+                        .storage_write = record_storage_write,
+                        .storage_read = record_storage_read};
 }
 
 /* The lines since the last call of this, checked and dropped. */
@@ -2127,6 +2153,35 @@ static void check_frames(void) {
          "  save.write(\"abc\") rescue return\n"
          "  $.print(\"fits\")\n",
          "write 9 'abc' of 3\nfits\n", LUDO_FAULT_NONE},
+        /* ch6 8.6, 8.13: absent until it is written, and then the last write. ch6
+           8.6.1: a view read before a write keeps what it read. */
+        {&ludo_stub_answers_quiet, 2, "extern storage save\n",
+         "  match $.storage.read(save) do\n"
+         "    none then\n"
+         "      $.print(\"first launch\")\n"
+         "      save.write(\"old\") rescue return\n"
+         "    end\n"
+         "    some(was) then\n"
+         "      save.write(\"newer\") rescue return\n"
+         "      $.print(was)\n"
+         "      spare: [1]u8 = { 0 }\n"
+         "      $.print(save.read() or spare)\n"
+         "      save.write(\"\") rescue return\n"
+         "      now := save.read() or spare\n"
+         "      $.assert(now.len == 0 and was.len == 3, \"empty is not absent\")\n"
+         "    end\n"
+         "  end\n",
+         "read 9\nfirst launch\nwrite 9 'old' of 3\n"
+         "read 9\nwrite 9 'newer' of 5\nold\nread 9\nnewer\nwrite 9 '' of 0\nread 9\n",
+         LUDO_FAULT_NONE},
+        /* What was there before the run, read by top level and kept for every frame. */
+        {&ludo_stub_answers_active, 2,
+         "extern storage save\nspare: [1]u8 = { 0 }\n"
+         "saved := $.storage.read(save) or spare[0..<1]\n",
+         "  save.write(\"x\") rescue return\n"
+         "  buf: ![32]u8 = { [_] = 0 }\n"
+         "  $.print(format(buf!, \"{} {}\", saved.len, saved[3]))\n",
+         "read 9\nwrite 9 'x' of 1\n4 4\nwrite 9 'x' of 1\n4 4\n", LUDO_FAULT_NONE},
         /* ch5 2.6: the frame reads the top level's bindings; its own are made
            again each turn. */
         {&ludo_stub_answers_quiet, 2, "hello: i32 = 41\npersist n: !i32 = hello\n",
@@ -2164,7 +2219,9 @@ static void check_frames(void) {
         ludo_session *session = NULL;
         const ludo_checked_program *checked = NULL;
         ludo_interp *in = NULL;
+        ludo_arena memory = {0};
         recording_host(&out, &state, &host, cases[i].table);
+        state.memory = &memory;
         ludo_stub_constants(&constants);
         constants.storage_slots = slots;
         constants.storage_slot_count = 1u;
@@ -2183,6 +2240,7 @@ static void check_frames(void) {
         expect_calls(&out, cases[i].calls);
         ludo_interp_destroy(in);
         ludo_session_destroy(session);
+        ludo_arena_destroy(&memory);
     }
 }
 

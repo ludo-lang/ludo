@@ -122,6 +122,41 @@ def the_invaders_play(r):
           result.stderr)
 
 
+def the_invaders_keep_their_best_score(r):
+    """A game that starts with points, then the game as it is, which shows them again. The
+    copies share a path, so they share a slot."""
+    shutil.copytree(INVADERS, r.directory / "best")
+    source = (INVADERS / "invaders.ludo").read_text(encoding="utf-8")
+    score = "score:       u32 = 0"
+    check(source.count(score) == 1, "the invaders no longer start at 0 points")
+    path = r.program("best/invaders", source.replace(score, "score:       u32 = 70000"))
+    result = r.run(path, "--frames", "5")
+    files = r.files(path)
+    check(result.returncode == 0 and result.stderr == "" and files is not None
+          and (files / "best_score.slot").read_bytes() == (70000).to_bytes(4, "little"),
+          "the invaders did not save their best score", result.stderr)
+    shown = 'told: ![16]u8 = { [_] = 0 }\n$.print(format(told!, "best {}", best))\n'
+    r.program("best/invaders", source.replace("\nframe(", "\n" + shown + "\nframe("))
+    result = r.run(path, "--frames", "5")
+    check(result.returncode == 0 and result.stderr == "" and result.stdout == "best 70000\n",
+          "the invaders forgot their best score", result.stdout + result.stderr)
+
+
+def a_slot_of_a_mebibyte_reads_back(r):
+    """ch6 8.18, in a program: what one run wrote, the next one reads."""
+    path = r.program("mebibyte", "extern storage save\n"
+                     "match $.storage.read(save) do\n  none then\n    $.print(\"absent\")\n  end\n"
+                     "  some(was) then\n    sum: u64 = 0\n    for b in was do\n"
+                     "      sum += b as u64\n    end\n    text: ![48]u8 = { [_] = 0 }\n"
+                     "    $.print(format(text!, \"{} bytes, sum {}\", was.len, sum))\n  end\nend\n"
+                     + FRAME + "  bytes: [1048576]u8 = { [_] = 7 }\n"
+                     "  $.storage.write(save, bytes) rescue return\nend\n")
+    for printed in ("absent\n", "1048576 bytes, sum 7340032\n"):
+        result = r.run(path, "--frames", "1")
+        check((result.returncode, result.stdout, result.stderr) == (0, printed, ""),
+              "a mebibyte did not survive", result.stdout + result.stderr)
+
+
 def a_program_with_no_frame_needs_no_display(r):
     path = r.program("hello", '$.print("hello")\n')
     result = r.run(path, display=False)
@@ -238,6 +273,8 @@ def main():
         r = Runner(sys.argv[1], directory)
         the_reference_program_plays(r)
         the_invaders_play(r)
+        the_invaders_keep_their_best_score(r)
+        a_slot_of_a_mebibyte_reads_back(r)
         a_program_with_no_frame_needs_no_display(r)
         a_fault_is_reported_and_keeps_the_save(r)
         a_missing_asset_says_where_it_looked(r)
