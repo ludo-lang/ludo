@@ -133,7 +133,7 @@ type where the target is a `distinct` type over a number: `65 as u8` is a `u8`, 
 `0.5 as $.Radians` is an `f32` made `Radians`. **A literal its type cannot hold is a
 compile error, under a cast as anywhere else**: an integer out of range (`300 as
 u8`, `-1 as u8`), and a float literal where the type is an integer (`3.7 as i32`).
-A literal has no cast to a type that is not numeric. An operation on literals is
+A literal has no cast to a type that is not numeric, `char` included. An operation on literals is
 not a literal, so `(1 + 2) as f32` is §3.2's error.
 ([ADR-0067](../adr/0067-a-literal-in-a-cast-takes-the-targets-type.md) §1.)
 

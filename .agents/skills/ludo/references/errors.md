@@ -109,7 +109,7 @@ reported again, so fix these first.
 | `bootstrap:check-operator` — `==` and `!=` take an enum without a payload: read this one with `match` | `==` or `!=` on an enum where some variant carries a payload, whichever variant is compared (ch2 §16.2.1). `secondary` is that variant. | `match s do` / `point then` … `end` / `_ then` … `end` / `end` |
 | `bootstrap:check-operator` — an enum has no order: only `==` and `!=` compare one | `<`, `<=`, `>` or `>=` on an enum (ch2 §16.2.1). | `p == Phase.over`, or a `match` that gives each variant a number |
 | `bootstrap:check-operator` — bitwise operators take matching integers | Bitwise operands of different widths. | `a & b as u32` |
-| `bootstrap:check-operator` — this operator is not defined on this type | A unary operator on the wrong type, such as `-b` on a `bool`. | `not b` |
+| `bootstrap:check-operator` — this operator is not defined on this type | A unary operator on the wrong type: `-b` on a `bool`, or a negative literal as an unsigned type, `-1 as u8` (ch1 §3.2.2). | `not b`; `255 as u8` |
 | `bootstrap:check-mismatch` — the two sides have different types | A comparison between different types. | `a as f32 < b` |
 | `bootstrap:check-condition` — a condition must be bool | An integer or `?T` used as a condition; there is no truthiness (ch2 §16.4). | `return 1 if n != 0` |
 | `bootstrap:check-condition` — a condition binds only from a ?T | `if e := x` or `while e := x` where `x` is no `?T` (ch2 §9.8). A fallible value is handled with `rescue`. | `e := n`, or make `n` a `?i32` |
@@ -227,7 +227,7 @@ payload as `on(Shape.point)`, where a misspelling is an error.
 | `bootstrap:check-index` — a descending range does not slice | `xs[n>..0]`: `>..` drives a loop and never a slice (ch1 §7.7.3). | `xs[0..<n]` |
 | `bootstrap:check-cast` — no cast exists from this type to that one | `as` converts between numbers, a `distinct` type and its base, and `char` to `u32`. A `bool` has no cast (ch2 §2.9). | `return 1 if on` then `0` |
 | `bootstrap:check-cast` — an integer is not always a char: use `char.from_u32`, which yields ?char | `n as char` (ch2 §2.9.6). | `char.from_u32(n)` |
-| `bootstrap:check-cast` — a numeric literal has no cast to this type | `1 as bool`, or a literal cast to a struct or a `?T` (ch1 §3.2.2). | `true` |
+| `bootstrap:check-cast` — a numeric literal has no cast to this type | `1 as bool`, or a literal cast to a `char`, a struct or a `?T` (ch1 §3.2.2). | `true`; `char.from_u32(65)` |
 | `bootstrap:check-constant-cast` — this cast loses information in a constant | `as` in a `const` whose value does not survive it (ch2 §2.9.8). The same cast at run time is silent. | `const B: i16 = A as i16` |
 | `bootstrap:check-align` — #align takes one constant | `#align` with no argument, or with two. | `#align(16)` |
 | `bootstrap:check-align` — #align takes a constant power of two | `#align(3)`, `#align(0)`, or a name that is no constant (ch3 §8.3.1). | `#align(16)` |

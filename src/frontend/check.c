@@ -4066,6 +4066,10 @@ static ludo_type_id check_rescue(checker *c, ludo_node_id id, ludo_type_id expec
 
 /* ---- Casts, indexing and literals ------------------------------------------ */
 
+static bool names_char(const checker *c, ludo_node_id target) {
+    return kind_of(c, target) == LUDO_AST_NAMED_TYPE && named(c, first(c, target), "char");
+}
+
 /* ch1 3.2.2: a literal under `as` has the target's type, or its base's where the
    target is a distinct number. */
 static ludo_type_id check_literal_cast(checker *c, ludo_node_id id, ludo_node_id operand,
@@ -4086,19 +4090,19 @@ static ludo_type_id check_literal_cast(checker *c, ludo_node_id id, ludo_node_id
 static ludo_type_id check_cast(checker *c, ludo_node_id id) {
     ludo_node_id operand = first(c, id);
     ludo_node_id target = next(c, operand);
-    bool literal = is_numeric_literal(c, operand);
-    ludo_type_id from = literal ? simple(LUDO_TYPE_U32) : check_expr(c, operand, 0);
-    if (kind_of(c, target) == LUDO_AST_NAMED_TYPE && named(c, first(c, target), "char") &&
-        is_integer(c, from)) {
+    if (is_numeric_literal(c, operand)) {
+        ludo_type_id type =
+            names_char(c, target) ? simple(LUDO_TYPE_CHAR) : resolve_type(c, target);
+        return check_literal_cast(c, id, operand, type);
+    }
+    ludo_type_id from = check_expr(c, operand, 0);
+    if (names_char(c, target) && is_integer(c, from)) {
         report_type(c, id, "bootstrap:check-cast",
                     "an integer is not always a char: use `char.from_u32`, which yields ?char",
                     from);
         return simple(LUDO_TYPE_INVALID);
     }
     ludo_type_id to = resolve_type(c, target);
-    if (literal) {
-        return check_literal_cast(c, id, operand, to);
-    }
     if (soft(c, from) || soft(c, to)) {
         return soft(c, from) ? from : to;
     }
@@ -4186,15 +4190,25 @@ static void check_item(checker *c, ludo_node_id value, ludo_type_id want) {
     consume(c, value, want, false);
 }
 
+/* `[_] = v` (ch3 5.10.1). */
+static bool is_fill_arm(const checker *c, ludo_node_id item) {
+    return kind_of(c, item) == LUDO_AST_KEYED_ITEM &&
+           kind_of(c, first(c, item)) == LUDO_AST_DISCARD;
+}
+
+static void report_fill_arm(checker *c, ludo_node_id item, ludo_type_id type) {
+    report_type(c, item, "bootstrap:check-fill-arm",
+                "the fill arm `[_] = v` is for a fixed array only", type);
+}
+
 /* An item of a struct literal written `name = value`, or false once reported. */
 static bool check_named_item(checker *c, ludo_node_id item, ludo_type_id type) {
     ludo_ast_kind kind = kind_of(c, item);
     if (kind == LUDO_AST_ERROR) {
         return false;
     }
-    if (kind == LUDO_AST_KEYED_ITEM && kind_of(c, first(c, item)) == LUDO_AST_DISCARD) {
-        report_type(c, item, "bootstrap:check-fill-arm",
-                    "the fill arm `[_] = v` is for a fixed array only", type);
+    if (is_fill_arm(c, item)) {
+        report_fill_arm(c, item, type);
         return false;
     }
     if (kind != LUDO_AST_NAMED_ITEM) {
@@ -4314,7 +4328,7 @@ static void check_array_literal(checker *c, ludo_node_id id, ludo_node_id item, 
                         "the fill arm `[_] = v` is written once, and last", type);
             return;
         }
-        if (kind == LUDO_AST_KEYED_ITEM && kind_of(c, first(c, item)) == LUDO_AST_DISCARD) {
+        if (is_fill_arm(c, item)) {
             filled = true;
             check_item(c, next(c, first(c, item)), element);
             if (move_only(c, element)) {
@@ -4338,21 +4352,24 @@ static void check_array_literal(checker *c, ludo_node_id id, ludo_node_id item, 
 }
 
 /* ch3 6.3.4: a literal where a view is expected is an array of as many elements
-   as it has items, which the view then lends. */
+   as it has items, which the view then lends. Its elements are stored places, so
+   none is a view (ch3 6.3). */
 static ludo_type_id check_viewed_literal(checker *c, ludo_node_id id, ludo_node_id item,
                                          ludo_type_id view) {
     uint64_t length = 0;
+    ludo_type_id element = stored(c, id, 0, type_at(c, view)->inner);
+    if (soft(c, element)) {
+        return element;
+    }
     for (ludo_node_id it = item; it != 0; it = next(c, it)) {
-        if (kind_of(c, it) == LUDO_AST_KEYED_ITEM && kind_of(c, first(c, it)) == LUDO_AST_DISCARD) {
-            report_type(c, it, "bootstrap:check-fill-arm",
-                        "the fill arm `[_] = v` is for a fixed array only", view);
+        if (is_fill_arm(c, it)) {
+            report_fill_arm(c, it, view);
             return simple(LUDO_TYPE_INVALID);
         }
         length++;
     }
-    ludo_type_id array = intern(
-        c,
-        (ludo_type){.kind = LUDO_TYPE_ARRAY, .inner = type_at(c, view)->inner, .length = length});
+    ludo_type_id array =
+        intern(c, (ludo_type){.kind = LUDO_TYPE_ARRAY, .inner = element, .length = length});
     check_array_literal(c, id, item, array);
     return array;
 }

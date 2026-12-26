@@ -1,0 +1,7 @@
+-- rejects: ch1 §3.2.2
+-- The literal is a u8, and no u8 is negative.
+-- expect: bootstrap:check-operator 6:3-6:5 u8
+
+fn f() -> u8
+  -1 as u8
+end
