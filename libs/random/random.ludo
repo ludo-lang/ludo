@@ -1,0 +1,133 @@
+-- Random numbers for a game: `use "random"`, keep a generator, and call it.
+--
+--     persist dice: !random.Generator = random.seeded(7)
+--
+--     damage := dice!.roll(1, 6)
+--     drops  := dice!.chance(0.1)
+--
+-- To get it, copy this folder into the `libs` folder beside your game's own file. It is
+-- ordinary ludo with nothing to build, so it gives the same numbers everywhere.
+--
+-- The numbers a seed gives never change, in this version or a later one, so a level or a
+-- replay made from a seed stays as it was. They are for games: they are easy to predict,
+-- and no good for a secret or for money.
+
+library random
+
+-- What the noise of `$.audio` starts from too.
+const DEFAULT_STATE: u32 = 2463534242
+const THROWN_AWAY:   u32 = 8
+
+-- A plain value. A game can keep several, so that one's numbers do not disturb another's,
+-- and can copy one to look ahead or go back. Leave `state` to the calls below: from 0,
+-- every number is the same.
+pub type Generator = struct
+  state: u32 = DEFAULT_STATE
+end
+
+-- The same seed gives the same numbers. Any seed will do, and seeds as near as 1,
+-- 2 and 3 start differently.
+pub fn seeded(seed: u32) -> Generator
+  g: !Generator = { state = seed }
+  settle(g!)
+  g
+end
+
+-- Mixes a value in, and the numbers go another way from there. Give it something the
+-- player decides, such as the frame they pressed start on, and two games differ.
+pub fn stir(g: !Generator, value: u32)
+  g!.state = g.state ~ value
+  settle(g!)
+end
+
+-- A whole number from `low` to `high`, and both can come up: `roll(1, 6)` is a die.
+pub fn roll(g: !Generator, low: i32, high: i32) -> i32
+  $.assert(low <= high, "random.roll: low is above high")
+  span := (high as i64 - low as i64 + 1) as u64
+  (low as i64 + (next(g!) as u64 % span) as i64) as i32
+end
+
+-- A number from `low` to `high`.
+pub fn between(g: !Generator, low: f32, high: f32) -> f32
+  $.assert(low <= high, "random.between: low is above high")
+  span := high - low
+  $.assert(is_finite(span), "random.between: low and high are too far apart")
+  low + fraction(g!) * span
+end
+
+-- Whether a thing happens that has this probability, from 0.0 for never to 1.0 for always.
+pub fn chance(g: !Generator, probability: f32) -> bool
+  $.assert(probability >= 0.0 and probability <= 1.0,
+           "random.chance: the probability is not from 0 to 1")
+  fraction(g!) < probability
+end
+
+-- A copy of one of the items, all of them equally likely.
+pub fn pick[T](g: !Generator, items: []T) -> T
+  $.assert(items.len > 0, "random.pick: there is nothing to pick from")
+  items[next(g!) as usize % items.len]
+end
+
+-- Shuffles the items, in place. A list of 13 or more has more orders than there are seeds,
+-- so some of its orders never come up.
+pub fn shuffle[T](g: !Generator, items: ![]T)
+  for i in 0..<items.len do
+    j := i + next(g!) as usize % (items.len - i)
+    kept := items[i]
+    items![i] = items[j]
+    items![j] = kept
+  end
+end
+
+-- The index of one of the weights. A weight of 6.0 comes up twice as often as one of 3.0,
+-- and one of 0.0 never does. They need not add up to anything.
+pub fn weighted(g: !Generator, weights: []f32) -> usize
+  total: f32 = 0.0
+  for w in weights do
+    $.assert(w >= 0.0, "random.weighted: a weight is below zero")
+    total += w
+  end
+  $.assert(total > 0.0, "random.weighted: no weight is above zero")
+  $.assert(is_finite(total), "random.weighted: the weights add up to too much")
+
+  left: f32 = fraction(g!) * total
+  last: usize = 0
+  for i in 0..<weights.len do
+    if weights[i] > 0.0 then
+      return i if left < weights[i]
+      left -= weights[i]
+      last = i
+    end
+  end
+  -- Rounding can leave a little over, past the last weight.
+  last
+end
+
+-- Infinity less itself is NaN, and NaN equals nothing.
+fn is_finite(value: f32) -> bool
+  value - value == 0.0
+end
+
+-- Xorshift32. Each mask drops the bits that the shift to the left would push out, because
+-- an implementation may stop the program on them.
+fn next(g: !Generator) -> u32
+  x: u32 = g.state
+  x = x ~ ((x & 0x7FFFF) << 13)
+  x = x ~ (x >> 17)
+  x = x ~ ((x & 0x7FFFFFF) << 5)
+  g!.state = x
+  x
+end
+
+-- From 0.0 up to but not 1.0, in steps an `f32` holds exactly.
+fn fraction(g: !Generator) -> f32
+  (next(g!) >> 8) as f32 / 16777216.0
+end
+
+-- The first numbers after a small state are small too, so they are thrown away.
+fn settle(g: !Generator)
+  g!.state = DEFAULT_STATE if g.state == 0
+  for i in 0..<THROWN_AWAY do
+    _ = next(g!)
+  end
+end

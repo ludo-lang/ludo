@@ -3377,30 +3377,70 @@ static void refuse_with_library(const test_file *library, const char *entry, con
     ludo_session_destroy(session);
 }
 
+typedef struct library_mistake {
+    const char *entry;
+    const char *want;
+} library_mistake;
+
+/* The library's own test program, then each mistake it stops with a message. */
+static void check_library(const test_file *library, const char *entry_path,
+                          const library_mistake *mistakes, size_t mistake_count) {
+    size_t length = 0;
+    char *entry = read_text(entry_path, &length);
+    LUDO_CHECK(library->source != NULL && entry != NULL);
+    if (library->source != NULL && entry != NULL) {
+        run_with_library(library, entry, length, NULL);
+        for (size_t i = 0; i < mistake_count; i++) {
+            run_with_library(library, mistakes[i].entry, 0, mistakes[i].want);
+        }
+    }
+    free(entry); /* ludo-allow-malloc */
+}
+
 static void check_math_library(void) {
-    static const struct {
-        const char *entry;
-        const char *want;
-    } mistakes[] = {
+    static const library_mistake mistakes[] = {
         {"use \"math\"\n_ = math.clamp(5.0, 1.0, 0.0)\n", "math.clamp: low is above high"},
         {"use \"math\"\n_ = math.sqrt(-1.0)\n", "math.sqrt: the value is below zero"},
     };
     test_file library = {.path = "libs/math/math.ludo"};
-    size_t length = 0;
-    char *source = read_text("libs/math/math.ludo", &library.length);
-    char *entry = read_text("src/interp/tests/libraries/math.ludo", &length);
-    LUDO_CHECK(source != NULL && entry != NULL);
-    if (source != NULL && entry != NULL) {
-        library.source = source;
-        run_with_library(&library, entry, length, NULL);
-        for (size_t i = 0; i < sizeof mistakes / sizeof mistakes[0]; i++) {
-            run_with_library(&library, mistakes[i].entry, 0, mistakes[i].want);
-        }
+    char *source = read_text(library.path, &library.length);
+    library.source = source;
+    check_library(&library, "src/interp/tests/libraries/math.ludo", mistakes,
+                  sizeof mistakes / sizeof mistakes[0]);
+    if (source != NULL) {
         refuse_with_library(&library, "use \"math\"\ndegrees: f32 = 90.0\n_ = math.sin(degrees)\n",
                             "bootstrap:check-mismatch");
     }
     free(source); /* ludo-allow-malloc */
-    free(entry);  /* ludo-allow-malloc */
+}
+
+#define WITH_DICE "use \"random\"\npersist dice: !random.Generator = random.seeded(7)\n"
+
+static void check_random_library(void) {
+    static const library_mistake mistakes[] = {
+        {WITH_DICE "_ = dice!.roll(6, 1)\n", "random.roll: low is above high"},
+        {WITH_DICE "_ = dice!.between(5.0, 2.0)\n", "random.between: low is above high"},
+        {WITH_DICE "_ = dice!.between(-3.0e38, 3.0e38)\n",
+         "random.between: low and high are too far apart"},
+        {WITH_DICE "_ = dice!.chance(50.0)\n", "random.chance: the probability is not from 0 to 1"},
+        {WITH_DICE "_ = dice!.chance(-0.1)\n", "random.chance: the probability is not from 0 to 1"},
+        {WITH_DICE "items: [0]i32 = {}\n_ = dice!.pick(items)\n",
+         "random.pick: there is nothing to pick from"},
+        {WITH_DICE "weights: [2]f32 = { 3.0, -1.0 }\n_ = dice!.weighted(weights)\n",
+         "random.weighted: a weight is below zero"},
+        {WITH_DICE "weights: [2]f32 = { 0.0, 0.0 }\n_ = dice!.weighted(weights)\n",
+         "random.weighted: no weight is above zero"},
+        {WITH_DICE "weights: [2]f32 = { 3.0e38, 3.0e38 }\n_ = dice!.weighted(weights)\n",
+         "random.weighted: the weights add up to too much"},
+        {WITH_DICE "weights: [0]f32 = {}\n_ = dice!.weighted(weights)\n",
+         "random.weighted: no weight is above zero"},
+    };
+    test_file library = {.path = "libs/random/random.ludo"};
+    char *source = read_text(library.path, &library.length);
+    library.source = source;
+    check_library(&library, "src/interp/tests/libraries/random.ludo", mistakes,
+                  sizeof mistakes / sizeof mistakes[0]);
+    free(source); /* ludo-allow-malloc */
 }
 
 LUDO_TEST_MAIN({
@@ -3452,4 +3492,5 @@ LUDO_TEST_MAIN({
     check_no_frame();
     check_no_latch();
     check_math_library();
+    check_random_library();
 })
