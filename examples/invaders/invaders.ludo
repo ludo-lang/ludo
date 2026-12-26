@@ -155,12 +155,12 @@ fn steer(g: !Game)
   g!.cannon_x = x
 end
 
-fn shoot(g: !Game, sounds: !List[sound.Chirp])
+fn shoot(g: !Game)
   return unless $.input.button_down($.input.Button.one)
   match g.shot do
     none then
       g!.shot = $.vec2(g.cannon_x, CANNON_Y - 24.0)
-      sound.shoot(sounds!)
+      sound.shoot()
     end
     some(_) then
     end
@@ -168,8 +168,7 @@ fn shoot(g: !Game, sounds: !List[sound.Chirp])
 end
 
 -- Where the shot is a frame later: nowhere, if it hit something or left.
-fn fly(g: !Game, from: $.vec2, bursts: !List[Burst], sounds: !List[sound.Chirp],
-       seed: !u64) -> ?$.vec2
+fn fly(g: !Game, from: $.vec2, bursts: !List[Burst], seed: !u64) -> ?$.vec2
   at := from - $.vec2(0.0, SHOT_SPEED)
   return none if at.y < 0.0
 
@@ -184,7 +183,7 @@ fn fly(g: !Game, from: $.vec2, bursts: !List[Burst], sounds: !List[sound.Chirp],
       add_burst(bursts!, swarm.position(g.swarm, i), kind_paint(kind))
       swarm.kill(g!.swarm, i)
       g!.score += swarm.points_for(kind)
-      sound.pop(sounds!)
+      sound.pop()
       return none
     end
     none then
@@ -197,7 +196,7 @@ fn fly(g: !Game, from: $.vec2, bursts: !List[Burst], sounds: !List[sound.Chirp],
         add_burst(bursts!, $.vec2(s.x, SAUCER_Y), $.rgb8(255, 80, 80))
         g!.saucer = none
         g!.score += (random(seed!, 3) as u32 + 1) * 50
-        sound.bonus(sounds!)
+        sound.bonus()
         return none
       end
     end
@@ -300,20 +299,19 @@ fn next_wave(g: !Game)
   g!.shot = none
 end
 
-fn play(g: !Game, bombs: !List[$.vec2], bursts: !List[Burst], sounds: !List[sound.Chirp],
-        seed: !u64)
+fn play(g: !Game, bombs: !List[$.vec2], bursts: !List[Burst], seed: !u64)
   steer(g!)
-  shoot(g!, sounds!)
+  shoot(g!)
   match g.shot do
     some(at) then
-      g!.shot = fly(g!, at, bursts!, sounds!, seed!)
+      g!.shot = fly(g!, at, bursts!, seed!)
     end
     none then
     end
   end
 
   if swarm.march(g!.swarm) then
-    sound.step(sounds!, g.swarm.steps)
+    sound.step(g.swarm.steps)
     trample(g!)
   end
   move_saucer(g!, seed!)
@@ -323,12 +321,12 @@ fn play(g: !Game, bombs: !List[$.vec2], bursts: !List[Burst], sounds: !List[soun
     g!.lives -= 1
     g!.phase = Phase.dying(DYING_FRAMES)
     add_burst(bursts!, $.vec2(g.cannon_x, CANNON_Y), $.rgb8(255, 200, 80))
-    sound.crash(sounds!)
+    sound.crash()
   end
   if swarm.feet(g.swarm) > CANNON_Y - 16.0 then
     g!.lives = 0
     g!.phase = Phase.dying(DYING_FRAMES)
-    sound.crash(sounds!)
+    sound.crash()
   end
   if g.swarm.living == 0 then
     next_wave(g!)
@@ -490,7 +488,6 @@ persist best: !u32 = load_best()
 persist game: !Game = new_game(Phase.title)
 persist bombs:  !List[$.vec2] = List.from(heap, {})
 persist bursts: !List[Burst] = List.from(heap, {})
-persist sounds: !List[sound.Chirp] = List.from(heap, {})
 persist hum:    !?$.audio.Voice = none
 
 frame(screen: !Target, scratch: !Scratch)
@@ -503,7 +500,7 @@ frame(screen: !Target, scratch: !Scratch)
       game! = new_game(Phase.playing) if $.input.button_pressed($.input.Button.one)
     end
     playing then
-      play(game!, bombs!, bursts!, sounds!, seed!)
+      play(game!, bombs!, bursts!, seed!)
     end
     dying(left) then
       if left > 0 then
@@ -526,7 +523,6 @@ frame(screen: !Target, scratch: !Scratch)
     save_best(best)
   end
   age(bursts!)
-  sound.update(sounds!)
   sound.hover(hum!, saucer_pan(game), tick)
 
   screen!.fill_rect({
