@@ -53,6 +53,7 @@ const ludo_stub_answers ludo_stub_answers_quiet = {
                         .direction_left = {.x = 1.0f, .y = 0.0f},                                  \
                         .down = 1u << LUDO_BUTTON_ONE,                                             \
                         .pressed = 1u << LUDO_BUTTON_ONE,                                          \
+                        .released = 1u << LUDO_BUTTON_TWO,                                         \
                         .connected = true,                                                         \
                     },                                                                             \
             }, /* A legal grid value above reference.ludo's 0.5 threshold, so the frame            \

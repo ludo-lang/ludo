@@ -2700,7 +2700,9 @@ static const struct {
     {"", FRAME("  _ = $.input.direction()\n  _ = $.input.direction($.input.Side.right)\n"
                "  _ = $.input.direction($.input.Side.right, 1)\n"
                "  _ = $.input.button_pressed($.input.Button.twelve)\n"
-               "  _ = $.input.button_pressed($.input.Button.one, 3)\n")},
+               "  _ = $.input.button_pressed($.input.Button.one, 3)\n"
+               "  _ = $.input.button_down($.input.Button.one) or"
+               " $.input.button_released($.input.Button.two, 1)\n")},
     {"bootstrap:check-arity", FRAME("  _ = $.input.button_pressed()\n")},
     {"bootstrap:check-arity", FRAME("  _ = $.input.button_pressed($.input.Button.one, 3, 4)\n")},
     /* ch6 7.12: an argument off the grid is clamped, never refused. */

@@ -2,7 +2,7 @@
 --
 -- Play it with `make play && build/play/ludo examples/invaders/invaders.ludo`.
 -- The arrow keys, A and D, or a stick move the cannon. Z or a pad's south button
--- shoots, and starts a game.
+-- shoots for as long as it is held, and starts a game.
 --
 -- This file is the rules and the drawing. What each part of the game knows about
 -- itself is in the module of its name.
@@ -156,7 +156,7 @@ fn steer(g: !Game)
 end
 
 fn shoot(g: !Game, sounds: !List[sound.Chirp])
-  return unless $.input.button_pressed($.input.Button.one)
+  return unless $.input.button_down($.input.Button.one)
   match g.shot do
     none then
       g!.shot = $.vec2(g.cannon_x, CANNON_Y - 24.0)
