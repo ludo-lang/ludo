@@ -256,7 +256,8 @@ sugar over a user-expressible sum type; #10, which requires them for error sets;
 
 **4.2** A variant MAY carry a positional payload. A value of a sum type is
 exactly one variant at a time, and its variant is **not readable except by
-`match`** or by the forms §6 and §7 build on `match`. (#11 Q10.)
+`match`**, by the forms §6 and §7 build on `match`, or by §16.2.1's `==` and `!=`
+where no variant has a payload. (#11 Q10; ADR-0064.)
 
 **4.3** **`match` MUST be exhaustive.** A `match` that does not cover every
 variant of the scrutinee's type is a **compile error naming the uncovered
@@ -984,6 +985,14 @@ elementwise `*` between two vectors**. (ADR-0016 §3.)
 **16.2** Otherwise the arithmetic, comparison, bitwise and logical operators are
 defined on the primitive types of §2 and on `distinct numeric` types as §3.2
 permits. Comparison yields `bool`. (#11 Q5–Q7; chapter 1 §7.2–§7.5.)
+
+**16.2.1 An enum without a payload has `==` and `!=`.** Where no variant of an
+enum carries a payload, two of its values are equal when they are the same
+variant. Where any variant carries one, `==` and `!=` on that enum are a compile
+error, whichever variants are compared. **No enum has an ordering**: `<`, `<=`,
+`>` and `>=` on one are a compile error. An enum the standard library declares
+follows the same rule, and a `distinct` type over an enum compares as the enum
+does. `?T` is not reached (§9.9). (ADR-0064.)
 
 **16.3** **`and`, `or` and `not` take `bool` operands**, except for §9.8's
 `or`-as-unwrap, which is selected by the left operand's static type being `?T`.

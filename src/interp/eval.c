@@ -1851,6 +1851,11 @@ static flow eval_binary(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *
             return stop(in,
                         LUDO_INTERP_UNCHECKED); /* comparing text: the checker leaves it pending */
         }
+        if (kind == LUDO_TYPE_ENUM || kind == LUDO_TYPE_FACADE) {
+            /* ch2 16.2.1: no payload and no order, so the variant is the whole value. */
+            *out = boolean((a.tag == b.tag) == (op == LUDO_TOK_EQ_EQ));
+            return FLOW_NORMAL;
+        }
         *out = boolean(
             compare(&a, &b, op, kind == LUDO_TYPE_F32 || kind == LUDO_TYPE_F64, is_signed(kind)));
         return FLOW_NORMAL;

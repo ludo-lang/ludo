@@ -16,7 +16,7 @@ happened in each case.
 
 ---
 
-**Absorbed here:** ADR-0017, ADR-0043, ADR-0059, ADR-0062.
+**Absorbed here:** ADR-0017, ADR-0043, ADR-0059, ADR-0062, ADR-0064.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -431,5 +431,20 @@ so it has an ADR.
 | §3 The three rejected rules | Rationale. **Explicitly dropped**; the container case is §7.1.1's stated cost |
 | §4 The cost, and that a conversion can come later | §7.1.1, the cost only |
 | §5 No #24 delta | Nothing to transcribe; ch1 §13 does not move |
+
+The repair opens no new hole.
+
+**An enum had no `==`** ([#196](https://github.com/ludo-lang/ludo/issues/196)). §16.2 listed the
+types comparison is defined on and did not mention enums, and §4.2 let only `match` read a variant.
+This one is a decision, so it has an ADR.
+
+| ADR-0064 clause | Landed |
+|---|---|
+| §1 `==` and `!=` where no variant has a payload; a compile error where one has; no ordering | §16.2.1, §4.2 |
+| §1 The standard library's enums, `distinct` types over an enum, and `?T` unchanged | §16.2.1 |
+| §1 A struct or array holding an enum | Nothing to transcribe; ch3 §13.1 already asks it of each element |
+| §2 The three rejected rules | Rationale. **Explicitly dropped** |
+| §3 The cost | Rationale. **Explicitly dropped** |
+| §4 No #24 delta | Nothing to transcribe; ch1 §13 does not move |
 
 The repair opens no new hole.

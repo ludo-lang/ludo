@@ -2017,6 +2017,42 @@ static bool comparable(const checker *c, ludo_type_id type, bool ordering) {
     return !ordering && tkind(c, type) == LUDO_TYPE_BOOL;
 }
 
+static ludo_node_id payload_variant(const checker *c, ludo_node_id decl) {
+    ludo_node_id it = first(c, child_of_kind(c, decl, LUDO_AST_ENUM));
+    while (it != 0 && first(c, it) == 0) {
+        it = next(c, it);
+    }
+    return it;
+}
+
+/* ch2 16.2.1: an enum without a payload has == and !=, one with a payload has
+   neither, and no enum has an order. A distinct type over an enum compares as
+   the enum does. False where type is no enum, and nothing was decided. */
+static bool check_enum_comparison(checker *c, ludo_node_id id, ludo_type_id type, bool ordering) {
+    ludo_type_id base = type;
+    while (tkind(c, base) == LUDO_TYPE_DISTINCT) {
+        base = type_at(c, base)->inner;
+    }
+    bool facade = tkind(c, base) == LUDO_TYPE_FACADE &&
+                  ludo_facade_types[type_at(c, base)->facade].variants[0] != NULL;
+    if (tkind(c, base) != LUDO_TYPE_ENUM && !facade) {
+        return false;
+    }
+    if (ordering) {
+        report_type(c, id, "bootstrap:check-operator",
+                    "an enum has no order: only `==` and `!=` compare one", type);
+        return true;
+    }
+    ludo_node_id carrier = facade ? 0 : payload_variant(c, type_at(c, base)->decl);
+    if (carrier != 0) {
+        report_type(c, id, "bootstrap:check-operator",
+                    "`==` and `!=` take an enum without a payload: read this one with `match`",
+                    type);
+        also(c, carrier, "this variant carries a payload"); /* ch7 6.3 */
+    }
+    return true;
+}
+
 /* Checks a binary operation's operands so that a literal on either side is
    typed by the other (ch1 3.2). The scalar side of vec2 * k is f32. */
 static void operands(checker *c, ludo_node_id left, ludo_node_id right, ludo_type_id expected,
@@ -2063,11 +2099,12 @@ static ludo_type_id check_binary(checker *c, ludo_node_id id, ludo_type_id expec
             report(c, id, "bootstrap:check-mismatch", "the two sides have different types", id);
             return simple(LUDO_TYPE_BOOL);
         }
+        bool ordering = op != LUDO_TOK_EQ_EQ && op != LUDO_TOK_BANG_EQ;
         if (tkind(c, lt) == LUDO_TYPE_PARAM) {
             /* ch2 5.5: an interface provides functions, never an operator. */
             report_type(c, id, "bootstrap:check-operator",
                         "this operator is not defined on these types", lt);
-        } else if (!comparable(c, lt, op != LUDO_TOK_EQ_EQ && op != LUDO_TOK_BANG_EQ)) {
+        } else if (!check_enum_comparison(c, id, lt, ordering) && !comparable(c, lt, ordering)) {
             (void)pending(c); /* equality on aggregates is not this band's */
         }
         return simple(LUDO_TYPE_BOOL);

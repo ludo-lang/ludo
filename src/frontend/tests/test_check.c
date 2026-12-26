@@ -2865,6 +2865,42 @@ static void check_binding_conditions(void) {
     }
 }
 
+#define PHASE "type Phase = enum\n  title\n  over\nend\n"
+
+static const band3_case enum_comparisons[] = {
+    {"", PHASE "fn f(p: Phase) -> bool\n  p == Phase.over or Phase.title != p\nend\n"},
+    /* two values, neither written as a variant */
+    {"", PHASE "fn f(a: Phase, b: Phase) -> bool\n  a == b\nend\n"},
+    /* a facade's enum is an enum */
+    {"", "fn f(b: $.graphics.Blend) -> bool\n  b == $.graphics.Blend.additive\nend\n"},
+    {"bootstrap:check-operator",
+     "fn f(b: $.graphics.Blend) -> bool\n  b < $.graphics.Blend.additive\nend\n"},
+    /* a distinct type compares as its base does */
+    {"", PHASE "type Mode = distinct Phase\nfn f(a: Mode, b: Mode) -> bool\n  a == b\nend\n"},
+    {"bootstrap:check-operator",
+     PHASE "type Mode = distinct Phase\nfn f(a: Mode, b: Mode) -> bool\n  a < b\nend\n"},
+    {"bootstrap:check-operator", "type Figure = enum\n  dot\n  ring(f32)\nend\n"
+                                 "type Mark = distinct Figure\n"
+                                 "fn f(a: Mark, b: Mark) -> bool\n  a == b\nend\n"},
+    /* no order, and no equality once any variant has a payload */
+    {"bootstrap:check-operator", PHASE "fn f(p: Phase) -> bool\n  p >= Phase.over\nend\n"},
+    {"bootstrap:check-operator", "type Figure = enum\n  dot\n  ring(f32)\nend\n"
+                                 "fn f(a: Figure) -> bool\n  a != Figure.dot\nend\n"},
+    /* ch2 9.9, 5.5, ch4 12.2: none of these moves */
+    {"bootstrap:check-mismatch", PHASE "fn f(p: ?Phase) -> bool\n  p == Phase.over\nend\n"},
+    {"bootstrap:check-mismatch", PHASE "type Side = enum\n  near\n  far\nend\n"
+                                       "fn f(p: Phase, s: Side) -> bool\n  p == s\nend\n"},
+    {"bootstrap:check-operator", "fn f[T](a: T, b: T) -> bool\n  a == b\nend\n"},
+    {"bootstrap:check-not-constant", PHASE "const SAME: bool = Phase.title == Phase.over\n"},
+};
+
+/* ch2 16.2.1 (#196) */
+static void check_enum_comparisons(void) {
+    for (size_t i = 0; i < sizeof enum_comparisons / sizeof enum_comparisons[0]; i++) {
+        expect_whole(enum_comparisons[i].body, enum_comparisons[i].code);
+    }
+}
+
 LUDO_TEST_MAIN({
     /* ch1 5.6.1: an unannotated const takes its initialiser's type, and a
        bare literal has none. */
@@ -2908,6 +2944,7 @@ LUDO_TEST_MAIN({
            "bootstrap:check-unreachable-arm");
     check_pattern_names();
     check_binding_conditions();
+    check_enum_comparisons();
 
     /* ch2 9.10: ?T is never used where T is required. */
     expect("fn f(x: ?Rock) -> f32\n  x.radius\nend\n", "bootstrap:check-optional-as-value");

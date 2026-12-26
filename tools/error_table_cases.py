@@ -16,6 +16,7 @@ P = ("type Rock = struct\n  radius: f32 = 4.0\nend\n"
 HIT = (P + "type Hit = enum\n  miss\n  far\n  on(Shape)\n  maybe(?Shape)\nend\n")
 RANKED = ("type Ranked[T] = interface\n  fn rank(v: T) -> f32\nend\n"
           "fn rank(v: Rock) -> f32\n  v.radius\nend\n")
+PHASE = "type Phase = enum\n  title\n  over\nend\n"
 ERR = "type Err = enum\n  bad\n  worse(i32)\nend\n"
 COUNT = "fn g(n: i32) -> i32 rescue Err\n  return Err.bad if n < 0\n  n\nend\n"
 
@@ -92,6 +93,12 @@ CASES = [
  # --- operators and conditions -------------------------------------------
  ("bootstrap:check-operator", "this operator is not defined on these types",
   'fn f(a: i32, b: i64) -> i32\n  a + b\nend\n', 'fn f(a: i32, b: i64) -> i64\n  a as i64 + b\nend\n'),
+ ("bootstrap:check-operator", "`==` and `!=` take an enum without a payload: read this one with `match`",
+  P + 'fn f(s: Shape) -> bool\n  s == Shape.point\nend\n',
+  P + 'fn f(s: Shape) -> bool\n  match s do\n    point then\n      return true\n    end\n    _ then\n      return false\n    end\n  end\nend\n'),
+ ("bootstrap:check-operator", "an enum has no order: only `==` and `!=` compare one",
+  PHASE + 'fn f(p: Phase) -> bool\n  p < Phase.over\nend\n',
+  PHASE + 'fn f(p: Phase) -> bool\n  p == Phase.over\nend\n'),
  ("bootstrap:check-operator", "bitwise operators take matching integers",
   'fn f(a: u32, b: u8) -> u32\n  a & b\nend\n', 'fn f(a: u32, b: u8) -> u32\n  a & b as u32\nend\n'),
  ("bootstrap:check-operator", "this operator is not defined on this type",
