@@ -20,6 +20,9 @@ PHASE = "type Phase = enum\n  title\n  over\nend\n"
 ERR = "type Err = enum\n  bad\n  worse(i32)\nend\n"
 COUNT = "fn g(n: i32) -> i32 rescue Err\n  return Err.bad if n < 0\n  n\nend\n"
 
+JOINED = ("two lines were read as one, because a newline ends no statement: "
+          "if the second is the function's value, write `return` before it")
+
 HUD = "pub type Panel = struct\n  w: f32\nend\npub fn width() -> i32\n  1\nend\nfn gap() -> i32\n  2\nend\n"
 MATHS = "library maths\npub fn one() -> i32\n  1\nend\n"
 ONE = 'use "maths"\nfn f() -> i32\n  maths.one()\nend\n'
@@ -173,6 +176,11 @@ CASES = [
  ("bootstrap:check-immutable", "only a local binding is rebound",
   'const N: i32 = 1\nfn f()\n  N = 2\nend\n', 'fn f()\n  n: i32 = 1\n  n = 2\nend\n'),
  # --- functions, returns, calls ------------------------------------------
+ *[("bootstrap:check-joined-lines", JOINED, fn.format(""), fn.format("return ")) for fn in (
+     P + "fn f(n: f32) -> Rock\n  m := n\n  {}{{ radius = m }}\nend\n",
+     P + "const N: f32 = 1.0\nfn f() -> Rock\n  m := N\n  {}{{ radius = m }}\nend\n",
+     "fn f(n: f32) -> f32\n  m := n\n  {}(m)\nend\n",
+     "fn f(n: []f32) -> f32\n  m := n\n  {}-m[0]\nend\n")],
  ("bootstrap:check-missing-return", "this function can reach its end without returning a value",
   'fn f(n: i32) -> i32\n  if n > 0 then\n    return 1\n  end\nend\n', 'fn f(n: i32) -> i32\n  return 1 if n > 0\n  0\nend\n'),
  ("bootstrap:check-mismatch", "this is not the function's return type",
