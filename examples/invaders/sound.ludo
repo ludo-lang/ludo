@@ -1,6 +1,8 @@
 -- Sound effects. A chirp is one voice whose pitch slides and whose loudness falls
 -- to nothing over its life, and which then ends by itself.
 
+use "math"
+
 const FRAMES_A_SECOND: f32 = 60.0
 
 fn chirp(waveform: $.audio.Waveform, from: f32, to: f32, amplitude: f32, frames: f32)
@@ -46,9 +48,8 @@ end
 pub fn hover(hum: !?$.audio.Voice, pan: ?f32, tick: u64)
   match pan do
     some(side) then
-      climb: u64 = tick % 16
-      climb = 16 - climb if climb > 8
-      frequency := 620.0 + climb as f32 * 35.0
+      angle     := (tick % 16) as f32 * math.PI / 8.0
+      frequency := 760.0 + 140.0 * math.sin(angle as $.Radians)
       match hum do
         some(voice) then
           $.audio.set(voice, { frequency = frequency, pan = side })
