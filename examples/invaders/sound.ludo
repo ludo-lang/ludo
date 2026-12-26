@@ -1,72 +1,44 @@
--- Sound effects. A chirp is one voice whose pitch slides and whose loudness
--- falls to nothing over its life, set again every frame.
+-- Sound effects. A chirp is one voice whose pitch slides and whose loudness falls
+-- to nothing over its life, and which then ends by itself.
 
-pub type Chirp = struct
-  voice:     $.audio.Voice
-  frequency: f32
-  slide:     f32
-  amplitude: f32
-  life:      f32
-  left:      f32
-end
+const FRAMES_A_SECOND: f32 = 60.0
 
-pub fn chirp(sounds: !List[Chirp], waveform: $.audio.Waveform, frequency: f32, slide: f32,
-             amplitude: f32, life: f32)
-  voice := $.audio.play({
-    waveform  = waveform,
-    frequency = frequency,
-    amplitude = amplitude,
-    pan       = 0.0,
+fn chirp(waveform: $.audio.Waveform, from: f32, to: f32, amplitude: f32, frames: f32)
+  life := frames / FRAMES_A_SECOND
+  _ = $.audio.play({
+    waveform     = waveform,
+    frequency    = to,
+    amplitude    = amplitude,
+    pan          = 0.0,
+    decay        = life,
+    sustain      = 0.0,
+    pitch_offset = from - to,
+    pitch_time   = life,
   })
-  sounds!.push({
-    voice = voice, frequency = frequency, slide = slide, amplitude = amplitude,
-    life = life, left = life,
-  }) rescue err then
-    -- A voice nothing remembers would sound for ever.
-    _ = err
-    $.audio.stop(voice)
-    return
-  end
 end
 
-pub fn update(sounds: !List[Chirp])
-  for s in sounds! do
-    s!.left -= 1.0
-    s!.frequency += s.slide
-    $.audio.set(s.voice, {
-      frequency = s.frequency,
-      amplitude = s.amplitude * s.left / s.life,
-    })
-  end
-  for i in sounds.len>..0 do
-    if sounds[i].left <= 0.0 then
-      $.audio.stop(sounds[i].voice)
-      _ = sounds!.swap_remove(i)
-    end
-  end
+pub fn shoot()
+  chirp($.audio.Waveform.square, 1100.0, 380.0, 0.14, 18.0)
 end
 
-pub fn shoot(sounds: !List[Chirp])
-  chirp(sounds!, $.audio.Waveform.square, 1100.0, -40.0, 0.14, 18.0)
+pub fn pop()
+  chirp($.audio.Waveform.saw, 520.0, 156.0, 0.22, 14.0)
 end
 
-pub fn pop(sounds: !List[Chirp])
-  chirp(sounds!, $.audio.Waveform.saw, 520.0, -26.0, 0.22, 14.0)
+pub fn crash()
+  chirp($.audio.Waveform.noise, 300.0, 120.0, 0.4, 60.0)
 end
 
-pub fn crash(sounds: !List[Chirp])
-  chirp(sounds!, $.audio.Waveform.noise, 300.0, -3.0, 0.4, 60.0)
-end
-
-pub fn bonus(sounds: !List[Chirp])
-  chirp(sounds!, $.audio.Waveform.triangle, 500.0, 22.0, 0.35, 36.0)
+pub fn bonus()
+  chirp($.audio.Waveform.triangle, 500.0, 1292.0, 0.35, 36.0)
 end
 
 -- The four falling notes of the march, one for each stride.
 const MARCH: [4]f32 = { 73.4, 65.4, 58.3, 55.0 }
 
-pub fn step(sounds: !List[Chirp], n: u32)
-  chirp(sounds!, $.audio.Waveform.square, MARCH[(n % 4) as usize], 0.0, 0.3, 7.0)
+pub fn step(n: u32)
+  note := MARCH[(n % 4) as usize]
+  chirp($.audio.Waveform.square, note, note, 0.3, 7.0)
 end
 
 -- The saucer's warble, a single voice for as long as there is a `pan` to play it

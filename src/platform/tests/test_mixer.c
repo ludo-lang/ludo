@@ -279,7 +279,7 @@ static void a_pitch_envelope_decays_to_the_frequency(void) {
     LUDO_CHECK(bounded && left(1) < 0.0f);
 }
 
-/* No clause covers these numbers. The voice is silent, and the others are not. */
+/* A program cannot send these (ch6 5.7.8.2). The voice is silent, and the others are not. */
 static void a_voice_that_is_not_a_number_is_silent(void) {
     static const ludo_pitch_envelope broken[] = {
         {INFINITY, 0.1f}, {-INFINITY, 0.1f}, {NAN, 0.1f}, {100.0f, INFINITY}, {100.0f, NAN}};
