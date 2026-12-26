@@ -143,6 +143,8 @@ fn calls_keep_their_ranges()
   $.assert(lowest and highest, "roll reaches both its ends")
   $.assert(g!.roll(4, 4) == 4, "roll, of one number")
   $.assert(g!.between(0.5, 0.5) == 0.5, "between, of one number")
+  far := g!.between(-1.7e38, 1.7e38)
+  $.assert(far >= -1.7e38 and far <= 1.7e38, "between, about as far apart as it goes")
 end
 calls_keep_their_ranges()
 

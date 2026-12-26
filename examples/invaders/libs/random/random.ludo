@@ -47,10 +47,12 @@ pub fn roll(g: !Generator, low: i32, high: i32) -> i32
   (low as i64 + (next(g!) as u64 % span) as i64) as i32
 end
 
--- A number from `low` to `high`. The distance between them has to fit an `f32`.
+-- A number from `low` to `high`.
 pub fn between(g: !Generator, low: f32, high: f32) -> f32
   $.assert(low <= high, "random.between: low is above high")
-  low + fraction(g!) * (high - low)
+  span := high - low
+  $.assert(is_finite(span), "random.between: low and high are too far apart")
+  low + fraction(g!) * span
 end
 
 -- Whether a thing happens that has this probability, from 0.0 for never to 1.0 for always.
@@ -78,8 +80,7 @@ pub fn shuffle[T](g: !Generator, items: ![]T)
 end
 
 -- The index of one of the weights. A weight of 6.0 comes up twice as often as one of 3.0,
--- and one of 0.0 never does. They need not add up to 1.0 or to 100.0, but
--- the sum has to fit an `f32`.
+-- and one of 0.0 never does. They need not add up to anything.
 pub fn weighted(g: !Generator, weights: []f32) -> usize
   total: f32 = 0.0
   for w in weights do
@@ -87,6 +88,7 @@ pub fn weighted(g: !Generator, weights: []f32) -> usize
     total += w
   end
   $.assert(total > 0.0, "random.weighted: no weight is above zero")
+  $.assert(is_finite(total), "random.weighted: the weights add up to too much")
 
   left: f32 = fraction(g!) * total
   last: usize = 0
@@ -99,6 +101,11 @@ pub fn weighted(g: !Generator, weights: []f32) -> usize
   end
   -- Rounding can leave a little over, past the last weight.
   last
+end
+
+-- Infinity less itself is NaN, and NaN equals nothing.
+fn is_finite(value: f32) -> bool
+  value - value == 0.0
 end
 
 -- Xorshift32. Each mask drops the bits that the shift to the left would push out, because

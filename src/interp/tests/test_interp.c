@@ -3383,6 +3383,8 @@ static void check_random_library(void) {
     static const library_mistake mistakes[] = {
         {WITH_DICE "_ = dice!.roll(6, 1)\n", "random.roll: low is above high"},
         {WITH_DICE "_ = dice!.between(5.0, 2.0)\n", "random.between: low is above high"},
+        {WITH_DICE "_ = dice!.between(-3.0e38, 3.0e38)\n",
+         "random.between: low and high are too far apart"},
         {WITH_DICE "_ = dice!.chance(50.0)\n", "random.chance: the probability is not from 0 to 1"},
         {WITH_DICE "_ = dice!.chance(-0.1)\n", "random.chance: the probability is not from 0 to 1"},
         {WITH_DICE "items: [0]i32 = {}\n_ = dice!.pick(items)\n",
@@ -3391,6 +3393,8 @@ static void check_random_library(void) {
          "random.weighted: a weight is below zero"},
         {WITH_DICE "weights: [2]f32 = { 0.0, 0.0 }\n_ = dice!.weighted(weights)\n",
          "random.weighted: no weight is above zero"},
+        {WITH_DICE "weights: [2]f32 = { 3.0e38, 3.0e38 }\n_ = dice!.weighted(weights)\n",
+         "random.weighted: the weights add up to too much"},
         {WITH_DICE "weights: [0]f32 = {}\n_ = dice!.weighted(weights)\n",
          "random.weighted: no weight is above zero"},
     };
