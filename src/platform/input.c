@@ -1,4 +1,5 @@
-/* The virtual controller (ch6 6): ch6 6.7.1's binding table, latched once a frame. */
+/* The virtual controller and the keyboard (ch6 6): ch6 6.7.1's binding table and ch6
+   6.5's keys, latched once a frame. */
 #include "platform.h"
 
 #include <math.h>
@@ -29,6 +30,120 @@ static const binding bindings[] = {
     {LUDO_BUTTON_ELEVEN, SDL_SCANCODE_LSHIFT, SDL_GAMEPAD_BUTTON_LEFT_STICK},
     {LUDO_BUTTON_TWELVE, SDL_SCANCODE_RSHIFT, SDL_GAMEPAD_BUTTON_RIGHT_STICK},
 };
+
+/* ---- Naming a key (ch6 6.5.1) ---------------------------------------------------- */
+
+typedef struct placed_key {
+    SDL_Scancode code;
+    ludo_key key;
+} placed_key;
+
+/* Known by where they are: what prints nothing, the number pad, and the keys that
+   only some boards have (ch6 6.5.2.2). */
+static const placed_key placed_keys[] = {
+    {SDL_SCANCODE_ESCAPE, LUDO_KEY_ESCAPE},
+    {SDL_SCANCODE_RETURN, LUDO_KEY_ENTER},
+    {SDL_SCANCODE_TAB, LUDO_KEY_TAB},
+    {SDL_SCANCODE_BACKSPACE, LUDO_KEY_BACKSPACE},
+    {SDL_SCANCODE_INSERT, LUDO_KEY_INSERT},
+    {SDL_SCANCODE_DELETE, LUDO_KEY_DELETE},
+    {SDL_SCANCODE_HOME, LUDO_KEY_HOME},
+    {SDL_SCANCODE_END, LUDO_KEY_END_KEY},
+    {SDL_SCANCODE_PAGEUP, LUDO_KEY_PAGE_UP},
+    {SDL_SCANCODE_PAGEDOWN, LUDO_KEY_PAGE_DOWN},
+    {SDL_SCANCODE_UP, LUDO_KEY_UP},
+    {SDL_SCANCODE_DOWN, LUDO_KEY_DOWN},
+    {SDL_SCANCODE_LEFT, LUDO_KEY_LEFT},
+    {SDL_SCANCODE_RIGHT, LUDO_KEY_RIGHT},
+    {SDL_SCANCODE_LSHIFT, LUDO_KEY_LEFT_SHIFT},
+    {SDL_SCANCODE_RSHIFT, LUDO_KEY_RIGHT_SHIFT},
+    {SDL_SCANCODE_LCTRL, LUDO_KEY_LEFT_CONTROL},
+    {SDL_SCANCODE_RCTRL, LUDO_KEY_RIGHT_CONTROL},
+    {SDL_SCANCODE_LALT, LUDO_KEY_LEFT_ALT},
+    {SDL_SCANCODE_RALT, LUDO_KEY_RIGHT_ALT},
+    {SDL_SCANCODE_LGUI, LUDO_KEY_LEFT_SUPER},
+    {SDL_SCANCODE_RGUI, LUDO_KEY_RIGHT_SUPER},
+    {SDL_SCANCODE_CAPSLOCK, LUDO_KEY_CAPS_LOCK},
+    {SDL_SCANCODE_NUMLOCKCLEAR, LUDO_KEY_NUM_LOCK},
+    {SDL_SCANCODE_SCROLLLOCK, LUDO_KEY_SCROLL_LOCK},
+    {SDL_SCANCODE_PRINTSCREEN, LUDO_KEY_PRINT_SCREEN},
+    {SDL_SCANCODE_PAUSE, LUDO_KEY_PAUSE},
+    {SDL_SCANCODE_APPLICATION, LUDO_KEY_MENU},
+    {SDL_SCANCODE_KP_PLUS, LUDO_KEY_KEYPAD_ADD},
+    {SDL_SCANCODE_KP_MINUS, LUDO_KEY_KEYPAD_SUBTRACT},
+    {SDL_SCANCODE_KP_MULTIPLY, LUDO_KEY_KEYPAD_MULTIPLY},
+    {SDL_SCANCODE_KP_DIVIDE, LUDO_KEY_KEYPAD_DIVIDE},
+    {SDL_SCANCODE_KP_PERIOD, LUDO_KEY_KEYPAD_DECIMAL},
+    {SDL_SCANCODE_KP_ENTER, LUDO_KEY_KEYPAD_ENTER},
+    {SDL_SCANCODE_NONUSBACKSLASH, LUDO_KEY_INTL_BACKSLASH},
+    {SDL_SCANCODE_INTERNATIONAL1, LUDO_KEY_INTL_RO},
+    {SDL_SCANCODE_INTERNATIONAL3, LUDO_KEY_INTL_YEN},
+    {SDL_SCANCODE_F1, LUDO_KEY_F1},
+    {SDL_SCANCODE_F2, LUDO_KEY_F2},
+    {SDL_SCANCODE_F3, LUDO_KEY_F3},
+    {SDL_SCANCODE_F4, LUDO_KEY_F4},
+    {SDL_SCANCODE_F5, LUDO_KEY_F5},
+    {SDL_SCANCODE_F6, LUDO_KEY_F6},
+    {SDL_SCANCODE_F7, LUDO_KEY_F7},
+    {SDL_SCANCODE_F8, LUDO_KEY_F8},
+    {SDL_SCANCODE_F9, LUDO_KEY_F9},
+    {SDL_SCANCODE_F10, LUDO_KEY_F10},
+    {SDL_SCANCODE_F11, LUDO_KEY_F11},
+    {SDL_SCANCODE_F12, LUDO_KEY_F12},
+    {SDL_SCANCODE_KP_0, LUDO_KEY_KEYPAD_0},
+    {SDL_SCANCODE_KP_1, LUDO_KEY_KEYPAD_1},
+    {SDL_SCANCODE_KP_2, LUDO_KEY_KEYPAD_2},
+    {SDL_SCANCODE_KP_3, LUDO_KEY_KEYPAD_3},
+    {SDL_SCANCODE_KP_4, LUDO_KEY_KEYPAD_4},
+    {SDL_SCANCODE_KP_5, LUDO_KEY_KEYPAD_5},
+    {SDL_SCANCODE_KP_6, LUDO_KEY_KEYPAD_6},
+    {SDL_SCANCODE_KP_7, LUDO_KEY_KEYPAD_7},
+    {SDL_SCANCODE_KP_8, LUDO_KEY_KEYPAD_8},
+    {SDL_SCANCODE_KP_9, LUDO_KEY_KEYPAD_9},
+};
+
+typedef struct printed_key {
+    SDL_Keycode code;
+    ludo_key key;
+} printed_key;
+
+/* Known by what they print, beside the letters and the digits. */
+static const printed_key printed_keys[] = {
+    {SDLK_SPACE, LUDO_KEY_SPACE},
+    {SDLK_MINUS, LUDO_KEY_MINUS},
+    {SDLK_EQUALS, LUDO_KEY_EQUALS},
+    {SDLK_LEFTBRACKET, LUDO_KEY_LEFT_BRACKET},
+    {SDLK_RIGHTBRACKET, LUDO_KEY_RIGHT_BRACKET},
+    {SDLK_BACKSLASH, LUDO_KEY_BACKSLASH},
+    {SDLK_SEMICOLON, LUDO_KEY_SEMICOLON},
+    {SDLK_APOSTROPHE, LUDO_KEY_APOSTROPHE},
+    {SDLK_GRAVE, LUDO_KEY_BACKTICK},
+    {SDLK_COMMA, LUDO_KEY_COMMA},
+    {SDLK_PERIOD, LUDO_KEY_PERIOD},
+    {SDLK_SLASH, LUDO_KEY_SLASH},
+};
+
+/* LUDO_KEY_COUNT for a key ch6 6.5.2.1 does not name. SDL's keycode is what the key
+   prints with no modifier held, and SDL's defaults are ch6 6.5.2.3's two rules. */
+static ludo_key name_key(SDL_Scancode place, SDL_Keycode printed) {
+    for (size_t i = 0; i < SDL_arraysize(placed_keys); i++) {
+        if (placed_keys[i].code == place) {
+            return placed_keys[i].key;
+        }
+    }
+    if (printed >= SDLK_A && printed <= SDLK_Z) {
+        return (ludo_key)(LUDO_KEY_A + (int)(printed - SDLK_A));
+    }
+    if (printed >= SDLK_0 && printed <= SDLK_9) {
+        return (ludo_key)(LUDO_KEY_DIGIT_0 + (int)(printed - SDLK_0));
+    }
+    for (size_t i = 0; i < SDL_arraysize(printed_keys); i++) {
+        if (printed_keys[i].code == printed) {
+            return printed_keys[i].key;
+        }
+    }
+    return LUDO_KEY_COUNT;
+}
 
 /* ---- Devices --------------------------------------------------------------------- */
 
@@ -66,6 +181,9 @@ void ludo_input_event(ludo_platform *p, const SDL_Event *event) {
         /* SDL sends the key ups itself when the window loses the keyboard. */
         SDL_Scancode key = event->key.scancode;
         if (key < SDL_SCANCODE_COUNT) {
+            if (event->key.down && !p->keys[key]) { /* held, it stays the key it was */
+                p->named_keys[key] = name_key(key, event->key.key);
+            }
             p->keys[key] = event->key.down;
             p->tapped_keys[key] = p->tapped_keys[key] || (event->key.down && !event->key.repeat);
         }
@@ -193,6 +311,11 @@ void ludo_input_latch(ludo_platform *p, ludo_frame_input *input) {
         p->connected[i] = p->connected[i] || player->down != 0 || !still(player->direction_left) ||
                           !still(player->direction_right);
         player->connected = p->connected[i];
+    }
+    for (int i = 0; i < SDL_SCANCODE_COUNT; i++) {
+        if (key(p, (SDL_Scancode)i) && p->named_keys[i] != LUDO_KEY_COUNT) {
+            input->keys.down[p->named_keys[i]] = true;
+        }
     }
     SDL_memset(p->tapped_keys, 0, sizeof p->tapped_keys);
     SDL_memset(p->tapped_buttons, 0, sizeof p->tapped_buttons);

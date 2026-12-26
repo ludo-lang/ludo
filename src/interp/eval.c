@@ -1596,13 +1596,34 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
         return make_vec2(in, value.x, value.y, out) ? FLOW_NORMAL
                                                     : stop(in, LUDO_INTERP_OUT_OF_MEMORY);
     }
+    case LUDO_FACADE_BUTTON_DOWN:
     case LUDO_FACADE_BUTTON_PRESSED:
+    case LUDO_FACADE_BUTTON_RELEASED: {
         if (in->input == NULL) {
             break;
         }
-        *out = boolean(ludo_input_button_pressed(in->input, (ludo_button)args[0].tag,
-                                                 player_of(args, count, 1)));
+        ludo_button button = (ludo_button)args[0].tag;
+        int player = player_of(args, count, 1);
+        *out = boolean(which == LUDO_FACADE_BUTTON_DOWN
+                           ? ludo_input_button_down(in->input, button, player)
+                       : which == LUDO_FACADE_BUTTON_PRESSED
+                           ? ludo_input_button_pressed(in->input, button, player)
+                           : ludo_input_button_released(in->input, button, player));
         return FLOW_NORMAL;
+    }
+    case LUDO_FACADE_KEY_DOWN:
+    case LUDO_FACADE_KEY_PRESSED:
+    case LUDO_FACADE_KEY_RELEASED: {
+        if (in->input == NULL) {
+            break;
+        }
+        ludo_key key = (ludo_key)args[0].tag;
+        *out =
+            boolean(which == LUDO_FACADE_KEY_DOWN      ? ludo_input_key_down(in->input, key)
+                    : which == LUDO_FACADE_KEY_PRESSED ? ludo_input_key_pressed(in->input, key)
+                                                       : ludo_input_key_released(in->input, key));
+        return FLOW_NORMAL;
+    }
     case LUDO_FACADE_RENDER_SCALE:
         if (in->input == NULL) {
             break;

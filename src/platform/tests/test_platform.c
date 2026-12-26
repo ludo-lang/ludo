@@ -761,6 +761,14 @@ static void press(SDL_Scancode code, bool down) {
     LUDO_CHECK(SDL_PushEvent(&event));
 }
 
+static void print_key(SDL_Scancode code, SDL_Keycode printed, bool down) {
+    SDL_Event event = {.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP};
+    event.key.scancode = code;
+    event.key.key = printed;
+    event.key.down = down;
+    LUDO_CHECK(SDL_PushEvent(&event));
+}
+
 static bool points(ludo_vec2 v, float x, float y) {
     if (fabsf(v.x - x) < 0.001f && fabsf(v.y - y) < 0.001f) {
         return true;
@@ -834,6 +842,59 @@ static void keys_reach_the_latch(void) {
     LUDO_CHECK(SDL_PushEvent(&quit));
     LUDO_CHECK(!ludo_platform_begin_frame(f.platform, &f.input));
     present(&f);
+    close_host(&f);
+}
+
+/* ch6 6.5: named by what it prints, or by its place, or dropped. */
+static void keys_are_named(void) {
+    static const struct {
+        SDL_Scancode place;
+        SDL_Keycode printed;
+        ludo_key want; /* COUNT: dropped */
+    } cases[] = {
+        {SDL_SCANCODE_A, SDLK_A, LUDO_KEY_A},
+        {SDL_SCANCODE_Z, SDLK_Z, LUDO_KEY_Z},
+        {SDL_SCANCODE_SEMICOLON, SDLK_M, LUDO_KEY_M}, /* AZERTY's M */
+        {SDL_SCANCODE_Q, SDLK_A, LUDO_KEY_A},
+        {SDL_SCANCODE_0, SDLK_0, LUDO_KEY_DIGIT_0},
+        {SDL_SCANCODE_9, SDLK_9, LUDO_KEY_DIGIT_9},
+        {SDL_SCANCODE_SPACE, SDLK_SPACE, LUDO_KEY_SPACE},
+        {SDL_SCANCODE_SLASH, SDLK_SLASH, LUDO_KEY_SLASH},
+        {SDL_SCANCODE_END, SDLK_END, LUDO_KEY_END_KEY},
+        {SDL_SCANCODE_RGUI, SDLK_RGUI, LUDO_KEY_RIGHT_SUPER},
+        {SDL_SCANCODE_F12, SDLK_F12, LUDO_KEY_F12},
+        {SDL_SCANCODE_KP_0, SDLK_KP_0, LUDO_KEY_KEYPAD_0},
+        {SDL_SCANCODE_KP_ENTER, SDLK_KP_ENTER, LUDO_KEY_KEYPAD_ENTER},
+        {SDL_SCANCODE_NONUSBACKSLASH, SDLK_BACKSLASH, LUDO_KEY_INTL_BACKSLASH},
+        {SDL_SCANCODE_INTERNATIONAL3, SDLK_BACKSLASH, LUDO_KEY_INTL_YEN},
+        {SDL_SCANCODE_F13, SDLK_F13, LUDO_KEY_COUNT},
+        {SDL_SCANCODE_MUTE, SDLK_MUTE, LUDO_KEY_COUNT},
+        {SDL_SCANCODE_2, 0xe9, LUDO_KEY_COUNT}, /* e with an acute accent */
+    };
+    fixture f;
+    if (!open_host(&f, 160, 90)) {
+        return;
+    }
+    turn(&f);
+    for (size_t i = 0; i < SDL_arraysize(cases); i++) {
+        print_key(cases[i].place, cases[i].printed, true);
+        turn(&f);
+        for (int k = 0; k < LUDO_KEY_COUNT; k++) {
+            LUDO_CHECK(f.input.keys.down[k] == (k == (int)cases[i].want));
+        }
+        /* The layout changed while it was held: what comes up is what went down. */
+        print_key(cases[i].place, SDLK_B, false);
+        turn(&f);
+        for (int k = 0; k < LUDO_KEY_COUNT; k++) {
+            LUDO_CHECK(!f.input.keys.down[k]);
+        }
+    }
+    print_key(SDL_SCANCODE_P, SDLK_P, true); /* a tap between two frames */
+    print_key(SDL_SCANCODE_P, SDLK_P, false);
+    turn(&f);
+    LUDO_CHECK(f.input.keys.down[LUDO_KEY_P]);
+    turn(&f);
+    LUDO_CHECK(!f.input.keys.down[LUDO_KEY_P]);
     close_host(&f);
 }
 
@@ -1372,6 +1433,7 @@ int main(int argc, char **argv) {
     the_render_scale_changes_the_pixels_and_not_the_world();
     the_first_unsupported_request_is_remembered();
     keys_reach_the_latch();
+    keys_are_named();
     gamepads_take_slots_and_reach_the_latch();
     the_cursor_follows_the_device();
     the_cursor_goes_through_an_underrun();

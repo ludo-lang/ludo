@@ -2153,6 +2153,26 @@ static void check_frames(void) {
          "  save.write(\"abc\") rescue return\n"
          "  $.print(\"fits\")\n",
          "write 9 'abc' of 3\nfits\n", LUDO_FAULT_NONE},
+        /* ch6 6.4.1: held, went down this frame, came up this frame; and another
+           player's are its own. */
+        {&ludo_stub_answers_active, 1, "",
+         "  one := $.input.Button.one\n"
+         "  two := $.input.Button.two\n"
+         "  $.assert($.input.button_down(one) and $.input.button_pressed(one), \"one\")\n"
+         "  $.assert(not $.input.button_released(one), \"one is held\")\n"
+         "  $.assert($.input.button_released(two) and not $.input.button_down(two), \"two\")\n"
+         "  $.assert(not $.input.button_down(one, 1), \"player 1\")\n"
+         "  $.assert(not $.input.button_released(two, 1), \"player 1\")\n",
+         "", LUDO_FAULT_NONE},
+        /* ch6 6.5: the same three for a key. The last of the list is the host's last. */
+        {&ludo_stub_answers_active, 1, "",
+         "  space := $.input.Key.space\n"
+         "  last := $.input.Key.intl_yen\n"
+         "  $.assert($.input.key_down(space) and $.input.key_pressed(space), \"space\")\n"
+         "  $.assert($.input.key_down(last) and not $.input.key_pressed(last), \"yen\")\n"
+         "  $.assert($.input.key_released($.input.Key.end_key), \"end\")\n"
+         "  $.assert(not $.input.key_down($.input.Key.a), \"a\")\n",
+         "", LUDO_FAULT_NONE},
         /* ch6 8.6, 8.13: absent until it is written, and then the last write. ch6
            8.6.1: a view read before a write keeps what it read. */
         {&ludo_stub_answers_quiet, 2, "extern storage save\n",

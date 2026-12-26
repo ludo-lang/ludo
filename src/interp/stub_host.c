@@ -53,11 +53,15 @@ const ludo_stub_answers ludo_stub_answers_quiet = {
                         .direction_left = {.x = 1.0f, .y = 0.0f},                                  \
                         .down = 1u << LUDO_BUTTON_ONE,                                             \
                         .pressed = 1u << LUDO_BUTTON_ONE,                                          \
+                        .released = 1u << LUDO_BUTTON_TWO,                                         \
                         .connected = true,                                                         \
                     },                                                                             \
             }, /* A legal grid value above reference.ludo's 0.5 threshold, so the frame            \
                   that reads it calls set_render_scale and the next frame reads the                \
                   quantised result back. */                                                        \
+        .keys = {.down = {[LUDO_KEY_SPACE] = true, [LUDO_KEY_INTL_YEN] = true},                    \
+                 .pressed = {[LUDO_KEY_SPACE] = true},                                             \
+                 .released = {[LUDO_KEY_END_KEY] = true}},                                         \
         .render_scale = 0.75f,                                                                     \
         .now_seconds = 1.5,                                                                        \
     }
