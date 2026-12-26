@@ -1,0 +1,17 @@
+-- Every collision in this game is between two axis-aligned boxes. A box is kept
+-- as its centre, which is where a sprite is placed, and half its size.
+
+pub type Box = struct
+  centre: $.vec2
+  half:   $.vec2
+end
+
+pub fn sized(centre: $.vec2, size: $.vec2) -> Box
+  { centre = centre, half = size * 0.5 }
+end
+
+pub fn touch(a: Box, b: Box) -> bool
+  reach := a.half + b.half
+  gap   := a.centre - b.centre
+  gap.x < reach.x and -gap.x < reach.x and gap.y < reach.y and -gap.y < reach.y
+end

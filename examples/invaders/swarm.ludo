@@ -1,0 +1,145 @@
+-- The invaders. They share one position and one heading, so the swarm is an
+-- origin and a flag for each place in the grid. An invader's own position is
+-- worked out from its index, never stored.
+
+use "./boxes.ludo"
+
+const COLUMNS: usize = 11
+const ROWS:    usize = 5
+const COUNT:   usize = COLUMNS * ROWS
+
+const SPACING_X: f32 = 64.0
+const SPACING_Y: f32 = 52.0
+const STRIDE:    f32 = 14.0
+const DROP:      f32 = 24.0
+const MARGIN:    f32 = 48.0
+-- How much lower each wave starts, up to LOWEST_START waves.
+const START_STEP:   f32 = 26.0
+const LOWEST_START: u32 = 5
+
+pub type Kind = enum
+  squid
+  crab
+  octopus
+end
+
+pub type Swarm = struct
+  alive:   [COUNT]bool = { [_] = true }
+  living:  usize = COUNT
+  origin:  $.vec2
+  heading: f32 = 1.0
+  wait:    usize = COUNT
+  steps:   u32 = 0
+end
+
+pub fn for_wave(wave: u32) -> Swarm
+  lower: u32 = wave
+  lower = LOWEST_START if wave > LOWEST_START
+  return { origin = $.vec2(200.0, 130.0 + lower as f32 * START_STEP) }
+end
+
+pub fn kind_at(i: usize) -> Kind
+  row := i / COLUMNS
+  return Kind.squid if row == 0
+  return Kind.crab if row < 3
+  Kind.octopus
+end
+
+pub fn size_of(k: Kind) -> $.vec2
+  match k do
+    squid then
+      return $.vec2(32.0, 32.0)
+    end
+    crab then
+      return $.vec2(44.0, 32.0)
+    end
+    octopus then
+      return $.vec2(48.0, 32.0)
+    end
+  end
+end
+
+pub fn points_for(k: Kind) -> u32
+  match k do
+    squid then
+      return 30
+    end
+    crab then
+      return 20
+    end
+    octopus then
+      return 10
+    end
+  end
+end
+
+pub fn position(s: Swarm, i: usize) -> $.vec2
+  s.origin + $.vec2((i % COLUMNS) as f32 * SPACING_X, (i / COLUMNS) as f32 * SPACING_Y)
+end
+
+pub fn box_of(s: Swarm, i: usize) -> boxes.Box
+  boxes.sized(position(s, i), size_of(kind_at(i)))
+end
+
+fn at_the_edge(s: Swarm) -> bool
+  for i in 0..<COUNT do
+    if s.alive[i] then
+      x := position(s, i).x + s.heading * STRIDE
+      return true if x < MARGIN or x > $.graphics.canvas_size.x - MARGIN
+    end
+  end
+  false
+end
+
+-- One frame. The swarm moves in strides and waits between them, and the wait is
+-- the number still living, so it speeds up as it is shot. The value is whether
+-- this frame was a stride.
+pub fn march(s: !Swarm) -> bool
+  if s.wait > 0 then
+    s!.wait -= 1
+    return false
+  end
+  s!.wait = s.living * 3 / 4 + 2
+  s!.steps += 1
+  if at_the_edge(s) then
+    s!.heading = -s.heading
+    s!.origin.y += DROP
+  else
+    s!.origin.x += s.heading * STRIDE
+  end
+  true
+end
+
+-- The living invader that a shot touches.
+pub fn struck_by(s: Swarm, shot: boxes.Box) -> ?usize
+  for i in 0..<COUNT do
+    return i if s.alive[i] and boxes.touch(box_of(s, i), shot)
+  end
+  none
+end
+
+pub fn kill(s: !Swarm, i: usize)
+  $.assert(s.alive[i], "an invader dies once")
+  s!.alive[i] = false
+  s!.living -= 1
+end
+
+-- The lowest living invader of the `n`th column, counted from the left. Only it
+-- has a clear line to drop a bomb.
+pub fn lowest_in_column(s: Swarm, n: usize) -> ?usize
+  for row in ROWS>..0 do
+    i := row * COLUMNS + n % COLUMNS
+    return i if s.alive[i]
+  end
+  none
+end
+
+-- The y of the lowest feet, which is what lands.
+pub fn feet(s: Swarm) -> f32
+  lowest: f32 = 0.0
+  for i in 0..<COUNT do
+    y := position(s, i).y + 16.0
+    lowest = y if s.alive[i] and y > lowest
+  end
+  lowest
+end
