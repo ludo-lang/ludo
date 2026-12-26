@@ -1,0 +1,11 @@
+-- rejects: ch2 §5.9, ch2 §11.5
+-- Both literals could be f32 or f64, and nothing else mentions `T`.
+-- expect: bootstrap:check-ambiguous-literal 10:11-10:14 f
+
+fn count[T](xs: []T) -> usize
+  xs.len
+end
+
+fn f() -> usize
+  count({ 1.0, 2.0 })
+end

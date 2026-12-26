@@ -90,6 +90,7 @@ reported again, so fix these first.
 | Seen | Cause | Write |
 |---|---|---|
 | `bootstrap:check-ambiguous-literal` — nothing here fixes this literal's type; annotate it | A bare literal has no type of its own, and nothing around it supplies one (ch1 §5.6.1). Comparing two literals (`1 < 2`) fails the same way. | `const MAX: i32 = 64` |
+| `bootstrap:check-ambiguous-literal` — nothing in this call fixes this literal's type; write it with `as` | A generic call whose arguments for `T` are all bare literals: `big(1.0, 2.0)`, `count({ 1.0, 2.0 })` (ch2 §5.9). One typed argument or item is enough. | `big(1.0 as f32, 2.0)` |
 | `bootstrap:check-literal-range` — this literal does not fit its type | The value overflows the annotated type, or the target of the cast it is under: `300 as u8` (ch1 §3.2.2). A signed type's least value is written with its sign, `-128`. | `const MAX: u16 = 300` |
 | `bootstrap:check-mismatch` — a float literal where an integer is expected | `1.5` where an integer type is expected, `3.7 as i32` included (ch1 §3.2.2). This also fires before an `or` or `rescue` fallback check when the fallback is a float. | `const N: f32 = 1.5` |
 | `bootstrap:check-mismatch` — a numeric literal cannot have this type | A number where a `bool` or other non-numeric type is expected. | `const B: bool = true` |

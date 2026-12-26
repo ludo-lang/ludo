@@ -413,6 +413,25 @@ instantiated**. `compare[int]` is a value of type `fn(int, int) -> int`; bare
 (ADR-0017 §5.) The bracket suffix is syntactically neutral between indexing
 and instantiation; chapter 1 §9.8 assigns that distinction to checking.
 
+**5.9** **In a call that writes no type arguments, the arguments that have a type
+of their own fix the type parameters, and each literal then takes its type from
+the parameter it is passed to.** The order of the arguments does not matter:
+`big(x, 1.0)` and `big(1.0, x)` are one call. Every argument MUST agree on what a
+parameter is. (Authored by repair —
+[#220](https://github.com/ludo-lang/ludo/issues/220);
+[ADR-0068](../adr/0068-a-generic-call-reads-its-typed-arguments-first.md) §1.)
+
+- A numeric literal has no type of its own, and neither has arithmetic on nothing
+  but numeric literals (chapter 1 §3.2). One under a cast has (chapter 1 §3.2.2).
+- An array literal passed where the parameter is `[]T` or `[N]T` has the element
+  type of its items that have one, at any depth: `count({ x, 2.0 })`.
+- A literal whose type parameter nothing fixes is a compile error, as is a type
+  parameter that no argument mentions (§11.5). `count({ 1.0, 2.0 })` is one, and
+  `count({ 1.0 as f32, 2.0 })` is the repair.
+- A bare `{...}` passed where the parameter is `T` itself is chapter 3 §5.3's
+  error, whatever the other arguments are.
+- The type the call's result is used as fixes nothing.
+
 ---
 
 ## 6. Interfaces
