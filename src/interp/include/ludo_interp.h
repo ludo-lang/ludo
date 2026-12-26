@@ -25,10 +25,10 @@
  * an oversight: any target other than the screen; the five mandated drawing
  * calls reference.ludo does not make (ch6 4.4.1 mandates ten); ch6 5.2.1's
  * stop_all, get and underruns, and ch6 5.4.4's Clip with its loop region and
- * direction; push and free_space (ch6 5.5); the pointer, keyboard and scroll
- * escape hatches (ch6 6.4.10 to 6.4.12); fullscreen (ch6 7); and storage read
- * (ch6 8.4). Each is an additive change to this header; none of them is on the
- * way to running reference.ludo, which is what this map is for.
+ * direction; push and free_space (ch6 5.5); the pointer and scroll escape
+ * hatches (ch6 6.4.10 to 6.4.12) and text (6.5.6); and fullscreen (ch6 7). Each is an
+ * additive change to this header; none of them is on the way to running
+ * reference.ludo, which is what this map is for.
  */
 #ifndef LUDO_INTERP_H
 #define LUDO_INTERP_H
@@ -38,6 +38,7 @@
 #include <stdint.h>
 
 /* #130: interp/ includes the AST and the type table directly. */
+#include "ludo_arena.h"
 #include "ludo_frontend.h"
 
 const char *ludo_interp_version(void);
@@ -318,6 +319,124 @@ typedef enum {
     LUDO_BUTTON_COUNT
 } ludo_button;
 
+/* ch6 6.5.2.1: closed. A key that is not here never reaches the latch. */
+typedef enum {
+    LUDO_KEY_A,
+    LUDO_KEY_B,
+    LUDO_KEY_C,
+    LUDO_KEY_D,
+    LUDO_KEY_E,
+    LUDO_KEY_F,
+    LUDO_KEY_G,
+    LUDO_KEY_H,
+    LUDO_KEY_I,
+    LUDO_KEY_J,
+    LUDO_KEY_K,
+    LUDO_KEY_L,
+    LUDO_KEY_M,
+    LUDO_KEY_N,
+    LUDO_KEY_O,
+    LUDO_KEY_P,
+    LUDO_KEY_Q,
+    LUDO_KEY_R,
+    LUDO_KEY_S,
+    LUDO_KEY_T,
+    LUDO_KEY_U,
+    LUDO_KEY_V,
+    LUDO_KEY_W,
+    LUDO_KEY_X,
+    LUDO_KEY_Y,
+    LUDO_KEY_Z,
+    LUDO_KEY_DIGIT_0,
+    LUDO_KEY_DIGIT_1,
+    LUDO_KEY_DIGIT_2,
+    LUDO_KEY_DIGIT_3,
+    LUDO_KEY_DIGIT_4,
+    LUDO_KEY_DIGIT_5,
+    LUDO_KEY_DIGIT_6,
+    LUDO_KEY_DIGIT_7,
+    LUDO_KEY_DIGIT_8,
+    LUDO_KEY_DIGIT_9,
+    LUDO_KEY_SPACE,
+    LUDO_KEY_MINUS,
+    LUDO_KEY_EQUALS,
+    LUDO_KEY_LEFT_BRACKET,
+    LUDO_KEY_RIGHT_BRACKET,
+    LUDO_KEY_BACKSLASH,
+    LUDO_KEY_SEMICOLON,
+    LUDO_KEY_APOSTROPHE,
+    LUDO_KEY_BACKTICK,
+    LUDO_KEY_COMMA,
+    LUDO_KEY_PERIOD,
+    LUDO_KEY_SLASH,
+    LUDO_KEY_ESCAPE,
+    LUDO_KEY_ENTER,
+    LUDO_KEY_TAB,
+    LUDO_KEY_BACKSPACE,
+    LUDO_KEY_INSERT,
+    LUDO_KEY_DELETE,
+    LUDO_KEY_HOME,
+    LUDO_KEY_END_KEY,
+    LUDO_KEY_PAGE_UP,
+    LUDO_KEY_PAGE_DOWN,
+    LUDO_KEY_UP,
+    LUDO_KEY_DOWN,
+    LUDO_KEY_LEFT,
+    LUDO_KEY_RIGHT,
+    LUDO_KEY_LEFT_SHIFT,
+    LUDO_KEY_RIGHT_SHIFT,
+    LUDO_KEY_LEFT_CONTROL,
+    LUDO_KEY_RIGHT_CONTROL,
+    LUDO_KEY_LEFT_ALT,
+    LUDO_KEY_RIGHT_ALT,
+    LUDO_KEY_LEFT_SUPER,
+    LUDO_KEY_RIGHT_SUPER,
+    LUDO_KEY_F1,
+    LUDO_KEY_F2,
+    LUDO_KEY_F3,
+    LUDO_KEY_F4,
+    LUDO_KEY_F5,
+    LUDO_KEY_F6,
+    LUDO_KEY_F7,
+    LUDO_KEY_F8,
+    LUDO_KEY_F9,
+    LUDO_KEY_F10,
+    LUDO_KEY_F11,
+    LUDO_KEY_F12,
+    LUDO_KEY_CAPS_LOCK,
+    LUDO_KEY_NUM_LOCK,
+    LUDO_KEY_SCROLL_LOCK,
+    LUDO_KEY_PRINT_SCREEN,
+    LUDO_KEY_PAUSE,
+    LUDO_KEY_MENU,
+    LUDO_KEY_KEYPAD_0,
+    LUDO_KEY_KEYPAD_1,
+    LUDO_KEY_KEYPAD_2,
+    LUDO_KEY_KEYPAD_3,
+    LUDO_KEY_KEYPAD_4,
+    LUDO_KEY_KEYPAD_5,
+    LUDO_KEY_KEYPAD_6,
+    LUDO_KEY_KEYPAD_7,
+    LUDO_KEY_KEYPAD_8,
+    LUDO_KEY_KEYPAD_9,
+    LUDO_KEY_KEYPAD_ADD,
+    LUDO_KEY_KEYPAD_SUBTRACT,
+    LUDO_KEY_KEYPAD_MULTIPLY,
+    LUDO_KEY_KEYPAD_DIVIDE,
+    LUDO_KEY_KEYPAD_DECIMAL,
+    LUDO_KEY_KEYPAD_ENTER,
+    LUDO_KEY_INTL_BACKSLASH,
+    LUDO_KEY_INTL_RO,
+    LUDO_KEY_INTL_YEN,
+    LUDO_KEY_COUNT
+} ludo_key;
+
+typedef struct {
+    bool down[LUDO_KEY_COUNT];     /* level */
+    bool pressed[LUDO_KEY_COUNT];  /* edge, exactly this frame */
+    bool released[LUDO_KEY_COUNT]; /* edge, exactly this frame */
+} ludo_key_input;
+
 /* ch6 6.4.4: slots, not devices, fixed at four. */
 #define LUDO_PLAYER_COUNT 4
 
@@ -345,6 +464,7 @@ typedef struct {
    released against the previous frame, and platform/ reports levels. */
 typedef struct {
     ludo_player_input players[LUDO_PLAYER_COUNT];
+    ludo_key_input keys;
 
     /* ch6 7.11: the quantised grid value the host actually applied, never the
        argument a previous frame passed to set_render_scale. Thirteen legal
@@ -400,6 +520,10 @@ typedef struct ludo_host {
        only entry point that returns a status. */
     ludo_host_status (*storage_write)(void *context, ludo_storage_id slot, const uint8_t *bytes,
                                       size_t len);
+    /* False for a slot never written (ch6 8.6), else what it holds, the last write
+       of this run included (8.13). The bytes are the host's, and only good until
+       its next entry point is called. */
+    bool (*storage_read)(void *context, ludo_storage_id slot, const uint8_t **bytes, size_t *len);
 
     /* $.print (ch6 12.6): one line of the program's output, without its line
        end, which is the host's to add. The bytes are valid only for the call,
@@ -416,7 +540,7 @@ ludo_host_status ludo_host_check(const ludo_host *host);
    cannot demand. This assertion is that demand: the struct is one context
    pointer plus this many function pointers, so a new member breaks the build
    here and the author is sent to the places that mirror the list. */
-#define LUDO_HOST_ENTRY_POINT_COUNT 13
+#define LUDO_HOST_ENTRY_POINT_COUNT 14
 _Static_assert(sizeof(ludo_host) ==
                    sizeof(void *) + LUDO_HOST_ENTRY_POINT_COUNT * sizeof(void (*)(void)),
                "a ludo_host member was added or removed: update "
@@ -475,6 +599,10 @@ typedef struct {
     /* ch6 8.10's oversize is the only failure the program can see, so it is a
        branch point like the other two rather than a special case. */
     ludo_host_status storage_write_status;
+
+    /* What every slot held before the run; NULL, a slot never written (ch6 8.6). */
+    const uint8_t *storage_bytes;
+    size_t storage_length;
 } ludo_stub_answers;
 
 /* No button held, render_scale at ch6 7.11's 0.25 floor, degenerate metrics,
@@ -497,11 +625,14 @@ extern const ludo_stub_answers ludo_stub_answers_oversize;
 #define LUDO_STUB_TABLE_COUNT 3
 extern const ludo_stub_answers *const ludo_stub_tables[LUDO_STUB_TABLE_COUNT];
 
-/* The stub's own state. Stateless answers, with the two counters a spec clause
-   forces: ch6 5.1's play returns a Voice and ch6 5.1.3 leaves no cap to exhaust,
+typedef struct ludo_stub_slot ludo_stub_slot;
+
+/* The stub's own state. Stateless answers, with what a spec clause forces. Two
+   counters: ch6 5.1's play returns a Voice and ch6 5.1.3 leaves no cap to exhaust,
    so something must mint; and the cursor advances (ch6 5.2.6, 5.2.7), so
    something must count frames. Not a registry of live voices -- stop and
-   set_voice are discarded.
+   set_voice are discarded. And what was written to each slot, which a read in the
+   same run gives back (ch6 8.13).
 
    A count of vtable calls was tried and removed. It was a third piece of state
    no clause forces, which is the rule two lines up, and it was reaching for
@@ -510,6 +641,10 @@ typedef struct {
     ludo_stub_answers answers;
     uint64_t frame; /* frames advanced since wiring */
     uint32_t next_handle;
+    /* Where a write is kept. The caller's to set once the host is wired; without
+       one a write is dropped, and every read is the table's answer. */
+    ludo_arena *memory;
+    ludo_stub_slot *slots;
 } ludo_stub_state;
 
 /* Wires state and host together from a table. The host's context is the state,
@@ -576,8 +711,8 @@ ludo_style ludo_program_style(const ludo_checked_program *program);
 float ludo_quantise_render_scale(float scale);
 
 /* The latch, read. These are what $.input.direction and the three button
-   queries evaluate to; they take the snapshot rather than the host because ch6
-   6.8.1 latched it before the frame entry ran.
+   queries and the three key ones evaluate to; they take the snapshot rather than the host because
+   ch6 6.8.1 latched it before the frame entry ran.
 
    ch6 6.4.4 fixes four slots and 6.4.5 makes an absent device present and idle,
    so an out-of-range player reads as idle rather than faulting -- a slot that
@@ -587,6 +722,9 @@ ludo_vec2 ludo_input_direction_right(const ludo_frame_input *input, int player);
 bool ludo_input_button_down(const ludo_frame_input *input, ludo_button button, int player);
 bool ludo_input_button_pressed(const ludo_frame_input *input, ludo_button button, int player);
 bool ludo_input_button_released(const ludo_frame_input *input, ludo_button button, int player);
+bool ludo_input_key_down(const ludo_frame_input *input, ludo_key key);
+bool ludo_input_key_pressed(const ludo_frame_input *input, ludo_key key);
+bool ludo_input_key_released(const ludo_frame_input *input, ludo_key key);
 
 /* ---------------------------------------------------------------------- */
 /* The evaluator (#143)                                                    */

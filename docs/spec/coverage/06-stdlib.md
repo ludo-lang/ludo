@@ -751,6 +751,8 @@ rather than by reading.
 | [#173](https://github.com/ludo-lang/ludo/issues/173) | §5.9.2 defaults a seed to a constant the spec states, and none was stated; nor what a noise voice's `frequency` does | §5.9.3 |
 | [#173](https://github.com/ludo-lang/ludo/issues/173) | §6.3 never says which way `direction`'s `y` points | §6.3.1.1 |
 | [#194](https://github.com/ludo-lang/ludo/issues/194), ADR-0063 | §4.5.3 gave `LineDesc` a field named `end`, which ch1 §2.3 reserves, so no program could call `stroke_line` | §4.5.3 |
+| [#200](https://github.com/ludo-lang/ludo/issues/200) | §8.4's `read` returns a view, and no clause says how long it lasts or what a later `write` does to it | §8.6.1 |
+| [#200](https://github.com/ludo-lang/ludo/issues/200) | §6.5.2 calls `Key` a closed enum and never lists it, and §6.5.1 does not say what a key prints under a modifier, on a French number row or on a layout with no Latin letters | §6.5.2.1, §6.5.2.2, §6.5.2.3 |
 
 `$.print` is a #24 delta of one root name, which §12.1 asks to be counted at
 chapter 8 §9.3 and is. Every row but #194's is repaired in the text without an ADR

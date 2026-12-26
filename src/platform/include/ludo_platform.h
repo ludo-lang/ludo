@@ -83,11 +83,6 @@ ludo_image_id ludo_platform_load_image(ludo_platform *platform, const char *path
    LUDO_HANDLE_NONE only when there is no memory. */
 ludo_storage_id ludo_platform_open_slot(ludo_platform *platform, const char *name);
 
-/* What the slot holds, a write of this process included (ch6 8.13). False if it
-   was never written. The bytes are the host's, until the slot's next write. */
-bool ludo_platform_read_slot(const ludo_platform *platform, ludo_storage_id slot,
-                             const uint8_t **bytes, size_t *length);
-
 /* Takes the window's and the devices' events, latches the input and clears the
    canvas to black. Only levels are latched: pressed and released are driver/'s,
    against the frame before (ch6 6.4.2). False once the player has asked to close

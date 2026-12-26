@@ -18,7 +18,7 @@ ludo_host_status ludo_host_check(const ludo_host *host) {
         host->fill_text == NULL || host->fill_sprite == NULL || host->measure_text == NULL ||
         host->play == NULL || host->stop == NULL || host->set_voice == NULL ||
         host->audio_cursor == NULL || host->set_render_scale == NULL ||
-        host->storage_write == NULL || host->print == NULL) {
+        host->storage_write == NULL || host->storage_read == NULL || host->print == NULL) {
         return LUDO_HOST_ERR_INCOMPLETE;
     }
     return LUDO_HOST_OK;
@@ -162,4 +162,21 @@ bool ludo_input_button_pressed(const ludo_frame_input *input, ludo_button button
 
 bool ludo_input_button_released(const ludo_frame_input *input, ludo_button button, int player) {
     return held(slot(input, player)->released, button);
+}
+
+static bool key_in(const bool *keys, ludo_key key) {
+    int index = (int)key;
+    return index >= 0 && index < (int)LUDO_KEY_COUNT && keys[index];
+}
+
+bool ludo_input_key_down(const ludo_frame_input *input, ludo_key key) {
+    return input != NULL && key_in(input->keys.down, key);
+}
+
+bool ludo_input_key_pressed(const ludo_frame_input *input, ludo_key key) {
+    return input != NULL && key_in(input->keys.pressed, key);
+}
+
+bool ludo_input_key_released(const ludo_frame_input *input, ludo_key key) {
+    return input != NULL && key_in(input->keys.released, key);
 }

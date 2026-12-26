@@ -487,19 +487,26 @@ static const uint8_t *literal_bytes(ludo_interp *in, ludo_node_id literal, size_
     return bytes;
 }
 
-/* ch2 17.2: a string where a []u8 is expected is a view of its bytes. */
-static flow widen(ludo_interp *in, ludo_type_id view, ludo_value *value) {
-    size_t count = 0;
-    const uint8_t *bytes = literal_bytes(in, value->as.node, &count);
+/* A []u8 over a copy of the bytes. */
+static flow view_bytes(ludo_interp *in, ludo_type_id view, const uint8_t *bytes, size_t count,
+                       ludo_value *out) {
     ludo_value *made = items(in, count);
-    if (bytes == NULL || (count != 0 && made == NULL)) {
+    if (count != 0 && made == NULL) {
         return stop(in, LUDO_INTERP_OUT_OF_MEMORY);
     }
     for (size_t i = 0; i < count; i++) {
         made[i] = integer(LUDO_TYPE_ID_OF(LUDO_TYPE_U8), bytes[i]);
     }
-    *value = (ludo_value){.kind = LUDO_VALUE_VIEW, .type = view, .count = count, .items = made};
+    *out = (ludo_value){.kind = LUDO_VALUE_VIEW, .type = view, .count = count, .items = made};
     return FLOW_NORMAL;
+}
+
+/* ch2 17.2: a string where a []u8 is expected is a view of its bytes. */
+static flow widen(ludo_interp *in, ludo_type_id view, ludo_value *value) {
+    size_t count = 0;
+    const uint8_t *bytes = literal_bytes(in, value->as.node, &count);
+    return bytes != NULL ? view_bytes(in, view, bytes, count, value)
+                         : stop(in, LUDO_INTERP_OUT_OF_MEMORY);
 }
 
 static flow coerce(ludo_interp *in, ludo_type_id to, ludo_type_id from, ludo_value *value) {
@@ -1593,13 +1600,34 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
         return make_vec2(in, value.x, value.y, out) ? FLOW_NORMAL
                                                     : stop(in, LUDO_INTERP_OUT_OF_MEMORY);
     }
+    case LUDO_FACADE_BUTTON_DOWN:
     case LUDO_FACADE_BUTTON_PRESSED:
+    case LUDO_FACADE_BUTTON_RELEASED: {
         if (in->input == NULL) {
             break;
         }
-        *out = boolean(ludo_input_button_pressed(in->input, (ludo_button)args[0].tag,
-                                                 player_of(args, count, 1)));
+        ludo_button button = (ludo_button)args[0].tag;
+        int player = player_of(args, count, 1);
+        *out = boolean(which == LUDO_FACADE_BUTTON_DOWN
+                           ? ludo_input_button_down(in->input, button, player)
+                       : which == LUDO_FACADE_BUTTON_PRESSED
+                           ? ludo_input_button_pressed(in->input, button, player)
+                           : ludo_input_button_released(in->input, button, player));
         return FLOW_NORMAL;
+    }
+    case LUDO_FACADE_KEY_DOWN:
+    case LUDO_FACADE_KEY_PRESSED:
+    case LUDO_FACADE_KEY_RELEASED: {
+        if (in->input == NULL) {
+            break;
+        }
+        ludo_key key = (ludo_key)args[0].tag;
+        *out =
+            boolean(which == LUDO_FACADE_KEY_DOWN      ? ludo_input_key_down(in->input, key)
+                    : which == LUDO_FACADE_KEY_PRESSED ? ludo_input_key_pressed(in->input, key)
+                                                       : ludo_input_key_released(in->input, key));
+        return FLOW_NORMAL;
+    }
     case LUDO_FACADE_RENDER_SCALE:
         if (in->input == NULL) {
             break;
@@ -1617,6 +1645,15 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
         ludo_host_status status =
             host->storage_write(host->context, args[0].as.handle, bytes, length);
         return outcome(in, type, status != LUDO_HOST_OK, unit(), out);
+    }
+    case LUDO_FACADE_STORAGE_READ: { /* ch6 8.6; copied, so no later write shows (8.6.1) */
+        const uint8_t *bytes = NULL;
+        if (!host->storage_read(host->context, args[0].as.handle, &bytes, &length)) {
+            return optional(in, type, NULL, out);
+        }
+        ludo_value view;
+        result = view_bytes(in, type_at(in, type)->inner, bytes, length, &view);
+        return result == FLOW_NORMAL ? optional(in, type, &view, out) : result;
     }
     }
     /* A read of the latch before the first frame. ch6 6.8.1 latches it before
@@ -1854,6 +1891,11 @@ static flow eval_binary(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *
         if (a.kind == LUDO_VALUE_STRING) {
             return stop(in,
                         LUDO_INTERP_UNCHECKED); /* comparing text: the checker leaves it pending */
+        }
+        if (kind == LUDO_TYPE_ENUM || kind == LUDO_TYPE_FACADE) {
+            /* ch2 16.2.1: no payload and no order, so the variant is the whole value. */
+            *out = boolean((a.tag == b.tag) == (op == LUDO_TOK_EQ_EQ));
+            return FLOW_NORMAL;
         }
         *out = boolean(
             compare(&a, &b, op, kind == LUDO_TYPE_F32 || kind == LUDO_TYPE_F64, is_signed(kind)));

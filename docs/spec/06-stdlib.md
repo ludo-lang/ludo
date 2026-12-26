@@ -1187,6 +1187,37 @@ identified by position.** This is one rule. (ADR-0011, *the raw layer*.)
 **6.5.2** `Key` is a **closed enum**, and a key it does not name is **dropped**
 — invisible to the program. (ADR-0011, *the raw layer*.)
 
+**6.5.2.1** Its 107 members are:
+
+| Keys | Members |
+|---|---|
+| Letters | `a` to `z` |
+| Number row | `digit_0` to `digit_9` |
+| Symbols | `space`, `minus`, `equals`, `left_bracket`, `right_bracket`, `backslash`, `semicolon`, `apostrophe`, `backtick`, `comma`, `period`, `slash` |
+| Editing and moving | `escape`, `enter`, `tab`, `backspace`, `insert`, `delete`, `home`, `end_key`, `page_up`, `page_down`, `up`, `down`, `left`, `right` |
+| Modifiers | `left_shift`, `right_shift`, `left_control`, `right_control`, `left_alt`, `right_alt`, `left_super`, `right_super` |
+| Function and lock keys | `f1` to `f12`, `caps_lock`, `num_lock`, `scroll_lock`, `print_screen`, `pause`, `menu` |
+| Number pad | `keypad_0` to `keypad_9`, `keypad_add`, `keypad_subtract`, `keypad_multiply`, `keypad_divide`, `keypad_decimal`, `keypad_enter` |
+| International | `intl_backslash`, `intl_ro`, `intl_yen` |
+
+A digit is `digit_1` and not `one`, which is a `Button` (§6.2.1). The End key is
+`end_key` because `end` is reserved in every position (ch1 §2.3). (Authored by
+repair — [#200](https://github.com/ludo-lang/ludo/issues/200).)
+
+**6.5.2.2** The letters, the number row and the symbols are the keys that §6.5.1
+identifies by what they print. **Every other member is identified by its position**,
+the number pad and the three international keys included. `intl_backslash` is the key
+between the left Shift and the bottom letter row, `intl_ro` the one beside the right
+Shift on a Japanese board, and `intl_yen` the one beside its Backspace. Each is that
+member whatever it prints, or two keys of one board could be one `Key`. (Authored by
+repair — [#200](https://github.com/ludo-lang/ludo/issues/200).)
+
+**6.5.2.3 What a key prints is what it prints with no modifier held**, with two
+exceptions. A number-row key that needs Shift for its digit, as on a French board, is
+that digit. A letter key of a layout with no Latin letters is the letter at its place
+on a US board. A key held while the layout changes stays the `Key` it was. (Authored
+by repair — [#200](https://github.com/ludo-lang/ludo/issues/200).)
+
 **6.5.3** The international keys are **named in**. F13–F24, media and vendor keys
 are **out**. (ADR-0011, *the raw layer*.)
 
@@ -1455,6 +1486,15 @@ Serialization is a library's job. (ADR-0026 §4; ADR-0014.)
 
 **8.6** `?[]u8` carries first-launch: **a slot never written reads absent**, and
 the check is the bind. There is **no `exists` predicate**. (ADR-0026 §4; ch2 §9.)
+
+**8.6.1 The view shows what the slot held when it was read.** A later `write` does
+not change it, and the next `read` gives what was written (§8.13). It is
+**runner-owned memory valid until the frame entry returns**, as `text()`'s is
+(§6.5.6), or for the life of the process where top level takes it (ch5 §2.6). No
+binding of the program is its origin, so nothing the program marks or moves ends
+it (ch3 §7), and it is never writable (ch3 §6.8). A slot written with no bytes
+reads present and empty, not absent. (Authored by repair —
+[#200](https://github.com/ludo-lang/ludo/issues/200).)
 
 **8.7 The read resolves before top level runs.** There is no loading state and
 nothing to poll. (ADR-0026 §5.)

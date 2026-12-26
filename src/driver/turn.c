@@ -1,11 +1,17 @@
 #include "turn.h"
 
-void find_edges(uint16_t down[LUDO_PLAYER_COUNT], ludo_frame_input *input) {
+void find_edges(levels *down, ludo_frame_input *input) {
     for (size_t i = 0; i < LUDO_PLAYER_COUNT; i++) {
         ludo_player_input *player = &input->players[i];
-        player->pressed = (uint16_t)(player->down & ~down[i]);
-        player->released = (uint16_t)(down[i] & ~player->down);
-        down[i] = player->down;
+        player->pressed = (uint16_t)(player->down & ~down->buttons[i]);
+        player->released = (uint16_t)(down->buttons[i] & ~player->down);
+        down->buttons[i] = player->down;
+    }
+    ludo_key_input *keys = &input->keys;
+    for (size_t i = 0; i < LUDO_KEY_COUNT; i++) {
+        keys->pressed[i] = keys->down[i] && !down->keys[i];
+        keys->released[i] = down->keys[i] && !keys->down[i];
+        down->keys[i] = keys->down[i];
     }
 }
 

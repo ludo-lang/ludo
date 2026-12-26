@@ -2750,7 +2750,15 @@ static const struct {
     {"", FRAME("  _ = $.input.direction()\n  _ = $.input.direction($.input.Side.right)\n"
                "  _ = $.input.direction($.input.Side.right, 1)\n"
                "  _ = $.input.button_pressed($.input.Button.twelve)\n"
-               "  _ = $.input.button_pressed($.input.Button.one, 3)\n")},
+               "  _ = $.input.button_pressed($.input.Button.one, 3)\n"
+               "  _ = $.input.button_down($.input.Button.one) or"
+               " $.input.button_released($.input.Button.two, 1)\n")},
+    {"", FRAME("  k := $.input.Key.end_key\n"
+               "  _ = $.input.key_down(k) or $.input.key_pressed($.input.Key.a)"
+               " or $.input.key_released($.input.Key.intl_yen)\n")},
+    {"bootstrap:check-unknown-variant", FRAME("  _ = $.input.key_down($.input.Key.f13)\n")},
+    {"bootstrap:check-mismatch", FRAME("  _ = $.input.key_down($.input.Button.one)\n")},
+    {"bootstrap:check-arity", FRAME("  _ = $.input.key_down($.input.Key.a, 1)\n")},
     {"bootstrap:check-arity", FRAME("  _ = $.input.button_pressed()\n")},
     {"bootstrap:check-arity", FRAME("  _ = $.input.button_pressed($.input.Button.one, 3, 4)\n")},
     /* ch6 7.12: an argument off the grid is clamped, never refused. */
@@ -2765,6 +2773,25 @@ static const struct {
     {"bootstrap:check-mismatch",
      "extern image rock = \"rock.png\"\n" FRAME(
          "  b: [4]u8 = { [_] = 0 }\n  $.storage.write(rock, b) rescue return\n")},
+    /* ch6 8.4, 8.6: the read's absence is its first launch. 8.6.1: what it gives
+       is a view, never writable and never stored, that no write ends. */
+    {"", "extern storage slot\n" FRAME("  spare: [1]u8 = { 0 }\n"
+                                       "  was := $.storage.read(slot) or spare[0..<0]\n"
+                                       "  slot.write(\"new\") rescue return\n"
+                                       "  $.print(was)\n"
+                                       "  match slot.read() do\n    some(bytes) then\n"
+                                       "      $.print(bytes)\n    end\n"
+                                       "    none then\n    end\n  end\n")},
+    {"bootstrap:check-mismatch",
+     "extern storage slot\n" FRAME("  b: []u8 = $.storage.read(slot)\n  _ = b\n")},
+    {"bootstrap:check-unmarked-mutation",
+     "extern storage slot\n" FRAME("  spare: ![1]u8 = { 0 }\n  b: ![]u8 = $.storage.read(slot) or "
+                                   "spare![0..<0]\n  b![0] = 1\n")},
+    {"bootstrap:check-stored-view",
+     "extern storage slot\npersist kept: !?[]u8 = $.storage.read(slot)\n"},
+    {"bootstrap:check-mismatch",
+     "extern image rock = \"rock.png\"\n" FRAME("  _ = $.storage.read(rock)\n")},
+    {"bootstrap:check-arity", FRAME("  _ = $.storage.read()\n")},
     /* Still later: the calls the program does not make. */
     {"pending", FRAME("  $.audio.stop_all()\n")},
     {"pending", FRAME("  _ = $.audio.play({ waveform = $.audio.Waveform.saw, frequency = 1.0,"
@@ -2915,6 +2942,110 @@ static void check_binding_conditions(void) {
     }
 }
 
+#define PHASE "type Phase = enum\n  title\n  over\nend\n"
+
+static const band3_case enum_comparisons[] = {
+    {"", PHASE "fn f(p: Phase) -> bool\n  p == Phase.over or Phase.title != p\nend\n"},
+    /* two values, neither written as a variant */
+    {"", PHASE "fn f(a: Phase, b: Phase) -> bool\n  a == b\nend\n"},
+    /* a facade's enum is an enum */
+    {"", "fn f(b: $.graphics.Blend) -> bool\n  b == $.graphics.Blend.additive\nend\n"},
+    {"bootstrap:check-operator",
+     "fn f(b: $.graphics.Blend) -> bool\n  b < $.graphics.Blend.additive\nend\n"},
+    /* a distinct type compares as its base does */
+    {"", PHASE "type Mode = distinct Phase\nfn f(a: Mode, b: Mode) -> bool\n  a == b\nend\n"},
+    {"bootstrap:check-operator",
+     PHASE "type Mode = distinct Phase\nfn f(a: Mode, b: Mode) -> bool\n  a < b\nend\n"},
+    {"bootstrap:check-operator", "type Figure = enum\n  dot\n  ring(f32)\nend\n"
+                                 "type Mark = distinct Figure\n"
+                                 "fn f(a: Mark, b: Mark) -> bool\n  a == b\nend\n"},
+    /* no order, and no equality once any variant has a payload */
+    {"bootstrap:check-operator", PHASE "fn f(p: Phase) -> bool\n  p >= Phase.over\nend\n"},
+    {"bootstrap:check-operator", "type Figure = enum\n  dot\n  ring(f32)\nend\n"
+                                 "fn f(a: Figure) -> bool\n  a != Figure.dot\nend\n"},
+    /* ch2 9.9, 5.5, ch4 12.2: none of these moves */
+    {"bootstrap:check-mismatch", PHASE "fn f(p: ?Phase) -> bool\n  p == Phase.over\nend\n"},
+    {"bootstrap:check-mismatch", PHASE "type Side = enum\n  near\n  far\nend\n"
+                                       "fn f(p: Phase, s: Side) -> bool\n  p == s\nend\n"},
+    {"bootstrap:check-operator", "fn f[T](a: T, b: T) -> bool\n  a == b\nend\n"},
+    {"bootstrap:check-not-constant", PHASE "const SAME: bool = Phase.title == Phase.over\n"},
+};
+
+/* ch2 16.2.1 (#196) */
+static void check_enum_comparisons(void) {
+    for (size_t i = 0; i < sizeof enum_comparisons / sizeof enum_comparisons[0]; i++) {
+        expect_whole(enum_comparisons[i].body, enum_comparisons[i].code);
+    }
+}
+
+#define JOINED "bootstrap:check-joined-lines"
+
+static const band3_case joined_lines[] = {
+    /* `{` after a value: a local, a constant, a part of one, a variant */
+    {JOINED, "fn f(n: f32) -> Rock\n  m := n\n  { radius = m }\nend\n"},
+    {JOINED,
+     "const N: f32 = 1.0\nfn f() -> Rock\n  m := N -- a comment\n\n  { radius = m }\nend\n"},
+    {JOINED, "fn f(r: Rock) -> Rock\n  m := r.radius\n  { radius = m }\nend\n"},
+    {JOINED, "fn f(n: []f32) -> Rock\n  m := n[0]\r\n  { radius = m }\nend\n"},
+    {JOINED, "fn f() -> Rock\n  s := Shape.point\n  { radius = 1.0 }\nend\n"},
+    {JOINED, "fn f(n: f32) -> Rock\n  m: f32 = 0.0\n  m = n\n  { radius = m }\nend\n"},
+    /* `(` after what is no function */
+    {JOINED, "fn f(n: f32) -> f32\n  m := n\n  (m)\nend\n"},
+    {JOINED, "fn f(r: Rock) -> f32\n  m := r.radius\n  (m)\nend\n"},
+    {JOINED, "fn f(v: $.vec2) -> f32\n  m := v.x\n  (m)\nend\n"},
+    {JOINED, "fn f(n: []f32) -> f32\n  m := n[0]\n  (m)\nend\n"},
+    {JOINED, "fn f() -> f32\n  m: f32 = 1.0\n  (m)\nend\n"},
+    {JOINED, "fn f(a: i32, b: i32) -> i32\n  return 0 if a < b\n  (a)\nend\n"},
+    /* a name read inside its own initialiser, whatever joined the lines */
+    {JOINED, "fn f(n: []f32) -> f32\n  m := n\n  -m[0]\nend\n"},
+    {JOINED, "fn g(n: f32) -> f32\n  n\nend\nfn f(n: f32) -> f32\n  m := g\n  (m)\nend\n"},
+    /* one line, or no line's end where the name is */
+    {"bootstrap:check-not-callable", "fn f(n: f32)\n  m := n(n)\nend\n"},
+    {"bootstrap:check-unknown-name", "fn f(n: f32)\n  m := m\n    - n\nend\n"},
+    /* legal over two lines */
+    {"", "fn f(n: f32) -> f32\n  m := n\n    - 1.0\n  m\nend\n"},
+    {"", "fn f() -> Rock\n  Rock\n  { radius = 1.0 }\nend\n"},
+    {"", "fn g(n: f32) -> f32\n  n\nend\nfn f(n: f32) -> f32\n  g\n  (n)\nend\n"},
+};
+
+/* The first diagnostic has this code, and its second place starts at this byte,
+   or it has none where second is 0. */
+static void expect_second(const char *body, const char *code, char second) {
+    ludo_session *session = NULL;
+    const ludo_parsed_file *file = NULL;
+    const ludo_checked_program *checked = NULL;
+    LUDO_CHECK(ludo_session_create(&session) == LUDO_FRONTEND_OK);
+    LUDO_CHECK(ludo_parse_file(session, "case.ludo", body, strlen(body), &file) ==
+               LUDO_FRONTEND_OK);
+    LUDO_CHECK(ludo_check_program(session, file, &checked) == LUDO_FRONTEND_OK);
+    LUDO_CHECK(checked->diagnostic_count != 0);
+    if (checked->diagnostic_count != 0) {
+        const ludo_diagnostic *it = &checked->diagnostics[0];
+        LUDO_CHECK(strcmp(it->code, code) == 0);
+        LUDO_CHECK(it->secondary_count == (second != 0 ? 1u : 0u));
+        LUDO_CHECK(second == 0 || it->secondary_count == 0 ||
+                   body[it->secondary[0].span.offset] == second);
+    }
+    ludo_session_destroy(session);
+}
+
+/* ch1 1.2: a newline ends no statement (#195). */
+static void check_joined_lines(void) {
+    for (size_t i = 0; i < sizeof joined_lines / sizeof joined_lines[0]; i++) {
+        expect_only(joined_lines[i].body, joined_lines[i].code);
+    }
+    expect_second("fn f(n: i32) -> i32\n  m := n\n  (m)\nend\n", JOINED, '(');
+    /* `-` between two numbers is a subtraction, so only the value is missing */
+    expect_second("fn f(n: i32) -> i32\n  m := n\n  -n\nend\n", "bootstrap:check-missing-return",
+                  '-');
+    expect_second("fn f(n: i32) -> i32\n  m := n - n\nend\n", "bootstrap:check-missing-return", 0);
+    expect_second("fn f(n: i32, b: bool) -> i32\n  m := b\n  -n\nend\n", "bootstrap:check-operator",
+                  '-');
+    /* a value that is missing all the same */
+    expect_verdict("fn f(n: i32, b: bool) -> i32\n  if b then\n    m := n\n    (m)\n  end\nend\n",
+                   ONLY, "more-errors");
+}
+
 LUDO_TEST_MAIN({
     /* ch1 5.6.1: an unannotated const takes its initialiser's type, and a
        bare literal has none. */
@@ -2958,6 +3089,8 @@ LUDO_TEST_MAIN({
            "bootstrap:check-unreachable-arm");
     check_pattern_names();
     check_binding_conditions();
+    check_enum_comparisons();
+    check_joined_lines();
 
     /* ch2 9.10: ?T is never used where T is required. */
     expect("fn f(x: ?Rock) -> f32\n  x.radius\nend\n", "bootstrap:check-optional-as-value");

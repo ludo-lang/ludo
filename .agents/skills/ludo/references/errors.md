@@ -104,6 +104,8 @@ reported again, so fix these first.
 | Seen | Cause | Write |
 |---|---|---|
 | `bootstrap:check-operator` — this operator is not defined on these types | Mixed operand types, arithmetic on a `distinct` type, or any operator on a type parameter (ch2 §5.5). No conversion is implicit (ch2 §2.9, §3.1). | `a as i64 + b` |
+| `bootstrap:check-operator` — `==` and `!=` take an enum without a payload: read this one with `match` | `==` or `!=` on an enum where some variant carries a payload, whichever variant is compared (ch2 §16.2.1). `secondary` is that variant. | `match s do` / `point then` … `end` / `_ then` … `end` / `end` |
+| `bootstrap:check-operator` — an enum has no order: only `==` and `!=` compare one | `<`, `<=`, `>` or `>=` on an enum (ch2 §16.2.1). | `p == Phase.over`, or a `match` that gives each variant a number |
 | `bootstrap:check-operator` — bitwise operators take matching integers | Bitwise operands of different widths. | `a & b as u32` |
 | `bootstrap:check-operator` — this operator is not defined on this type | A unary operator on the wrong type, such as `-b` on a `bool`. | `not b` |
 | `bootstrap:check-mismatch` — the two sides have different types | A comparison between different types. | `a as f32 < b` |
@@ -157,7 +159,8 @@ reported again, so fix these first.
 
 | Seen | Cause | Write |
 |---|---|---|
-| `bootstrap:check-missing-return` — this function can reach its end without returning a value | A path through a value-returning function ends with no tail and no `return`. `if`, `for`, `while` and `match` are statements and have no value. | `return 1 if n > 0` then `0` as the tail |
+| `bootstrap:check-missing-return` — this function can reach its end without returning a value | A path through a value-returning function ends with no tail and no `return`. `if`, `for`, `while` and `match` are statements and have no value. A `secondary` here is a last line that was read as part of the one above, as `-n` under `m := n` is. | `return 1 if n > 0` then `0` as the tail |
+| `bootstrap:check-joined-lines` — two lines were read as one, because a newline ends no statement: if the second is the function's value, write `return` before it | A line that starts with `{`, `(` or `-` continues the line above (ch1 §1.2), so `m := n` then `{ x = m }` is `n { x = m }`, `(m)` is a call `n(m)` and `-m[0]` a subtraction. `primary` is the end of the first line's value and `secondary` where the second starts. | `return { x = m }`, `return (m)` or `return -m[0]`. Where the second line is not the function's value, begin it with a name. |
 | `bootstrap:check-mismatch` — this is not the function's return type | The tail or `return` value has another type. | Change the value or the signature: `fn f() -> bool` |
 | `bootstrap:check-mismatch` — this function returns a value | A bare `return` in a function with a return type. | `return 0` |
 | `bootstrap:check-arity` — this call passes too many arguments | More arguments than parameters. | `g(1)` |

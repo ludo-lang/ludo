@@ -416,7 +416,8 @@ its forms, so the reference program is an entry file, `hud.ludo` and the two fil
 - **A `use` that fails is reported once.** The name it would have bound stays bound, to
   nothing, and what is written through it is not reported again.
 - **A diagnostic can have a second place** (ch7 §6.3): the other claim on a name, and
-  where a dead view or a moved value died. Each location carries the file's name beside
+  where a dead view or a moved value died, and where a line that continues the one above
+  it starts (`check-joined-lines`, #195). Each location carries the file's name beside
   its session id.
 
 `hud.ludo` and `vec-utils` need no facade, so the harness runs both files whole, and no

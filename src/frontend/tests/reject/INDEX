@@ -189,6 +189,7 @@ ch2 13.5    case        function-value-as-method.ludo
 ch2 14.1    case        self-inclusion-cycle.ludo self-inclusion.ludo type-cycle-across-modules
 ch2 15.3    case        const-calls-fn.ludo
 ch2 16.1    case        struct-operator.ludo vector-product.ludo vector-quotient.ludo
+ch2 16.2.1  case        enum-ordering.ludo enum-payload-equality.ludo
 ch2 16.3    case        and-on-integer.ludo
 ch2 16.4    case        optional-as-condition.ludo
 ch2 17.1    case        string-from-bytes.ludo

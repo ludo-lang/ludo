@@ -16,8 +16,12 @@ P = ("type Rock = struct\n  radius: f32 = 4.0\nend\n"
 HIT = (P + "type Hit = enum\n  miss\n  far\n  on(Shape)\n  maybe(?Shape)\nend\n")
 RANKED = ("type Ranked[T] = interface\n  fn rank(v: T) -> f32\nend\n"
           "fn rank(v: Rock) -> f32\n  v.radius\nend\n")
+PHASE = "type Phase = enum\n  title\n  over\nend\n"
 ERR = "type Err = enum\n  bad\n  worse(i32)\nend\n"
 COUNT = "fn g(n: i32) -> i32 rescue Err\n  return Err.bad if n < 0\n  n\nend\n"
+
+JOINED = ("two lines were read as one, because a newline ends no statement: "
+          "if the second is the function's value, write `return` before it")
 
 HUD = "pub type Panel = struct\n  w: f32\nend\npub fn width() -> i32\n  1\nend\nfn gap() -> i32\n  2\nend\n"
 MATHS = "library maths\npub fn one() -> i32\n  1\nend\n"
@@ -95,6 +99,12 @@ CASES = [
  # --- operators and conditions -------------------------------------------
  ("bootstrap:check-operator", "this operator is not defined on these types",
   'fn f(a: i32, b: i64) -> i32\n  a + b\nend\n', 'fn f(a: i32, b: i64) -> i64\n  a as i64 + b\nend\n'),
+ ("bootstrap:check-operator", "`==` and `!=` take an enum without a payload: read this one with `match`",
+  P + 'fn f(s: Shape) -> bool\n  s == Shape.point\nend\n',
+  P + 'fn f(s: Shape) -> bool\n  match s do\n    point then\n      return true\n    end\n    _ then\n      return false\n    end\n  end\nend\n'),
+ ("bootstrap:check-operator", "an enum has no order: only `==` and `!=` compare one",
+  PHASE + 'fn f(p: Phase) -> bool\n  p < Phase.over\nend\n',
+  PHASE + 'fn f(p: Phase) -> bool\n  p == Phase.over\nend\n'),
  ("bootstrap:check-operator", "bitwise operators take matching integers",
   'fn f(a: u32, b: u8) -> u32\n  a & b\nend\n', 'fn f(a: u32, b: u8) -> u32\n  a & b as u32\nend\n'),
  ("bootstrap:check-operator", "this operator is not defined on this type",
@@ -169,6 +179,11 @@ CASES = [
  ("bootstrap:check-immutable", "only a local binding is rebound",
   'const N: i32 = 1\nfn f()\n  N = 2\nend\n', 'fn f()\n  n: i32 = 1\n  n = 2\nend\n'),
  # --- functions, returns, calls ------------------------------------------
+ *[("bootstrap:check-joined-lines", JOINED, fn.format(""), fn.format("return ")) for fn in (
+     P + "fn f(n: f32) -> Rock\n  m := n\n  {}{{ radius = m }}\nend\n",
+     P + "const N: f32 = 1.0\nfn f() -> Rock\n  m := N\n  {}{{ radius = m }}\nend\n",
+     "fn f(n: f32) -> f32\n  m := n\n  {}(m)\nend\n",
+     "fn f(n: []f32) -> f32\n  m := n\n  {}-m[0]\nend\n")],
  ("bootstrap:check-missing-return", "this function can reach its end without returning a value",
   'fn f(n: i32) -> i32\n  if n > 0 then\n    return 1\n  end\nend\n', 'fn f(n: i32) -> i32\n  return 1 if n > 0\n  0\nend\n'),
  ("bootstrap:check-mismatch", "this is not the function's return type",

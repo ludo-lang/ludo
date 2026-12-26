@@ -77,14 +77,14 @@ static platform_slot *slot_at(const ludo_platform *p, ludo_storage_id id) {
     return id != LUDO_HANDLE_NONE && id <= p->slot_count ? &p->slots[id - 1] : NULL;
 }
 
-bool ludo_platform_read_slot(const ludo_platform *platform, ludo_storage_id slot,
-                             const uint8_t **bytes, size_t *length) {
-    const platform_slot *it = slot_at(platform, slot);
+static bool host_storage_read(void *context, ludo_storage_id slot, const uint8_t **bytes,
+                              size_t *len) {
+    const platform_slot *it = slot_at(context, slot);
     if (it == NULL || !it->written) {
         return false;
     }
     *bytes = it->bytes;
-    *length = it->length;
+    *len = it->length;
     return true;
 }
 
@@ -123,4 +123,7 @@ void ludo_storage_flush(ludo_platform *p) {
     }
 }
 
-void ludo_storage_wire(ludo_host *host) { host->storage_write = host_storage_write; }
+void ludo_storage_wire(ludo_host *host) {
+    host->storage_write = host_storage_write;
+    host->storage_read = host_storage_read;
+}
