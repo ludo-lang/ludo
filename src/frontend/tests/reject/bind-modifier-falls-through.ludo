@@ -1,0 +1,9 @@
+-- rejects: ch1 §6.14, ch2 §9.8
+-- The assignment does not leave, so `e` would be in scope and absent after it.
+-- expect: bootstrap:check-modifier-falls-through 7:3-7:8 e
+
+fn f(n: ?i32) -> i32
+  x: i32 = 0
+  x = 1 unless e := n
+  x
+end

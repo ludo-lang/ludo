@@ -1880,7 +1880,8 @@ false
 end
 comment -- `stop` ramps the voice out over one frame, and its handle is gone at once
 comment -- (ch6 §5.3.5, §5.3.6), so the program forgets it here too. A one-shot
-comment -- oscillator with no decay holds its note until this call.
+comment -- oscillator with no decay holds its note until this call. The condition is a
+comment -- bind and no truth test: `voice` exists only where there is one (ch2 §9.8).
 pub
 fn
 ident hush
@@ -1895,13 +1896,10 @@ ident audio
 .
 ident Voice
 )
-match
-ident tone
-do
-ident some
-(
+if
 ident voice
-)
+:=
+ident tone
 then
 $
 .
@@ -1911,10 +1909,6 @@ ident stop
 (
 ident voice
 )
-end
-ident none
-then
-end
 end
 ident tone
 !

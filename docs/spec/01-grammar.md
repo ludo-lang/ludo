@@ -371,15 +371,30 @@ coercion; `if target then` on a `?Entity` is a compile error naming the type.
 (#9, truthiness.)
 
 **6.13** A simple statement MAY carry a trailing statement modifier,
-`... if <cond>` or `... unless <cond>` (`SimpleStatement`). The modifier binds
-into the **enclosing** scope. **There is no block-form `unless` and never an
-`else` on a modifier.** (#9, handling forms.)
+`... if <cond>` or `... unless <cond>` (`SimpleStatement`). A name the condition
+binds is in scope where §6.14.1 puts it. **There is no block-form `unless` and
+never an `else` on a modifier.** (#9, handling forms.)
 
 **6.14** Where a modifier's condition is a binding condition, the modified
 statement MUST diverge — `return`, `break`, `continue`, or a call that panics.
 A conforming implementation MUST report a compile error naming the
 non-diverging statement. With a plain `bool` condition there is nothing to bind
 and any modifiable statement is legal. (#9.)
+
+**6.14.1** **The name is in scope where the check succeeded.** Under `unless`
+that is the path where the statement did not run, so the name binds into the
+**enclosing** scope, from the next statement on. Under `if` it is the modified
+statement itself, and the name is in scope there and nowhere else:
+
+```ludo
+return none unless e := pool.get(h)   -- e is in scope below this line
+return e if e := pool.get(h)          -- e is in scope in this statement only
+```
+
+(Authored by repair — [#199](https://github.com/ludo-lang/ludo/issues/199). #9
+puts the name on the path where the statement did not run, and its example is
+`unless`. Under `if` that path is the one where the value is absent, and chapter
+2 §9.8 allows no such name.)
 
 **6.15** `unsafe do ... end` (`UnsafeBlock`) is the escape hatch, and it is
 **per-site, loud and greppable**. Chapter 3 owns what it permits. (#8 call 6.)
@@ -751,8 +766,9 @@ ADR-0029. The four rejected spellings are:
 
 **11.3.1** Entry 1 is about a binding of **one name**. A destructuring binding
 (§6.3) has no typed form to be rewritten as, so it is legal in an `#explicit`
-module. (Authored by repair —
-[#149](https://github.com/ludo-lang/ludo/issues/149).)
+module. So is a binding condition (§6.11), for the same reason. (Authored by
+repair — [#149](https://github.com/ludo-lang/ludo/issues/149),
+[#199](https://github.com/ludo-lang/ludo/issues/199).)
 
 **11.3.2** Entry 2 is about a target that **has** a name. A fixed array's type,
 `[N]T`, is not a `NamedType`, so §3.9 gives its literal no prefix to write, and

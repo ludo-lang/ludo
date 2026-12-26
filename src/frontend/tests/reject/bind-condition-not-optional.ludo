@@ -1,0 +1,10 @@
+-- rejects: ch2 §9.8
+-- A binding condition takes the value out of a `?T`, and an `i32` is always there.
+-- expect: bootstrap:check-condition 6:11-6:12 i32
+
+fn f(n: i32) -> i32
+  if e := n then
+    return e
+  end
+  0
+end

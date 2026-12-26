@@ -533,6 +533,8 @@ typedef struct behaviour {
     "  end\n"                                                                                      \
     "  true\n"                                                                                     \
     "end\n"
+/* n, when it is under top. */
+#define UNDER "fn under(n: i32, top: i32) -> ?i32\n  return none if n >= top\n  n\nend\n"
 
     /* NONE: t() returns true */
     const char *source;
@@ -813,6 +815,78 @@ static const behaviour behaviours[] = {
     {LUDO_FAULT_PANIC, "fn t() -> bool\n"
                        "  $.panic(\"no\")\n"
                        "end\n"},
+    /* ch2 9.8 (#199): a binding condition, on the taken path and the other. */
+    {LUDO_FAULT_NONE, UNDER "fn pick(n: i32) -> i32\n"
+                            "  if e := under(n, 2) then\n"
+                            "    return e\n"
+                            "  elseif g := under(n, 4) then\n"
+                            "    return g * 10\n"
+                            "  else\n"
+                            "    return -1\n"
+                            "  end\n"
+                            "end\n"
+                            "fn t() -> bool\n"
+                            "  pick(1) == 1 and pick(3) == 30 and pick(5) == -1\n"
+                            "end\n"},
+    {LUDO_FAULT_NONE, UNDER "fn t() -> bool\n"
+                            "  n: i32 = 0\n"
+                            "  s: i32 = 0\n"
+                            "  while e := under(n, 5) do\n"
+                            "    n += 1\n"
+                            "    continue if e == 1\n"
+                            "    s = s * 10 + e\n"
+                            "  end\n"
+                            "  while e := under(n, 5) do\n"
+                            "    s = e\n"
+                            "  end\n"
+                            "  n == 5 and s == 234\n"
+                            "end\n"},
+    {LUDO_FAULT_NONE, UNDER "fn after(n: i32) -> i32\n"
+                            "  return -1 unless e := under(n, 2)\n"
+                            "  e + 10\n"
+                            "end\n"
+                            "fn inside(n: i32) -> i32\n"
+                            "  return e + 20 if e := under(n, 2)\n"
+                            "  return -2\n"
+                            "end\n"
+                            "fn t() -> bool\n"
+                            "  after(1) == 11 and after(3) == -1 and inside(1) == 21 and\n"
+                            "    inside(3) == -2\n"
+                            "end\n"},
+    {LUDO_FAULT_NONE, UNDER "fn t() -> bool\n"
+                            "  s: i32 = 0\n"
+                            "  lo: i32 = 0\n"
+                            "  hi: i32 = 9\n"
+                            "  for i in hi>..lo do\n"
+                            "    continue unless e := under(i, 6)\n"
+                            "    s = s * 10 + e\n"
+                            "    break if g := under(e, 4)\n"
+                            "  end\n"
+                            "  s == 543\n"
+                            "end\n"},
+    /* The bound value is a copy, and a present `false` is present. */
+    {LUDO_FAULT_NONE, "type P = struct\n"
+                      "  x: i32\n"
+                      "end\n"
+                      "fn t() -> bool\n"
+                      "  p: ?P = { x = 1 }\n"
+                      "  no: ?bool = false\n"
+                      "  return false unless q := p\n"
+                      "  p = { x = 2 }\n"
+                      "  return false unless b := no\n"
+                      "  q.x == 1 and not b\n"
+                      "end\n"},
+    /* No typed form exists for a condition to be rewritten as (ch1 11.3.1). */
+    {LUDO_FAULT_NONE, "#explicit\n"
+                      "fn t() -> bool\n"
+                      "  n: ?i32 = 3\n"
+                      "  return false unless e := n\n"
+                      "  e == 3\n"
+                      "end\n"},
+    {LUDO_FAULT_PANIC, UNDER "fn t() -> bool\n"
+                             "  $.panic(\"none\") unless e := under(3, 2)\n"
+                             "  e == 3\n"
+                             "end\n"},
 };
 
 /* The programs above, and the two List methods' edges through a caller's list. */

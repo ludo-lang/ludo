@@ -563,14 +563,11 @@ end
 
 -- `stop` ramps the voice out over one frame, and its handle is gone at once
 -- (ch6 §5.3.5, §5.3.6), so the program forgets it here too. A one-shot
--- oscillator with no decay holds its note until this call.
+-- oscillator with no decay holds its note until this call. The condition is a
+-- bind and no truth test: `voice` exists only where there is one (ch2 §9.8).
 pub fn hush(tone: !?$.audio.Voice)
-  match tone do
-    some(voice) then
-      $.audio.stop(voice)
-    end
-    none then
-    end
+  if voice := tone then
+    $.audio.stop(voice)
   end
   tone! = none
 end

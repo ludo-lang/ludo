@@ -33,7 +33,8 @@ the rule it exercises. Most first errors come from these differences from Lua an
   value is its tail expression or a `return`.
 - Mutation is marked twice: on the parameter (`r: !Rock`) and after the root at the write
   or call (`r!.radius = 1.0`, `g(r!)`).
-- Absence is `?T`, handled with `?.`, `or` or `match`. Failure is `-> T rescue E`,
+- Absence is `?T`, handled with `?.`, `or`, `match` or a bind: `if e := x then`,
+  `while e := x do`, `return unless e := x`. Failure is `-> T rescue E`,
   handled with `rescue`. A fallible result is always handled, propagated or discarded
   with `_ =`.
 - A literal takes its type from context, and no conversion is implicit: annotate the
