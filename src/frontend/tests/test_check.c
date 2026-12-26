@@ -2928,6 +2928,74 @@ static void check_enum_comparisons(void) {
     }
 }
 
+#define JOINED "bootstrap:check-joined-lines"
+
+static const band3_case joined_lines[] = {
+    /* `{` after a value: a local, a constant, a part of one, a variant */
+    {JOINED, "fn f(n: f32) -> Rock\n  m := n\n  { radius = m }\nend\n"},
+    {JOINED,
+     "const N: f32 = 1.0\nfn f() -> Rock\n  m := N -- a comment\n\n  { radius = m }\nend\n"},
+    {JOINED, "fn f(r: Rock) -> Rock\n  m := r.radius\n  { radius = m }\nend\n"},
+    {JOINED, "fn f(n: []f32) -> Rock\n  m := n[0]\r\n  { radius = m }\nend\n"},
+    {JOINED, "fn f() -> Rock\n  s := Shape.point\n  { radius = 1.0 }\nend\n"},
+    {JOINED, "fn f(n: f32) -> Rock\n  m: f32 = 0.0\n  m = n\n  { radius = m }\nend\n"},
+    /* `(` after what is no function */
+    {JOINED, "fn f(n: f32) -> f32\n  m := n\n  (m)\nend\n"},
+    {JOINED, "fn f(r: Rock) -> f32\n  m := r.radius\n  (m)\nend\n"},
+    {JOINED, "fn f(v: $.vec2) -> f32\n  m := v.x\n  (m)\nend\n"},
+    {JOINED, "fn f(n: []f32) -> f32\n  m := n[0]\n  (m)\nend\n"},
+    {JOINED, "fn f() -> f32\n  m: f32 = 1.0\n  (m)\nend\n"},
+    {JOINED, "fn f(a: i32, b: i32) -> i32\n  return 0 if a < b\n  (a)\nend\n"},
+    /* a name read inside its own initialiser, whatever joined the lines */
+    {JOINED, "fn f(n: []f32) -> f32\n  m := n\n  -m[0]\nend\n"},
+    {JOINED, "fn g(n: f32) -> f32\n  n\nend\nfn f(n: f32) -> f32\n  m := g\n  (m)\nend\n"},
+    /* one line, or no line's end where the name is */
+    {"bootstrap:check-not-callable", "fn f(n: f32)\n  m := n(n)\nend\n"},
+    {"bootstrap:check-unknown-name", "fn f(n: f32)\n  m := m\n    - n\nend\n"},
+    /* legal over two lines */
+    {"", "fn f(n: f32) -> f32\n  m := n\n    - 1.0\n  m\nend\n"},
+    {"", "fn f() -> Rock\n  Rock\n  { radius = 1.0 }\nend\n"},
+    {"", "fn g(n: f32) -> f32\n  n\nend\nfn f(n: f32) -> f32\n  g\n  (n)\nend\n"},
+};
+
+/* The first diagnostic has this code, and its second place starts at this byte,
+   or it has none where second is 0. */
+static void expect_second(const char *body, const char *code, char second) {
+    ludo_session *session = NULL;
+    const ludo_parsed_file *file = NULL;
+    const ludo_checked_program *checked = NULL;
+    LUDO_CHECK(ludo_session_create(&session) == LUDO_FRONTEND_OK);
+    LUDO_CHECK(ludo_parse_file(session, "case.ludo", body, strlen(body), &file) ==
+               LUDO_FRONTEND_OK);
+    LUDO_CHECK(ludo_check_program(session, file, &checked) == LUDO_FRONTEND_OK);
+    LUDO_CHECK(checked->diagnostic_count != 0);
+    if (checked->diagnostic_count != 0) {
+        const ludo_diagnostic *it = &checked->diagnostics[0];
+        LUDO_CHECK(strcmp(it->code, code) == 0);
+        LUDO_CHECK(it->secondary_count == (second != 0 ? 1u : 0u));
+        LUDO_CHECK(second == 0 || it->secondary_count == 0 ||
+                   body[it->secondary[0].span.offset] == second);
+    }
+    ludo_session_destroy(session);
+}
+
+/* ch1 1.2: a newline ends no statement (#195). */
+static void check_joined_lines(void) {
+    for (size_t i = 0; i < sizeof joined_lines / sizeof joined_lines[0]; i++) {
+        expect_only(joined_lines[i].body, joined_lines[i].code);
+    }
+    expect_second("fn f(n: i32) -> i32\n  m := n\n  (m)\nend\n", JOINED, '(');
+    /* `-` between two numbers is a subtraction, so only the value is missing */
+    expect_second("fn f(n: i32) -> i32\n  m := n\n  -n\nend\n", "bootstrap:check-missing-return",
+                  '-');
+    expect_second("fn f(n: i32) -> i32\n  m := n - n\nend\n", "bootstrap:check-missing-return", 0);
+    expect_second("fn f(n: i32, b: bool) -> i32\n  m := b\n  -n\nend\n", "bootstrap:check-operator",
+                  '-');
+    /* a value that is missing all the same */
+    expect_verdict("fn f(n: i32, b: bool) -> i32\n  if b then\n    m := n\n    (m)\n  end\nend\n",
+                   ONLY, "more-errors");
+}
+
 LUDO_TEST_MAIN({
     /* ch1 5.6.1: an unannotated const takes its initialiser's type, and a
        bare literal has none. */
@@ -2972,6 +3040,7 @@ LUDO_TEST_MAIN({
     check_pattern_names();
     check_binding_conditions();
     check_enum_comparisons();
+    check_joined_lines();
 
     /* ch2 9.10: ?T is never used where T is required. */
     expect("fn f(x: ?Rock) -> f32\n  x.radius\nend\n", "bootstrap:check-optional-as-value");
