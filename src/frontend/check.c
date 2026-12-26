@@ -1298,6 +1298,10 @@ static ludo_type_id signature_type_of(checker *c, signature_type type) {
                                      .inner = simple(LUDO_TYPE_UNIT),
                                      .error = error});
     }
+    if (type.kind == LUDO_TYPE_OPTIONAL) {
+        return wrap(c, LUDO_TYPE_OPTIONAL,
+                    wrap(c, LUDO_TYPE_VIEW, simple((ludo_type_kind)type.of)));
+    }
     return type.kind < LUDO_TYPE_FIXED_COUNT ? simple(type.kind)
                                              : wrap(c, type.kind, simple((ludo_type_kind)type.of));
 }

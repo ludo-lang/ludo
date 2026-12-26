@@ -8,7 +8,8 @@
 
 /* A type a facade's signature names: a fixed kind, a FACADE or DISTINCT whose
    `of` is a ludo_facade_type, an EXTERN whose `of` is its class, a FALLIBLE
-   that yields nothing or the error set `of`, or a kind over the fixed `of`. */
+   that yields nothing or the error set `of`, an OPTIONAL view of the fixed
+   `of`, or another kind over it. */
 typedef struct signature_type {
     ludo_type_kind kind;
     uint32_t of;

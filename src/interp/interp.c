@@ -18,7 +18,7 @@ ludo_host_status ludo_host_check(const ludo_host *host) {
         host->fill_text == NULL || host->fill_sprite == NULL || host->measure_text == NULL ||
         host->play == NULL || host->stop == NULL || host->set_voice == NULL ||
         host->audio_cursor == NULL || host->set_render_scale == NULL ||
-        host->storage_write == NULL || host->print == NULL) {
+        host->storage_write == NULL || host->storage_read == NULL || host->print == NULL) {
         return LUDO_HOST_ERR_INCOMPLETE;
     }
     return LUDO_HOST_OK;

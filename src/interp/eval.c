@@ -486,19 +486,26 @@ static const uint8_t *literal_bytes(ludo_interp *in, ludo_node_id literal, size_
     return bytes;
 }
 
-/* ch2 17.2: a string where a []u8 is expected is a view of its bytes. */
-static flow widen(ludo_interp *in, ludo_type_id view, ludo_value *value) {
-    size_t count = 0;
-    const uint8_t *bytes = literal_bytes(in, value->as.node, &count);
+/* A []u8 over a copy of the bytes. */
+static flow view_bytes(ludo_interp *in, ludo_type_id view, const uint8_t *bytes, size_t count,
+                       ludo_value *out) {
     ludo_value *made = items(in, count);
-    if (bytes == NULL || (count != 0 && made == NULL)) {
+    if (count != 0 && made == NULL) {
         return stop(in, LUDO_INTERP_OUT_OF_MEMORY);
     }
     for (size_t i = 0; i < count; i++) {
         made[i] = integer(LUDO_TYPE_ID_OF(LUDO_TYPE_U8), bytes[i]);
     }
-    *value = (ludo_value){.kind = LUDO_VALUE_VIEW, .type = view, .count = count, .items = made};
+    *out = (ludo_value){.kind = LUDO_VALUE_VIEW, .type = view, .count = count, .items = made};
     return FLOW_NORMAL;
+}
+
+/* ch2 17.2: a string where a []u8 is expected is a view of its bytes. */
+static flow widen(ludo_interp *in, ludo_type_id view, ludo_value *value) {
+    size_t count = 0;
+    const uint8_t *bytes = literal_bytes(in, value->as.node, &count);
+    return bytes != NULL ? view_bytes(in, view, bytes, count, value)
+                         : stop(in, LUDO_INTERP_OUT_OF_MEMORY);
 }
 
 static flow coerce(ludo_interp *in, ludo_type_id to, ludo_type_id from, ludo_value *value) {
@@ -1613,6 +1620,15 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
         ludo_host_status status =
             host->storage_write(host->context, args[0].as.handle, bytes, length);
         return outcome(in, type, status != LUDO_HOST_OK, unit(), out);
+    }
+    case LUDO_FACADE_STORAGE_READ: { /* ch6 8.6; copied, so no later write shows (8.6.1) */
+        const uint8_t *bytes = NULL;
+        if (!host->storage_read(host->context, args[0].as.handle, &bytes, &length)) {
+            return optional(in, type, NULL, out);
+        }
+        ludo_value view;
+        result = view_bytes(in, type_at(in, type)->inner, bytes, length, &view);
+        return result == FLOW_NORMAL ? optional(in, type, &view, out) : result;
     }
     }
     /* A read of the latch before the first frame. ch6 6.8.1 latches it before

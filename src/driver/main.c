@@ -294,7 +294,8 @@ static void print_region(void *context, ludo_node_id id, size_t unreached) {
 enum { COVERAGE_TURNS = 121 };
 
 /* Runs the program against every stub table and unions what it executed. */
-static bool run_tables(const ludo_checked_program *checked, const bindings *b, bool *executed) {
+static bool run_tables(const ludo_checked_program *checked, const bindings *b, bool *executed,
+                       ludo_arena *arena) {
     size_t nodes = checked->ast.count;
     for (size_t t = 0; t < LUDO_STUB_TABLE_COUNT; t++) {
         ludo_stub_state state;
@@ -302,6 +303,7 @@ static bool run_tables(const ludo_checked_program *checked, const bindings *b, b
         ludo_host_constants constants;
         ludo_interp *in = NULL;
         ludo_stub_host(&state, &host, ludo_stub_tables[t]);
+        state.memory = arena;
         ludo_stub_constants(&constants);
         constants.style = ludo_program_style(checked);
         constants.images = b->images;
@@ -373,7 +375,7 @@ static int coverage(const char *path, const char *exempt_path) {
     executed = calloc(checked->ast.count, sizeof *executed); /* ludo-allow-malloc */
     stack = malloc(checked->ast.count * sizeof *stack);      /* ludo-allow-malloc */
     if (executed == NULL || stack == NULL || !bindings_resolve(checked, &b) ||
-        !run_tables(checked, &b, executed)) {
+        !run_tables(checked, &b, executed, &arena)) {
         (void)fputs("ludo: interpreter resource exhausted\n", stderr);
         goto done;
     }

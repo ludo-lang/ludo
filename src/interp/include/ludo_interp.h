@@ -26,9 +26,9 @@
  * calls reference.ludo does not make (ch6 4.4.1 mandates ten); ch6 5.2.1's
  * stop_all, get and underruns, and ch6 5.4.4's Clip with its loop region and
  * direction; push and free_space (ch6 5.5); the pointer, keyboard and scroll
- * escape hatches (ch6 6.4.10 to 6.4.12); fullscreen (ch6 7); and storage read
- * (ch6 8.4). Each is an additive change to this header; none of them is on the
- * way to running reference.ludo, which is what this map is for.
+ * escape hatches (ch6 6.4.10 to 6.4.12); and fullscreen (ch6 7). Each is an
+ * additive change to this header; none of them is on the way to running
+ * reference.ludo, which is what this map is for.
  */
 #ifndef LUDO_INTERP_H
 #define LUDO_INTERP_H
@@ -38,6 +38,7 @@
 #include <stdint.h>
 
 /* #130: interp/ includes the AST and the type table directly. */
+#include "ludo_arena.h"
 #include "ludo_frontend.h"
 
 const char *ludo_interp_version(void);
@@ -400,6 +401,10 @@ typedef struct ludo_host {
        only entry point that returns a status. */
     ludo_host_status (*storage_write)(void *context, ludo_storage_id slot, const uint8_t *bytes,
                                       size_t len);
+    /* False for a slot never written (ch6 8.6), else what it holds, the last write
+       of this run included (8.13). The bytes are the host's, and only good until
+       its next entry point is called. */
+    bool (*storage_read)(void *context, ludo_storage_id slot, const uint8_t **bytes, size_t *len);
 
     /* $.print (ch6 12.6): one line of the program's output, without its line
        end, which is the host's to add. The bytes are valid only for the call,
@@ -416,7 +421,7 @@ ludo_host_status ludo_host_check(const ludo_host *host);
    cannot demand. This assertion is that demand: the struct is one context
    pointer plus this many function pointers, so a new member breaks the build
    here and the author is sent to the places that mirror the list. */
-#define LUDO_HOST_ENTRY_POINT_COUNT 13
+#define LUDO_HOST_ENTRY_POINT_COUNT 14
 _Static_assert(sizeof(ludo_host) ==
                    sizeof(void *) + LUDO_HOST_ENTRY_POINT_COUNT * sizeof(void (*)(void)),
                "a ludo_host member was added or removed: update "
@@ -475,6 +480,10 @@ typedef struct {
     /* ch6 8.10's oversize is the only failure the program can see, so it is a
        branch point like the other two rather than a special case. */
     ludo_host_status storage_write_status;
+
+    /* What every slot held before the run; NULL, a slot never written (ch6 8.6). */
+    const uint8_t *storage_bytes;
+    size_t storage_length;
 } ludo_stub_answers;
 
 /* No button held, render_scale at ch6 7.11's 0.25 floor, degenerate metrics,
@@ -497,11 +506,14 @@ extern const ludo_stub_answers ludo_stub_answers_oversize;
 #define LUDO_STUB_TABLE_COUNT 3
 extern const ludo_stub_answers *const ludo_stub_tables[LUDO_STUB_TABLE_COUNT];
 
-/* The stub's own state. Stateless answers, with the two counters a spec clause
-   forces: ch6 5.1's play returns a Voice and ch6 5.1.3 leaves no cap to exhaust,
+typedef struct ludo_stub_slot ludo_stub_slot;
+
+/* The stub's own state. Stateless answers, with what a spec clause forces. Two
+   counters: ch6 5.1's play returns a Voice and ch6 5.1.3 leaves no cap to exhaust,
    so something must mint; and the cursor advances (ch6 5.2.6, 5.2.7), so
    something must count frames. Not a registry of live voices -- stop and
-   set_voice are discarded.
+   set_voice are discarded. And what was written to each slot, which a read in the
+   same run gives back (ch6 8.13).
 
    A count of vtable calls was tried and removed. It was a third piece of state
    no clause forces, which is the rule two lines up, and it was reaching for
@@ -510,6 +522,10 @@ typedef struct {
     ludo_stub_answers answers;
     uint64_t frame; /* frames advanced since wiring */
     uint32_t next_handle;
+    /* Where a write is kept. The caller's to set once the host is wired; without
+       one a write is dropped, and every read is the table's answer. */
+    ludo_arena *memory;
+    ludo_stub_slot *slots;
 } ludo_stub_state;
 
 /* Wires state and host together from a table. The host's context is the state,

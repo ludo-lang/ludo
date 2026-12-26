@@ -11,6 +11,10 @@
  */
 #include "ludo_interp.h"
 
+#include <string.h>
+
+#include "ludo_arena.h"
+
 /* ---------------------------------------------------------------------- */
 /* The tables                                                              */
 /* ---------------------------------------------------------------------- */
@@ -64,12 +68,16 @@ const ludo_stub_answers ludo_stub_answers_quiet = {
         .bounds = {.position = {.x = 0.0f, .y = -12.0f}, .size = {.x = 24.0f, .y = 16.0f}},        \
     }
 
+static const uint8_t stored[] = {1, 2, 3, 4};
+
 const ludo_stub_answers ludo_stub_answers_active = {
     .name = "active",
     .frame = LUDO_STUB_ACTIVE_INPUT,
     .text_metrics = LUDO_STUB_ACTIVE_METRICS,
     .audio_cursor_step = 800u, /* one frame at 48 kHz, near enough */
     .storage_write_status = LUDO_HOST_OK,
+    .storage_bytes = stored,
+    .storage_length = sizeof stored,
 };
 
 /* Deliberately not a fourth independent axis: the point is the rescue tail, not
@@ -81,6 +89,8 @@ const ludo_stub_answers ludo_stub_answers_oversize = {
     .text_metrics = LUDO_STUB_ACTIVE_METRICS,
     .audio_cursor_step = 800u,
     .storage_write_status = LUDO_HOST_ERR_OVERSIZE,
+    .storage_bytes = stored,
+    .storage_length = sizeof stored,
 };
 
 const ludo_stub_answers *const ludo_stub_tables[LUDO_STUB_TABLE_COUNT] = {
@@ -194,19 +204,75 @@ static void stub_set_render_scale(void *context, float scale) {
     }
 }
 
+struct ludo_stub_slot {
+    ludo_stub_slot *next;
+    ludo_storage_id id;
+    uint8_t *bytes;
+    size_t length;
+    size_t capacity;
+};
+
+static ludo_stub_slot *stub_slot(const ludo_stub_state *state, ludo_storage_id id) {
+    ludo_stub_slot *it = state->slots;
+    while (it != NULL && it->id != id) {
+        it = it->next;
+    }
+    return it;
+}
+
+/* False when there is no memory for it. */
+static bool stub_keep(ludo_stub_state *state, ludo_storage_id id, const uint8_t *bytes,
+                      size_t len) {
+    ludo_stub_slot *it = stub_slot(state, id);
+    if (it == NULL) {
+        it = ludo_arena_alloc(state->memory, sizeof *it);
+        if (it == NULL) {
+            return false;
+        }
+        *it = (ludo_stub_slot){.next = state->slots, .id = id};
+        state->slots = it;
+    }
+    if (it->bytes == NULL || len > it->capacity) {
+        size_t capacity = len > it->capacity * 2 ? len : it->capacity * 2;
+        uint8_t *room = ludo_arena_alloc(state->memory, capacity + 1);
+        if (room == NULL) {
+            return false;
+        }
+        it->bytes = room;
+        it->capacity = capacity;
+    }
+    if (len != 0) {
+        memcpy(it->bytes, bytes, len);
+    }
+    it->length = len;
+    return true;
+}
+
 static ludo_host_status stub_storage_write(void *context, ludo_storage_id slot,
                                            const uint8_t *bytes, size_t len) {
     ludo_stub_state *state = state_of(context);
-    (void)slot;
-    (void)bytes;
-    (void)len;
     if (state == NULL) {
         return LUDO_HOST_OK;
+    }
+    if (state->answers.storage_write_status == LUDO_HOST_OK && state->memory != NULL) {
+        (void)stub_keep(state, slot, bytes, len); /* ch6 8.11: the program never learns */
     }
     /* The status is the table's, not a size comparison: ch6 8.10's limit is the
        host's business and a stub that picked a byte count would be legislating
        one. */
     return state->answers.storage_write_status;
+}
+
+static bool stub_storage_read(void *context, ludo_storage_id slot, const uint8_t **bytes,
+                              size_t *len) {
+    const ludo_stub_state *state = state_of(context);
+    if (state == NULL) {
+        return false;
+    }
+    const ludo_stub_slot *kept = stub_slot(state, slot);
+    *bytes = kept != NULL ? kept->bytes : state->answers.storage_bytes;
+    *len = kept != NULL ? kept->length : state->answers.storage_length;
+    return *bytes != NULL;
 }
 
 /* Discarded: a headless run is read for what it executed, and #139's report is
@@ -229,6 +295,8 @@ void ludo_stub_host(ludo_stub_state *state, ludo_host *host, const ludo_stub_ans
     state->answers = (answers != NULL) ? *answers : ludo_stub_answers_quiet;
     state->frame = 0u;
     state->next_handle = LUDO_HANDLE_NONE;
+    state->memory = NULL;
+    state->slots = NULL;
 
     /* The list ludo_host_check re-lists and LUDO_HOST_ENTRY_POINT_COUNT
        guards. A member added to the vtable breaks the static assertion, which
@@ -246,6 +314,7 @@ void ludo_stub_host(ludo_stub_state *state, ludo_host *host, const ludo_stub_ans
     host->audio_cursor = stub_audio_cursor;
     host->set_render_scale = stub_set_render_scale;
     host->storage_write = stub_storage_write;
+    host->storage_read = stub_storage_read;
     host->print = stub_print;
 }
 

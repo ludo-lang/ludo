@@ -36,6 +36,8 @@ extern image saucer    = "art/saucer.png"
 extern image cannon    = "art/cannon.png"
 extern image burst     = "art/burst.png"
 
+extern storage best_score
+
 type Phase = enum
   title
   playing
@@ -79,6 +81,35 @@ end
 fn random(seed: !u64, below: u64) -> u64
   seed! = seed * 48271 % 2147483647
   seed % below
+end
+
+-- The best score of every game so far, kept as four bytes, the lowest first. Bytes
+-- that are not four are none of this game's.
+fn load_best() -> u32
+  match $.storage.read(best_score) do
+    some(bytes) then
+      return 0 if bytes.len != 4
+      best: u32 = 0
+      for i in bytes.len>..0 do
+        best = best * 256 + bytes[i] as u32
+      end
+      return best
+    end
+    none then
+      return 0
+    end
+  end
+end
+
+fn save_best(best: u32)
+  bytes: ![4]u8 = { [_] = 0 }
+  left: u32 = best
+  for i in 0..<bytes.len do
+    bytes![i] = (left % 256) as u8
+    left = left / 256
+  end
+  -- Only a slot too large is refused, and four bytes are not.
+  _ = $.storage.write(best_score, bytes)
 end
 
 fn cannon_box(g: Game) -> boxes.Box
@@ -455,7 +486,7 @@ $.graphics.set_canvas($.graphics.Style.crisp)
 
 persist tick: !u64 = 0
 persist seed: !u64 = 20261226
-persist best: !u32 = 0
+persist best: !u32 = load_best()
 persist game: !Game = new_game(Phase.title)
 persist bombs:  !List[$.vec2] = List.from(heap, {})
 persist bursts: !List[Burst] = List.from(heap, {})
@@ -490,7 +521,10 @@ frame(screen: !Target, scratch: !Scratch)
       end
     end
   end
-  best! = game.score if game.score > best
+  if game.score > best then
+    best! = game.score
+    save_best(best)
+  end
   age(bursts!)
   sound.update(sounds!)
   sound.hover(hum!, saucer_pan(game), tick)

@@ -255,7 +255,8 @@ typedef enum ludo_facade_call {
     LUDO_FACADE_BUTTON_PRESSED,
     LUDO_FACADE_RENDER_SCALE,
     LUDO_FACADE_SET_RENDER_SCALE,
-    LUDO_FACADE_STORAGE_WRITE
+    LUDO_FACADE_STORAGE_WRITE,
+    LUDO_FACADE_STORAGE_READ
 } ludo_facade_call;
 
 /* The constants under `$.`, negotiated before the program runs. */

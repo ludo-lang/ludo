@@ -292,6 +292,14 @@ const facade_call_row ludo_facade_calls[] = {
      .result = {LUDO_TYPE_FALLIBLE, LUDO_FACADE_WRITE_ERROR},
      .params = {{LUDO_TYPE_EXTERN, LUDO_EXTERN_STORAGE}, {LUDO_TYPE_VIEW, LUDO_TYPE_U8}},
      .count = 2},
+    /* ch6 8.4, 8.6 */
+    {.module = "storage",
+     .name = "read",
+     .ref = LUDO_REF_FACADE,
+     .index = LUDO_FACADE_STORAGE_READ,
+     .result = {LUDO_TYPE_OPTIONAL, LUDO_TYPE_U8},
+     .params = {{LUDO_TYPE_EXTERN, LUDO_EXTERN_STORAGE}},
+     .count = 1},
 };
 
 const size_t ludo_facade_call_count = sizeof ludo_facade_calls / sizeof ludo_facade_calls[0];
