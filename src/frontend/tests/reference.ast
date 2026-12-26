@@ -1286,11 +1286,10 @@ module
               ident audio
               ident Voice
     block
-      match
-        ident tone
-        arm
-          pattern-variant some
-            pattern-ident voice
+      if
+        branch
+          bind-condition voice
+            ident tone
           block
             expr-stmt
               call
@@ -1298,9 +1297,6 @@ module
                   member audio
                     root
                 ident voice
-        arm
-          pattern-ident none
-          block
       assign
         mark
           ident tone

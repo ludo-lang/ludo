@@ -2780,6 +2780,91 @@ static void check_pattern_names(void) {
     }
 }
 
+/* ch1 6.11-6.14.1, ch2 9.8 (#199): the name is in scope where the check
+   succeeded, and nowhere else. */
+#define PEEK "fn peek(n: i32) -> ?i32\n  return none if n > 2\n  n\nend\n"
+#define FIRST_OF "fn front(xs: []i32) -> ?[]i32\n  return none if xs.len == 0\n  xs[0..<1]\nend\n"
+#define LISTS "fn eat(l: List[i32]) -> usize\n  l.len\nend\n"
+
+static const struct {
+    const char *source;
+    const char *code;
+} binding_conditions[] = {
+    {PEEK "fn f() -> i32\n  if e := peek(1) then\n    return e\n  end\n  0\nend\n", ""},
+    {PEEK "fn f() -> i32\n  n: i32 = 0\n  while e := peek(n) do\n    n = e + 1\n  end\n  n\nend\n",
+     ""},
+    {PEEK "fn f() -> i32\n  return 0 unless e := peek(1)\n  e\nend\n", ""},
+    {PEEK "fn f() -> i32\n  return e if e := peek(1)\n  0\nend\n", ""},
+    {PEEK "fn f(m: i32)\n  for i in 0..<m do\n    continue unless e := peek(i)\n    _ = e\n"
+          "    break if g := peek(e)\n  end\nend\n",
+     ""},
+    {PEEK "fn f() -> i32\n  $.panic(\"none\") unless e := peek(1)\n  e\nend\n", ""},
+    /* The name shadows the optional it came from. */
+    {"fn f(r: ?Rock) -> f32\n  if r := r then\n    return r.radius\n  end\n  0.0\nend\n", ""},
+    {"fn f(n: ??i32) -> i32\n  if a := n then\n    return b if b := a\n  end\n  0\nend\n", ""},
+
+    /* Not on the other path, and not after. */
+    {PEEK "fn f() -> i32\n  if e := peek(1) then\n    return e\n  else\n    return e\n  end\nend\n",
+     "bootstrap:check-unknown-name"},
+    {PEEK "fn f() -> i32\n  if e := peek(1) then\n    return 1\n  elseif e > 1 then\n    return 2\n"
+          "  end\n  0\nend\n",
+     "bootstrap:check-unknown-name"},
+    {PEEK "fn f() -> i32\n  if e := peek(1) then\n    return 1\n  end\n  e\nend\n",
+     "bootstrap:check-unknown-name"},
+    {PEEK "fn f() -> i32\n  while e := peek(9) do\n    return 1\n  end\n  e\nend\n",
+     "bootstrap:check-unknown-name"},
+    {PEEK "fn f() -> i32\n  return 0 if e := peek(1)\n  e\nend\n", "bootstrap:check-unknown-name"},
+    {PEEK "fn f() -> i32\n  return e unless e := peek(1)\n  e\nend\n",
+     "bootstrap:check-unknown-name"},
+    {PEEK "fn f() -> i32\n  if true then\n    return 0 unless e := peek(1)\n  end\n  e\nend\n",
+     "bootstrap:check-unknown-name"},
+
+    /* The modified statement diverges, whichever word carries the bind. */
+    {PEEK "fn f() -> i32\n  x: i32 = 0\n  x = 1 unless e := peek(1)\n  x + e\nend\n",
+     "bootstrap:check-modifier-falls-through"},
+    {PEEK "fn f() -> i32\n  x: i32 = 0\n  x = e if e := peek(1)\n  x\nend\n",
+     "bootstrap:check-modifier-falls-through"},
+    {PEEK "fn g()\nend\nfn f()\n  g() unless e := peek(1)\nend\n",
+     "bootstrap:check-modifier-falls-through"},
+
+    /* Only a ?T: no bool, and a failure is not an absence. Its uses are silent. */
+    {"fn f(b: bool) -> i32\n  if e := b then\n    return e\n  end\n  0\nend\n",
+     "bootstrap:check-condition"},
+    {ERR COUNT "fn f() -> i32\n  return 0 unless e := g(1)\n  e\nend\n",
+     "bootstrap:check-condition"},
+    {"fn f(n: i32) -> i32\n  while e := n do\n    return e\n  end\n  0\nend\n",
+     "bootstrap:check-condition"},
+    /* The bound value is a T. */
+    {"fn f(n: ?i32) -> f32\n  return 0.0 unless e := n\n  e\nend\n", "bootstrap:check-mismatch"},
+    {"fn f(r: ?Rock)\n  if e := r then\n    e!.radius = 1.0\n  end\nend\n",
+     "bootstrap:check-immutable"},
+
+    /* A bound view dies with its origin, and is taken again each turn (ch3 7). */
+    {FIRST_OF "fn f(xs: !List[i32]) -> i32\n  if v := front(xs) then\n    xs!.truncate(0)\n"
+              "    return v[0]\n  end\n  0\nend\n",
+     "bootstrap:check-dead-view"},
+    {FIRST_OF "fn f(xs: !List[i32]) -> i32\n  return 0 unless v := front(xs)\n  xs!.truncate(0)\n"
+              "  v[0]\nend\n",
+     "bootstrap:check-dead-view"},
+    {FIRST_OF "fn f(xs: !List[i32])\n  while v := front(xs) do\n    _ = v[0]\n    xs!.truncate(0)\n"
+              "  end\nend\n",
+     ""},
+    /* The payload moves out of the optional (ch3 3.1.1). */
+    {LISTS "fn f(l: ?List[i32]) -> usize\n  if x := l then\n    return eat(x)\n  end\n  0\nend\n",
+     ""},
+    {LISTS "fn f(l: ?List[i32]) -> usize\n  return 0 unless x := l\n  y := l\n  eat(x)\nend\n",
+     "bootstrap:check-moved"},
+};
+
+static void check_binding_conditions(void) {
+    for (size_t i = 0; i < sizeof binding_conditions / sizeof binding_conditions[0]; i++) {
+        expect_verdict(binding_conditions[i].source, ONLY, binding_conditions[i].code);
+        if (binding_conditions[i].code[0] == '\0') {
+            expect_whole(binding_conditions[i].source, "");
+        }
+    }
+}
+
 LUDO_TEST_MAIN({
     /* ch1 5.6.1: an unannotated const takes its initialiser's type, and a
        bare literal has none. */
@@ -2822,6 +2907,7 @@ LUDO_TEST_MAIN({
            "  end\nend\n",
            "bootstrap:check-unreachable-arm");
     check_pattern_names();
+    check_binding_conditions();
 
     /* ch2 9.10: ?T is never used where T is required. */
     expect("fn f(x: ?Rock) -> f32\n  x.radius\nend\n", "bootstrap:check-optional-as-value");

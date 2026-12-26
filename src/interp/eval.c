@@ -2185,11 +2185,22 @@ static flow exec_for(ludo_interp *in, frame *f, ludo_node_id id) {
     return FLOW_NORMAL;
 }
 
+/* Whether a condition holds. A binding condition holds when its ?T is present,
+   and then the name is bound: the check is the bind (ch2 9.8). */
 static flow truth(ludo_interp *in, frame *f, ludo_node_id condition, bool *value) {
+    bool binds = kind_of(in, condition) == LUDO_AST_BIND_CONDITION;
     ludo_value result;
-    flow outcome = eval(in, f, condition, &result);
-    *value = outcome == FLOW_NORMAL && result.as.boolean;
-    return outcome;
+    in->executed[condition] = true;
+    flow outcome = eval(in, f, binds ? first(in, condition) : condition, &result);
+    *value = false;
+    if (outcome != FLOW_NORMAL) {
+        return outcome;
+    }
+    *value = binds ? result.tag == 1 : result.as.boolean;
+    if (binds && *value && !bind(in, f, condition, result.items[0])) {
+        return stop(in, LUDO_INTERP_OUT_OF_MEMORY);
+    }
+    return FLOW_NORMAL;
 }
 
 static flow exec_assign(ludo_interp *in, frame *f, ludo_node_id id) {

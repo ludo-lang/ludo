@@ -107,6 +107,8 @@ reported again, so fix these first.
 | `bootstrap:check-operator` — this operator is not defined on this type | A unary operator on the wrong type, such as `-b` on a `bool`. | `not b` |
 | `bootstrap:check-mismatch` — the two sides have different types | A comparison between different types. | `a as f32 < b` |
 | `bootstrap:check-condition` — a condition must be bool | An integer or `?T` used as a condition; there is no truthiness (ch2 §16.4). | `return 1 if n != 0` |
+| `bootstrap:check-condition` — a condition binds only from a ?T | `if e := x` or `while e := x` where `x` is no `?T` (ch2 §9.8). A fallible value is handled with `rescue`. | `e := n`, or make `n` a `?i32` |
+| `bootstrap:check-modifier-falls-through` — a statement whose modifier binds a name must diverge | A modifier with `e := …` on a statement that carries on, such as an assignment (ch1 §6.14). Under `unless` the name is in scope on the lines after; under `if`, in that statement only. | `return 0 unless e := n` |
 | `bootstrap:check-condition` — `and` takes bool operands | A non-`bool` operand of `and`. | `a != 0 and b` |
 | `bootstrap:check-condition` — `or` takes bool or ?T operands | `or` on a value that is neither `bool` nor `?T`. | `fn f(a: ?i32, b: i32) -> i32` then `a or b` |
 | `bootstrap:check-condition` — `not` takes a bool | `not` on a number. | `n == 0` |

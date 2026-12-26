@@ -4320,11 +4320,8 @@ static bool block_diverges(const checker *c, ludo_node_id block) {
     return last != 0 && diverges(c, last);
 }
 
-static void check_condition(checker *c, ludo_node_id id) {
-    if (kind_of(c, id) == LUDO_AST_BIND_CONDITION) {
-        (void)pending(c); /* e := expr binds: no line of the program does */
-        return;
-    }
+/* A condition that is an expression, not a bind. */
+static void check_bool_condition(checker *c, ludo_node_id id) {
     ludo_type_id type = check_expr(c, id, simple(LUDO_TYPE_BOOL));
     if (!assignable(c, type, simple(LUDO_TYPE_BOOL))) {
         /* ch2 16.4: conditions are bool only, no truthiness. */
@@ -4348,6 +4345,45 @@ static origins bound_origins(checker *c, ludo_node_id init, ludo_type_id type) {
                "this view reads a value no binding holds; bind the value first", 0);
     }
     return from;
+}
+
+/* What a binding condition binds, read before the name is in scope. */
+typedef struct condition_bind {
+    ludo_node_id def; /* 0 for a plain bool condition, which binds nothing */
+    ludo_type_id type;
+    bool mutable_place;
+    origins from;
+} condition_bind;
+
+/* ch2 9.8: `e := <?T>` binds e: T. The caller decides where e is in scope. */
+static condition_bind check_condition(checker *c, ludo_node_id id) {
+    if (kind_of(c, id) != LUDO_AST_BIND_CONDITION) {
+        check_bool_condition(c, id);
+        return (condition_bind){0};
+    }
+    ludo_node_id init = first(c, id);
+    ludo_type_id type = check_expr(c, init, 0);
+    condition_bind bound = {.def = id, .type = type};
+    if (soft(c, type)) {
+        return bound;
+    }
+    if (tkind(c, type) != LUDO_TYPE_OPTIONAL) {
+        report_type(c, init, "bootstrap:check-condition", "a condition binds only from a ?T", type);
+        bound.type = simple(LUDO_TYPE_INVALID);
+        return bound;
+    }
+    bound.type = type_at(c, type)->inner;
+    bound.mutable_place = is_view(c, bound.type) && writable(c, init); /* ch3 6.8 */
+    bound.from = bound_origins(c, init, bound.type);
+    consume(c, init, bound.type, false); /* ch3 3.1.1: the payload moves out */
+    return bound;
+}
+
+static void bind_condition(checker *c, condition_bind bound) {
+    if (bound.def != 0) {
+        bind(c, bound.def, bound.type, bound.mutable_place, false);
+        derives(c, bound.from);
+    }
 }
 
 /* ch1 6.3, ch3 14.2-14.3: a returned group is taken apart whole. */
@@ -5130,11 +5166,32 @@ static void check_if(checker *c, ludo_node_id id) {
         ludo_node_id head = first(c, branch);
         scope outer = enter_scope(c);
         if (kind_of(c, head) != LUDO_AST_BLOCK) {
-            check_condition(c, head);
+            bind_condition(c, check_condition(c, head));
             head = next(c, head);
         }
         check_block(c, head);
         leave_scope(c, outer);
+    }
+}
+
+/* ch1 6.13-6.14, ch2 9.8: a bound name is in scope where the check succeeded,
+   which is the statement under `if` and what follows it under `unless`. */
+static void check_modifier(checker *c, ludo_node_id id) {
+    ludo_node_id statement = first(c, id);
+    bool runs_when_bound = token_kind(c, id) == LUDO_TOK_KW_IF;
+    condition_bind bound = check_condition(c, next(c, statement));
+    scope outer = enter_scope(c); /* the statement may not run (ch3 7.2.1) */
+    if (runs_when_bound) {
+        bind_condition(c, bound);
+    }
+    check_statement(c, statement);
+    leave_scope(c, outer);
+    if (bound.def != 0 && !diverges(c, statement)) {
+        report(c, statement, "bootstrap:check-modifier-falls-through",
+               "a statement whose modifier binds a name must diverge", bound.def);
+    }
+    if (!runs_when_bound) {
+        bind_condition(c, bound);
     }
 }
 
@@ -5176,14 +5233,9 @@ static void check_statement(checker *c, ludo_node_id id) {
     case LUDO_AST_RETURN:
         check_return(c, id);
         return;
-    case LUDO_AST_MODIFIER: {
-        ludo_node_id statement = first(c, id);
-        check_condition(c, next(c, statement));
-        scope outer = enter_scope(c); /* the statement may not run (ch3 7.2.1) */
-        check_statement(c, statement);
-        leave_scope(c, outer);
+    case LUDO_AST_MODIFIER:
+        check_modifier(c, id);
         return;
-    }
     case LUDO_AST_IF:
         check_if(c, id);
         return;
@@ -5191,7 +5243,7 @@ static void check_statement(checker *c, ludo_node_id id) {
         ludo_node_id condition = first(c, id);
         scope outer = enter_scope(c);
         loop enclosing = enter_loop(c); /* the condition is read every turn */
-        check_condition(c, condition);
+        bind_condition(c, check_condition(c, condition));
         check_block(c, next(c, condition));
         leave_loop(c, enclosing);
         leave_scope(c, outer);

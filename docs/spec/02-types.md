@@ -716,9 +716,11 @@ typing rules:
 - **A binding condition `e := <expr>`** requires `<expr>: ?T` and binds `e: T` on
   the taken path. **The check is the bind**: there is no state in which `e` is in
   scope and absent. (#9.)
-- **A statement modifier over a binding condition** binds into the **enclosing**
-  scope, live on the path where the modified statement did not run, and the
-  modified statement MUST diverge (chapter 1 §6.14). (#9.)
+- **A statement modifier over a binding condition** binds `e` where the check
+  succeeded: into the **enclosing** scope under `unless`, and in the modified
+  statement alone under `if` (chapter 1 §6.14.1). The modified statement MUST
+  diverge (chapter 1 §6.14). (#9; the `if` case is authored by repair,
+  [#199](https://github.com/ludo-lang/ludo/issues/199).)
 
 **9.9** **A bare-`bool` absence predicate — `is_some()`, `is_nil()` — is
 deliberately absent from the language and the standard library.** Every form in
