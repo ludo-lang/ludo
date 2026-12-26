@@ -142,6 +142,7 @@ ch2 5.4     case        undeclared-satisfaction.ludo
 ch2 5.5     case        generic-body-comparison.ludo generic-body-field.ludo generic-body-operator.ludo
 ch2 5.5.1   case        ambiguous-member.ludo
 ch2 5.8     case        generic-as-value.ludo
+ch2 5.9     case        literals-fix-no-parameter.ludo arguments-disagree-on-parameter.ludo
 ch2 6.2     case        undeclared-satisfaction.ludo
 ch2 6.4     case        interface-as-type.ludo
 ch2 6.7.3   case        impl-lists-members.ludo impl-undischarged.ludo impl-wrong-signature.ludo impl-mark-differs.ludo
@@ -180,7 +181,7 @@ ch2 10.13   case        or-on-fallible.ludo rescue-on-optional.ludo
 ch2 10.18   case        errdefer.ludo
 ch2 11.1    case        parameter-without-type.ludo
 ch2 11.2    case        return-type-omitted.ludo
-ch2 11.5    case        literal-without-context.ludo none-without-context.ludo uninferred-parameter.ludo
+ch2 11.5    case        literal-without-context.ludo none-without-context.ludo uninferred-parameter.ludo literals-fix-no-parameter.ludo
 ch2 12.2    case        write-unmarked-parameter.ludo
 ch2 12.2.1  case        parameter-rebound.ludo write-without-mark.ludo
 ch2 12.3    case        mutable-element-type.ludo

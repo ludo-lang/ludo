@@ -1605,6 +1605,14 @@ static void check_typed_literals(void) {
         "$.assert(count({ 6.0, 3.0 }) == 2 and count(none) == 99, \"optional\")\n"
         "$.assert(or_one(none) == 1.0 and or_one({ 2.0, 3.0 }) == 5.0, \"or\")\n"
         "$.assert(corner({ { 1, 2 }, { 3, 4 } }) == 3, \"nested\")\n"
+        "fn pick[T](xs: []T, i: usize, or_else: T) -> T\n  return xs[i] if i < xs.len\n"
+        "  or_else\nend\n"
+        "fn first[T](xs: [2]T) -> T\n  xs[0]\nend\n"
+        "fn typed(x: f32, n: u8)\n"
+        "  $.assert(pick({ 1.0, 2.0 }, 1, x) == 2.0 and pick({ x, 2.0 }, 9, 3.0) == 3.0, \"f32\")\n"
+        "  $.assert(first({ 200, n }) == 200 and pick({ 1 as i64, 2 }, 1, 0) == 2, \"integers\")\n"
+        "end\n"
+        "typed(0.5, 7)\n"
         "$.print(\"done\")\n",
         0};
     expect_printed(&program, 1, "done\n");

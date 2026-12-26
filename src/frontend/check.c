@@ -200,6 +200,7 @@ typedef struct checker {
     ludo_node_id joined; /* the last expression reported for running over a line's end, or 0 */
 
     bool constant; /* checking what must fold, which reports a name that cannot */
+    bool inferred; /* completing an argument whose typed items infer_argument read */
     bool pending;  /* the declaration being checked reached a later band */
     bool exhausted;
 } checker;
@@ -3283,13 +3284,135 @@ static bool check_type_arguments(checker *c, ludo_node_id call, const ludo_type_
     return true;
 }
 
+/* `[_] = v` (ch3 5.10.1). */
+static bool is_fill_arm(const checker *c, ludo_node_id item) {
+    return kind_of(c, item) == LUDO_AST_KEYED_ITEM &&
+           kind_of(c, first(c, item)) == LUDO_AST_DISCARD;
+}
+
+/* A numeric literal, or arithmetic on nothing else: it takes its type from its
+   context, and checking it records no event. */
+static bool is_untyped(const checker *c, ludo_node_id id) {
+    ludo_ast_kind kind = kind_of(c, id);
+    ludo_token_kind op = token_kind(c, id);
+    if (kind == LUDO_AST_GROUP ||
+        (kind == LUDO_AST_UNARY && (op == LUDO_TOK_MINUS || op == LUDO_TOK_TILDE))) {
+        return is_untyped(c, first(c, id));
+    }
+    if (kind == LUDO_AST_BINARY &&
+        (op == LUDO_TOK_PLUS || op == LUDO_TOK_MINUS || op == LUDO_TOK_STAR ||
+         op == LUDO_TOK_SLASH || op == LUDO_TOK_PERCENT)) {
+        return is_untyped(c, first(c, id)) && is_untyped(c, next(c, first(c, id)));
+    }
+    return is_numeric_literal(c, id);
+}
+
+static ludo_type_id without_optionals(const checker *c, ludo_type_id type) {
+    while (tkind(c, type) == LUDO_TYPE_OPTIONAL) {
+        type = type_at(c, type)->inner;
+    }
+    return type;
+}
+
+/* A bare `{...}` where the pattern says it builds elements. */
+static bool is_element_literal(const checker *c, ludo_node_id id, ludo_type_id pattern) {
+    ludo_type_kind kind = tkind(c, without_optionals(c, pattern));
+    return kind_of(c, id) == LUDO_AST_AGGREGATE && (at(c, id)->flags & LUDO_AST_PREFIXED) == 0 &&
+           (kind == LUDO_TYPE_VIEW || kind == LUDO_TYPE_ARRAY);
+}
+
+enum { MAX_TYPE_ARGUMENTS = 16 };
+
+/* What a generic call's arguments have fixed so far (ch2 5.9). */
+typedef struct inference {
+    ludo_node_id generics;
+    ludo_type_id bound[MAX_TYPE_ARGUMENTS];
+    ludo_node_id untyped[MAX_TYPE_ARGUMENTS]; /* the first literal that waits for each */
+    bool uncertain;                           /* an argument has a soft type */
+} inference;
+
+/* Reads what has a type of its own in one argument, in the order it is written,
+   and leaves its literals for complete_argument. False where a type does not
+   fit the pattern; at_node is then what does not. */
+static bool infer_argument(checker *c, inference *from, ludo_node_id id, ludo_type_id pattern,
+                           ludo_node_id *at_node) {
+    if (is_untyped(c, id)) {
+        const ludo_type *place = type_at(c, without_optionals(c, pattern));
+        size_t index = place->kind == LUDO_TYPE_PARAM
+                           ? generic_index(c, from->generics, place->decl)
+                           : SIZE_MAX;
+        if (index != SIZE_MAX && from->untyped[index] == 0) {
+            from->untyped[index] = id;
+        }
+        return true;
+    }
+    if (is_element_literal(c, id, pattern)) {
+        ludo_type_id element = type_at(c, without_optionals(c, pattern))->inner;
+        for (ludo_node_id it = first(c, id); it != 0; it = next(c, it)) {
+            ludo_ast_kind kind = kind_of(c, it);
+            if (kind == LUDO_AST_NAMED_ITEM ||
+                (kind == LUDO_AST_KEYED_ITEM && !is_fill_arm(c, it))) {
+                return true; /* check_array_literal says what is wrong with it */
+            }
+            ludo_node_id value = kind == LUDO_AST_KEYED_ITEM ? next(c, first(c, it)) : it;
+            if (!infer_argument(c, from, value, element, at_node)) {
+                return false;
+            }
+        }
+        return true;
+    }
+    ludo_type_id got = check_expr(c, id, 0);
+    from->uncertain = from->uncertain || soft(c, got);
+    *at_node = id;
+    return unify(c, pattern, got, from->generics, from->bound);
+}
+
+/* Gives the literals of an argument the types the call fixed. */
+static ludo_type_id complete_argument(checker *c, const inference *from, ludo_node_id id,
+                                      ludo_type_id pattern) {
+    ludo_type_id want = substitute(c, pattern, from->generics, from->bound);
+    c->inferred = true;
+    ludo_type_id got = check_expr(c, id, want);
+    c->inferred = false;
+    if (!assignable(c, got, want)) {
+        report(c, id, "bootstrap:check-mismatch", "this argument does not fit the generic", id);
+        return simple(LUDO_TYPE_INVALID);
+    }
+    return got;
+}
+
+/* Every type parameter is fixed, or it is reported. A soft one was reported, or
+   is a later band's. */
+static ludo_type_id check_inferred(checker *c, ludo_node_id call, const inference *from) {
+    size_t i = 0;
+    for (ludo_node_id it = first(c, from->generics); it != 0; it = next(c, it), i++) {
+        if (from->bound[i] != 0) {
+            continue;
+        }
+        if (from->uncertain) {
+            return simple(LUDO_TYPE_INVALID);
+        }
+        if (from->untyped[i] != 0) {
+            report(c, from->untyped[i], "bootstrap:check-ambiguous-literal",
+                   "nothing in this call fixes this literal's type; write it with `as`",
+                   from->untyped[i]);
+        } else {
+            report(c, call, "bootstrap:check-uninferred", "no argument fixes this type parameter",
+                   it);
+        }
+        return simple(LUDO_TYPE_INVALID);
+    }
+    return 0;
+}
+
 static ludo_type_id check_generic_call(checker *c, ludo_node_id call, arguments args,
                                        ludo_node_id decl) {
     ludo_node_id generics = child_of_kind(c, decl, LUDO_AST_GENERIC_PARAMS);
-    ludo_type_id bound[16] = {0};
+    inference from = {.generics = generics};
+    const ludo_type_id *bound = from.bound;
     size_t count = child_count(c, generics);
     const ludo_type *fn = type_at(c, c->facts[decl].type);
-    if (count > sizeof bound / sizeof bound[0] || soft(c, c->facts[decl].type)) {
+    if (count > MAX_TYPE_ARGUMENTS || soft(c, c->facts[decl].type)) {
         return pending(c);
     }
     size_t passed = child_count(c, call) - (args.receiver != 0 ? 0u : 1u);
@@ -3302,30 +3425,41 @@ static ludo_type_id check_generic_call(checker *c, ludo_node_id call, arguments 
     }
     size_t i = 0;
     handover list[17] = {{0}};
+    bool waits[17] = {false}; /* for the types that every argument fixes */
     ludo_node_id parameter = first(c, child_of_kind(c, decl, LUDO_AST_PARAMS));
     bool view_result = carries_view(c, fn->inner);
     for (ludo_node_id it = first_argument(args); it != 0; it = next_argument(c, args, it), i++) {
         ludo_type_id want = type_at(c, c->facts[decl].type)->params[i];
         size_t start = it == args.receiver ? args.start : c->event_count;
-        ludo_type_id got = check_argument(c, args, it, mentions_param(c, want) ? 0 : want);
-        if (mentions_param(c, want) ? !unify(c, want, got, generics, bound)
-                                    : !widens(c, got, want) && !assignable(c, got, want)) {
-            report(c, it, "bootstrap:check-mismatch", "this argument does not fit the generic", it);
+        ludo_node_id misfit = it;
+        bool open = mentions_param(c, want);
+        bool fits;
+        waits[i] =
+            open && it != args.receiver && (is_untyped(c, it) || is_element_literal(c, it, want));
+        if (open && it != args.receiver) {
+            fits = infer_argument(c, &from, it, want, &misfit);
+        } else {
+            ludo_type_id got = check_argument(c, args, it, want);
+            from.uncertain = from.uncertain || soft(c, got);
+            fits = open ? unify(c, want, got, generics, from.bound)
+                        : widens(c, got, want) || assignable(c, got, want);
+        }
+        if (!fits) {
+            report(c, misfit, "bootstrap:check-mismatch", "this argument does not fit the generic",
+                   misfit);
             return simple(LUDO_TYPE_INVALID);
         }
-        list[i] =
-            pass_to(c, it, want, marked_parameter(c, parameter), i == 0 && view_result, start);
+        list[i] = waits[i] ? (handover){.start = start, .handed = c->event_count}
+                           : pass_to(c, it, want, marked_parameter(c, parameter),
+                                     i == 0 && view_result, start);
         parameter = parameter != 0 ? next(c, parameter) : 0;
     }
     list[i].start = c->event_count;
-    views_at_call(c, args, list);
-    i = 0;
-    for (ludo_node_id it = first(c, generics); it != 0; it = next(c, it), i++) {
-        if (bound[i] == 0) {
-            report(c, call, "bootstrap:check-uninferred", "no argument fixes this type parameter",
-                   it);
-            return simple(LUDO_TYPE_INVALID);
-        }
+    ludo_type_id unfixed = check_inferred(c, call, &from);
+    if (unfixed != 0) {
+        return unfixed;
+    }
+    for (i = 0; i < count; i++) {
         if (soft(c, bound[i])) {
             return bound[i];
         }
@@ -3333,6 +3467,22 @@ static ludo_type_id check_generic_call(checker *c, ludo_node_id call, arguments 
     if (!check_type_arguments(c, call, bound, count)) {
         return simple(LUDO_TYPE_INVALID);
     }
+    i = 0;
+    parameter = first(c, child_of_kind(c, decl, LUDO_AST_PARAMS));
+    for (ludo_node_id it = first_argument(args); it != 0; it = next_argument(c, args, it), i++) {
+        if (waits[i]) {
+            ludo_type_id want = type_at(c, c->facts[decl].type)->params[i];
+            const handover read = list[i];
+            if (soft(c, complete_argument(c, &from, it, want))) {
+                return simple(LUDO_TYPE_INVALID);
+            }
+            list[i] = pass_to(c, it, want, marked_parameter(c, parameter), i == 0 && view_result,
+                              read.start);
+            list[i].handed = read.handed;
+        }
+        parameter = parameter != 0 ? next(c, parameter) : 0;
+    }
+    views_at_call(c, args, list);
     /* ch2 5.4: every constraint, with the arguments substituted. */
     for (ludo_node_id param = first(c, generics); param != 0; param = next(c, param)) {
         for (ludo_node_id k = first(c, child_of_kind(c, param, LUDO_AST_CONSTRAINTS)); k != 0;
@@ -4181,19 +4331,14 @@ static ludo_type_id check_index(checker *c, ludo_node_id id) {
 
 /* One item's value against the place it fills. */
 static void check_item(checker *c, ludo_node_id value, ludo_type_id want) {
-    ludo_type_id got = check_expr(c, value, want);
+    ludo_type_id read = c->inferred ? c->facts[value].type : 0;
+    ludo_type_id got = read != 0 ? read : check_expr(c, value, want);
     if (!widens(c, got, want) && !assignable(c, got, want)) {
         report(c, value, "bootstrap:check-mismatch", "this item does not have the type it fills",
                value);
     }
     check_scratch_escape(c, value, want);
     consume(c, value, want, false);
-}
-
-/* `[_] = v` (ch3 5.10.1). */
-static bool is_fill_arm(const checker *c, ludo_node_id item) {
-    return kind_of(c, item) == LUDO_AST_KEYED_ITEM &&
-           kind_of(c, first(c, item)) == LUDO_AST_DISCARD;
 }
 
 static void report_fill_arm(checker *c, ludo_node_id item, ludo_type_id type) {
