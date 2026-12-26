@@ -278,11 +278,11 @@ ch4 9.3     case        library-claims-root.ludo
 ch4 9.4     none        a rule for implementations, not programs
 ch4 12.2    case        const-calls-fn.ludo
 ch4 12.2.1  case        const-array-calls.ludo const-default-calls.ludo
-ch4 12.2.2  case        const-reads-element.ludo length-reads-element.ludo
+ch4 12.2.2  case        const-reads-slice.ludo
 ch4 12.3    none        a rule for implementations, not programs
-ch4 12.3.1  case        const-cycle.ludo constant-cycle-across-modules
+ch4 12.3.1  case        const-cycle.ludo const-cycle-through-type.ludo constant-cycle-across-modules
 ch4 12.6    case        const-calls-fn.ludo
-ch4 12.9    case        const-divides-by-zero.ludo const-overflows.ludo const-lossy-cast.ludo length-negative.ludo length-over-wide.ludo
+ch4 12.9    case        const-divides-by-zero.ludo const-index-past-end.ludo const-overflows.ludo const-lossy-cast.ludo length-negative.ludo length-over-wide.ludo
 ch4 13.2    none        a rule for implementations, not programs
 ch4 13.4    case        persist-in-module persist-in-library
 

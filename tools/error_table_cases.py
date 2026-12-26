@@ -293,6 +293,8 @@ CASES = [
   'fn f(n: i32) -> i32\n  x: i32 = _\n  x\nend\n', 'fn f(n: i32) -> i32\n  x: i32 = n\n  x\nend\n'),
  ("bootstrap:check-constant-division", "this constant divides by zero",
   'const N: i32 = 8 / 0\n', 'const N: i32 = 8 / 2\n'),
+ ("bootstrap:check-constant-bounds", "this index is past the end of a constant array",
+  'const A: [2]i32 = { 1, 2 }\nconst N: i32 = A[2]\n', 'const A: [2]i32 = { 1, 2 }\nconst N: i32 = A[1]\n'),
  ("bootstrap:check-constant-cycle", "this constant depends on itself",
   'const N: i32 = N + 1\n', 'const N: i32 = 1\n'),
  ("bootstrap:check-constant-overflow", "this constant overflows its type",

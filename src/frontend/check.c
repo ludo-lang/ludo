@@ -94,17 +94,24 @@ typedef struct settled {
     bool move_only;
     progress align_state;
     alignment align;
-    size_t searched; /* the last search of its parts (reaches) */
+    size_t searched;      /* the last search of its parts (reaches) */
+    progress parts_state; /* have the types it holds by value been demanded? */
 } settled;
 
-/* A numeric constant's value, once it folds: bits for an integer, number for a
-   float. Not known also covers what the fold does not compute: bools, and
-   anything a later band types. */
+/* A constant's value, once it folds: bits for an integer, number for a float,
+   and for an array or a struct the literal that builds it. Neither known nor a
+   literal also covers what the fold does not compute: bools, and anything a
+   later band types. */
 typedef struct folded {
     bool known;
     uint64_t bits;
     double number;
+    ludo_node_id literal;
 } folded;
+
+/* How far a constant may reach through those below it before the rest is
+   pending: each step is native stack. */
+#define MAX_DEMANDS 128
 
 /* What belongs to one module: its names, and what ch1 and ch2 say per file. */
 typedef struct module_scope {
@@ -129,9 +136,11 @@ typedef struct checker {
     ludo_node_fact *facts;
     bool *chain;       /* per node: inside a ?. chain (ch2 9.8) */
     bool *nested;      /* per variant pattern: a payload pattern that can fail */
-    folded *constants; /* per const declaration: its value (ch4 12) */
-    bool *built;       /* per const declaration: it holds an array or struct literal */
-    progress *folds;   /* per field: KNOWN once its default folds */
+    folded *constants; /* per const declaration, and per expression in one (ch4 12) */
+    progress *demands; /* per const and type declaration; per field, for its default */
+    bool demanding;    /* a constant or a type is settled when it is first read */
+    size_t demand_depth;
+    ludo_node_id knot; /* where a constant was read while it was being settled, or 0 */
     settled *settled;  /* per type declaration */
 
     ludo_type *types;
@@ -1672,6 +1681,8 @@ static ludo_type_id check_expr(checker *c, ludo_node_id id, ludo_type_id expecte
 static ludo_type_id check_constant(checker *c, ludo_node_id id, ludo_type_id expected);
 static bool foldable(checker *c, ludo_node_id id);
 static folded fold_constant(checker *c, ludo_node_id id, ludo_node_id decl);
+static progress demand(checker *c, ludo_node_id decl);
+static ludo_type_id demand_values(checker *c, ludo_type_id type);
 
 static bool mentions_generic(const checker *c, ludo_node_id id) {
     if (kind_of(c, id) == LUDO_AST_IDENT && lookup_generic(c, id) != 0) {
@@ -2051,11 +2062,13 @@ static ludo_type_id check_decl_value(checker *c, ludo_node_id id, ludo_node_id d
         }
         return simple(LUDO_TYPE_INVALID);
     }
+    if (kind == LUDO_AST_CONST && demand(c, decl) == WORKING) {
+        c->knot = id; /* a cycle, which check_cycles reports */
+        return simple(LUDO_TYPE_INVALID);
+    }
     if (c->facts[decl].type == 0 || kind == LUDO_AST_EXTERN_FN ||
         (kind == LUDO_AST_CONST && c->facts[decl].state == LUDO_CHECK_PENDING)) {
-        /* extern fn is a later band's; a const read before its own
-           declaration is checked is another const's initialiser. */
-        return pending(c);
+        return pending(c); /* extern fn is a later band's */
     }
     return c->facts[decl].type;
 }
@@ -4361,6 +4374,10 @@ static ludo_type_id check_aggregate(checker *c, ludo_node_id id, ludo_type_id ex
                "nothing here fixes what this literal builds; annotate the binding", 0);
         return simple(LUDO_TYPE_INVALID);
     }
+    ludo_type_id unready = c->constant ? demand_values(c, type) : 0;
+    if (unready != 0) {
+        return unready;
+    }
     ludo_type_kind kind = tkind(c, type);
     if (kind == LUDO_TYPE_STRUCT) {
         if (scope_of(c, id)->explicit_module && (at(c, id)->flags & LUDO_AST_PREFIXED) == 0) {
@@ -5614,35 +5631,61 @@ static void check_block(checker *c, ludo_node_id block) {
 
 /* Constants first, because an array length in a type folds from them, and
    before those the distinct types a constant may have; then the types, so a
-   signature may name one declared below it. No length reads an array or struct
-   constant (ch4 12.2.2), so those wait for the types they are built from: what
-   each is annotated with, then what it holds. Then the signatures every body
+   signature may name one declared below it. A constant may be built from a type
+   whose lengths read other constants, so within these two passes a declaration
+   is settled when it is first read (demand). Then the signatures every body
    reads; then the impls, which match signatures and which a call's constraints
-   are checked against; then the bodies, a field's default among them; then the
-   fold of the array and struct constants, which take those defaults. */
+   are checked against; then the bodies. */
 typedef enum pass {
     PASS_DISTINCTS,
     PASS_CONSTANTS,
     PASS_TYPES,
-    PASS_BUILT_TYPES,
-    PASS_BUILT_CONSTANTS,
     PASS_SIGNATURES,
     PASS_IMPLS,
-    PASS_BODIES,
-    PASS_FOLDS
+    PASS_BODIES
 } pass;
 
+/* An element or a field of a constant, at any depth. */
+static bool reads_const(checker *c, ludo_node_id id) {
+    while (!names_const(c, id)) {
+        ludo_ast_kind kind = kind_of(c, id);
+        if (kind != LUDO_AST_BRACKET && kind != LUDO_AST_MEMBER && kind != LUDO_AST_GROUP) {
+            return false;
+        }
+        id = first(c, id);
+    }
+    return true;
+}
+
+/* The receiver of such a read is of this kind, or its own error says why not. */
+static bool receives(const checker *c, ludo_node_id receiver, ludo_type_kind kind) {
+    ludo_type_id type = c->facts[receiver].type;
+    return type == 0 || soft(c, type) || tkind(c, type) == kind;
+}
+
 /* ch4 12.2's floor, checked structurally: literals, constants, arithmetic,
-   comparison, bitwise operators and casts, and nothing else. An array or struct
-   literal is unfolded's: it is no operand, and no length or alignment. */
+   comparison, bitwise operators, casts, and reads of an element, a field or an
+   array's length, and nothing else. An array or struct literal is unfolded's:
+   it is no operand, and no length or alignment. */
 static bool foldable(checker *c, ludo_node_id id) {
     ludo_ast_kind kind = kind_of(c, id);
     if (kind == LUDO_AST_MEMBER) {
         /* ch4 13.3: another module's constant. A use or a name that was
            reported is not reported again as no constant. */
-        const ludo_binding *bound = module_receiver(c, first(c, id));
+        ludo_node_id receiver = first(c, id);
+        const ludo_binding *bound = module_receiver(c, receiver);
         ludo_node_id decl = bound != NULL ? lookup_in(c, bound->module, id) : 0;
-        return bound != NULL && (decl == 0 || kind_of(c, decl) == LUDO_AST_CONST);
+        return bound != NULL ? decl == 0 || kind_of(c, decl) == LUDO_AST_CONST
+                             : reads_const(c, id) && foldable(c, receiver) &&
+                                   (receives(c, receiver, LUDO_TYPE_STRUCT) ||
+                                    receives(c, receiver, LUDO_TYPE_ARRAY));
+    }
+    if (kind == LUDO_AST_BRACKET) {
+        ludo_node_id receiver = first(c, id);
+        ludo_node_id index = first(c, next(c, receiver));
+        return reads_const(c, id) && foldable(c, receiver) &&
+               receives(c, receiver, LUDO_TYPE_ARRAY) && index != 0 && next(c, index) == 0 &&
+               !is_range(c, index) && foldable(c, index);
     }
     if (kind == LUDO_AST_LITERAL || kind == LUDO_AST_ERROR) {
         return true;
@@ -5684,24 +5727,51 @@ static ludo_node_id fields_built(const checker *c, ludo_node_id literal) {
 
 static ludo_node_id unfolded(checker *c, ludo_node_id id, ludo_node_id *field);
 
+/* ch1 5.3: a field default is an expression typed by the field. */
+static void check_default(checker *c, ludo_node_id field, ludo_node_id value) {
+    ludo_type_id type = c->facts[field].type;
+    ludo_type_id got = check_expr(c, value, type);
+    if (!assignable(c, got, type)) {
+        report(c, value, "bootstrap:check-mismatch", "the default does not have the field's type",
+               field);
+    }
+}
+
 /* A default folds once, however many constants take it, and so is reported
    once. One that is met again before it is KNOWN does not fold, or is inside
-   itself, which a zero-length array allows. */
-static bool default_folds(checker *c, ludo_node_id field, ludo_node_id value) {
+   itself, which a zero-length array allows. One that could fold is checked
+   here, before the bodies: it calls nothing, so it needs no signature. */
+static bool default_folds(checker *c, ludo_node_id owner, ludo_node_id field, ludo_node_id value) {
     ludo_node_id inner = 0;
-    if (c->folds[field] == UNKNOWN) {
-        c->folds[field] = WORKING;
-        if (unfolded(c, value, &inner) == 0) {
-            (void)fold_constant(c, value, field);
-            c->folds[field] = KNOWN;
-        }
+    if (c->demands[field] != UNKNOWN) {
+        return c->demands[field] == KNOWN;
     }
-    return c->folds[field] == KNOWN;
+    c->demands[field] = WORKING;
+    if (unfolded(c, value, &inner) != 0) {
+        return false;
+    }
+    ludo_node_id decl = c->decl;
+    bool waiting = c->pending;
+    c->decl = owner;
+    c->pending = false;
+    check_default(c, field, value);
+    if (c->pending) {
+        c->facts[owner].state = LUDO_CHECK_PENDING;
+    }
+    c->decl = decl;
+    c->pending = c->pending || waiting;
+    if (unfolded(c, value, &inner) != 0) {
+        return false;
+    }
+    (void)fold_constant(c, value, field);
+    c->demands[field] = KNOWN;
+    return true;
 }
 
 /* What keeps a const initialiser from folding (ch4 12.2, 12.2.1), or 0: an
    item, or a literal that takes a default which does not fold, with its
-   field. */
+   field. Before the initialiser is checked its literals have no types, so then
+   this is about its shape alone. */
 static ludo_node_id unfolded(checker *c, ludo_node_id id, ludo_node_id *field) {
     ludo_ast_kind kind = kind_of(c, id);
     if (kind == LUDO_AST_GROUP || kind == LUDO_AST_CAST) {
@@ -5725,7 +5795,7 @@ static ludo_node_id unfolded(checker *c, ludo_node_id id, ludo_node_id *field) {
     }
     for (ludo_node_id it = fields_built(c, id); it != 0; it = next(c, it)) {
         ludo_node_id value = default_taken(c, id, it);
-        if (value != 0 && !default_folds(c, it, value)) {
+        if (value != 0 && !default_folds(c, type_at(c, c->facts[id].type)->decl, it, value)) {
             *field = it;
             return id;
         }
@@ -5741,7 +5811,7 @@ static folded fold_cast(checker *c, ludo_node_id id, ludo_node_id decl) {
     ludo_type_id to = c->facts[id].type;
     folded value = fold_constant(c, first(c, id), decl);
     if (!value.known || !is_numeric(c, from) || !is_numeric(c, to)) {
-        return unknown;
+        return (folded){.literal = value.literal};
     }
     folded cast = {.known = true};
     if (ludo_number_cast(tkind(c, from), tkind(c, to), value.bits, value.number, &cast.bits,
@@ -5753,10 +5823,46 @@ static folded fold_cast(checker *c, ludo_node_id id, ludo_node_id decl) {
     return unknown;
 }
 
+/* ch4 12.2.2: what the constant's own literal wrote there, folded when it was. */
+static folded fold_read(checker *c, ludo_node_id id, ludo_node_id decl) {
+    static const folded unknown = {0};
+    ludo_node_id receiver = first(c, id);
+    ludo_node_id literal = fold_constant(c, receiver, decl).literal;
+    const ludo_type *t = type_at(c, c->facts[literal].type);
+    ludo_node_id item = first(c, literal);
+    if (kind_of(c, id) == LUDO_AST_MEMBER) {
+        ludo_node_id field = c->facts[id].target;
+        if (c->facts[id].ref == LUDO_REF_LEN && literal != 0) {
+            return (folded){.known = true, .bits = t->length};
+        }
+        if (c->facts[id].ref != LUDO_REF_FIELD || t->kind != LUDO_TYPE_STRUCT) {
+            return unknown;
+        }
+        while (item != 0 && !(kind_of(c, item) == LUDO_AST_NAMED_ITEM && same_name(c, item, id))) {
+            item = next(c, item);
+        }
+        return c->constants[item != 0 ? item : next(c, first(c, field))];
+    }
+    folded index = fold_constant(c, first(c, next(c, receiver)), decl);
+    if (!index.known || t->kind != LUDO_TYPE_ARRAY) {
+        return unknown;
+    }
+    if (index.bits >= t->length) {
+        report(c, id, "bootstrap:check-constant-bounds",
+               "this index is past the end of a constant array", decl);
+        return unknown;
+    }
+    for (uint64_t i = 0; i < index.bits && item != 0 && kind_of(c, item) != LUDO_AST_KEYED_ITEM;
+         i++) {
+        item = next(c, item);
+    }
+    return c->constants[item];
+}
+
 /* ch4 12.9: an ill-defined operation fails the build. Folds the numbers and
    reports what does not fold; an operand's failure is found even where the
    result is not a number (`1 / 0 == n`). */
-static folded fold_constant(checker *c, ludo_node_id id, ludo_node_id decl) {
+static folded fold_kind(checker *c, ludo_node_id id, ludo_node_id decl) {
     static const folded unknown = {0};
     ludo_ast_kind kind = kind_of(c, id);
     ludo_type_kind type = tkind(c, c->facts[id].type);
@@ -5782,15 +5888,24 @@ static folded fold_constant(checker *c, ludo_node_id id, ludo_node_id decl) {
     if (kind == LUDO_AST_LITERAL) {
         return typed && literal_value(c, id, &value.bits) ? value : unknown;
     }
-    if (kind == LUDO_AST_IDENT || kind == LUDO_AST_MEMBER) {
-        return typed ? c->constants[c->facts[id].target] : unknown;
+    if (kind == LUDO_AST_IDENT || kind == LUDO_AST_MEMBER || kind == LUDO_AST_BRACKET) {
+        if (c->facts[id].ref == LUDO_REF_DECL) {
+            value = c->constants[c->facts[id].target];
+        } else {
+            value = kind == LUDO_AST_IDENT ? unknown : fold_read(c, id, decl);
+        }
+        value.known = value.known && typed;
+        return value;
     }
-    if (kind == LUDO_AST_AGGREGATE || kind == LUDO_AST_NAMED_ITEM || kind == LUDO_AST_KEYED_ITEM) {
-        /* Each number in it folds, for what it reports. Its defaults have. */
+    if (kind == LUDO_AST_NAMED_ITEM || kind == LUDO_AST_KEYED_ITEM) {
+        return fold_constant(c, at(c, id)->last_child, decl);
+    }
+    if (kind == LUDO_AST_AGGREGATE) {
+        /* What each item holds is kept for a read of it. Its defaults have folded. */
         for (ludo_node_id it = first(c, id); it != 0; it = next(c, it)) {
             (void)fold_constant(c, it, decl);
         }
-        return unknown;
+        return (folded){.literal = id};
     }
     if (kind != LUDO_AST_UNARY && kind != LUDO_AST_BINARY) {
         return unknown;
@@ -5829,6 +5944,12 @@ static folded fold_constant(checker *c, ludo_node_id id, ludo_node_id decl) {
     return status == LUDO_INTEGER_OK ? value : unknown;
 }
 
+static folded fold_constant(checker *c, ludo_node_id id, ludo_node_id decl) {
+    folded value = fold_kind(c, id, decl);
+    c->constants[id] = value;
+    return value;
+}
+
 /* A constant position: foldable says what names cannot be there, once. */
 static ludo_type_id check_constant(checker *c, ludo_node_id id, ludo_type_id expected) {
     bool within = c->constant;
@@ -5836,24 +5957,6 @@ static ludo_type_id check_constant(checker *c, ludo_node_id id, ludo_type_id exp
     ludo_type_id type = check_expr(c, id, expected);
     c->constant = within;
     return type;
-}
-
-/* An array or struct literal, or a constant that holds one. */
-static bool builds(checker *c, ludo_node_id id) {
-    ludo_ast_kind kind = kind_of(c, id);
-    if (kind == LUDO_AST_AGGREGATE) {
-        return true;
-    }
-    if (names_const(c, id)) {
-        return c->built[kind == LUDO_AST_MEMBER ? find_qualified(c, first(c, id), id)
-                                                : lookup_decl(c, id)];
-    }
-    for (ludo_node_id it = first(c, id); it != 0; it = next(c, it)) {
-        if (builds(c, it)) {
-            return true;
-        }
-    }
-    return false;
 }
 
 /* ch4 12.2, 12.9. id is the declaration, init its initialiser, checked. */
@@ -5873,36 +5976,82 @@ static void fold_const(checker *c, ludo_node_id id, ludo_node_id init) {
 }
 
 /* ch1 5.6.1: the annotation, or the initialiser's own type. */
-static void check_const(checker *c, ludo_node_id id, pass which) {
+static void check_const(checker *c, ludo_node_id id) {
     ludo_node_id init = at(c, id)->last_child;
-    ludo_node_id annotation = first(c, id) != init ? first(c, id) : 0;
-    if (which == PASS_CONSTANTS) {
-        c->built[id] = builds(c, init);
-    }
-    if (c->built[id] != (which != PASS_CONSTANTS)) {
-        return;
-    }
-    if (which == PASS_FOLDS) {
-        fold_const(c, id, init);
-        return;
-    }
-    ludo_type_id type = c->facts[id].type;
-    if (annotation != 0 && which != PASS_BUILT_CONSTANTS) {
-        type = resolve_type(c, annotation);
-    }
-    if (which == PASS_BUILT_TYPES) {
-        c->facts[id].type = type; /* so each may name a later one */
-        return;
-    }
+    ludo_type_id type = first(c, id) != init ? resolve_type(c, first(c, id)) : 0;
     ludo_type_id got = check_constant(c, init, type);
     if (type != 0 && !assignable(c, got, type)) {
         report(c, init, "bootstrap:check-mismatch",
                "the initialiser does not have the annotated type", id);
     }
+    fold_const(c, id, init);
     c->facts[id].type = type != 0 ? type : got;
-    if (which == PASS_CONSTANTS) {
-        fold_const(c, id, init);
+}
+
+static void check_type_decl(checker *c, ludo_node_id id, pass which);
+
+/* Settles a const or a type declaration the first time something reads it.
+   WORKING: it is being settled, so what reads it here is what it waits for.
+   UNKNOWN: it is out of reach, and its reader is pending. */
+static progress demand(checker *c, ludo_node_id decl) {
+    if (c->demands[decl] != UNKNOWN || !c->demanding || c->demand_depth == MAX_DEMANDS) {
+        return c->demands[decl];
     }
+    ludo_node_id reader = c->decl;
+    ludo_node_id generics = c->generics;
+    bool waiting = c->pending;
+    c->demands[decl] = WORKING;
+    c->demand_depth++;
+    c->decl = decl;
+    c->generics = 0;
+    c->pending = c->facts[decl].state == LUDO_CHECK_PENDING;
+    if (kind_of(c, decl) == LUDO_AST_CONST) {
+        check_const(c, decl);
+    } else {
+        check_type_decl(c, decl, PASS_TYPES);
+    }
+    c->facts[decl].state = c->pending || c->facts[decl].state == LUDO_CHECK_PENDING
+                               ? LUDO_CHECK_PENDING
+                               : LUDO_CHECK_CHECKED;
+    c->decl = reader;
+    c->generics = generics;
+    c->pending = waiting;
+    c->demand_depth--;
+    c->demands[decl] = KNOWN;
+    return KNOWN;
+}
+
+/* A literal is checked against the fields of every type it may hold by value,
+   so those are settled first. 0, or the type that says why they are not. */
+static ludo_type_id demand_values(checker *c, ludo_type_id type) {
+    while (tkind(c, type) == LUDO_TYPE_OPTIONAL || tkind(c, type) == LUDO_TYPE_ARRAY) {
+        type = type_at(c, type)->inner;
+    }
+    ludo_type_kind kind = tkind(c, type);
+    ludo_node_id decl = type_at(c, type)->decl;
+    if ((kind != LUDO_TYPE_STRUCT && kind != LUDO_TYPE_ENUM) ||
+        c->settled[decl].parts_state != UNKNOWN) {
+        return 0;
+    }
+    progress state = demand(c, decl);
+    if (state != KNOWN) {
+        c->knot = state == WORKING ? c->decl : c->knot;
+        return state == WORKING ? simple(LUDO_TYPE_INVALID) : pending(c);
+    }
+    c->settled[decl].parts_state = WORKING;
+    ludo_node_id body = at(c, decl)->last_child;
+    ludo_type_id unready = 0;
+    for (ludo_node_id part = first(c, body); part != 0 && unready == 0; part = next(c, part)) {
+        if (kind == LUDO_TYPE_STRUCT) {
+            unready = demand_values(c, c->facts[part].type);
+            continue;
+        }
+        for (ludo_node_id it = first(c, part); it != 0 && unready == 0; it = next(c, it)) {
+            unready = demand_values(c, c->facts[it].type);
+        }
+    }
+    c->settled[decl].parts_state = unready == 0 ? KNOWN : UNKNOWN;
+    return unready;
 }
 
 /* A value parameter's annotation is `usize` (ch2 5.7), as TextBuf[N] has. */
@@ -6274,14 +6423,8 @@ static void check_type_decl(checker *c, ludo_node_id id, pass which) {
             continue;
         }
         ludo_node_id fallback = next(c, first(c, field));
-        if (fallback != 0) {
-            /* ch1 5.3: a field default is an expression typed by the field. */
-            ludo_type_id type = c->facts[field].type;
-            ludo_type_id got = check_expr(c, fallback, type);
-            if (!assignable(c, got, type)) {
-                report(c, fallback, "bootstrap:check-mismatch",
-                       "the default does not have the field's type", field);
-            }
+        if (fallback != 0 && c->facts[fallback].type == 0) {
+            check_default(c, field, fallback); /* unless a constant took it */
         }
     }
 }
@@ -6502,21 +6645,24 @@ static void check_decl(checker *c, ludo_node_id id, pass which) {
         c->facts[id].state = LUDO_CHECK_NOT_A_DECLARATION;
         return;
     }
-    c->pending = c->facts[id].state == LUDO_CHECK_PENDING;
-    c->generics = 0;
+    ludo_node_id body = at(c, id)->last_child;
     if (which == PASS_TYPES) {
         check_attributes(c, id);
     }
-    ludo_node_id body = 0;
-    for (ludo_node_id it = first(c, id); it != 0; it = next(c, it)) {
-        body = it;
+    if ((which == PASS_CONSTANTS && kind == LUDO_AST_CONST) ||
+        (which == PASS_TYPES && kind == LUDO_AST_TYPE_DECL &&
+         kind_of(c, body) != LUDO_AST_INTERFACE)) {
+        (void)demand(c, id);
+        return;
     }
+    c->pending = c->facts[id].state == LUDO_CHECK_PENDING;
+    c->generics = 0;
     if (kind == LUDO_AST_TYPE_DECL && kind_of(c, body) == LUDO_AST_INTERFACE) {
         if (which == PASS_SIGNATURES) {
             check_interface(c, id, body);
         }
     } else if (kind == LUDO_AST_TYPE_DECL) {
-        if (which == PASS_DISTINCTS || which == PASS_TYPES || which == PASS_BODIES) {
+        if (which == PASS_DISTINCTS || which == PASS_BODIES) {
             check_type_decl(c, id, which);
         }
     } else if (kind == LUDO_AST_IMPL) {
@@ -6529,16 +6675,11 @@ static void check_decl(checker *c, ludo_node_id id, pass which) {
         } else if (which == PASS_BODIES) {
             check_fn_body(c, id);
         }
-    } else if (kind == LUDO_AST_CONST) {
-        if (which == PASS_CONSTANTS || which == PASS_BUILT_TYPES || which == PASS_BUILT_CONSTANTS ||
-            which == PASS_FOLDS) {
-            check_const(c, id, which);
-        }
     } else if (kind == LUDO_AST_EXTERN_ITEM) {
         if (which == PASS_TYPES) {
             check_extern_item(c, id);
         }
-    } else {
+    } else if (kind != LUDO_AST_CONST) {
         /* extern fn is the C boundary's. */
         (void)pending(c);
     }
@@ -6761,13 +6902,29 @@ static void depend_on_constants(const checker *c, dependencies *s, ludo_node_id 
     }
 }
 
+/* A constant waits for its type, and a type for the constants in its lengths. A
+   default is no part of that: a constant waits for those it takes. */
+static void depend_on_lengths(const checker *c, dependencies *s, ludo_node_id body,
+                              ludo_node_id origin) {
+    bool fields = kind_of(c, body) == LUDO_AST_STRUCT;
+    for (ludo_node_id part = first(c, body); part != 0; part = next(c, part)) {
+        depend_on_constants(c, s, fields ? first(c, part) : part, origin);
+    }
+}
+
 static void depend_on_parts(const checker *c, dependencies *s, ludo_node_id decl) {
     ludo_node_id origin = decl == s->root ? 0 : s->origin[decl];
     ludo_node_id body = at(c, decl)->last_child;
     ludo_ast_kind kind = kind_of(c, body);
     if (kind_of(c, decl) == LUDO_AST_CONST) {
-        depend_on_constants(c, s, body, origin);
+        for (ludo_node_id it = first(c, decl); it != 0; it = next(c, it)) {
+            depend_on_constants(c, s, it, origin);
+        }
+        depend_on_type(c, s, c->facts[decl].type, origin != 0 ? origin : body);
         return;
+    }
+    if (kind_of(c, s->root) == LUDO_AST_CONST) {
+        depend_on_lengths(c, s, body, origin);
     }
     for (ludo_node_id part = first(c, body); part != 0; part = next(c, part)) {
         ludo_node_id by = origin != 0 ? origin : part;
@@ -6864,12 +7021,10 @@ ludo_frontend_status ludo_check_program(ludo_session *session, const ludo_parsed
     c.nested = ludo_arena_alloc(c.arena, nodes * sizeof *c.nested);
     c.types = ludo_arena_alloc(c.arena, 64 * sizeof *c.types);
     c.constants = ludo_arena_alloc(c.arena, nodes * sizeof *c.constants);
-    c.built = ludo_arena_alloc(c.arena, nodes * sizeof *c.built);
-    c.folds = ludo_arena_alloc(c.arena, nodes * sizeof *c.folds);
+    c.demands = ludo_arena_alloc(c.arena, nodes * sizeof *c.demands);
     c.settled = ludo_arena_alloc(c.arena, nodes * sizeof *c.settled);
     if (c.facts == NULL || c.scopes == NULL || c.chain == NULL || c.nested == NULL ||
-        c.types == NULL || c.constants == NULL || c.built == NULL || c.folds == NULL ||
-        c.settled == NULL) {
+        c.types == NULL || c.constants == NULL || c.demands == NULL || c.settled == NULL) {
         return LUDO_FRONTEND_OUT_OF_MEMORY;
     }
     memset(c.facts, 0, nodes * sizeof *c.facts);
@@ -6878,8 +7033,7 @@ ludo_frontend_status ludo_check_program(ludo_session *session, const ludo_parsed
     memset(c.nested, 0, nodes * sizeof *c.nested);
     memset(c.settled, 0, nodes * sizeof *c.settled);
     memset(c.constants, 0, nodes * sizeof *c.constants);
-    memset(c.built, 0, nodes * sizeof *c.built);
-    memset(c.folds, 0, nodes * sizeof *c.folds);
+    memset(c.demands, 0, nodes * sizeof *c.demands);
     c.type_capacity = 64;
     for (size_t i = 0; i < LUDO_TYPE_FIXED_COUNT; i++) {
         c.types[i] = (ludo_type){.kind = (ludo_type_kind)i};
@@ -6898,23 +7052,24 @@ ludo_frontend_status ludo_check_program(ludo_session *session, const ludo_parsed
     }
     run_pass(&c, PASS_DISTINCTS);
     settle_distinct(&c);
+    c.demanding = true;
     run_pass(&c, PASS_CONSTANTS);
     run_pass(&c, PASS_TYPES);
     if (!c.exhausted) {
         check_cycles(&c, LUDO_AST_TYPE_DECL);
     }
-    run_pass(&c, PASS_BUILT_TYPES);
-    run_pass(&c, PASS_BUILT_CONSTANTS);
     run_pass(&c, PASS_SIGNATURES);
     run_pass(&c, PASS_IMPLS);
     run_pass(&c, PASS_BODIES);
-    begin_body(&c); /* no constant sees the last body's locals */
-    run_pass(&c, PASS_FOLDS);
     if (!c.exhausted) {
         check_top_level(&c);
     }
     if (!c.exhausted) {
         check_cycles(&c, LUDO_AST_CONST);
+    }
+    if (c.knot != 0 && c.diagnostic_count == 0 && !c.exhausted) {
+        report(&c, c.knot, "bootstrap:check-constant-cycle", "this constant depends on itself",
+               c.knot); /* round a zero-length array, which holds nothing by value */
     }
     if (c.exhausted) {
         return LUDO_FRONTEND_OUT_OF_MEMORY;

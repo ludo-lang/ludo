@@ -93,10 +93,11 @@ reported again, so fix these first.
 | `bootstrap:check-literal-range` — this literal does not fit its type | The value overflows the annotated type. A signed type's least value is written with its sign, `-128`. | `const MAX: u16 = 300` |
 | `bootstrap:check-mismatch` — a float literal where an integer is expected | `1.5` where an integer type is expected. This also fires before an `or` or `rescue` fallback check when the fallback is a float. | `const N: f32 = 1.5` |
 | `bootstrap:check-mismatch` — a numeric literal cannot have this type | A number where a `bool` or other non-numeric type is expected. | `const B: bool = true` |
-| `bootstrap:check-not-constant` — a const initialiser folds from literals, constants and operators only | A `const`, or a value in its array or struct literal, calls a function, or reads an element or a field; const evaluation folds expressions and never runs code (ch4 §12.2, §12.2.2). `$.vec2(…)` is a call. | `const MAX: i32 = ONE + 1` |
+| `bootstrap:check-not-constant` — a const initialiser folds from literals, constants and operators only | A `const`, or a value in its array or struct literal, calls a function; const evaluation folds expressions and never runs code (ch4 §12.2). `$.vec2(…)` is a call. | `const MAX: i32 = ONE + 1` |
 | `bootstrap:check-not-constant` — this field is left out, and its default is not constant | A struct literal in a `const` takes a default that calls a function (ch4 §12.2.1). | Write the field: `{ n = 1 }` |
 | `bootstrap:check-constant-division` — this constant divides by zero | An integer `/` or `%` by zero in a `const`; it fails the build rather than faulting (ch4 §12.9). | `const N: i32 = 8 / 2` |
-| `bootstrap:check-constant-cycle` — this constant depends on itself | Directly or through other constants (ch4 §12.3.1). Each constant on the cycle is reported. | Give one of them a literal value. |
+| `bootstrap:check-constant-bounds` — this index is past the end of a constant array | `A[2]` in a `const` or an array length, where `A` holds two; it fails the build rather than faulting (ch4 §12.9). | `const N: i32 = A[1]` |
+| `bootstrap:check-constant-cycle` — this constant depends on itself | Directly, through other constants, or through an array length in a type it is built from (ch4 §12.3.1). Each constant on the cycle is reported. | Give one of them a literal value. |
 | `bootstrap:check-constant-overflow` — this constant overflows its type | An integer operation in a `const` whose result does not fit the type (ch4 §12.9). | `const N: u16 = 200 + 100` |
 
 ## Operators and conditions

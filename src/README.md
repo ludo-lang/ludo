@@ -357,10 +357,11 @@ Three more holes were repaired:
 and multiple returns.
 
 - **Constants are checked before types**, because an array length folds from
-  them. The order is `distinct` types, constants, types, array and struct
-  constants, signatures, impls, bodies. No length reads an array or struct
-  constant (ch4 §12.2.2), so those can wait for the types they are built from,
-  and they fold after the bodies, where a field's default is checked. A length uses the constant folder, not a second one, and the folder
+  them. The order is `distinct` types, constants, types, signatures, impls,
+  bodies. A constant may be built from a type whose lengths read other constants
+  (ch4 §12.2.2), so `demand` settles a constant or a type when it is first read.
+  A constant that reaches more than 128 deep through later ones is `pending`.
+  A length uses the constant folder, not a second one, and the folder
   now covers floats and casts, over the functions the evaluator calls.
 - **A dead view is found by reading the body once, in textual order.** Each
   local that holds a view keeps the set of locals it derives from; a mark, a

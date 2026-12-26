@@ -953,11 +953,11 @@ growth point. (#11 Q13; #8.)
 time. The positions requiring one are `const` declarations, array lengths, and
 generic value arguments (chapter 1 §5.6, §9.5, §10.9).
 
-**15.2** The evaluable subset is **literals, other constants, arithmetic,
-comparison and bitwise operators, and casts, and nothing else** — no calls, no
+**15.2** The evaluable subset is **literals, other constants, reads of their
+elements and fields, arithmetic, comparison and bitwise operators, and casts, and
+nothing else** — no calls, no
 loops, no recursion, no `if` or `match` selection, no allocation, no I/O. An
-array or struct literal counts when every value in it is const-evaluable; reading
-an element or a field of a constant does not. (ADR-0021 §1; ADR-0065; chapter 4
+array or struct literal counts when every value in it is const-evaluable. (ADR-0021 §1; ADR-0065; chapter 4
 §12.2.1, §12.2.2.)
 
 **15.3** An expression in a const position that is not foldable under §15.2 is a

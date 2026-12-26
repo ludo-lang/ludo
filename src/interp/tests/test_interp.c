@@ -1554,6 +1554,9 @@ static void check_built_constants(void) {
          "$.assert(table.ROW[1] == 2 and table.second() == 2 and table.EASY.lives == 3, "
          "\"qualified\")\n"
          "$.assert((MAYBE[1] or 0) == 5, \"optional\")\n"
+         "const LAST: i32 = GRID[1][GRID.len] + ALL[1].row[0] + table.EASY.row[1]\n"
+         "room: [table.EASY.row.len]i32 = { LAST, 0 }\n"
+         "$.assert(room[0] == 5 + 7 + 2 and room.len == 2, \"folded reads\")\n"
          "$.print(NAMES[1])\n",
          0},
         {"table.ludo",

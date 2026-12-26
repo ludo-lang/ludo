@@ -2042,11 +2042,27 @@ static const band3_case built_cases[] = {
                                        "const K: [0]S = { [_] = {} }\n"},
     {"bootstrap:check-not-constant", "type S = struct\n  k: [0]S = { [_] = {} }\nend\n"
                                      "const K: S = {}\n"},
-    /* reading an element or a field folds nowhere, and runs anywhere */
-    {"bootstrap:check-not-constant", "const A: [1]i32 = { 1 }\nconst B: i32 = A[0]\n"},
-    {"bootstrap:check-not-constant", "const R: Rock = { radius = 1.0 }\n"
-                                     "const B: f32 = R.radius\n"},
-    {"bootstrap:check-not-constant", "const A: [1]usize = { 1 }\nfn f(xs: [A[0]]u8)\nend\n"},
+    /* reading an element, a field or a len folds, at any depth and in any order */
+    {"", "fn f(a: [SIZES[0]]u8, b: [SIZES[1] * SIZES.len]u8) -> usize\n  a.len\nend\n"
+         "const SIZES: [2]usize = { 3, N }\nconst N: usize = 2\n"
+         "fn g() -> usize\n  f({ 1, 2, 3 }, { 1, 2, 3, 4 })\nend\n"},
+    {"", "type Big = struct\n  a: [X[0].size + X[1].size + X[0].buf.len + X[2].size]u8\nend\n"
+         "const X: [3]Small = { {}, { size = 5 }, { buf = { 1, 2 } } }\n"
+         "type Small = struct\n  size: usize = 3\n  buf: [N[1]]u8 = { [_] = 0 }\nend\n"
+         "const N: [2]usize = { 1, 2 }\n"},
+    {"", "const F: [4]usize = { 1, [_] = 7 }\nconst G: [F[3]]i32 = { [_] = 0 }\n"
+         "fn f() -> [7]i32\n  G\nend\n"},
+    {"bootstrap:check-constant-bounds", "const A: [1]i32 = { 1 }\nconst B: i32 = A[1]\n"},
+    /* a constant that failed says so once */
+    {"bootstrap:check-constant-division", "const A: [1]usize = { 1 / 0 }\n"
+                                          "fn f(xs: [A[0]]u8)\nend\n"},
+    {"bootstrap:check-not-constant", "const A: [1]i32 = { 1 }\n"
+                                     "fn f(i: usize) -> i32\n  b: [A[i]]i32 = {}\n  0\nend\n"},
+    {"bootstrap:check-constant-cycle", "const A: [2]i32 = { 1, A[0] }\n"},
+    {"bootstrap:check-constant-cycle", "const A: [A.len]i32 = { 1 }\n"},
+    {"bootstrap:check-constant-cycle", "type S = struct\n  a: [0]T\n  n: [K[0].z]u8\nend\n"
+                                       "type T = struct\n  s: [0]S\n  z: usize\nend\n"
+                                       "const K: [1]T = { { s = {}, z = 1 } }\n"},
     {"", "const A: [2]i32 = { 1, 2 }\nfn f(xs: []i32) -> i32\n  xs[0] + A[1]\nend\n"
          "fn g() -> i32\n  s: i32 = f(A) + f(A[1..<2])\n  for x in A do\n    s += x\n  end\n"
          "  s\nend\n"},
