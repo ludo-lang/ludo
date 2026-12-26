@@ -1,0 +1,7 @@
+-- rejects: ch1 §3.2.2
+-- A numeric literal is cast to numbers and the distinct types over them.
+-- expect: bootstrap:check-cast 6:3-6:12 bool
+
+fn f() -> bool
+  1 as bool
+end

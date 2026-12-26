@@ -613,6 +613,35 @@ static const band3_case band3_cases[] = {
                                        "  v := mk()[0..<1]\n"
                                        "  v.len\n"
                                        "end\n"},
+    /* a literal lent as a view */
+    {"", "fn n(xs: []i32) -> usize\n"
+         "  xs.len\n"
+         "end\n"
+         "fn t(xs: []i32) -> []i32\n"
+         "  xs[1..<xs.len]\n"
+         "end\n"
+         "fn f(o: ?[]i32) -> usize\n"
+         "  n({ 1, 2 }) + n({}) + t({ 1, 2 }).len + n(o or { 1 })\n"
+         "end\n"},
+    /* a view of a literal bound through a call */
+    {"bootstrap:check-temporary-view", "fn t(xs: []i32) -> []i32\n"
+                                       "  xs[1..<xs.len]\n"
+                                       "end\n"
+                                       "fn f() -> usize\n"
+                                       "  v := t({ 1, 2 })\n"
+                                       "  v.len\n"
+                                       "end\n"},
+    /* a literal returned as a view */
+    {"bootstrap:check-view-return", "fn f(xs: []i32) -> []i32\n"
+                                    "  return { 1, 2 }\n"
+                                    "end\n"},
+    /* a literal has no place to mark */
+    {"bootstrap:check-unmarked-mutation", "fn put(xs: ![]i32)\n"
+                                          "  xs![0] = 1\n"
+                                          "end\n"
+                                          "fn f()\n"
+                                          "  put({ 1, 2 })\n"
+                                          "end\n"},
     /* view of a temporary read at once */
     {"", "fn mk() -> [2]i32\n"
          "  { 1, 2 }\n"
@@ -943,6 +972,34 @@ static const band3_case band3_cases[] = {
     {"bootstrap:check-cast", "fn f(r: Rock) -> i32\n"
                              "  r as i32\n"
                              "end\n"},
+    /* a literal takes the type it is cast to */
+    {"", "const A: f32 = 3 as f32\n"
+         "const B: u8 = 65 as u8\n"
+         "fn f() -> $.Radians\n"
+         "  _ = -128 as i8\n"
+         "  _ = (7) as Id\n"
+         "  return -0.5 as $.Radians\n"
+         "end\n"},
+    /* a negative literal cast to an unsigned type */
+    {"bootstrap:check-operator", "fn f() -> u8\n"
+                                 "  -1 as u8\n"
+                                 "end\n"},
+    /* a bit pattern past the target's greatest */
+    {"bootstrap:check-literal-range", "fn f() -> i32\n"
+                                      "  0xFFFFFFFF as i32\n"
+                                      "end\n"},
+    /* a literal cast to char */
+    {"bootstrap:check-cast", "fn f()\n"
+                             "  _ = 65 as char\n"
+                             "end\n"},
+    /* a literal cast to an optional */
+    {"bootstrap:check-cast", "fn f()\n"
+                             "  _ = 1 as ?i32\n"
+                             "end\n"},
+    /* an operation on literals is not a literal */
+    {"bootstrap:check-ambiguous-literal", "fn f() -> f32\n"
+                                          "  (1 + 2) as f32\n"
+                                          "end\n"},
     /* constant cast */
     {"", "const A: i32 = 255\n"
          "const B: u8 = A as u8\n"

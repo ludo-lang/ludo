@@ -87,6 +87,7 @@ still worth having; but the destination column here outranks it.
 | [#25](https://github.com/ludo-lang/ludo/issues/25) Memory layout | spec ch3; **§9 reversed in full** — cite ch3 §7.6/§10.10 and ADR-0052, never #25 §9 | [`coverage/03-memory.md`](../spec/coverage/03-memory.md) §1, §0.1 |
 | [#26](https://github.com/ludo-lang/ludo/issues/26) Top-level code and frame order | spec ch4 §13.1–§13.5 (the narrowed pair) and spec ch5 §2, §4.3–§4.6 | [`coverage/04-modules.md`](../spec/coverage/04-modules.md) §5, [`coverage/05-runner.md`](../spec/coverage/05-runner.md) §2 |
 | [#54](https://github.com/ludo-lang/ludo/issues/54) The reviewer kit | spec ch8 §3.4. **§3 lists #54 → ADR-0019, and the ADR is deliberately not exhaustive** — it records two of four findings and says so; the ranked kit was issue-only until this chapter | [`coverage/08-conformance.md`](../spec/coverage/08-conformance.md) §0.3 |
+| [#98](https://github.com/ludo-lang/ludo/issues/98) Cast conversions | spec ch2 §2.9; **its bare-literal examples (`300 as u8` = 44) are moved by ADR-0067** — cite ch1 §3.2.2 for a literal | [`coverage/02-types.md`](../spec/coverage/02-types.md) |
 | [#101](https://github.com/ludo-lang/ludo/issues/101) The mutation mark on a sub-view | spec ch1 §7.10, spec ch3 | [`coverage/01-grammar.md`](../spec/coverage/01-grammar.md) §1, [`coverage/03-memory.md`](../spec/coverage/03-memory.md) §1 |
 
 ### 2.1 Issues cited as grounds, which no clause rests on

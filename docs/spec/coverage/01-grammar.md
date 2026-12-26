@@ -16,7 +16,7 @@ happened in each case.
 
 ---
 
-**Absorbed here:** ADR-0029, ADR-0045, ADR-0053, ADR-0058.
+**Absorbed here:** ADR-0029, ADR-0045, ADR-0053, ADR-0058, ADR-0067.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -318,6 +318,7 @@ complete grammar. It found these gaps by implementing it:
 | [#149](https://github.com/ludo-lang/ludo/issues/149): `#explicit` and a destructuring binding, which has no typed form | §11.3.1 |
 | [#162](https://github.com/ludo-lang/ludo/issues/162), ADR-0062: a variant inside a payload had no spelling a misspelling could not turn into a binding | §8.2, §8.5, §8.5.1; `QualifiedPattern` |
 | [#129](https://github.com/ludo-lang/ludo/issues/129): a literal is a magnitude, so no spelling reached a signed type's least value | §3.2.1 |
+| [#216](https://github.com/ludo-lang/ludo/issues/216), ADR-0067: no clause said whether a cast is a literal's context | §3.2.2; ch2 §2.9.1's examples |
 
 #152 authors a token priority over existing terminals and narrows one target;
 it reverses no clause and moves no budget, so it is repaired in the text

@@ -1,0 +1,11 @@
+-- rejects: ch3 §6.3.4, ch3 §5.10.4
+-- Nothing says how many elements the fill arm would fill.
+-- expect: bootstrap:check-fill-arm 10:16-10:25 []f32
+
+fn count(w: []f32) -> usize
+  w.len
+end
+
+fn f() -> usize
+  count({ 1.0, [_] = 0.0 })
+end

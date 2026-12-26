@@ -4066,19 +4066,37 @@ static ludo_type_id check_rescue(checker *c, ludo_node_id id, ludo_type_id expec
 
 /* ---- Casts, indexing and literals ------------------------------------------ */
 
+static bool names_char(const checker *c, ludo_node_id target) {
+    return kind_of(c, target) == LUDO_AST_NAMED_TYPE && named(c, first(c, target), "char");
+}
+
+/* ch1 3.2.2: a literal under `as` has the target's type, or its base's where the
+   target is a distinct number. */
+static ludo_type_id check_literal_cast(checker *c, ludo_node_id id, ludo_node_id operand,
+                                       ludo_type_id to) {
+    if (soft(c, to)) {
+        return to;
+    }
+    ludo_type_id base = tkind(c, to) == LUDO_TYPE_DISTINCT ? type_at(c, to)->inner : to;
+    if (!is_numeric(c, base)) {
+        report_type(c, id, "bootstrap:check-cast", "a numeric literal has no cast to this type",
+                    to);
+        return simple(LUDO_TYPE_INVALID);
+    }
+    return soft(c, check_expr(c, operand, base)) ? simple(LUDO_TYPE_INVALID) : to;
+}
+
 /* ch2 2.9: the legal pairs. Each is total, so none is a fault site. */
 static ludo_type_id check_cast(checker *c, ludo_node_id id) {
     ludo_node_id operand = first(c, id);
     ludo_node_id target = next(c, operand);
     if (is_numeric_literal(c, operand)) {
-        /* ch1 3.2 needs a context and `as` supplies none, while ch2 2.9.1's
-           examples cast bare literals. The spec has not decided it. */
-        (void)resolve_type(c, target);
-        return pending(c);
+        ludo_type_id type =
+            names_char(c, target) ? simple(LUDO_TYPE_CHAR) : resolve_type(c, target);
+        return check_literal_cast(c, id, operand, type);
     }
     ludo_type_id from = check_expr(c, operand, 0);
-    if (kind_of(c, target) == LUDO_AST_NAMED_TYPE && named(c, first(c, target), "char") &&
-        is_integer(c, from)) {
+    if (names_char(c, target) && is_integer(c, from)) {
         report_type(c, id, "bootstrap:check-cast",
                     "an integer is not always a char: use `char.from_u32`, which yields ?char",
                     from);
@@ -4172,15 +4190,25 @@ static void check_item(checker *c, ludo_node_id value, ludo_type_id want) {
     consume(c, value, want, false);
 }
 
+/* `[_] = v` (ch3 5.10.1). */
+static bool is_fill_arm(const checker *c, ludo_node_id item) {
+    return kind_of(c, item) == LUDO_AST_KEYED_ITEM &&
+           kind_of(c, first(c, item)) == LUDO_AST_DISCARD;
+}
+
+static void report_fill_arm(checker *c, ludo_node_id item, ludo_type_id type) {
+    report_type(c, item, "bootstrap:check-fill-arm",
+                "the fill arm `[_] = v` is for a fixed array only", type);
+}
+
 /* An item of a struct literal written `name = value`, or false once reported. */
 static bool check_named_item(checker *c, ludo_node_id item, ludo_type_id type) {
     ludo_ast_kind kind = kind_of(c, item);
     if (kind == LUDO_AST_ERROR) {
         return false;
     }
-    if (kind == LUDO_AST_KEYED_ITEM && kind_of(c, first(c, item)) == LUDO_AST_DISCARD) {
-        report_type(c, item, "bootstrap:check-fill-arm",
-                    "the fill arm `[_] = v` is for a fixed array only", type);
+    if (is_fill_arm(c, item)) {
+        report_fill_arm(c, item, type);
         return false;
     }
     if (kind != LUDO_AST_NAMED_ITEM) {
@@ -4300,7 +4328,7 @@ static void check_array_literal(checker *c, ludo_node_id id, ludo_node_id item, 
                         "the fill arm `[_] = v` is written once, and last", type);
             return;
         }
-        if (kind == LUDO_AST_KEYED_ITEM && kind_of(c, first(c, item)) == LUDO_AST_DISCARD) {
+        if (is_fill_arm(c, item)) {
             filled = true;
             check_item(c, next(c, first(c, item)), element);
             if (move_only(c, element)) {
@@ -4321,6 +4349,29 @@ static void check_array_literal(checker *c, ludo_node_id id, ludo_node_id item, 
         report_type(c, id, "bootstrap:check-literal-arity",
                     "the literal does not supply this many items; `[_] = v` fills the rest", type);
     }
+}
+
+/* ch3 6.3.4: a literal where a view is expected is an array of as many elements
+   as it has items, which the view then lends. Its elements are stored places, so
+   none is a view (ch3 6.3). */
+static ludo_type_id check_viewed_literal(checker *c, ludo_node_id id, ludo_node_id item,
+                                         ludo_type_id view) {
+    uint64_t length = 0;
+    ludo_type_id element = stored(c, id, 0, type_at(c, view)->inner);
+    if (soft(c, element)) {
+        return element;
+    }
+    for (ludo_node_id it = item; it != 0; it = next(c, it)) {
+        if (is_fill_arm(c, it)) {
+            report_fill_arm(c, it, view);
+            return simple(LUDO_TYPE_INVALID);
+        }
+        length++;
+    }
+    ludo_type_id array =
+        intern(c, (ludo_type){.kind = LUDO_TYPE_ARRAY, .inner = element, .length = length});
+    check_array_literal(c, id, item, array);
+    return array;
 }
 
 /* Whether what is written before a `{` names a value: a local or a constant, a
@@ -4387,6 +4438,8 @@ static ludo_type_id check_aggregate(checker *c, ludo_node_id id, ludo_type_id ex
         check_struct_literal(c, id, item, type);
     } else if (kind == LUDO_TYPE_ARRAY) {
         check_array_literal(c, id, item, type);
+    } else if (kind == LUDO_TYPE_VIEW) {
+        return check_viewed_literal(c, id, item, type);
     } else if (kind == LUDO_TYPE_LIST) {
         /* ch3 5.5 */
         report_type(c, id, "bootstrap:check-list-literal",
@@ -4403,9 +4456,8 @@ static ludo_type_id check_aggregate(checker *c, ludo_node_id id, ludo_type_id ex
         return pending(c); /* a Texture's literal */
     } else if (kind == LUDO_TYPE_TEXTBUF && item == 0) {
         return type; /* ch2 17.6: both fields have a default */
-    } else if (kind == LUDO_TYPE_TEXTBUF || kind == LUDO_TYPE_VIEW || kind == LUDO_TYPE_VEC2 ||
-               kind == LUDO_TYPE_IVEC2) {
-        return pending(c); /* a view of a literal, a buffer's fields: not in the program */
+    } else if (kind == LUDO_TYPE_TEXTBUF || kind == LUDO_TYPE_VEC2 || kind == LUDO_TYPE_IVEC2) {
+        return pending(c); /* a buffer's fields: not in the program */
     } else if (!soft(c, type)) {
         report_type(c, id, "bootstrap:check-mismatch", "a `{...}` literal cannot build this type",
                     type);
