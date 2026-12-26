@@ -475,11 +475,28 @@ mark functions (chapter 1 §12.2). The asymmetry is deliberate. (ADR-0029 §2.)
 (ADR-0021 §1.)
 
 **12.2 The floor.** The evaluable subset is **literals, other constants,
-arithmetic, comparison and bitwise operators, and casts**. Nothing else. In
-particular there are **no calls** — not even to a function the compiler could
+reads of their elements and fields, arithmetic, comparison and bitwise operators,
+and casts**. Nothing else. In particular there are **no calls** — not even to a function the compiler could
 prove pure — **no loops, no recursion, no `if` or `match` selection**, no
 allocation, no I/O, and no access to anything the running program would have.
 (ADR-0021 §1.)
+
+**12.2.1 An array or struct literal is a literal here when every value in it is
+const-evaluable**, at any depth. That covers a fill arm's value (chapter 3 §5.10)
+and **the default of each field the literal leaves out** (chapter 1 §5.3); a
+literal that takes a default which does not fold is a compile error naming the
+field. `$.vec2(1.0, 2.0)` is a call, so no constant holds one.
+([ADR-0065](../adr/0065-a-constant-may-hold-an-array-or-a-struct-literal.md) §1.)
+
+```ludo
+const NOTES: [4]f32 = { 73.4, 65.4, 58.3, 55.0 }
+```
+
+**12.2.2 Reading an element or a field of a constant is const-evaluable**, at any
+depth, and so is a constant array's `len`: `LEVELS[1].lives`, `[SIZES[0]]u8`. The
+index MUST be const-evaluable, and one past the end is a compile error under
+§12.9. A view is not const-evaluable, whether it is a slice or a whole array lent
+as one. (ADR-0065 §2.)
 
 **12.3** With no calls there is no recursion, so **non-termination is impossible
 by construction**. An implementation MUST NOT require a step limit, a fuel
@@ -487,11 +504,15 @@ counter or a timeout to evaluate a constant expression. (ADR-0021 §1; #5
 criterion 5, discharged by shape.)
 
 **12.3.1 A constant MUST NOT depend on itself**, directly or through the
-initialisers of other constants. A cycle is a **compile error naming the
+initialisers of other constants, the defaults they take (§12.2.1), or the array
+lengths in its type and in the types that one holds by value. **A zero-length
+array counts**: it holds no element, and its type is still built from its
+element's. A cycle is a **compile error naming the
 constants on it**. §12.2 admits *other constants* as operands, and no call is
 needed to write `const A: i32 = B` beside `const B: i32 = A`, so §12.3's
 argument from the absence of calls holds only with this rule beside it.
-(Authored by repair — [#149](https://github.com/ludo-lang/ludo/issues/149).)
+(Authored by repair — [#149](https://github.com/ludo-lang/ludo/issues/149);
+ADR-0065 §2 for types.)
 
 **12.4 The non-goal, stated so it is not re-litigated.** ludo has **no macro
 system, no comptime blocks, no compile-time code generation, no compile-time
@@ -516,8 +537,8 @@ lengths, and generic value arguments (chapter 2 §15.1; chapter 1 §5.6, §9.5,
 §10.9). A generic value argument is additionally constrained by chapter 2 to a
 `usize` length. (ADR-0045 §1, which reuses this floor verbatim.)
 
-**12.9 Failure is a compile error.** Division by zero, integer overflow, a
-negative or over-wide array length, and a lossy cast each **fail the build**, as
+**12.9 Failure is a compile error.** Division by zero, integer overflow, an index
+past the end of a constant array, a negative or over-wide array length, and a lossy cast each **fail the build**, as
 a `compile`-producer diagnostic with a source location. None is a fault — there
 is no running program to fault — and none wraps or saturates silently.
 (ADR-0021 §5; ADR-0018.)

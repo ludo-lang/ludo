@@ -16,11 +16,11 @@ happened.
 
 ---
 
-**Absorbed here:** ADR-0014, ADR-0021, ADR-0027, ADR-0054.
+**Absorbed here:** ADR-0014, ADR-0021, ADR-0027, ADR-0054, ADR-0065.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
-without appearing here (ADR-0055 §4). ADR-0054 landed after the chapter and repaired §10 in place. ADR-0029 is **not** here: this chapter routes it to chapter 1 §11.
+without appearing here (ADR-0055 §4). ADR-0054 landed after the chapter and repaired §10 in place, and ADR-0065 repaired §12.2. ADR-0029 is **not** here: this chapter routes it to chapter 1 §11.
 
 ## 0. Source check (#72, #73)
 
@@ -200,7 +200,7 @@ consequences chapter 1 did not need:
 | Source clause | Landed |
 |---|---|
 | §1 Const evaluation ships, at the floor and no further | §12.1 |
-| §1 The evaluable subset: literals, constants, arithmetic, comparison, bitwise, casts | §12.2 |
+| §1 The evaluable subset: literals, constants, arithmetic, comparison, bitwise, casts | §12.2; array and struct literals at §12.2.1, and reads of a constant at §12.2.2 (ADR-0065) |
 | §1 No calls, no loops, no recursion, no `if`/`match`, no allocation, no I/O | §12.2 |
 | §1 Non-termination is impossible by construction; no step limit, fuel or timeout | §12.3 |
 | §1 Rejected: pure-function calls, on cost | Rationale. **Explicitly dropped**, see §7 |
@@ -419,6 +419,7 @@ in the same commit and which enumerates every repair this chapter made.
 | [#146](https://github.com/ludo-lang/ludo/issues/146) | §4.2 and §7.2 write `use "vec-utils"` and the library claims `vec_utils`; no clause said that key reaches that claim, and an identifier cannot hold `-` | §7.2.1 |
 | [#146](https://github.com/ludo-lang/ludo/issues/146) | §3.4 binds a file's stem and §2.3 a claim, and no clause said what two `use` lines binding one identifier, or a `use` and a declaration of one name, mean | §4.4.1 |
 | [#146](https://github.com/ludo-lang/ludo/issues/146) | No clause said whether two modules may `use` each other; §13.2 and §7.5 leave nothing for a cycle to break, and §12.3.1 never said it reaches across modules | §4.5 |
+| [#197](https://github.com/ludo-lang/ludo/issues/197) | §12.2 admits *literals* and never said whether an array or struct literal is one, or whether reading an element of a constant folds | §12.2.1, §12.2.2, §12.3.1, §12.9; chapter 2 §15.2 (ADR-0065) |
 
 #149 authors a checking rule over existing forms. It reverses no clause and
 moves no budget, so it is repaired in the text (ADR-0044 §6) without an ADR.
@@ -426,3 +427,5 @@ moves no budget, so it is repaired in the text (ADR-0044 §6) without an ADR.
 #146's three rows author rules over existing forms, or say which of two readings
 the existing clauses already have. None reverses a clause or moves a budget, so
 they too are repaired in the text without an ADR.
+
+#197 widens what §12.2 admits, so it has one: ADR-0065. It opened no new hole.

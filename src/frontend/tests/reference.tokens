@@ -105,6 +105,22 @@ ident TONE_FRAMES
 ident u64
 =
 int 6
+comment -- A table is data, so it is a constant: an array or struct literal folds when
+comment -- every value in it does (ch4 §12.2.1). A hit's tone starts at the first pitch
+comment -- and slides to the second.
+const
+ident HIT_TONE
+:
+[
+int 2
+]
+ident f32
+=
+{
+float 440.0
+,
+float 660.0
+}
 const
 ident FLASH_FRAMES
 :
@@ -2386,7 +2402,10 @@ ident square
 ,
 ident frequency
 =
-float 440.0
+ident HIT_TONE
+[
+int 0
+]
 ,
 ident amplitude
 =
@@ -2412,7 +2431,10 @@ ident voice
 {
 ident frequency
 =
-float 660.0
+ident HIT_TONE
+[
+int 1
+]
 }
 )
 ident tone

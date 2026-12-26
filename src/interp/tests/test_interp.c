@@ -1525,6 +1525,62 @@ static ludo_interp_status start(ludo_session **session, const test_file *program
                : LUDO_INTERP_UNCHECKED;
 }
 
+/* ch4 12.2.1 (#197): what an array or struct constant holds, read each way there
+   is, from its own module and from another, and unchanged by writes to copies. */
+static void check_built_constants(void) {
+    static const test_file program[] = {
+        {"main.ludo",
+         "use \"./table.ludo\"\n"
+         "const ALL: [3]table.Level = { table.EASY, { lives = N, row = { 7, 8 } }, { speed = 1.5 } "
+         "}\n"
+         "const N: i32 = 5\n"
+         "const GRID: [2][3]i32 = { { 1, 2, 3 }, { 4, [_] = N } }\n"
+         "const NAMES: [2]string = { \"one\", \"two\" }\n"
+         "const MAYBE: [2]?i32 = { 1, N }\n"
+         "fn sum(xs: []i32) -> i32\n  s: i32 = 0\n  for x in xs do\n    s += x\n  end\n  s\nend\n"
+         "fn local() -> i32\n  mine: ![3]i32 = GRID[1]\n  mine![0] = 100\n  mine[0] + GRID[1][0]\n"
+         "end\n"
+         "persist kept: ![3]i32 = GRID[0]\n"
+         "kept![2] = 50\n"
+         "$.assert(sum(kept) == 53 and sum(GRID[0]) == 6, \"persist\")\n"
+         "$.assert(local() == 104 and local() == 104, \"local\")\n"
+         "$.assert(sum(GRID[1][1..<3]) == 10 and GRID.len == 2, \"slice\")\n"
+         "$.assert(ALL[0].lives == 3 and ALL[0].speed == 4.0 and ALL[0].row[1] == 2, \"easy\")\n"
+         "$.assert(ALL[1].lives == 5 and ALL[1].row[0] == 7, \"written\")\n"
+         "$.assert(ALL[2].speed == 1.5 and ALL[2].row[0] == 1, \"defaults\")\n"
+         "$.assert(table.ROW[1] == 2 and table.second() == 2 and table.EASY.lives == 3, "
+         "\"qualified\")\n"
+         "$.assert((MAYBE[1] or 0) == 5, \"optional\")\n"
+         "const LAST: i32 = GRID[1][GRID.len] + ALL[1].row[0] + table.EASY.row[1]\n"
+         "room: [table.EASY.row.len]i32 = { LAST, 0 }\n"
+         "$.assert(room[0] == 5 + 7 + 2 and room.len == 2, \"folded reads\")\n"
+         "$.print(NAMES[1])\n",
+         0},
+        {"table.ludo",
+         "pub type Level = struct\n  lives: i32 = 3\n  speed: f32 = BASE * 2.0\n"
+         "  row: [2]i32 = ROW\nend\n"
+         "pub const EASY: Level = {}\n"
+         "pub const ROW: [2]i32 = { 1, 2 }\n"
+         "const BASE: f32 = 2.0\n"
+         "pub fn second() -> i32\n  ROW[1]\nend\n",
+         0},
+    };
+    static const char expected[] = "two\n";
+    recorder out;
+    ludo_stub_state state;
+    ludo_host host;
+    ludo_host_constants constants;
+    ludo_session *session = NULL;
+    const ludo_checked_program *checked = NULL;
+    ludo_interp *in = NULL;
+    recording_host(&out, &state, &host, &ludo_stub_answers_quiet);
+    ludo_stub_constants(&constants);
+    LUDO_CHECK(start(&session, program, 2, &host, &constants, &checked, &in) == LUDO_INTERP_OK);
+    LUDO_CHECK(out.length == sizeof expected - 1 && memcmp(out.text, expected, out.length) == 0);
+    ludo_interp_destroy(in);
+    ludo_session_destroy(session);
+}
+
 /* ch5 2.2, 2.4, 4.4: top level runs once and in source order, each persist's
    initialiser at its own place in it, and what a persist holds is still there
    on the next frame. */
@@ -3257,6 +3313,7 @@ LUDO_TEST_MAIN({
     check_bands();
     check_qualified_names();
     check_behaviours();
+    check_built_constants();
     check_top_level_run();
     check_top_level_fault();
     check_fault_reports();

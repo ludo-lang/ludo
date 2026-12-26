@@ -1,0 +1,7 @@
+-- rejects: ch4 §12.2.2
+-- An element of a constant folds; a slice of one is a view, and does not.
+-- expect: bootstrap:check-not-constant 6:10-6:26 len
+
+const SIZES: [2]usize = { 1, 2 }
+fn f(a: [SIZES[0..<1].len]u8)
+end

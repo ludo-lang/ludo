@@ -377,6 +377,7 @@ static flow eval(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *out);
 static flow eval_kind(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *out);
 static flow eval_as(ludo_interp *in, frame *f, ludo_node_id id, ludo_type_id to, ludo_value *out);
 static flow exec_block(ludo_interp *in, frame *f, ludo_node_id block);
+static flow load_const(ludo_interp *in, ludo_node_id id);
 static flow call(ludo_interp *in, ludo_node_id decl, const ludo_type_id *type_args,
                  const ludo_value *args, size_t count, ludo_value *out);
 
@@ -619,6 +620,9 @@ static flow locate(ludo_interp *in, frame *f, ludo_node_id id, ludo_value **out)
     if (fact->ref == LUDO_REF_DECL && kind_of(in, fact->target) != LUDO_AST_FN) {
         mark_module(in, id);
         *out = &in->globals[fact->target];
+        if (kind_of(in, fact->target) == LUDO_AST_CONST && (*out)->kind == LUDO_VALUE_UNIT) {
+            return load_const(in, fact->target); /* one constant names a later one */
+        }
         return FLOW_NORMAL;
     }
     if (kind == LUDO_AST_MEMBER &&

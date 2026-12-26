@@ -1,0 +1,9 @@
+-- rejects: ch4 §12.3.1
+-- The constant is built from a type, and a length in that type reads it.
+-- expect: bootstrap:check-constant-cycle 9:22-9:51 ROWS
+
+type Row = struct
+  cells: [ROWS[0].width]u8
+  width: usize
+end
+const ROWS: [1]Row = { { cells = {}, width = 1 } }

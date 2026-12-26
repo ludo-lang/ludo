@@ -1,0 +1,6 @@
+-- rejects: ch4 §12.2
+-- `or` on an optional picks a value, and is in no class of operator §12.2 lists.
+-- expect: bootstrap:check-not-constant 6:18-6:27 N
+
+const SIZE: ?usize = 2
+const N: usize = SIZE or 0

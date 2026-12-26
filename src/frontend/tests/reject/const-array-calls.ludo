@@ -1,0 +1,5 @@
+-- rejects: ch4 §12.2.1
+-- `$.vec2` is a call, so an array of what it returns is not constant.
+-- expect: bootstrap:check-not-constant 5:31-5:47 AT
+
+const AT: [2]$.vec2 = { [_] = $.vec2(1.0, 2.0) }

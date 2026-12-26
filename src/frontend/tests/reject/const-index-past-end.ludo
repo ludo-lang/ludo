@@ -1,0 +1,7 @@
+-- rejects: ch4 §12.9
+-- Running code would fault on this index; a constant fails the build.
+-- expect: bootstrap:check-constant-bounds 6:10-6:18 f
+
+const SIZES: [2]usize = { 1, 2 }
+fn f(a: [SIZES[2]]u8)
+end

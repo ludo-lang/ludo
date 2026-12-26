@@ -83,6 +83,12 @@ const SHIP_RADIUS: f32 = 16.0
 const SHIP_SPEED:  f32 = 6.0
 const SHOT_SPEED:  f32 = 600.0
 const TONE_FRAMES:  u64 = 6
+
+-- A table is data, so it is a constant: an array or struct literal folds when
+-- every value in it does (ch4 §12.2.1). A hit's tone starts at the first pitch
+-- and slides to the second.
+const HIT_TONE: [2]f32 = { 440.0, 660.0 }
+
 const FLASH_FRAMES: u64 = 20
 
 -- A storage slot is declared, never opened: `extern` is reused and `storage`
@@ -692,7 +698,7 @@ frame(screen: !Target, scratch: !Scratch)
     -- in any field name (ch6 §1.1.4).
     voice := $.audio.play({
       waveform  = $.audio.Waveform.square,
-      frequency = 440.0,
+      frequency = HIT_TONE[0],
       amplitude = 0.4,
       pan       = 0.0,
     })
@@ -700,7 +706,7 @@ frame(screen: !Target, scratch: !Scratch)
     -- `set` is one call with a patch whose absent fields mean unchanged; there
     -- are no per-parameter setters (ch6 §5.2.5). The change ramps linearly over
     -- one frame, in Hz and not in cents (ch6 §5.3.1, §5.3.2).
-    $.audio.set(voice, { frequency = 660.0 })
+    $.audio.set(voice, { frequency = HIT_TONE[1] })
     tone! = voice
     tone_ends! = tick + TONE_FRAMES
   end
