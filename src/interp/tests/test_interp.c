@@ -3346,7 +3346,7 @@ typedef struct library_mistake {
 } library_mistake;
 
 /* The library's own test program, then each mistake it stops with a message. */
-static void check_library(test_file *library, const char *entry_path,
+static void check_library(const test_file *library, const char *entry_path,
                           const library_mistake *mistakes, size_t mistake_count) {
     size_t length = 0;
     char *entry = read_text(entry_path, &length);

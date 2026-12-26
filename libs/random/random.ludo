@@ -14,17 +14,19 @@
 
 library random
 
+-- What the noise of `$.audio` starts from too.
 const DEFAULT_STATE: u32 = 2463534242
 const THROWN_AWAY:   u32 = 8
 
 -- A plain value. A game can keep several, so that one's numbers do not disturb another's,
--- and can copy one to look ahead or go back. Leave `state` to the calls below: 0 there
--- gives 0 for ever.
+-- and can copy one to look ahead or go back. Leave `state` to the calls below: from 0,
+-- every number is the same.
 pub type Generator = struct
   state: u32 = DEFAULT_STATE
 end
 
--- The same seed gives the same numbers. Any seed will do: 1, 2 and 3 start far apart.
+-- The same seed gives the same numbers. Any seed will do, and seeds as near as 1,
+-- 2 and 3 start differently.
 pub fn seeded(seed: u32) -> Generator
   g: !Generator = { state = seed }
   settle(g!)
@@ -45,7 +47,7 @@ pub fn roll(g: !Generator, low: i32, high: i32) -> i32
   (low as i64 + (next(g!) as u64 % span) as i64) as i32
 end
 
--- A number from `low` to `high`.
+-- A number from `low` to `high`. The distance between them has to fit an `f32`.
 pub fn between(g: !Generator, low: f32, high: f32) -> f32
   $.assert(low <= high, "random.between: low is above high")
   low + fraction(g!) * (high - low)
@@ -58,13 +60,14 @@ pub fn chance(g: !Generator, probability: f32) -> bool
   fraction(g!) < probability
 end
 
--- A copy of one of the items, each as likely as the next.
+-- A copy of one of the items, all of them equally likely.
 pub fn pick[T](g: !Generator, items: []T) -> T
   $.assert(items.len > 0, "random.pick: there is nothing to pick from")
   items[next(g!) as usize % items.len]
 end
 
--- Puts the items in another order, in place. Every order is as likely as the next.
+-- Shuffles the items, in place. A list of 13 or more has more orders than there are seeds,
+-- so some of its orders never come up.
 pub fn shuffle[T](g: !Generator, items: ![]T)
   for i in 0..<items.len do
     j := i + next(g!) as usize % (items.len - i)
@@ -75,7 +78,8 @@ pub fn shuffle[T](g: !Generator, items: ![]T)
 end
 
 -- The index of one of the weights. A weight of 6.0 comes up twice as often as one of 3.0,
--- and one of 0.0 never does. They need not add up to anything.
+-- and one of 0.0 never does. They need not add up to 1.0 or to 100.0, but
+-- the sum has to fit an `f32`.
 pub fn weighted(g: !Generator, weights: []f32) -> usize
   total: f32 = 0.0
   for w in weights do

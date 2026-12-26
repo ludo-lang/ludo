@@ -78,7 +78,7 @@ fn new_game(phase: Phase) -> Game
   { phase = phase, swarm = swarm.for_wave(0), shields = shields.build() }
 end
 
--- The frame the player starts on is what makes two games differ.
+-- Without the frame the player starts on, the first game of every run would be the same.
 fn start(g: !Game, dice: !random.Generator, tick: u64)
   dice!.stir(tick as u32)
   g! = new_game(Phase.playing)
