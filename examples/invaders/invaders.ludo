@@ -7,6 +7,7 @@
 -- This file is the rules and the drawing. What each part of the game knows about
 -- itself is in the module of its name.
 
+use "math"
 use "./boxes.ludo"
 use "./shields.ludo"
 use "./sound.ludo"
@@ -148,11 +149,9 @@ fn add_burst(bursts: !List[Burst], at: $.vec2, paint: $.Color)
 end
 
 fn steer(g: !Game)
-  x: f32 = g.cannon_x + $.input.direction().x * CANNON_SPEED
+  x     := g.cannon_x + $.input.direction().x * CANNON_SPEED
   right := $.graphics.canvas_size.x - CANNON_EDGE
-  x = CANNON_EDGE if x < CANNON_EDGE
-  x = right if x > right
-  g!.cannon_x = x
+  g!.cannon_x = math.clamp(x, CANNON_EDGE, right)
 end
 
 fn shoot(g: !Game)
@@ -235,10 +234,7 @@ fn saucer_pan(g: Game) -> ?f32
       match g.saucer do
         some(s) then
           half := $.graphics.canvas_size.x * 0.5
-          pan: f32 = (s.x - half) / half
-          pan = -1.0 if pan < -1.0
-          pan = 1.0 if pan > 1.0
-          return pan
+          return math.clamp((s.x - half) / half, -1.0, 1.0)
         end
         none then
         end

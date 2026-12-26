@@ -3280,6 +3280,92 @@ static void check_fault_reports(void) {
     }
 }
 
+/* ---- A project library (ADR-0066): libs/, called as a game calls it ---------- */
+
+/* The report's message, and the line's own call where the assert is in a function. */
+static void print_fault(const ludo_diagnostic *report, const char *entry) {
+    const ludo_fault_report *fault = report->fault;
+    const ludo_span *at =
+        fault->call_count != 0 ? &fault->calls[fault->call_count - 1].span : &report->primary;
+    (void)fprintf(stderr, "%s: %.*s\n", report->message, (int)at->length, entry + at->offset);
+}
+
+/* Runs an entry file beside a copy of the library. It ends in an assert fault with the
+   message `want`, or does not fault where that is NULL. */
+static void run_with_library(const test_file *library, const char *entry, size_t length,
+                             const char *want) {
+    const test_file program[] = {{"main.ludo", entry, length}, *library};
+    ludo_stub_state state;
+    ludo_host host;
+    ludo_host_constants constants;
+    ludo_session *session = NULL;
+    const ludo_checked_program *checked = NULL;
+    ludo_interp *in = NULL;
+    ludo_diagnostic report = {0};
+    ludo_stub_host(&state, &host, &ludo_stub_answers_quiet);
+    ludo_stub_constants(&constants);
+    ludo_interp_status status = start(&session, program, 2, &host, &constants, &checked, &in);
+    bool faulted = status == LUDO_INTERP_FAULT && ludo_interp_fault_report(in, &report);
+    if (want == NULL) {
+        LUDO_CHECK(status == LUDO_INTERP_OK);
+        if (faulted) {
+            print_fault(&report, entry);
+        }
+    } else {
+        LUDO_CHECK(faulted && ludo_interp_fault(in) == LUDO_FAULT_ASSERT);
+        LUDO_CHECK(faulted && strcmp(report.fault->text, want) == 0);
+    }
+    for (ludo_node_id it = 1; checked != NULL && it < checked->ast.count; it++) {
+        LUDO_CHECK(checked->facts[it].state != LUDO_CHECK_PENDING);
+    }
+    ludo_interp_destroy(in);
+    ludo_session_destroy(session);
+}
+
+/* The entry file does not check: one diagnostic, with this code. */
+static void refuse_with_library(const test_file *library, const char *entry, const char *code) {
+    const test_file program[] = {{"main.ludo", entry, 0}, *library};
+    test_program files;
+    ludo_session *session = NULL;
+    const ludo_diagnostic *refused = NULL;
+    size_t refusals = 0;
+    const ludo_checked_program *checked = NULL;
+    LUDO_CHECK(ludo_session_create(&session) == LUDO_FRONTEND_OK);
+    LUDO_CHECK(test_program_parse(session, program, 2, &files));
+    LUDO_CHECK(ludo_session_supply(session, &files.mapping, &refused, &refusals) ==
+               LUDO_FRONTEND_OK);
+    LUDO_CHECK(ludo_check_program(session, files.files[0], &checked) == LUDO_FRONTEND_OK);
+    LUDO_CHECK(checked != NULL && checked->diagnostic_count == 1 &&
+               strcmp(checked->diagnostics[0].code, code) == 0);
+    ludo_session_destroy(session);
+}
+
+static void check_math_library(void) {
+    static const struct {
+        const char *entry;
+        const char *want;
+    } mistakes[] = {
+        {"use \"math\"\n_ = math.clamp(5.0, 1.0, 0.0)\n", "math.clamp: low is above high"},
+        {"use \"math\"\n_ = math.sqrt(-1.0)\n", "math.sqrt: the value is below zero"},
+    };
+    test_file library = {.path = "libs/math/math.ludo"};
+    size_t length = 0;
+    char *source = read_text("libs/math/math.ludo", &library.length);
+    char *entry = read_text("src/interp/tests/libraries/math.ludo", &length);
+    LUDO_CHECK(source != NULL && entry != NULL);
+    if (source != NULL && entry != NULL) {
+        library.source = source;
+        run_with_library(&library, entry, length, NULL);
+        for (size_t i = 0; i < sizeof mistakes / sizeof mistakes[0]; i++) {
+            run_with_library(&library, mistakes[i].entry, 0, mistakes[i].want);
+        }
+        refuse_with_library(&library, "use \"math\"\ndegrees: f32 = 90.0\n_ = math.sin(degrees)\n",
+                            "bootstrap:check-mismatch");
+    }
+    free(source); /* ludo-allow-malloc */
+    free(entry);  /* ludo-allow-malloc */
+}
+
 LUDO_TEST_MAIN({
     ludo_host host;
     ludo_host zeroed = {0};
@@ -3327,4 +3413,5 @@ LUDO_TEST_MAIN({
     check_moved_list();
     check_no_frame();
     check_no_latch();
+    check_math_library();
 })

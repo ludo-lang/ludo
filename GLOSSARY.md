@@ -197,6 +197,11 @@ A directory that claims a root name with one `library <name>` line; the name bel
 within one program a root name denotes exactly one library (ADR-0014).
 _Avoid_: package, version, alias
 
+**Project library**:
+A library this project writes and publishes, which no implementation is required to supply; a game
+copies its folder into the game's own `libs/` (ADR-0066).
+_Avoid_: blessed library, standard library (that is `$.`)
+
 **Reference discipline**:
 A program reaches its own files by path and a library by name, and no path reference crosses a
 library boundary (ADR-0014).

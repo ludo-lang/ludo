@@ -838,8 +838,11 @@ and direction switch at the next frame boundary. (ADR-0007, *ramping*.)
 
 **5.3.4** Per-frame modulation from ordinary program code **is** the modulation
 mechanism. There is no routing matrix and no second control language; an LFO is a
-`sin` computed in the frame entry. (ADR-0006, *two clauses the addition drags
-in*; excluded from the facade by the routing clause, §5.6.2.)
+sine computed in the frame entry. (ADR-0006, *two clauses the addition drags
+in*; excluded from the facade by the routing clause, §5.6.2.) **Nothing under `$.`
+computes a sine**: a program writes its own or uses a library that has one. This
+project's `math` library is one such, and no implementation is required to supply
+it. (ADR-0066.)
 
 **5.3.5 `stop` and `stop_all` ramp amplitude to zero over one frame**, then free
 the slot. (ADR-0007, *`stop` is the interrupt*.)

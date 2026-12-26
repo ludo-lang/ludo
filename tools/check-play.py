@@ -3,7 +3,8 @@
 
 The host's own tests call it through its vtable; this is the CLI over it: the loop and
 its rate, the exit status, what goes to stdout and what to stderr, and the files a run
-leaves. `make platform-check` passes the binary it built. On Linux it needs an X server
+leaves. It also compares a game's copy of a project library with the original.
+`make platform-check` passes the binary it built. On Linux it needs an X server
 and a Vulkan driver, as that target does. CI also runs it on Windows, over ludo.exe.
 
 WHAT THIS CANNOT CHECK
@@ -25,6 +26,7 @@ import time
 ROOT = Path(__file__).resolve().parent.parent
 REFERENCE = ROOT / "docs/spec/reference/reference.ludo"
 INVADERS = ROOT / "examples/invaders"
+LIBRARIES = ROOT / "libs"
 WINDOWS = os.name == "nt"
 FRAME = "frame(screen: !Target, scratch: !Scratch)\n"
 
@@ -105,6 +107,21 @@ def the_reference_program_plays(r):
     files = r.files(REFERENCE)
     check(files is not None and (files / "save1.slot").is_file() and (files / "window").is_file(),
           "its save or its window was not kept")
+
+
+def files_in(folder):
+    return {path.relative_to(folder).as_posix(): path.read_bytes()
+            for path in folder.rglob("*") if path.is_file()}
+
+
+def the_invaders_libraries_are_the_projects(r):
+    """A game keeps its own copy of a project library (ADR-0066), and nothing else would
+    notice one of the two changing alone."""
+    copies = sorted((INVADERS / "libs").iterdir())
+    check(copies != [], "the invaders use no project library")
+    for copy in copies:
+        check(files_in(copy) == files_in(LIBRARIES / copy.name),
+              f"{copy.relative_to(ROOT)} is not what libs/{copy.name} is: copy the folder again")
 
 
 def the_invaders_play(r):
@@ -272,6 +289,7 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         r = Runner(sys.argv[1], directory)
         the_reference_program_plays(r)
+        the_invaders_libraries_are_the_projects(r)
         the_invaders_play(r)
         the_invaders_keep_their_best_score(r)
         a_slot_of_a_mebibyte_reads_back(r)
