@@ -438,7 +438,7 @@ EllipseDesc         { position: Vec2, size: Vec2 }
 EllipseStrokeDesc   { position: Vec2, size: Vec2, thickness: f32 }
 TriangleDesc        { point_a: Vec2, point_b: Vec2, point_c: Vec2 }
 TriangleStrokeDesc  { point_a: Vec2, point_b: Vec2, point_c: Vec2, thickness: f32 }
-LineDesc            { start: Vec2, end: Vec2, thickness: f32 }
+LineDesc            { point_a: Vec2, point_b: Vec2, thickness: f32 }
 SpriteDesc          { image: Image, position: Vec2, size: Vec2,
                       anchor: Vec2, rotation_anchor: Vec2, angle: Radians,
                       flip_horizontal: bool, flip_vertical: bool }
@@ -452,7 +452,7 @@ TextDesc            { text: []u8, font: Font, font_size: f32,
 
 Every descriptor additionally carries **`paint: Paint`** (§4.3.7) and
 **`blend: Blend`, defaulting to `alpha`**. (ADR-0010, *the mandated set*;
-ADR-0043 §11 for `TextDesc.text`.)
+ADR-0043 §11 for `TextDesc.text`; ADR-0063 for `LineDesc`.)
 
 **4.5.4** **`blend` is per-call, not on the target**, because mixing blend modes
 within one frame is ordinary and correct. Neither `blend` nor `style` may be
