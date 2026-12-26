@@ -1,0 +1,6 @@
+-- rejects: ch4 §12.2.2
+-- Reading an element of a constant does not fold.
+-- expect: bootstrap:check-not-constant 6:20-6:28 FIRST
+
+const NOTES: [2]f32 = { 73.4, 65.4 }
+const FIRST: f32 = NOTES[0]

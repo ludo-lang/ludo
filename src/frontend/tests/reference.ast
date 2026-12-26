@@ -21,6 +21,14 @@ module
     named-type
       ident u64
     literal 6
+  const HIT_TONE
+    array-type
+      literal 2
+      named-type
+        ident f32
+    aggregate
+      literal 440.0
+      literal 660.0
   const FLASH_FRAMES
     named-type
       ident u64
@@ -1595,7 +1603,10 @@ module
                         member audio
                           root
                   named-item frequency
-                    literal 440.0
+                    bracket
+                      ident HIT_TONE
+                      generic-args
+                        literal 0
                   named-item amplitude
                     literal 0.4
                   named-item pan
@@ -1608,7 +1619,10 @@ module
                 ident voice
                 aggregate
                   named-item frequency
-                    literal 660.0
+                    bracket
+                      ident HIT_TONE
+                      generic-args
+                        literal 1
             assign
               mark
                 ident tone

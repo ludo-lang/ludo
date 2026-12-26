@@ -63,9 +63,10 @@ pub fn bonus(sounds: !List[Chirp])
 end
 
 -- The four falling notes of the march, one for each stride.
+const MARCH: [4]f32 = { 73.4, 65.4, 58.3, 55.0 }
+
 pub fn step(sounds: !List[Chirp], n: u32)
-  notes: [4]f32 = { 73.4, 65.4, 58.3, 55.0 }
-  chirp(sounds!, $.audio.Waveform.square, notes[(n % 4) as usize], 0.0, 0.3, 7.0)
+  chirp(sounds!, $.audio.Waveform.square, MARCH[(n % 4) as usize], 0.0, 0.3, 7.0)
 end
 
 -- The saucer's warble, a single voice for as long as there is a `pan` to play it

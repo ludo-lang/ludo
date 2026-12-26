@@ -1,0 +1,7 @@
+-- rejects: ch4 §12.2.2
+-- A length reads no element, so it never waits for a constant built from types.
+-- expect: bootstrap:check-not-constant 6:10-6:18 f
+
+const SIZES: [2]usize = { 1, 2 }
+fn f(a: [SIZES[0]]u8)
+end

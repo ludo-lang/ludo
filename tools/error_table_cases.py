@@ -89,6 +89,9 @@ CASES = [
   'const B: bool = 1\n', 'const B: bool = true\n'),
  ("bootstrap:check-not-constant", "a const initialiser folds from literals, constants and operators only",
   'fn f() -> i32\n  1\nend\nconst MAX: i32 = f()\n', 'const ONE: i32 = 1\nconst MAX: i32 = ONE + 1\n'),
+ ("bootstrap:check-not-constant", "this field is left out, and its default is not constant",
+  'fn f() -> i32\n  1\nend\ntype S = struct\n  n: i32 = f()\nend\nconst A: S = {}\n',
+  'fn f() -> i32\n  1\nend\ntype S = struct\n  n: i32 = f()\nend\nconst A: S = { n = 1 }\n'),
  # --- operators and conditions -------------------------------------------
  ("bootstrap:check-operator", "this operator is not defined on these types",
   'fn f(a: i32, b: i64) -> i32\n  a + b\nend\n', 'fn f(a: i32, b: i64) -> i64\n  a as i64 + b\nend\n'),

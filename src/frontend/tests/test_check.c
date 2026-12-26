@@ -2011,7 +2011,57 @@ static const struct {
          "fn once[T: Fill[T]](v: T, out: ![]f32)\n  fill(v, out!)\nend\n"},
 };
 
+/* ch4 12.2.1, 12.2.2 (#197): a const holds an array or a struct literal. */
+#define LEVEL "type Level = struct\n  lives: i32 = START\n  speed: f32 = calc()\nend\n"
+#define CALC "const START: i32 = 3\nfn calc() -> f32\n  1.0\nend\n"
+static const band3_case built_cases[] = {
+    /* each may name a later one, at any depth, and a default may name one too */
+    {"", "const ALL: [2]Pair = { ONE, { b = { 3, [_] = N } } }\n"
+         "const ONE: Pair = { a = 1 }\n"
+         "type Pair = struct\n  a: i32 = N * 2\n  b: [3]i32 = ROW\nend\n"
+         "const ROW: [3]i32 = { [_] = N }\nconst N: i32 = 4\n"},
+    {"", "const A: [2]?i32 = { 1, 2 }\nconst B: [2][2]bool = { { true, false }, { [_] = 1 < N } }\n"
+         "const N: i32 = 4\n"},
+    {"", "const A: [2]string = { \"a\", \"b\" }\nconst B: [2]string = (A)\n"},
+    /* only the default a literal takes has to fold, and only in a constant */
+    {"", CALC LEVEL "const A: Level = { speed = 2.0 }\nfn f() -> Level\n  {}\nend\n"},
+    {"bootstrap:check-not-constant", CALC LEVEL "const A: [1]Level = { { lives = 2 } }\n"},
+    {"bootstrap:check-not-constant", CALC "const A: [2]f32 = { 1.0, calc() }\n"},
+    {"bootstrap:check-not-constant", "const A: [1]?i32 = { none }\n"},
+    {"bootstrap:check-not-constant", "const A: [1]Shape = { Shape.point }\n"},
+    /* what a value in one does wrong, it does as any constant */
+    {"bootstrap:check-constant-division", "const A: [2]i32 = { 1, 1 / 0 }\n"},
+    {"bootstrap:check-constant-overflow", "const A: [2]i8 = { [_] = 100 + 100 }\n"},
+    {"bootstrap:check-constant-cast", "const N: i32 = 300\nconst A: [1]u8 = { N as u8 }\n"},
+    {"bootstrap:check-constant-division", "type D = struct\n  n: i32 = 1 / 0\nend\n"
+                                          "const A: [2]D = { {}, {} }\n"},
+    {"bootstrap:check-literal-arity", "const A: [3]i32 = { 1, 2 }\n"},
+    {"bootstrap:check-untyped-literal", "const A = { 1, 2 }\n"},
+    /* a zero-length array lets a default reach its own type */
+    {"bootstrap:check-constant-cycle", "type S = struct\n  k: [0]S = K\nend\n"
+                                       "const K: [0]S = { [_] = {} }\n"},
+    {"bootstrap:check-not-constant", "type S = struct\n  k: [0]S = { [_] = {} }\nend\n"
+                                     "const K: S = {}\n"},
+    /* reading an element or a field folds nowhere, and runs anywhere */
+    {"bootstrap:check-not-constant", "const A: [1]i32 = { 1 }\nconst B: i32 = A[0]\n"},
+    {"bootstrap:check-not-constant", "const R: Rock = { radius = 1.0 }\n"
+                                     "const B: f32 = R.radius\n"},
+    {"bootstrap:check-not-constant", "const A: [1]usize = { 1 }\nfn f(xs: [A[0]]u8)\nend\n"},
+    {"", "const A: [2]i32 = { 1, 2 }\nfn f(xs: []i32) -> i32\n  xs[0] + A[1]\nend\n"
+         "fn g() -> i32\n  s: i32 = f(A) + f(A[1..<2])\n  for x in A do\n    s += x\n  end\n"
+         "  s\nend\n"},
+    {"bootstrap:check-index", "const N: i32 = 1\nfn f() -> i32\n  N[0]\nend\n"},
+    /* and nothing writes one */
+    {"bootstrap:check-unmarked-mutation", "const A: [1]i32 = { 1 }\nfn f()\n  A[0] = 2\nend\n"},
+    {"bootstrap:check-immutable", "const A: [1]i32 = { 1 }\nfn f()\n  A![0] = 2\nend\n"},
+    {"bootstrap:check-immutable", "const A: [1]i32 = { 1 }\nfn g(xs: ![]i32)\nend\n"
+                                  "fn f()\n  g(A!)\nend\n"},
+};
+
 static void check_review(void) {
+    for (size_t i = 0; i < sizeof built_cases / sizeof built_cases[0]; i++) {
+        expect_whole(built_cases[i].body, built_cases[i].code);
+    }
     for (size_t i = 0; i < sizeof mark_cases / sizeof mark_cases[0]; i++) {
         expect_whole(mark_cases[i].body, mark_cases[i].code);
     }

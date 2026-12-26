@@ -481,6 +481,22 @@ prove pure — **no loops, no recursion, no `if` or `match` selection**, no
 allocation, no I/O, and no access to anything the running program would have.
 (ADR-0021 §1.)
 
+**12.2.1 An array or struct literal is a literal here when every value in it is
+const-evaluable**, at any depth. That covers a fill arm's value (chapter 3 §5.10)
+and **the default of each field the literal leaves out** (chapter 1 §5.3); a
+literal that takes a default which does not fold is a compile error naming the
+field. `$.vec2(1.0, 2.0)` is a call, so no constant holds one.
+([ADR-0065](../adr/0065-a-constant-may-hold-an-array-or-a-struct-literal.md) §1.)
+
+```ludo
+const NOTES: [4]f32 = { 73.4, 65.4, 58.3, 55.0 }
+```
+
+**12.2.2** **Reading an element or a field of a constant is not const-evaluable**:
+§12.2 lists no indexing and no member access. `[SIZES[0]]u8` is a compile error.
+A length therefore never depends on a constant that is built from types.
+(ADR-0065 §2.)
+
 **12.3** With no calls there is no recursion, so **non-termination is impossible
 by construction**. An implementation MUST NOT require a step limit, a fuel
 counter or a timeout to evaluate a constant expression. (ADR-0021 §1; #5

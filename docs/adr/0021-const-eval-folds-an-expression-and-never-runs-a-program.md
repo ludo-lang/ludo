@@ -7,6 +7,9 @@ status: accepted
 > takes the core total to +30.9% of Lua 5.4, the first recorded overrule. §4's charge and every
 > clause of §1–§5 are unaffected.
 
+> **Amended by [ADR-0065](0065-a-constant-may-hold-an-array-or-a-struct-literal.md):** §1's
+> *literals* include array and struct literals whose values are all constant.
+
 > **Absorbed by [spec ch4](../spec/04-modules.md):** the chapter is normative; this ADR
 > keeps the argument — `const`, the folded expression set and the no-calls, no-loops fence are transcribed there.
 

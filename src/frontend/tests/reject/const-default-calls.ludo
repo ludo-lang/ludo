@@ -1,0 +1,14 @@
+-- rejects: ch4 §12.2.1
+-- The field a literal leaves out takes its default, which is a call.
+-- expect: bootstrap:check-not-constant 14:18-14:33 lives
+-- second: 11:3-11:23
+
+fn three() -> i32
+  3
+end
+
+type Level = struct
+  lives: i32 = three()
+  speed: f32
+end
+const A: Level = { speed = 1.0 }

@@ -276,6 +276,8 @@ ch4 8.8     none        a rule for implementations, not programs
 ch4 9.3     case        library-claims-root.ludo
 ch4 9.4     none        a rule for implementations, not programs
 ch4 12.2    case        const-calls-fn.ludo
+ch4 12.2.1  case        const-array-calls.ludo const-default-calls.ludo
+ch4 12.2.2  case        const-reads-element.ludo length-reads-element.ludo
 ch4 12.3    none        a rule for implementations, not programs
 ch4 12.3.1  case        const-cycle.ludo constant-cycle-across-modules
 ch4 12.6    case        const-calls-fn.ludo

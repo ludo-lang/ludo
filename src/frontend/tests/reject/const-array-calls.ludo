@@ -1,0 +1,6 @@
+-- rejects: ch4 §12.2.1
+-- An array of constants is constant; `$.vec2` is a call, so an array of it is not.
+-- expect: bootstrap:check-not-constant 6:31-6:47 AT
+
+const NOTES: [2]f32 = { 73.4, 65.4 }
+const AT: [2]$.vec2 = { [_] = $.vec2(1.0, 2.0) }
