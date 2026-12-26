@@ -2684,6 +2684,15 @@ static const struct {
                "  t := (s + s) as f64\n  _ = t\n")},
     {"", FRAME("  v := $.audio.play({ waveform = $.audio.Waveform.saw, frequency = 1.0,"
                " amplitude = 1.0, pan = 0.0 })\n  $.audio.stop(v)\n  v.stop()\n")},
+    /* ch6 5.2.8.1: what shapes a voice is written at note-on, and only there. */
+    {"", FRAME("  _ = $.audio.play({ waveform = $.audio.Waveform.saw, frequency = 1.0,"
+               " amplitude = 1.0, pan = 0.0, attack = 0.1, decay = 0.1, sustain = 0.5,"
+               " release = 0.1, pitch_offset = -1.0, pitch_time = 0.1, looping = true })\n")},
+    {"bootstrap:check-mismatch",
+     FRAME("  _ = $.audio.play({ waveform = $.audio.Waveform.saw, frequency = 1.0,"
+           " amplitude = 1.0, pan = 0.0, looping = 1.0 })\n")},
+    {"pending", FRAME("  v := $.audio.play({ waveform = $.audio.Waveform.saw, frequency = 1.0,"
+                      " amplitude = 1.0, pan = 0.0 })\n  $.audio.set(v, { decay = 0.5 })\n")},
     {"bootstrap:check-arity", FRAME("  $.audio.stop()\n")},
     {"bootstrap:check-mismatch", FRAME("  $.audio.stop($.audio.cursor())\n")},
     {"bootstrap:check-missing-field",
@@ -2745,7 +2754,7 @@ static const struct {
     /* Still later: the calls the program does not make. */
     {"pending", FRAME("  $.audio.stop_all()\n")},
     {"pending", FRAME("  _ = $.audio.play({ waveform = $.audio.Waveform.saw, frequency = 1.0,"
-                      " amplitude = 1.0, pan = 0.0, looping = true })\n")},
+                      " amplitude = 1.0, pan = 0.0, cutoff = 1.0 })\n")},
 };
 
 static void check_band6(void) {

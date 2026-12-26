@@ -2070,6 +2070,40 @@ static void check_frames(void) {
          "play wave 0 2 Hz 0.5 pan 0 adsr 0 0 1 0 pitch 0 0\n"
          "stop 2\nstop 1\n",
          LUDO_FAULT_NONE},
+        /* ch6 5.2.8.1: all seven, and then one alone beside its fellows' defaults. */
+        {&ludo_stub_answers_quiet, 1, "",
+         "  _ = $.audio.play({ waveform = $.audio.Waveform.sine, frequency = 8.0,\n"
+         "    amplitude = 1.0, pan = 0.0, attack = 0.5, decay = 0.25, sustain = 0.125,\n"
+         "    release = 2.0, pitch_offset = -4.0, pitch_time = 3.0, looping = true })\n"
+         "  _ = $.audio.play({ waveform = $.audio.Waveform.sine, frequency = 8.0,\n"
+         "    amplitude = 1.0, pan = 0.0, decay = 0.25 })\n",
+         "play wave 0 8 Hz 1 pan 0 adsr 0.5 0.25 0.125 2 pitch -4 3 loop\n"
+         "play wave 0 8 Hz 1 pan 0 adsr 0 0.25 1 0 pitch 0 0\n",
+         LUDO_FAULT_NONE},
+        {&ludo_stub_answers_quiet, 1, "", /* ch6 5.7.8.2 */
+         "  _ = $.audio.play({ waveform = $.audio.Waveform.sine, frequency = 1.0,\n"
+         "    amplitude = 1.0, pan = 0.0, attack = -0.5 })\n",
+         "", LUDO_FAULT_ASSERT},
+        {&ludo_stub_answers_quiet, 1, "",
+         "  _ = $.audio.play({ waveform = $.audio.Waveform.sine, frequency = 1.0,\n"
+         "    amplitude = 1.0, pan = 0.0, decay = 0.0 / 0.0 })\n",
+         "", LUDO_FAULT_ASSERT},
+        {&ludo_stub_answers_quiet, 1, "",
+         "  _ = $.audio.play({ waveform = $.audio.Waveform.sine, frequency = 1.0,\n"
+         "    amplitude = 1.0, pan = 0.0, sustain = -0.5 })\n",
+         "", LUDO_FAULT_ASSERT},
+        {&ludo_stub_answers_quiet, 1, "",
+         "  _ = $.audio.play({ waveform = $.audio.Waveform.sine, frequency = 1.0,\n"
+         "    amplitude = 1.0, pan = 0.0, release = 1.0 / 0.0 })\n",
+         "", LUDO_FAULT_ASSERT},
+        {&ludo_stub_answers_quiet, 1, "",
+         "  _ = $.audio.play({ waveform = $.audio.Waveform.sine, frequency = 1.0,\n"
+         "    amplitude = 1.0, pan = 0.0, pitch_time = -1.0 })\n",
+         "", LUDO_FAULT_ASSERT},
+        {&ludo_stub_answers_quiet, 1, "",
+         "  _ = $.audio.play({ waveform = $.audio.Waveform.sine, frequency = 1.0,\n"
+         "    amplitude = 1.0, pan = 0.0, pitch_offset = 1.0 / 0.0 })\n",
+         "", LUDO_FAULT_ASSERT},
         /* ch6 5.7.8: a bug faults before the host hears of it. */
         {&ludo_stub_answers_quiet, 1, "",
          "  _ = $.audio.play({ waveform = $.audio.Waveform.sine, frequency = 0.0 / 0.0,\n"

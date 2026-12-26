@@ -185,6 +185,10 @@ const facade_type_row ludo_facade_types[LUDO_FACADE_TYPE_COUNT] = {
                                 .name = "VoiceDesc",
                                 .required = FIELD_BIT(WAVEFORM) | FIELD_BIT(FREQUENCY) |
                                             FIELD_BIT(AMPLITUDE) | FIELD_BIT(PAN),
+                                .defaulted = FIELD_BIT(ATTACK) | FIELD_BIT(DECAY) |
+                                             FIELD_BIT(SUSTAIN) | FIELD_BIT(RELEASE) |
+                                             FIELD_BIT(PITCH_OFFSET) | FIELD_BIT(PITCH_TIME) |
+                                             FIELD_BIT(LOOPING),
                                 .open = true},
     [LUDO_FACADE_VOICE_PATCH] = {.module = "audio",
                                  .name = "VoicePatch",
@@ -222,6 +226,13 @@ const facade_field_row ludo_facade_fields[LUDO_FIELD_COUNT] = {
     [LUDO_FIELD_FREQUENCY] = {"frequency", {LUDO_TYPE_F32, 0}},
     [LUDO_FIELD_AMPLITUDE] = {"amplitude", {LUDO_TYPE_F32, 0}},
     [LUDO_FIELD_PAN] = {"pan", {LUDO_TYPE_F32, 0}},
+    [LUDO_FIELD_ATTACK] = {"attack", {LUDO_TYPE_F32, 0}},
+    [LUDO_FIELD_DECAY] = {"decay", {LUDO_TYPE_F32, 0}},
+    [LUDO_FIELD_SUSTAIN] = {"sustain", {LUDO_TYPE_F32, 0}},
+    [LUDO_FIELD_RELEASE] = {"release", {LUDO_TYPE_F32, 0}},
+    [LUDO_FIELD_PITCH_OFFSET] = {"pitch_offset", {LUDO_TYPE_F32, 0}},
+    [LUDO_FIELD_PITCH_TIME] = {"pitch_time", {LUDO_TYPE_F32, 0}},
+    [LUDO_FIELD_LOOPING] = {"looping", {LUDO_TYPE_BOOL, 0}},
 };
 
 const facade_value_row ludo_facade_values[] = {

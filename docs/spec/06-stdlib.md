@@ -803,9 +803,26 @@ as a constant**: `$.audio.seconds(frames, rate)`. (ADR-0016 §5.)
 none of the four has a default. What §5.4 adds to a voice is defaulted to what
 leaves the four alone: an amplitude envelope with no attack, no decay, a sustain
 of 1.0 and no release, no pitch offset, and one-shot. `VoicePatch` has
-`frequency`, `amplitude` and `pan` as `?f32`, each defaulting to `none`. The names
-of the remaining fields are not fixed here. (Authored by repair, Band 6 —
+`frequency`, `amplitude` and `pan` as `?f32`, each defaulting to `none`. (Authored by repair, Band 6 —
 [#148](https://github.com/ludo-lang/ludo/issues/148).)
+
+**5.2.8.1 The envelopes and the loop flag are fields of `VoiceDesc` itself**, not
+structs inside it:
+
+| Field | Type | Default | What it is |
+|---|---|---|---|
+| `attack` | `f32` | `0.0` | seconds from silence to full level |
+| `decay` | `f32` | `0.0` | seconds from full level to `sustain` |
+| `sustain` | `f32` | `1.0` | the level held after the decay, a factor on `amplitude` |
+| `release` | `f32` | `0.0` | seconds from the level at `stop` to silence (§5.3.7) |
+| `pitch_offset` | `f32` | `0.0` | Hz added to `frequency` at note-on (§5.4.2) |
+| `pitch_time` | `f32` | `0.0` | seconds over which `pitch_offset` decays to zero |
+| `looping` | `bool` | `false` | whether a voice whose `sustain` is 0 lives on (§5.4.3.1) |
+
+The two envelopes are fixed at note-on: `VoicePatch` has none of their fields. The
+names of a clip's and a filter's fields, and of the discrete fields of
+`VoicePatch`, are not fixed here. (Authored by repair —
+[#200](https://github.com/ludo-lang/ludo/issues/200).)
 
 ### 5.3 Ramping and stopping
 
@@ -968,6 +985,12 @@ affordance*; #10.)
 
 **5.7.8.1** **A NaN amplitude is one too.** (Authored by repair —
 [#171](https://github.com/ludo-lang/ludo/issues/171), [#173](https://github.com/ludo-lang/ludo/issues/173).)
+
+**5.7.8.2** **So is a NaN, infinite or negative `attack`, `decay`, `sustain`,
+`release` or `pitch_time`, and a NaN or infinite `pitch_offset`.** A negative
+`pitch_offset` is legal, and where it takes the pitch below zero the phase runs
+backwards. (Authored by repair —
+[#200](https://github.com/ludo-lang/ludo/issues/200).)
 
 **5.7.9** **Amplitude above 1.0 is legal and is clamped at the output**, never a
 bug. (ADR-0007, *the error affordance*.)

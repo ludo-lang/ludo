@@ -784,7 +784,25 @@ static flow empty_text_buffer(ludo_interp *in, ludo_type_id type, ludo_value *ou
     return FLOW_NORMAL;
 }
 
-/* ch6 4.5.8, 4.7.1, 4.7.3, 5.2.5: what a facade's literal left out. */
+/* ch6 5.2.8: what a voice's literal left out leaves the voice alone. */
+static void fill_voice_defaults(ludo_value *made) {
+    static const ludo_facade_field zeros[] = {LUDO_FIELD_ATTACK, LUDO_FIELD_DECAY,
+                                              LUDO_FIELD_RELEASE, LUDO_FIELD_PITCH_OFFSET,
+                                              LUDO_FIELD_PITCH_TIME};
+    for (size_t i = 0; i < sizeof zeros / sizeof zeros[0]; i++) {
+        if (made[zeros[i]].kind == LUDO_VALUE_UNIT) {
+            made[zeros[i]] = ludo_value_f32(0.0f);
+        }
+    }
+    if (made[LUDO_FIELD_SUSTAIN].kind == LUDO_VALUE_UNIT) {
+        made[LUDO_FIELD_SUSTAIN] = ludo_value_f32(1.0f);
+    }
+    if (made[LUDO_FIELD_LOOPING].kind == LUDO_VALUE_UNIT) {
+        made[LUDO_FIELD_LOOPING] = boolean(false);
+    }
+}
+
+/* ch6 4.5.8, 4.7.1, 4.7.3, 5.2.5, 5.2.8: what a facade's literal left out. */
 static flow fill_facade_defaults(ludo_interp *in, ludo_facade_type type, ludo_value *made) {
     static const ludo_facade_field optionals[] = {LUDO_FIELD_FREQUENCY, LUDO_FIELD_AMPLITUDE,
                                                   LUDO_FIELD_PAN};
@@ -795,6 +813,10 @@ static flow fill_facade_defaults(ludo_interp *in, ludo_facade_type type, ludo_va
                 made[optionals[i]] = (ludo_value){.kind = LUDO_VALUE_AGGREGATE}; /* none */
             }
         }
+        return FLOW_NORMAL;
+    }
+    if (type == LUDO_FACADE_VOICE_DESC) {
+        fill_voice_defaults(made);
         return FLOW_NORMAL;
     }
     if (made[LUDO_FIELD_BLEND].kind == LUDO_VALUE_UNIT) {
@@ -1473,13 +1495,37 @@ static const char INAUDIBLE[] =
     "a voice's frequency must be finite and not negative, its amplitude not negative, "
     "and none of its numbers NaN";
 
+/* ch6 5.7.8.2. */
+static bool well_shaped(const ludo_voice_desc *desc) {
+    const float lengths_and_level[] = {desc->amplitude_envelope.attack,
+                                       desc->amplitude_envelope.decay,
+                                       desc->amplitude_envelope.sustain,
+                                       desc->amplitude_envelope.release, desc->pitch_envelope.time};
+    for (size_t i = 0; i < sizeof lengths_and_level / sizeof lengths_and_level[0]; i++) {
+        if (!isfinite(lengths_and_level[i]) || lengths_and_level[i] < 0.0f) {
+            return false;
+        }
+    }
+    return isfinite(desc->pitch_envelope.start_offset);
+}
+
+static const char MISSHAPEN[] =
+    "a voice's attack, decay, sustain, release and pitch_time must be finite and not "
+    "negative, and its pitch_offset finite";
+
 static flow play(ludo_interp *in, const ludo_value *fields, ludo_type_id type, ludo_value *out) {
     ludo_voice_desc desc = {
         .waveform = (ludo_waveform)fields[LUDO_FIELD_WAVEFORM].tag,
         .frequency = host_float(fields, LUDO_FIELD_FREQUENCY),
         .amplitude = host_float(fields, LUDO_FIELD_AMPLITUDE),
         .pan = host_float(fields, LUDO_FIELD_PAN),
-        .amplitude_envelope = {.sustain = 1.0f}, /* ch6 5.2.8 */
+        .amplitude_envelope = {.attack = host_float(fields, LUDO_FIELD_ATTACK),
+                               .decay = host_float(fields, LUDO_FIELD_DECAY),
+                               .sustain = host_float(fields, LUDO_FIELD_SUSTAIN),
+                               .release = host_float(fields, LUDO_FIELD_RELEASE)},
+        .pitch_envelope = {.start_offset = host_float(fields, LUDO_FIELD_PITCH_OFFSET),
+                           .time = host_float(fields, LUDO_FIELD_PITCH_TIME)},
+        .looping = fields[LUDO_FIELD_LOOPING].as.boolean,
     };
     if (!audible(&(ludo_voice_patch){.has_frequency = true,
                                      .frequency = desc.frequency,
@@ -1488,6 +1534,9 @@ static flow play(ludo_interp *in, const ludo_value *fields, ludo_type_id type, l
                                      .has_pan = true,
                                      .pan = desc.pan})) {
         return refuse(in, INAUDIBLE);
+    }
+    if (!well_shaped(&desc)) {
+        return refuse(in, MISSHAPEN);
     }
     *out = (ludo_value){.kind = LUDO_VALUE_HANDLE,
                         .type = type,
