@@ -228,14 +228,14 @@ static int report_stop(runner *r, ludo_interp *in, ludo_interp_status status) {
 
 /* A frame that stopped is not shown: one image is one *returned* frame (ch5 10.3). */
 static int play(runner *r, ludo_interp *in, uint64_t frames) {
-    uint16_t down[LUDO_PLAYER_COUNT] = {0};
+    levels down = {0};
     ludo_frame_input input;
     pace turns = {.start = ludo_platform_now()};
     for (uint64_t turn = 0; frames == 0 || turn < frames; turn++) {
         if (!ludo_platform_begin_frame(r->platform, &input)) {
             break;
         }
-        find_edges(down, &input);
+        find_edges(&down, &input);
         ludo_interp_status status = ludo_interp_frame(in, &input);
         if (status != LUDO_INTERP_OK) {
             return report_stop(r, in, status);

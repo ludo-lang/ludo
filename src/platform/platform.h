@@ -91,6 +91,7 @@ struct ludo_platform {
        and up again since the last one. */
     bool keys[SDL_SCANCODE_COUNT];
     bool tapped_keys[SDL_SCANCODE_COUNT];
+    ludo_key named_keys[SDL_SCANCODE_COUNT]; /* as each last went down; COUNT: no Key */
     SDL_Gamepad *pads[LUDO_PLAYER_COUNT];
     bool tapped_buttons[LUDO_PLAYER_COUNT][SDL_GAMEPAD_BUTTON_COUNT];
     bool connected[LUDO_PLAYER_COUNT]; /* has produced input (ch6 6.4.8) */

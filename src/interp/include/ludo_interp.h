@@ -25,8 +25,8 @@
  * an oversight: any target other than the screen; the five mandated drawing
  * calls reference.ludo does not make (ch6 4.4.1 mandates ten); ch6 5.2.1's
  * stop_all, get and underruns, and ch6 5.4.4's Clip with its loop region and
- * direction; push and free_space (ch6 5.5); the pointer, keyboard and scroll
- * escape hatches (ch6 6.4.10 to 6.4.12); and fullscreen (ch6 7). Each is an
+ * direction; push and free_space (ch6 5.5); the pointer and scroll escape
+ * hatches (ch6 6.4.10 to 6.4.12) and text (6.5.6); and fullscreen (ch6 7). Each is an
  * additive change to this header; none of them is on the way to running
  * reference.ludo, which is what this map is for.
  */
@@ -319,6 +319,124 @@ typedef enum {
     LUDO_BUTTON_COUNT
 } ludo_button;
 
+/* ch6 6.5.2.1: closed. A key that is not here never reaches the latch. */
+typedef enum {
+    LUDO_KEY_A,
+    LUDO_KEY_B,
+    LUDO_KEY_C,
+    LUDO_KEY_D,
+    LUDO_KEY_E,
+    LUDO_KEY_F,
+    LUDO_KEY_G,
+    LUDO_KEY_H,
+    LUDO_KEY_I,
+    LUDO_KEY_J,
+    LUDO_KEY_K,
+    LUDO_KEY_L,
+    LUDO_KEY_M,
+    LUDO_KEY_N,
+    LUDO_KEY_O,
+    LUDO_KEY_P,
+    LUDO_KEY_Q,
+    LUDO_KEY_R,
+    LUDO_KEY_S,
+    LUDO_KEY_T,
+    LUDO_KEY_U,
+    LUDO_KEY_V,
+    LUDO_KEY_W,
+    LUDO_KEY_X,
+    LUDO_KEY_Y,
+    LUDO_KEY_Z,
+    LUDO_KEY_DIGIT_0,
+    LUDO_KEY_DIGIT_1,
+    LUDO_KEY_DIGIT_2,
+    LUDO_KEY_DIGIT_3,
+    LUDO_KEY_DIGIT_4,
+    LUDO_KEY_DIGIT_5,
+    LUDO_KEY_DIGIT_6,
+    LUDO_KEY_DIGIT_7,
+    LUDO_KEY_DIGIT_8,
+    LUDO_KEY_DIGIT_9,
+    LUDO_KEY_SPACE,
+    LUDO_KEY_MINUS,
+    LUDO_KEY_EQUALS,
+    LUDO_KEY_LEFT_BRACKET,
+    LUDO_KEY_RIGHT_BRACKET,
+    LUDO_KEY_BACKSLASH,
+    LUDO_KEY_SEMICOLON,
+    LUDO_KEY_APOSTROPHE,
+    LUDO_KEY_BACKTICK,
+    LUDO_KEY_COMMA,
+    LUDO_KEY_PERIOD,
+    LUDO_KEY_SLASH,
+    LUDO_KEY_ESCAPE,
+    LUDO_KEY_ENTER,
+    LUDO_KEY_TAB,
+    LUDO_KEY_BACKSPACE,
+    LUDO_KEY_INSERT,
+    LUDO_KEY_DELETE,
+    LUDO_KEY_HOME,
+    LUDO_KEY_END_KEY,
+    LUDO_KEY_PAGE_UP,
+    LUDO_KEY_PAGE_DOWN,
+    LUDO_KEY_UP,
+    LUDO_KEY_DOWN,
+    LUDO_KEY_LEFT,
+    LUDO_KEY_RIGHT,
+    LUDO_KEY_LEFT_SHIFT,
+    LUDO_KEY_RIGHT_SHIFT,
+    LUDO_KEY_LEFT_CONTROL,
+    LUDO_KEY_RIGHT_CONTROL,
+    LUDO_KEY_LEFT_ALT,
+    LUDO_KEY_RIGHT_ALT,
+    LUDO_KEY_LEFT_SUPER,
+    LUDO_KEY_RIGHT_SUPER,
+    LUDO_KEY_F1,
+    LUDO_KEY_F2,
+    LUDO_KEY_F3,
+    LUDO_KEY_F4,
+    LUDO_KEY_F5,
+    LUDO_KEY_F6,
+    LUDO_KEY_F7,
+    LUDO_KEY_F8,
+    LUDO_KEY_F9,
+    LUDO_KEY_F10,
+    LUDO_KEY_F11,
+    LUDO_KEY_F12,
+    LUDO_KEY_CAPS_LOCK,
+    LUDO_KEY_NUM_LOCK,
+    LUDO_KEY_SCROLL_LOCK,
+    LUDO_KEY_PRINT_SCREEN,
+    LUDO_KEY_PAUSE,
+    LUDO_KEY_MENU,
+    LUDO_KEY_KEYPAD_0,
+    LUDO_KEY_KEYPAD_1,
+    LUDO_KEY_KEYPAD_2,
+    LUDO_KEY_KEYPAD_3,
+    LUDO_KEY_KEYPAD_4,
+    LUDO_KEY_KEYPAD_5,
+    LUDO_KEY_KEYPAD_6,
+    LUDO_KEY_KEYPAD_7,
+    LUDO_KEY_KEYPAD_8,
+    LUDO_KEY_KEYPAD_9,
+    LUDO_KEY_KEYPAD_ADD,
+    LUDO_KEY_KEYPAD_SUBTRACT,
+    LUDO_KEY_KEYPAD_MULTIPLY,
+    LUDO_KEY_KEYPAD_DIVIDE,
+    LUDO_KEY_KEYPAD_DECIMAL,
+    LUDO_KEY_KEYPAD_ENTER,
+    LUDO_KEY_INTL_BACKSLASH,
+    LUDO_KEY_INTL_RO,
+    LUDO_KEY_INTL_YEN,
+    LUDO_KEY_COUNT
+} ludo_key;
+
+typedef struct {
+    bool down[LUDO_KEY_COUNT];     /* level */
+    bool pressed[LUDO_KEY_COUNT];  /* edge, exactly this frame */
+    bool released[LUDO_KEY_COUNT]; /* edge, exactly this frame */
+} ludo_key_input;
+
 /* ch6 6.4.4: slots, not devices, fixed at four. */
 #define LUDO_PLAYER_COUNT 4
 
@@ -346,6 +464,7 @@ typedef struct {
    released against the previous frame, and platform/ reports levels. */
 typedef struct {
     ludo_player_input players[LUDO_PLAYER_COUNT];
+    ludo_key_input keys;
 
     /* ch6 7.11: the quantised grid value the host actually applied, never the
        argument a previous frame passed to set_render_scale. Thirteen legal
@@ -592,8 +711,8 @@ ludo_style ludo_program_style(const ludo_checked_program *program);
 float ludo_quantise_render_scale(float scale);
 
 /* The latch, read. These are what $.input.direction and the three button
-   queries evaluate to; they take the snapshot rather than the host because ch6
-   6.8.1 latched it before the frame entry ran.
+   queries and the three key ones evaluate to; they take the snapshot rather than the host because
+   ch6 6.8.1 latched it before the frame entry ran.
 
    ch6 6.4.4 fixes four slots and 6.4.5 makes an absent device present and idle,
    so an out-of-range player reads as idle rather than faulting -- a slot that
@@ -603,6 +722,9 @@ ludo_vec2 ludo_input_direction_right(const ludo_frame_input *input, int player);
 bool ludo_input_button_down(const ludo_frame_input *input, ludo_button button, int player);
 bool ludo_input_button_pressed(const ludo_frame_input *input, ludo_button button, int player);
 bool ludo_input_button_released(const ludo_frame_input *input, ludo_button button, int player);
+bool ludo_input_key_down(const ludo_frame_input *input, ludo_key key);
+bool ludo_input_key_pressed(const ludo_frame_input *input, ludo_key key);
+bool ludo_input_key_released(const ludo_frame_input *input, ludo_key key);
 
 /* ---------------------------------------------------------------------- */
 /* The evaluator (#143)                                                    */

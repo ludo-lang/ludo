@@ -59,6 +59,9 @@ const ludo_stub_answers ludo_stub_answers_quiet = {
             }, /* A legal grid value above reference.ludo's 0.5 threshold, so the frame            \
                   that reads it calls set_render_scale and the next frame reads the                \
                   quantised result back. */                                                        \
+        .keys = {.down = {[LUDO_KEY_SPACE] = true, [LUDO_KEY_INTL_YEN] = true},                    \
+                 .pressed = {[LUDO_KEY_SPACE] = true},                                             \
+                 .released = {[LUDO_KEY_END_KEY] = true}},                                         \
         .render_scale = 0.75f,                                                                     \
         .now_seconds = 1.5,                                                                        \
     }

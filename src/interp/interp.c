@@ -163,3 +163,20 @@ bool ludo_input_button_pressed(const ludo_frame_input *input, ludo_button button
 bool ludo_input_button_released(const ludo_frame_input *input, ludo_button button, int player) {
     return held(slot(input, player)->released, button);
 }
+
+static bool key_in(const bool *keys, ludo_key key) {
+    int index = (int)key;
+    return index >= 0 && index < (int)LUDO_KEY_COUNT && keys[index];
+}
+
+bool ludo_input_key_down(const ludo_frame_input *input, ludo_key key) {
+    return input != NULL && key_in(input->keys.down, key);
+}
+
+bool ludo_input_key_pressed(const ludo_frame_input *input, ludo_key key) {
+    return input != NULL && key_in(input->keys.pressed, key);
+}
+
+bool ludo_input_key_released(const ludo_frame_input *input, ludo_key key) {
+    return input != NULL && key_in(input->keys.released, key);
+}

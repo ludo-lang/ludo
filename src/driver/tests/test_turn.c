@@ -1,4 +1,4 @@
-/* The button edges and the pacing, over made-up latches and a made-up clock. */
+/* The edges and the pacing, over made-up latches and a made-up clock. */
 #include "../turn.h"
 #include "test.h"
 
@@ -16,11 +16,15 @@ static void check_edges(void) {
         {0, 0, TWELVE},
         {0, 0, 0},
     };
-    uint16_t down[LUDO_PLAYER_COUNT] = {0};
+    levels down = {0};
     for (size_t i = 0; i < sizeof turns / sizeof turns[0]; i++) {
         ludo_frame_input input = {0};
         input.players[2].down = turns[i].down;
-        find_edges(down, &input);
+        input.keys.down[LUDO_KEY_INTL_YEN] = turns[i].down == ONE;
+        find_edges(&down, &input);
+        LUDO_CHECK(input.keys.pressed[LUDO_KEY_INTL_YEN] == (turns[i].pressed == ONE));
+        LUDO_CHECK(input.keys.released[LUDO_KEY_INTL_YEN] == (turns[i].released == ONE));
+        LUDO_CHECK(!input.keys.pressed[LUDO_KEY_A] && !input.keys.released[LUDO_KEY_A]);
         LUDO_CHECK(input.players[2].pressed == turns[i].pressed);
         LUDO_CHECK(input.players[2].released == turns[i].released);
         LUDO_CHECK(input.players[2].down == turns[i].down);

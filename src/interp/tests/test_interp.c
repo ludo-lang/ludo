@@ -2164,6 +2164,15 @@ static void check_frames(void) {
          "  $.assert(not $.input.button_down(one, 1), \"player 1\")\n"
          "  $.assert(not $.input.button_released(two, 1), \"player 1\")\n",
          "", LUDO_FAULT_NONE},
+        /* ch6 6.5: the same three for a key. The last of the list is the host's last. */
+        {&ludo_stub_answers_active, 1, "",
+         "  space := $.input.Key.space\n"
+         "  last := $.input.Key.intl_yen\n"
+         "  $.assert($.input.key_down(space) and $.input.key_pressed(space), \"space\")\n"
+         "  $.assert($.input.key_down(last) and not $.input.key_pressed(last), \"yen\")\n"
+         "  $.assert($.input.key_released($.input.Key.end_key), \"end\")\n"
+         "  $.assert(not $.input.key_down($.input.Key.a), \"a\")\n",
+         "", LUDO_FAULT_NONE},
         /* ch6 8.6, 8.13: absent until it is written, and then the last write. ch6
            8.6.1: a view read before a write keeps what it read. */
         {&ludo_stub_answers_quiet, 2, "extern storage save\n",

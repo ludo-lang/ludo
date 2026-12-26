@@ -1611,6 +1611,19 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
                            : ludo_input_button_released(in->input, button, player));
         return FLOW_NORMAL;
     }
+    case LUDO_FACADE_KEY_DOWN:
+    case LUDO_FACADE_KEY_PRESSED:
+    case LUDO_FACADE_KEY_RELEASED: {
+        if (in->input == NULL) {
+            break;
+        }
+        ludo_key key = (ludo_key)args[0].tag;
+        *out =
+            boolean(which == LUDO_FACADE_KEY_DOWN      ? ludo_input_key_down(in->input, key)
+                    : which == LUDO_FACADE_KEY_PRESSED ? ludo_input_key_pressed(in->input, key)
+                                                       : ludo_input_key_released(in->input, key));
+        return FLOW_NORMAL;
+    }
     case LUDO_FACADE_RENDER_SCALE:
         if (in->input == NULL) {
             break;

@@ -1505,7 +1505,7 @@ static ludo_type_id resolve_fallible(checker *c, ludo_node_id id) {
     if (named_set != 0) {
         error = resolve_type(c, named_set);
         bool closed = tkind(c, error) == LUDO_TYPE_FACADE &&
-                      ludo_facade_types[type_at(c, error)->facade].variants[0] != NULL;
+                      ludo_facade_types[type_at(c, error)->facade].variants != NULL;
         if (!soft(c, error) && tkind(c, error) != LUDO_TYPE_ENUM && !closed) {
             report(c, named_set, "bootstrap:check-not-an-error-set",
                    "an error set is a declared enum", named_set);
@@ -2301,7 +2301,7 @@ static ludo_type_id check_facade_value(checker *c, ludo_node_id id) {
         return pending(c);
     }
     ludo_type_id type = is_root(c, first(c, module)) ? find_facade_type(c, NULL, module, name) : 0;
-    if (type == 0 || ludo_facade_types[type_at(c, type)->facade].variants[0] == NULL) {
+    if (type == 0 || ludo_facade_types[type_at(c, type)->facade].variants == NULL) {
         type = check_expr(c, name, 0);
         return soft(c, type) ? type : select_member(c, id, type);
     }

@@ -2703,6 +2703,12 @@ static const struct {
                "  _ = $.input.button_pressed($.input.Button.one, 3)\n"
                "  _ = $.input.button_down($.input.Button.one) or"
                " $.input.button_released($.input.Button.two, 1)\n")},
+    {"", FRAME("  k := $.input.Key.end_key\n"
+               "  _ = $.input.key_down(k) or $.input.key_pressed($.input.Key.a)"
+               " or $.input.key_released($.input.Key.intl_yen)\n")},
+    {"bootstrap:check-unknown-variant", FRAME("  _ = $.input.key_down($.input.Key.f13)\n")},
+    {"bootstrap:check-mismatch", FRAME("  _ = $.input.key_down($.input.Button.one)\n")},
+    {"bootstrap:check-arity", FRAME("  _ = $.input.key_down($.input.Key.a, 1)\n")},
     {"bootstrap:check-arity", FRAME("  _ = $.input.button_pressed()\n")},
     {"bootstrap:check-arity", FRAME("  _ = $.input.button_pressed($.input.Button.one, 3, 4)\n")},
     /* ch6 7.12: an argument off the grid is clamped, never refused. */
