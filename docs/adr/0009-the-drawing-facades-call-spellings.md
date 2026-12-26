@@ -33,6 +33,9 @@ status: accepted
 > signal now carries the mark it signals with. (Stamp added retroactively while transcribing
 > spec chapter 3, per #72.)
 
+> **Amended by [ADR-0063](0063-a-lines-two-ends-are-point-a-and-point-b.md):** `LineDesc`'s
+> `start` and `end` are `point_a` and `point_b`, because `end` is a keyword.
+
 > **Absorbed by [spec ch6 §4](../spec/06-stdlib.md):** the chapter is normative; this ADR
 > keeps the argument.
 
