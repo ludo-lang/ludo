@@ -20,7 +20,7 @@ types: `$.vec2` is a `$.`-rooted stdlib type, not a facade.
 
 ---
 
-**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038.
+**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -341,7 +341,7 @@ chapter's commit, owed whether or not the chapter changed the rule. Their
 | Two overlapping draws composite twice | §4.6.5 |
 | A descriptor struct per call, one type per call | §4.5.1 |
 | Descriptor fields are math types, not scalars | §4.5.2 |
-| The descriptor table | §4.5.3 (as amended by ADR-0010 and ADR-0043) |
+| The descriptor table | §4.5.3 (as amended by ADR-0010, ADR-0043 and ADR-0063) |
 | `color: Color` and `blend: Blend` on every descriptor | `color` **replaced by ADR-0010**; `blend` at §4.5.3 |
 | `blend` is per-call, not on the target; no ambient draw state | §4.5.4 |
 | Stroke descriptors repeat fields flat | §4.5.5 |
@@ -402,7 +402,7 @@ chapter's commit, owed whether or not the chapter changed the rule. Their
 | `fill_line` does not exist; the set is fills and strokes | §4.4.4 |
 | No polyline | §4.4.7 |
 | The ten-call mandated set | §4.4.1 |
-| The descriptor table with `paint` and `blend` | §4.5.3 |
+| The descriptor table with `paint` and `blend` | §4.5.3 (as amended by ADR-0043 and ADR-0063) |
 | `SpriteStrokeDesc` is a flat repeat | §4.5.5 |
 | A `thickness`-selects-the-operation descriptor is rejected | §4.5.6 |
 | The flat rule strains at nine fields (recorded honestly) | Rationale. **Explicitly dropped**, see §17 |
@@ -750,11 +750,13 @@ rather than by reading.
 | [#173](https://github.com/ludo-lang/ludo/issues/173) | §5.7.8 lists a NaN frequency and a NaN pan, and not a NaN amplitude ([#171](https://github.com/ludo-lang/ludo/issues/171) chose it) | §5.7.8.1 |
 | [#173](https://github.com/ludo-lang/ludo/issues/173) | §5.9.2 defaults a seed to a constant the spec states, and none was stated; nor what a noise voice's `frequency` does | §5.9.3 |
 | [#173](https://github.com/ludo-lang/ludo/issues/173) | §6.3 never says which way `direction`'s `y` points | §6.3.1.1 |
+| [#194](https://github.com/ludo-lang/ludo/issues/194), ADR-0063 | §4.5.3 gave `LineDesc` a field named `end`, which ch1 §2.3 reserves, so no program could call `stroke_line` | §4.5.3 |
 | [#200](https://github.com/ludo-lang/ludo/issues/200) | §8.4's `read` returns a view, and no clause says how long it lasts or what a later `write` does to it | §8.6.1 |
 
 `$.print` is a #24 delta of one root name, which §12.1 asks to be counted at
-chapter 8 §9.3 and is. Every row is repaired in the text without an ADR
-(ADR-0044 §6). ADR-0052 §5's snippet prints an element of a vector column, which
+chapter 8 §9.3 and is. Every row but #194's is repaired in the text without an ADR
+(ADR-0044 §6). #194 changes a decision ADR-0009 and ADR-0010 made, so it has one,
+and it opens no new hole. ADR-0052 §5's snippet prints an element of a vector column, which
 §12.6.3 does not admit; the snippet illustrates a view's death and decides no
 signature.
 
