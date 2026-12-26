@@ -49,6 +49,7 @@ ch1 2.5     case        root-declared.ludo root-without-dot.ludo
 ch1 3.1.1   case        number-runs-into-name.ludo
 ch1 3.2     case        literal-without-context.ludo
 ch1 3.2.1   case        below-least-value.ludo
+ch1 3.2.2   case        cast-literal-out-of-range.ludo cast-negative-literal-to-unsigned.ludo cast-float-literal-to-integer.ludo cast-literal-to-bool.ludo
 ch1 3.3     none        the evaluation of a well-formed literal; a rule for implementations, not programs
 ch1 3.4     case        character-literal.ludo string-spans-line.ludo unknown-escape.ludo
 ch1 3.5     case        string-from-bytes.ludo
@@ -116,6 +117,7 @@ ch2 2.2     case        bool-from-integer.ludo
 ch2 2.4     case        isize.ludo
 ch2 2.5     none        float evaluation; a rule for implementations, not programs
 ch2 2.8     case        implicit-widening.ludo mixed-operands.ludo
+ch2 2.9.1   case        cast-literal-out-of-range.ludo
 ch2 2.9.6   case        cast-integer-to-char.ludo
 ch2 2.9.7   case        cast-from-bool.ludo
 ch2 2.9.8   case        const-lossy-cast.ludo
@@ -140,6 +142,7 @@ ch2 5.4     case        undeclared-satisfaction.ludo
 ch2 5.5     case        generic-body-comparison.ludo generic-body-field.ludo generic-body-operator.ludo
 ch2 5.5.1   case        ambiguous-member.ludo
 ch2 5.8     case        generic-as-value.ludo
+ch2 5.9     case        literals-fix-no-parameter.ludo arguments-disagree-on-parameter.ludo
 ch2 6.2     case        undeclared-satisfaction.ludo
 ch2 6.4     case        interface-as-type.ludo
 ch2 6.7.3   case        impl-lists-members.ludo impl-undischarged.ludo impl-wrong-signature.ludo impl-mark-differs.ludo
@@ -178,7 +181,7 @@ ch2 10.13   case        or-on-fallible.ludo rescue-on-optional.ludo
 ch2 10.18   case        errdefer.ludo
 ch2 11.1    case        parameter-without-type.ludo
 ch2 11.2    case        return-type-omitted.ludo
-ch2 11.5    case        literal-without-context.ludo none-without-context.ludo uninferred-parameter.ludo
+ch2 11.5    case        literal-without-context.ludo none-without-context.ludo uninferred-parameter.ludo literals-fix-no-parameter.ludo
 ch2 12.2    case        write-unmarked-parameter.ludo
 ch2 12.2.1  case        parameter-rebound.ludo write-without-mark.ludo
 ch2 12.3    case        mutable-element-type.ludo
@@ -210,13 +213,14 @@ ch3 5.3     case        literal-without-type.ludo
 ch3 5.5     case        list-from-bare-literal.ludo
 ch3 5.10.1  case        array-literal-too-short.ludo fill-arm-not-last.ludo
 ch3 5.10.3  case        discard-as-index.ludo
-ch3 5.10.4  case        fill-arm-on-struct.ludo
+ch3 5.10.4  case        fill-arm-on-struct.ludo view-literal-with-fill.ludo
 ch3 5.10.5  none        a rule for implementations, not programs
-ch3 6.3     case        view-in-container.ludo view-in-field.ludo view-kept-past-the-call.ludo
+ch3 6.3     case        view-in-container.ludo view-in-field.ludo view-kept-past-the-call.ludo view-inside-lent-literal.ludo
 ch3 6.3     case        view-in-persist.ludo
 ch3 6.3.1   case        view-in-payload.ludo
 ch3 6.3.2   case        text-desc-in-field.ludo text-of-local-into-caller.ludo
 ch3 6.3.3   case        view-stored-by-generic.ludo
+ch3 6.3.4   case        literal-bound-as-view.ludo view-literal-with-fill.ludo view-inside-lent-literal.ludo
 ch3 6.5     case        view-of-local-returned.ludo view-without-receiver.ludo
 ch3 6.5.1   case        receiver-moved-under-view.ludo
 ch3 6.12    case        mark-on-slice.ludo

@@ -16,7 +16,7 @@ happened in each case.
 
 ---
 
-**Absorbed here:** ADR-0017, ADR-0043, ADR-0059, ADR-0062, ADR-0064.
+**Absorbed here:** ADR-0017, ADR-0043, ADR-0059, ADR-0062, ADR-0064, ADR-0068.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -446,5 +446,27 @@ This one is a decision, so it has an ADR.
 | §2 The three rejected rules | Rationale. **Explicitly dropped** |
 | §3 The cost | Rationale. **Explicitly dropped** |
 | §4 No #24 delta | Nothing to transcribe; ch1 §13 does not move |
+
+The repair opens no new hole.
+
+**A literal in a cast had no type** ([#216](https://github.com/ludo-lang/ludo/issues/216)). §2.9.1's
+examples cast bare literals, and ch1 §3.2 gave those no type. ADR-0067 decided it, and chapter 1
+§3.2.2 absorbs it. Here only the examples of §2.9.1 change: they name a typed source, because
+`300 as u8` is now a compile error. The conversion itself is as #98 left it.
+
+The repair opens no new hole.
+
+**Nothing said how an argument fixes a type parameter**
+([#220](https://github.com/ludo-lang/ludo/issues/220)). §5.4 speaks of a call's type arguments and
+§11.5 of one that cannot be determined, and no clause said how a call determines one, or what a
+literal beside a typed argument is. This one is a decision, so it has an ADR.
+
+| ADR-0068 clause | Landed |
+|---|---|
+| §1 Typed arguments first, in any order; an array literal's typed items; nothing typed is an error | §5.9 |
+| §2 A bare `{...}` for `T` itself, and the call's result | §5.9 |
+| §3 The two rejected rules | Rationale. **Explicitly dropped** |
+| §4 The cost | Rationale. **Explicitly dropped** |
+| §5 No #24 delta | Nothing to transcribe; ch1 §13 does not move |
 
 The repair opens no new hole.

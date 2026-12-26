@@ -1,0 +1,12 @@
+-- rejects: ch3 §6.3.4, ch3 §6.3
+-- The array would keep a view of `xs`, which `xs!` beside it hands on whole.
+-- expect: bootstrap:check-stored-view 11:9-11:22 f
+
+fn first(rows: [][]i32, xs: !List[i32]) -> i32
+  xs![0] = 9
+  rows[0][0]
+end
+
+fn f(xs: !List[i32]) -> i32
+  first({ xs[0..<1] }, xs!)
+end

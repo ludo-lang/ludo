@@ -1525,6 +1525,23 @@ static ludo_interp_status start(ludo_session **session, const test_file *program
                : LUDO_INTERP_UNCHECKED;
 }
 
+/* Runs a program's top level, which prints expected and fails no assert. */
+static void expect_printed(const test_file *program, size_t count, const char *expected) {
+    recorder out;
+    ludo_stub_state state;
+    ludo_host host;
+    ludo_host_constants constants;
+    ludo_session *session = NULL;
+    const ludo_checked_program *checked = NULL;
+    ludo_interp *in = NULL;
+    recording_host(&out, &state, &host, &ludo_stub_answers_quiet);
+    ludo_stub_constants(&constants);
+    LUDO_CHECK(start(&session, program, count, &host, &constants, &checked, &in) == LUDO_INTERP_OK);
+    LUDO_CHECK(out.length == strlen(expected) && memcmp(out.text, expected, out.length) == 0);
+    ludo_interp_destroy(in);
+    ludo_session_destroy(session);
+}
+
 /* ch4 12.2.1 (#197): what an array or struct constant holds, read each way there
    is, from its own module and from another, and unchanged by writes to copies. */
 static void check_built_constants(void) {
@@ -1565,20 +1582,40 @@ static void check_built_constants(void) {
          "pub fn second() -> i32\n  ROW[1]\nend\n",
          0},
     };
-    static const char expected[] = "two\n";
-    recorder out;
-    ludo_stub_state state;
-    ludo_host host;
-    ludo_host_constants constants;
-    ludo_session *session = NULL;
-    const ludo_checked_program *checked = NULL;
-    ludo_interp *in = NULL;
-    recording_host(&out, &state, &host, &ludo_stub_answers_quiet);
-    ludo_stub_constants(&constants);
-    LUDO_CHECK(start(&session, program, 2, &host, &constants, &checked, &in) == LUDO_INTERP_OK);
-    LUDO_CHECK(out.length == sizeof expected - 1 && memcmp(out.text, expected, out.length) == 0);
-    ludo_interp_destroy(in);
-    ludo_session_destroy(session);
+    expect_printed(program, 2, "two\n");
+}
+
+/* ch1 3.2.2: a literal under a cast is of the target's type, and of its base's
+   under a distinct one. ch3 6.3.4: a literal lent as a view is read in place. */
+static void check_typed_literals(void) {
+    static const test_file program = {
+        "main.ludo",
+        "const HALF: $.Radians = 0.5 as $.Radians\n"
+        "type Id = distinct u32\n"
+        "fn sum(xs: []f32) -> f32\n  s: f32 = 0.0\n  for x in xs do\n    s += x\n  end\n  s\nend\n"
+        "fn tail(xs: []f32) -> []f32\n  xs[1..<xs.len]\nend\n"
+        "fn count(xs: ?[]f32) -> usize\n  if x := xs then\n    return x.len\n  end\n  99\nend\n"
+        "fn or_one(xs: ?[]f32) -> f32\n  sum(xs or { 1.0 })\nend\n"
+        "fn corner(xs: [][2]i32) -> i32\n  xs[1][0]\nend\n"
+        "$.assert(HALF as f32 == 0.5 and (-0.5 as $.Radians) as f32 == -0.5, \"radians\")\n"
+        "$.assert((7 as Id) as u32 == 7 and (65 as u8) as i32 == 65, \"integers\")\n"
+        "$.assert(-128 as i8 == -128 and (3 as f64) / 2.0 == 1.5, \"signed and float\")\n"
+        "$.assert(sum({ 6.0, 3.0 }) == 9.0 and sum({}) == 0.0, \"lent\")\n"
+        "$.assert(sum(tail({ 6.0, 3.0, 1.0 })) == 4.0 and tail({ 6.0, 3.0 })[0] == 3.0, \"tail\")\n"
+        "$.assert(count({ 6.0, 3.0 }) == 2 and count(none) == 99, \"optional\")\n"
+        "$.assert(or_one(none) == 1.0 and or_one({ 2.0, 3.0 }) == 5.0, \"or\")\n"
+        "$.assert(corner({ { 1, 2 }, { 3, 4 } }) == 3, \"nested\")\n"
+        "fn pick[T](xs: []T, i: usize, or_else: T) -> T\n  return xs[i] if i < xs.len\n"
+        "  or_else\nend\n"
+        "fn first[T](xs: [2]T) -> T\n  xs[0]\nend\n"
+        "fn typed(x: f32, n: u8)\n"
+        "  $.assert(pick({ 1.0, 2.0 }, 1, x) == 2.0 and pick({ x, 2.0 }, 9, 3.0) == 3.0, \"f32\")\n"
+        "  $.assert(first({ 200, n }) == 200 and pick({ 1 as i64, 2 }, 1, 0) == 2, \"integers\")\n"
+        "end\n"
+        "typed(0.5, 7)\n"
+        "$.print(\"done\")\n",
+        0};
+    expect_printed(&program, 1, "done\n");
 }
 
 /* ch5 2.2, 2.4, 4.4: top level runs once and in source order, each persist's
@@ -3440,6 +3477,7 @@ LUDO_TEST_MAIN({
     check_qualified_names();
     check_behaviours();
     check_built_constants();
+    check_typed_literals();
     check_top_level_run();
     check_top_level_fault();
     check_fault_reports();

@@ -316,6 +316,17 @@ type. `id[T](x: T) -> T` takes a view; `boxed[T](x: T) -> [2]T` does not. The
 rule reads the signature and never the body (§6.6). (Authored by repair, spec review —
 [#129](https://github.com/ludo-lang/ludo/issues/129).)
 
+**6.3.4 A `{...}` literal where a `[]T` is expected builds a `[N]T`**, where `N` is
+the number of items it writes, and the view lends that array. No binding holds the
+array, so §7.4.3 says where this is legal: `count({ 6.0, 3.0 })` is, and so is
+reading in the same expression a view that the call returns. `w: []f32 = { 6.0, 3.0 }`
+is a compile error, and `w: [2]f32 = { 6.0, 3.0 }` is the repair. The literal has no
+fill arm (§5.10.4), because nothing says how many elements one would fill, and no
+place to mark, so a `![]T` parameter does not take it. **Its elements are stored
+places**, so where `T` is a view or holds one, the literal is §6.3's compile error:
+`{ xs[0..<1] }` for a `[][]i32` would keep a view where no mark could end it. (Authored by repair —
+[#216](https://github.com/ludo-lang/ludo/issues/216).)
+
 **6.4** **A local binding is a legal view position.** #15 Q10's *"parameter
 position only"* means not-stored and not-escaping; it is not a ban on binding a
 view to a local. (ADR-0047 §2.)

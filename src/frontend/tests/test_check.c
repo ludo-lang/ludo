@@ -613,6 +613,111 @@ static const band3_case band3_cases[] = {
                                        "  v := mk()[0..<1]\n"
                                        "  v.len\n"
                                        "end\n"},
+    /* a literal lent as a view */
+    {"", "fn n(xs: []i32) -> usize\n"
+         "  xs.len\n"
+         "end\n"
+         "fn t(xs: []i32) -> []i32\n"
+         "  xs[1..<xs.len]\n"
+         "end\n"
+         "fn f(o: ?[]i32) -> usize\n"
+         "  n({ 1, 2 }) + n({}) + t({ 1, 2 }).len + n(o or { 1 })\n"
+         "end\n"},
+    /* a view of a literal bound through a call */
+    {"bootstrap:check-temporary-view", "fn t(xs: []i32) -> []i32\n"
+                                       "  xs[1..<xs.len]\n"
+                                       "end\n"
+                                       "fn f() -> usize\n"
+                                       "  v := t({ 1, 2 })\n"
+                                       "  v.len\n"
+                                       "end\n"},
+    /* a literal returned as a view */
+    {"bootstrap:check-view-return", "fn f(xs: []i32) -> []i32\n"
+                                    "  return { 1, 2 }\n"
+                                    "end\n"},
+    /* a literal has no place to mark */
+    {"bootstrap:check-unmarked-mutation", "fn put(xs: ![]i32)\n"
+                                          "  xs![0] = 1\n"
+                                          "end\n"
+                                          "fn f()\n"
+                                          "  put({ 1, 2 })\n"
+                                          "end\n"},
+    /* typed arguments fix T for the literals, in any order */
+    {"", "fn big[T](a: T, b: T) -> T\n"
+         "  a\n"
+         "end\n"
+         "fn has[T](xs: []T, x: T) -> bool\n"
+         "  true\n"
+         "end\n"
+         "fn f(x: f32, l: !List[f32]) -> bool\n"
+         "  _ = big(x, 1.0)\n"
+         "  _ = big(1.0 + 2.0, x)\n"
+         "  _ = has({ 1.0, 2.0 }, x)\n"
+         "  has({ 2.0, x }, 1.0) and has({ 1.0 as f32, 2.0 }, 3.0)\n"
+         "end\n"},
+    /* nested items, and a fill arm */
+    {"", "fn big[T](a: T, b: T) -> T\n"
+         "  a\n"
+         "end\n"
+         "fn has[T](xs: []T, x: T) -> bool\n"
+         "  true\n"
+         "end\n"
+         "fn rows[T](xs: [][2]T, x: ?T) -> usize\n"
+         "  xs.len\n"
+         "end\n"
+         "fn f(x: f32) -> usize\n"
+         "  rows({ { 1.0, 2.0 }, { 3.0, [_] = x } }, 1.0)\n"
+         "end\n"},
+    /* a literal that T cannot hold */
+    {"bootstrap:check-mismatch", "fn big[T](a: T, b: T) -> T\n"
+                                 "  a\n"
+                                 "end\n"
+                                 "fn has[T](xs: []T, x: T) -> bool\n"
+                                 "  true\n"
+                                 "end\n"
+                                 "fn f(n: i32) -> i32\n"
+                                 "  big(n, 1.5)\n"
+                                 "end\n"},
+    /* a struct literal for T itself */
+    {"bootstrap:check-untyped-literal", "fn big[T](a: T, b: T) -> T\n"
+                                        "  a\n"
+                                        "end\n"
+                                        "fn has[T](xs: []T, x: T) -> bool\n"
+                                        "  true\n"
+                                        "end\n"
+                                        "fn f(r: Rock) -> Rock\n"
+                                        "  big(r, { radius = 1.0 })\n"
+                                        "end\n"},
+    /* a container handed on inside an item */
+    {"bootstrap:check-dead-view", "fn big[T](a: T, b: T) -> T\n"
+                                  "  a\n"
+                                  "end\n"
+                                  "fn has[T](xs: []T, x: T) -> bool\n"
+                                  "  true\n"
+                                  "end\n"
+                                  "fn grow(l: !List[f32]) -> f32\n"
+                                  "  l![0] = 1.0\n"
+                                  "  l[0]\n"
+                                  "end\n"
+                                  "fn tail[T](xs: []T, ys: []T) -> usize\n"
+                                  "  xs.len\n"
+                                  "end\n"
+                                  "fn f(l: !List[f32]) -> usize\n"
+                                  "  tail(l[0..<1], { 1.0, grow(l!) })\n"
+                                  "end\n"},
+    /* a view inside a literal for a generic */
+    {"bootstrap:check-stored-view", "fn big[T](a: T, b: T) -> T\n"
+                                    "  a\n"
+                                    "end\n"
+                                    "fn has[T](xs: []T, x: T) -> bool\n"
+                                    "  true\n"
+                                    "end\n"
+                                    "fn n[T](xs: []T) -> usize\n"
+                                    "  xs.len\n"
+                                    "end\n"
+                                    "fn f(l: !List[f32]) -> usize\n"
+                                    "  n({ l[0..<1] })\n"
+                                    "end\n"},
     /* view of a temporary read at once */
     {"", "fn mk() -> [2]i32\n"
          "  { 1, 2 }\n"
@@ -943,6 +1048,34 @@ static const band3_case band3_cases[] = {
     {"bootstrap:check-cast", "fn f(r: Rock) -> i32\n"
                              "  r as i32\n"
                              "end\n"},
+    /* a literal takes the type it is cast to */
+    {"", "const A: f32 = 3 as f32\n"
+         "const B: u8 = 65 as u8\n"
+         "fn f() -> $.Radians\n"
+         "  _ = -128 as i8\n"
+         "  _ = (7) as Id\n"
+         "  return -0.5 as $.Radians\n"
+         "end\n"},
+    /* a negative literal cast to an unsigned type */
+    {"bootstrap:check-operator", "fn f() -> u8\n"
+                                 "  -1 as u8\n"
+                                 "end\n"},
+    /* a bit pattern past the target's greatest */
+    {"bootstrap:check-literal-range", "fn f() -> i32\n"
+                                      "  0xFFFFFFFF as i32\n"
+                                      "end\n"},
+    /* a literal cast to char */
+    {"bootstrap:check-cast", "fn f()\n"
+                             "  _ = 65 as char\n"
+                             "end\n"},
+    /* a literal cast to an optional */
+    {"bootstrap:check-cast", "fn f()\n"
+                             "  _ = 1 as ?i32\n"
+                             "end\n"},
+    /* an operation on literals is not a literal */
+    {"bootstrap:check-ambiguous-literal", "fn f() -> f32\n"
+                                          "  (1 + 2) as f32\n"
+                                          "end\n"},
     /* constant cast */
     {"", "const A: i32 = 255\n"
          "const B: u8 = A as u8\n"
