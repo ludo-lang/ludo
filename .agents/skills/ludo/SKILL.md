@@ -31,6 +31,8 @@ the rule it exercises. Most first errors come from these differences from Lua an
 
 - `end` closes every block. `if`, `for`, `while` and `match` are statements; a function's
   value is its tail expression or a `return`.
+- An enum with no payload on any variant compares with `==` and `!=`: `p == Phase.over`.
+  One with a payload is read only by `match`.
 - Mutation is marked twice: on the parameter (`r: !Rock`) and after the root at the write
   or call (`r!.radius = 1.0`, `g(r!)`).
 - Absence is `?T`, handled with `?.`, `or`, `match` or a bind: `if e := x then`,

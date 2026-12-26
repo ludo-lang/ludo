@@ -103,6 +103,8 @@ reported again, so fix these first.
 | Seen | Cause | Write |
 |---|---|---|
 | `bootstrap:check-operator` — this operator is not defined on these types | Mixed operand types, arithmetic on a `distinct` type, or any operator on a type parameter (ch2 §5.5). No conversion is implicit (ch2 §2.9, §3.1). | `a as i64 + b` |
+| `bootstrap:check-operator` — `==` and `!=` take an enum without a payload: read this one with `match` | `==` or `!=` on an enum where some variant carries a payload, whichever variant is compared (ch2 §16.2.1). `secondary` is that variant. | `match s do` / `point then` … `end` / `_ then` … `end` / `end` |
+| `bootstrap:check-operator` — an enum has no order: only `==` and `!=` compare one | `<`, `<=`, `>` or `>=` on an enum (ch2 §16.2.1). | `p == Phase.over`, or a `match` that gives each variant a number |
 | `bootstrap:check-operator` — bitwise operators take matching integers | Bitwise operands of different widths. | `a & b as u32` |
 | `bootstrap:check-operator` — this operator is not defined on this type | A unary operator on the wrong type, such as `-b` on a `bool`. | `not b` |
 | `bootstrap:check-mismatch` — the two sides have different types | A comparison between different types. | `a as f32 < b` |

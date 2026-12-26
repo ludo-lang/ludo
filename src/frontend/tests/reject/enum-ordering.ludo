@@ -1,0 +1,12 @@
+-- rejects: ch2 §16.2.1
+-- The order an enum declares its variants in carries no meaning.
+-- expect: bootstrap:check-operator 11:3-11:17 Phase
+
+type Phase = enum
+  title
+  over
+end
+
+fn f(p: Phase) -> bool
+  p < Phase.over
+end
