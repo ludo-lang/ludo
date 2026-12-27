@@ -8,8 +8,10 @@
 
 #include <stdlib.h>
 #include <string.h>
-#include <sys/resource.h>
 #include <sys/stat.h>
+#ifdef __linux__
+#include <sys/resource.h>
+#endif
 
 typedef struct made_up {
     ludo_stub_state state;
@@ -901,6 +903,7 @@ static void check_endless_recursion(const char *source) {
 /* However little stack the system gives. What the stack once grew to stays, so this comes before
    anything that goes deeper. */
 static void check_endless_recursion_on_a_small_stack(void) {
+#ifdef __linux__ /* where compiled code runs */
     struct rlimit whole;
     LUDO_CHECK(getrlimit(RLIMIT_STACK, &whole) == 0);
     static const rlim_t sizes[] = {512 * 1024, 4 * 1024 * 1024};
@@ -911,6 +914,7 @@ static void check_endless_recursion_on_a_small_stack(void) {
         check_endless_recursion("fn on(n: u64) -> u64\n  on(n) + 1\nend\n" FRAME("  _ = on(0)\n"));
         LUDO_CHECK(setrlimit(RLIMIT_STACK, &whole) == 0);
     }
+#endif
 }
 
 /* As deep a tree as the parser gives: whatever walks it has the stack for it. */
