@@ -348,11 +348,13 @@ bool run_turn(runner *r) {
 
 ludo_platform *run_platform(const runner *r) { return r != NULL ? r->platform : NULL; }
 
+int run_status(const runner *r) { return r != NULL ? r->status : HOST_FAILED; }
+
 int run_close(runner *r) {
+    const int status = run_status(r);
     if (r == NULL) {
-        return HOST_FAILED;
+        return status;
     }
-    const int status = r->status;
     if (r->platform != NULL) {
         ludo_platform_flush(r->platform); /* a fault keeps what was saved before it (ch6 8.16) */
         report_storage(r);

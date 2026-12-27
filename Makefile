@@ -268,6 +268,8 @@ WEB_SRC = src/driver/web.c src/driver/load.c src/driver/report.c $(RUNNER_SRC)
 WEB_CFLAGS = $(STD) $(WARNINGS) $(WEB_OPT) $(INCLUDES) -Isrc/platform/include -isystem $(WEB_SDL3_PREFIX)/include
 # The stack is the 8 MiB of `wasm-check`, for the same reason.
 WEB_LDFLAGS = -sENVIRONMENT=web -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=$(WASM_STACK) --pre-js src/web/files.js
+# The page calls main, on the player's click, and reads the source that a fault is in.
+WEB_LDFLAGS += -sINVOKE_RUN=0 -sEXPORTED_RUNTIME_METHODS=callMain,FS
 WEB_ENGINE = $(BUILD)/web-engine
 
 .PHONY: play-web web-check

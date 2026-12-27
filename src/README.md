@@ -664,10 +664,15 @@ reasons and the costs.
   `driver/web.c` is `main.c`'s place in it, and calls `run_turn` each time the screen is drawn.
 - **`web/index.html` is the page**, the same for every game. `web/files.js` is linked into the engine
   and fetches the game's files before the program starts.
+- **The program starts on the player's click**, once everything is loaded. The browser then lets it
+  play sound, and it has the keyboard, also in a frame of another page.
 - **`tools/package-web.py` writes the folder** from the engine, an entry file and a list of files.
   `make play-web` gives it everything in the entry file's folder.
-- **What stops a program is in the console**: `$.print` is there too, and the page shows nothing of
-  either. After a fault the last picture stays.
+- **What stops a program is shown over the last picture**, with its file, line and column, and thrown
+  as an exception. The console also has the ch7 message, and `$.print`. A game that does not load
+  says so too.
+- **A hidden tab stops the game**, because the browser draws no frame of it. The sound runs out into
+  silence, and the game goes on from there when the player returns.
 - **The browser keeps F1 to F12 and every key held with Ctrl, Alt or Cmd.** The program sees them
   too. All other keys are the game's, so the arrows and space do not scroll.
 - **Saves last until the page is reloaded.**
