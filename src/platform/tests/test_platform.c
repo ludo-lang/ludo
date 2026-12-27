@@ -679,6 +679,77 @@ static void an_image_that_cannot_be_read_says_why(void) {
     close_host(&f);
 }
 
+static bool save_square(const char *path, int size, ludo_color color) {
+    SDL_Surface *s = SDL_CreateSurface(size, size, SDL_PIXELFORMAT_RGBA32);
+    const bool saved =
+        s != NULL &&
+        SDL_FillSurfaceRect(s, NULL, SDL_MapSurfaceRGBA(s, color.r, color.g, color.b, 255)) &&
+        SDL_SavePNG(s, path);
+    SDL_DestroySurface(s);
+    return saved;
+}
+
+/* A frame with the image twice: its own colours, and its shape in white. */
+static bool draws_as(fixture *f, ludo_image_id image, ludo_color color) {
+    begin(f);
+    sprite(f, sprite_of(image, 200, 200, 80, 80));
+    ludo_sprite_desc shape = sprite_of(image, 600, 200, 80, 80);
+    shape.paint = solid(WHITE);
+    sprite(f, shape);
+    read_frame(f);
+    const bool as = shows(f, 165, 165, color) && shows(f, 235, 235, color) &&
+                    shows(f, 200, 200, color) && shows(f, 155, 200, BLACK) &&
+                    shows(f, 635, 235, WHITE);
+    present(f);
+    return as;
+}
+
+/* ch5 8.6, 8.7: the picture behind a handle, of another size too, or the one before. */
+static void an_image_is_read_again_behind_its_handle(void) {
+    fixture f;
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    char path[512];
+    (void)snprintf(path, sizeof path, "%s/square.png", files);
+    LUDO_CHECK(save_square(path, 2, RED));
+    const ludo_image_id id = ludo_platform_load_image(f.platform, path);
+    const ludo_image_id other = load_quarters(&f);
+    LUDO_CHECK(id != LUDO_HANDLE_NONE && draws_as(&f, id, RED));
+    LUDO_CHECK(save_square(path, 300, GREEN));
+    LUDO_CHECK(ludo_platform_reload_image(f.platform, id, path) && draws_as(&f, id, GREEN));
+
+    /* Half of the file, then none of it, then something else. */
+    size_t size = 0;
+    void *whole = SDL_LoadFile(path, &size);
+    LUDO_CHECK(whole != NULL && size > 60);
+    const struct {
+        const void *bytes;
+        size_t size;
+    } broken[] = {{whole, size / 2}, {whole, size - 30}, {whole, 0}, {"text", 4}};
+    for (size_t i = 0; i < SDL_arraysize(broken); i++) {
+        LUDO_CHECK(SDL_SaveFile(path, broken[i].bytes, broken[i].size));
+        const bool read = ludo_platform_reload_image(f.platform, id, path);
+        LUDO_CHECK(!read && ludo_platform_error()[0] != '\0');
+        if (read) {
+            (void)fprintf(stderr, "broken file %zu was read\n", i);
+        }
+        LUDO_CHECK(draws_as(&f, id, GREEN));
+    }
+    SDL_free(whole);
+    LUDO_CHECK(SDL_RemovePath(path) && !ludo_platform_reload_image(f.platform, id, path));
+    LUDO_CHECK(draws_as(&f, id, GREEN));
+    LUDO_CHECK(save_square(path, 1, BLUE));
+    LUDO_CHECK(ludo_platform_reload_image(f.platform, id, path) && draws_as(&f, id, BLUE));
+
+    begin(&f); /* the other image is as it was */
+    sprite(&f, sprite_of(other, 100, 100, 40, 40));
+    read_frame(&f);
+    LUDO_CHECK(shows(&f, 81, 81, RED) && shows(&f, 118, 81, GREEN));
+    present(&f);
+    close_host(&f);
+}
+
 /* ---- Text ------------------------------------------------------------------------ */
 
 typedef struct sha256 {
@@ -2004,6 +2075,7 @@ int main(int argc, char **argv) {
     alpha_mixes_and_additive_adds();
     sprites_draw_both_ways();
     an_image_that_cannot_be_read_says_why();
+    an_image_is_read_again_behind_its_handle();
     the_font_is_ludo_8x8_version_1();
     text_is_drawn_where_it_is_measured();
     an_overlay_is_read_over_a_light_and_a_dark_game();

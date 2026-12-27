@@ -35,6 +35,9 @@ void watch_file(void *w, const char *path);
    looks it costs nothing: call it every turn. */
 bool watch_look(watch *w, uint64_t now);
 
+/* Whether this file was saved since the last time it was asked for: once watch_look was true. */
+bool watch_took(watch *w, const char *path);
+
 void watch_end(watch *w);
 
 #endif

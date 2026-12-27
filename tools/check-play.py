@@ -25,6 +25,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zlib
 
 ROOT = Path(__file__).resolve().parent.parent
 REFERENCE = ROOT / "docs/spec/reference/reference.ludo"
@@ -507,6 +508,61 @@ def a_save_changes_the_running_game(r):
           said.decode())
 
 
+def png(colour, size):
+    """A square of one colour, as the bytes of a PNG file."""
+    def chunk(name, data):
+        return (len(data).to_bytes(4, "big") + name + data
+                + zlib.crc32(name + data).to_bytes(4, "big"))
+    side = size.to_bytes(4, "big")
+    rows = (b"\0" + bytes(colour) * size) * size
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", side + side + b"\x08\x02\0\0\0")
+            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+def an_edited_image_shows_in_the_reference_program(r):
+    """#252: the rock's own file, of other sizes, and one that is cut short."""
+    if not GENERATOR:
+        return
+    green, blue, banner = (10, 250, 20), (20, 10, 250), (24, 24, 32)
+    shutil.copytree(REFERENCE.parent, r.directory / "edited")
+    path = r.program("edited/reference", REFERENCE.read_text(encoding="utf-8"))
+    rock = path.parent / "art/rock.png"
+
+    def wait_for(holds):
+        until = time.monotonic() + 20
+        while not holds() and time.monotonic() < until:
+            time.sleep(0.05)
+        return holds()
+
+    running = subprocess.Popen([r.ludo, "--compiled", str(path)], stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, env=r.environment)
+    try:
+        with Screen() as screen:
+            check(any(line.startswith(b"elapsed: 1.0") for line in running.stdout),
+                  "it does not play")
+            check(screen.count(green) == 0, "a rock is green before it was painted")
+            rock.write_bytes(png(green, 3))
+            check(wait_for(lambda: screen.count(green) > 100), "the green rock does not show")
+            rock.write_bytes(png(blue, 200)[:-40])
+            check(wait_for(lambda: screen.count(banner) > 1000), "a broken image shows no banner")
+            check(screen.count(green) > 100 and screen.count(blue) == 0,
+                  "a broken image does not keep the last good one")
+            beside = rock.with_suffix(".tmp")
+            beside.write_bytes(png(blue, 200))
+            beside.replace(rock)
+            check(wait_for(lambda: screen.count(blue) > 100), "the blue rock does not show")
+            check(screen.count(green) == 0 and screen.count(banner) == 0,
+                  "the green rock or the banner stays")
+        check(running.poll() is None, "the reference program ended")
+    finally:
+        running.kill()
+        printed, said = (it.decode() for it in running.communicate())
+    check("elapsed: 1.0 " not in printed, "an edited image started the program again", printed)
+    lines = said.splitlines()
+    check(len(lines) == 1 and json.loads(lines[0])["producer"] == "run"
+          and json.loads(lines[0])["entity"] == "rock", "what it said of the broken image", said)
+
+
 def a_fault_pauses_the_window(r):
     """#250: the report over the last picture, a fix that goes on from there, F5, and closing."""
     if not GENERATOR:
@@ -610,6 +666,7 @@ def main():
         the_rectangle_plays_compiled(r)
         a_fault_reports_the_same_compiled(r)
         a_save_changes_the_running_game(r)
+        an_edited_image_shows_in_the_reference_program(r)
         a_fault_pauses_the_window(r)
         if WINDOWS:
             windows_paths_are_one_file(r)

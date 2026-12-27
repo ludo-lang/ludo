@@ -2,6 +2,7 @@
    which is latch, one call of the frame entry, one image. */
 #include "run.h"
 
+#include "images.h"
 #include "ludo_platform.h"
 #include "report.h"
 #include "shown.h"
@@ -30,8 +31,8 @@ typedef struct version {
     ludo_host_constants constants;
 } version;
 
-/* What the host has opened for the program, by the name or the path it was asked for. It stays
-   open for the session, so a reload asks for it once only (ch5 8.8, ch6 8.12). */
+/* A slot that the host has opened for the program, by its name. It stays open for the session, so
+   a reload asks for it once only (ch6 8.12). */
 typedef struct opened {
     const char *name;
     uint32_t id;
@@ -50,19 +51,22 @@ struct runner {
     ludo_platform *platform;
     ludo_host host;
     ludo_host_constants constants; /* the host's, without what a version declares */
-    opened_list images;
+    image_files images;
     opened_list slots;
     bool storage_reported;
     const engine *engine;
     void *running; /* the engine's, or NULL */
     watch watch;
+    uint64_t saved; /* when the last save was that was acted on */
     run_reloads reloads;
-    bool reload_unseen; /* no frame since the last one was shown */
-    shown_text banner;  /* why the last save does not play (#244) */
-    bool begun;         /* the top level has come to its end, so every `persist` has a value */
-    bool paused;        /* on a fault (ch5 6.3.2): no frame is run until a save or F5 */
-    bool f5;            /* pressed in the last frame: the next turn starts the program again */
-    shown_text pause;   /* how that came, and the banner's text (#250) */
+    bool reload_unseen;  /* no frame since the last one was shown */
+    shown_text refusal;  /* why the last save does not play (#244) */
+    shown_text pictures; /* which images could not be read again (#252) */
+    shown_text banner;   /* the text of both */
+    bool begun;          /* the top level has come to its end, so every `persist` has a value */
+    bool paused;         /* on a fault (ch5 6.3.2): no frame is run until a save or F5 */
+    bool f5;             /* pressed in the last frame: the next turn starts the program again */
+    shown_text pause;    /* how that came, and the banner's text (#250) */
     levels down;
     pace pace;
     uint64_t frames; /* 0: no limit */
@@ -156,25 +160,24 @@ static bool remember(runner *r, opened_list *list, const char *name, uint32_t id
 }
 
 /* An image that does not load is still bound, to no id: the evaluator is what faults
-   on it, in ch5 2.4's order, and the binding says what to report. */
+   on it, in ch5 2.4's order, and the binding says what to report. One that the version that plays
+   has too is not read here, so it stays when its file has gone (ch5 8.7, 8.8). One that only an
+   earlier version had is, if its file was saved since. */
 static bool bind_image(runner *r, version *v, const char *name, ludo_node_id item,
                        ludo_image_binding *out) {
     const char *path = asset_path(&v->arena, v->checked, item);
-    if (path == NULL) {
+    image_file *file = path != NULL ? image_at(&r->images, path) : NULL;
+    if (file == NULL) {
         return false;
     }
     *out = (ludo_image_binding){.name = name, .decl = item, .path = path};
-    out->id = opened_before(&r->images, path);
-    if (out->id != LUDO_HANDLE_NONE) {
-        return true;
+    out->id = file->id;
+    if (file->id == LUDO_HANDLE_NONE || (file->behind && !file->in_use)) {
+        file->wanted = !image_read(&r->images, file, r->platform);
+        out->id = file->wanted ? LUDO_HANDLE_NONE : file->id;
     }
-    out->id = ludo_platform_load_image(r->platform, path);
-    if (out->id != LUDO_HANDLE_NONE) {
-        return remember(r, &r->images, path, out->id);
-    }
-    const char *why = ludo_platform_error();
-    out->problem = copied(&v->arena, why, strlen(why));
-    return out->problem != NULL;
+    out->problem = file->problem;
+    return true;
 }
 
 static bool bind_slot(runner *r, const char *name, ludo_node_id item, ludo_storage_binding *out) {
@@ -321,7 +324,23 @@ static bool pauses(const runner *r) {
 static void show_the_pause(runner *r) {
     ludo_diagnostic found;
     if (r->engine->report(r->running, &found)) {
-        show_pause(&r->pause, &r->banner, r->now->program.session, r->path, &found);
+        show_pause(&r->pause, &r->refusal, &r->pictures, r->now->program.session, r->path, &found);
+    }
+}
+
+/* Makes what is over the picture anew: call it when a save was refused or not, when another version
+   plays, and when an image was read. */
+static void show_all(runner *r) {
+    show_nothing(&r->pictures);
+    for (size_t i = 0; i < r->images.count; i++) {
+        const image_file *file = &r->images.items[i];
+        if (file->in_use && file->id != LUDO_HANDLE_NONE && file->problem != NULL) {
+            add_picture(&r->pictures, r->path, file->path, file->problem);
+        }
+    }
+    show_banner(&r->banner, &r->refusal, &r->pictures);
+    if (r->paused) {
+        show_the_pause(r);
     }
 }
 
@@ -336,6 +355,24 @@ static int settle(runner *r, ludo_interp_status status) {
     r->reload_unseen = false; /* it is the fault that is seen */
     show_the_pause(r);
     return RAN;
+}
+
+/* The binding of an image at this path, or NULL. */
+static const ludo_image_binding *bound_to(const version *v, const char *path) {
+    for (size_t i = 0; i < v->constants.image_count; i++) {
+        if (strcmp(v->constants.images[i].path, path) == 0) {
+            return &v->constants.images[i];
+        }
+    }
+    return NULL;
+}
+
+/* After r->now came to be another version, or was bound again. */
+static void use_images(runner *r) {
+    for (size_t i = 0; i < r->images.count; i++) {
+        image_file *file = &r->images.items[i];
+        file->in_use = bound_to(r->now, file->path) != NULL;
+    }
 }
 
 /* ---- A version ------------------------------------------------------------------------ */
@@ -384,6 +421,7 @@ static int start_program(runner *r) {
     if (!bind_declared(r, r->now)) {
         return exhausted();
     }
+    use_images(r);
     /* `smooth` is refused as the window opens, before there is a frame to stop after. */
     const char *unsupported = ludo_platform_unsupported(r->platform);
     if (unsupported != NULL && r->now->frame != 0) {
@@ -446,6 +484,7 @@ runner *run_open(const char *path, uint64_t frames, run_files files, const engin
         return NULL;
     }
     *r = (runner){.arena = arena, .engine = on, .frames = frames};
+    r->images.watches = on->reload != NULL;
     r->path = copied(&r->arena, path, strlen(path));
     r->status = r->path != NULL ? open_program(r, files) : exhausted();
     r->over = r->status != RAN || r->now->frame == 0;
@@ -471,13 +510,13 @@ static const char *cannot_follow(const version *now, const version *next) {
 /* Reports why next cannot play, in the terminal and over the picture. */
 static bool refuse(runner *r, version *next, const ludo_diagnostic *why) {
     (void)print_one(next, why);
-    show_refusal(&r->banner, next->program.session, r->path, why);
+    show_refusal(&r->refusal, next->program.session, r->path, why);
     return false;
 }
 
 static bool refuse_exhausted(runner *r) {
     (void)exhausted();
-    show_text(&r->banner, r->path, NULL, NO_MEMORY);
+    show_text(&r->refusal, r->path, NULL, NO_MEMORY);
     return false;
 }
 
@@ -541,11 +580,11 @@ static void show_first(runner *r, const version *v) {
         first = &v->checked->diagnostics[0];
     }
     if (first != NULL) {
-        show_refusal(&r->banner, v->program.session, r->path, first);
+        show_refusal(&r->refusal, v->program.session, r->path, first);
     } else if (v != NULL && v->program.message != NULL) {
-        show_text(&r->banner, r->path, v->program.path, v->program.message);
+        show_text(&r->refusal, r->path, v->program.path, v->program.message);
     } else {
-        show_text(&r->banner, r->path, NULL, NO_MEMORY);
+        show_text(&r->refusal, r->path, NULL, NO_MEMORY);
     }
 }
 
@@ -559,6 +598,7 @@ static bool take_over(runner *r, version *next, int *result) {
             return false;
         }
         r->now = next;
+        use_images(r);
         r->paused = false; /* with the state that the fault left (ch5 6.2.3) */
         return true;
     }
@@ -574,6 +614,9 @@ static bool take_over(runner *r, version *next, int *result) {
 /* After a save, between two frames. One that cannot play leaves the old code playing, or paused,
    and says why once (ch5 5.6), and over the picture until one does. RAN when the run goes on. */
 static int reload(runner *r) {
+    for (size_t i = 0; i < r->images.count; i++) {
+        r->images.items[i].wanted = false; /* bind_image says what this version lacks */
+    }
     version *next = NULL;
     version *old = r->now;
     int result = RAN;
@@ -584,21 +627,20 @@ static int reload(runner *r) {
     if (reads && take_over(r, next, &result)) {
         next = old;
         r->reload_unseen = !r->paused;
-        show_nothing(&r->banner);
+        show_nothing(&r->refusal);
     }
     drop_version(next);
-    if (r->paused) {
-        show_the_pause(r);
-    }
+    show_all(r);
     return result;
 }
 
-/* F5: the program that plays, or is paused, from its beginning. A banner stays, because the last
-   save still does not play. */
+/* The program that plays, or is paused, from its beginning, for F5 or for an image that
+   it did not start without. A banner stays, because the last save still does not play. */
 static int restart(runner *r) {
     bool plays = false;
-    r->f5 = false;
-    return start_over(r, r->now, &plays);
+    const int result = start_over(r, r->now, &plays);
+    show_all(r);
+    return result;
 }
 
 /* The first frame of a reload is on the screen. */
@@ -609,7 +651,7 @@ static void time_reload(runner *r) {
     const uint64_t now = ludo_platform_now();
     r->reload_unseen = false;
     r->reloads.count++;
-    r->reloads.save_to_screen = now > r->watch.saved ? now - r->watch.saved : 0;
+    r->reloads.save_to_screen = now > r->saved ? now - r->saved : 0;
     if (isatty(STDERR_FILENO)) { /* no ch7 message, as the host's log is none */
         (void)fprintf(stderr, "ludo: reloaded, %.1f ms from save to screen\n",
                       (double)r->reloads.save_to_screen / 1e6);
@@ -617,6 +659,80 @@ static void time_reload(runner *r) {
 }
 
 run_reloads run_reloaded(const runner *r) { return r != NULL ? r->reloads : (run_reloads){0}; }
+
+/* ---- An image that was saved (ch5 8.6) --------------------------------------------------- */
+
+/* ch5 8.7: an error, and no fault. */
+static void report_image(runner *r, const image_file *file) {
+    static const char SAYS[] = "cannot load %s: %s; the last good picture stays";
+    const ludo_image_binding *image = bound_to(r->now, file->path);
+    const size_t size = sizeof SAYS + strlen(file->path) + strlen(file->problem);
+    ludo_arena arena = {0};
+    char *message = ludo_arena_alloc(&arena, size);
+    if (message == NULL) {
+        (void)exhausted();
+        return;
+    }
+    (void)snprintf(message, size, SAYS, file->path, file->problem);
+    (void)print_one(r->now,
+                    &(ludo_diagnostic){.code = "bootstrap:run-image",
+                                       .message = message,
+                                       .primary = r->now->checked->ast.nodes[image->decl].span,
+                                       .entity = image->name,
+                                       .producer = LUDO_PRODUCER_RUN});
+    ludo_arena_destroy(&arena);
+}
+
+/* What the images that were saved ask for. RAN when the run goes on. While it is paused the last
+   picture stays as it was drawn, and the new image is seen in the next frame that is. */
+static int follow_images(runner *r) {
+    bool any = false;
+    bool wanted = false;
+    bool lacked = false; /* by the version that plays: its top level faulted there (ch5 8.4) */
+    for (size_t i = 0; i < r->images.count; i++) {
+        image_file *file = &r->images.items[i];
+        if (!file->saved) {
+            continue;
+        }
+        file->saved = false;
+        file->behind = true;
+        wanted |= file->wanted;
+        if (file->in_use && file->id == LUDO_HANDLE_NONE) {
+            lacked = true;
+        } else if (file->in_use) {
+            any = true;
+            if (!image_read(&r->images, file, r->platform)) {
+                report_image(r, file);
+            }
+        }
+    }
+    if (any) {
+        show_all(r);
+    }
+    if (lacked) {
+        return restart(r);
+    }
+    /* A source that is being written is a save too, which comes to the image by itself. */
+    if (!wanted || r->watch.unsettled) {
+        return RAN;
+    }
+    r->saved = r->images.watch.saved;
+    return reload(r);
+}
+
+/* Looks for saves, and does what they ask for. The sources go first: that may read an image. */
+static int follow_saves(runner *r) {
+    const uint64_t now = ludo_platform_now();
+    images_look(&r->images, now);
+    if (watch_look(&r->watch, now)) {
+        r->saved = r->watch.saved;
+        const int result = reload(r);
+        if (result != RAN) {
+            return result;
+        }
+    }
+    return follow_images(r);
+}
 
 /* ---- The loop ---------------------------------------------------------------------- */
 
@@ -667,8 +783,8 @@ bool run_turn(runner *r) {
     if (r->frames != 0 && r->taken == r->frames) {
         return end(r, RAN);
     }
-    if (r->engine->reload != NULL && watch_look(&r->watch, ludo_platform_now())) {
-        const int result = reload(r);
+    if (r->engine->reload != NULL) {
+        const int result = follow_saves(r);
         if (result != RAN) {
             return end(r, result);
         }
@@ -677,6 +793,7 @@ bool run_turn(runner *r) {
         return true;
     }
     if (r->f5) {
+        r->f5 = false;
         const int result = restart(r);
         if (result != RAN) {
             return end(r, result);
@@ -720,6 +837,9 @@ int run_close(runner *r) {
     }
     drop_version(r->now);
     watch_end(&r->watch);
+    images_end(&r->images);
+    show_nothing(&r->refusal);
+    show_nothing(&r->pictures);
     show_nothing(&r->banner);
     show_nothing(&r->pause);
     /* The runner itself lives in this arena. Do not touch it after release. */

@@ -32,9 +32,15 @@ void show_text(shown_text *shown, const char *entry, const char *path, const cha
 void show_refusal(shown_text *shown, const ludo_session *session, const char *entry,
                   const ludo_diagnostic *why);
 
-/* That the program is paused, and the whole report of its fault. refusal is what is shown of
-   the last save, if that does not play. */
-void show_pause(shown_text *shown, const shown_text *refusal, const ludo_session *session,
-                const char *entry, const ludo_diagnostic *fault);
+/* The banner's text: refusal is what is shown of the last save, if that does not play, and
+   pictures what is shown of images. Either may be of nothing. */
+void show_banner(shown_text *shown, const shown_text *refusal, const shown_text *pictures);
+
+/* That the program is paused, what the banner has, and the whole report of the fault. */
+void show_pause(shown_text *shown, const shown_text *refusal, const shown_text *pictures,
+                const ludo_session *session, const char *entry, const ludo_diagnostic *fault);
+
+/* And this one adds to it: an image whose file cannot be read, so that it is drawn as it was. */
+void add_picture(shown_text *shown, const char *entry, const char *path, const char *problem);
 
 #endif

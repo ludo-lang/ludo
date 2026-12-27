@@ -34,6 +34,18 @@ static void host_fill_rect(void *context, ludo_target_id target, const ludo_rect
     host.rect = *desc;
 }
 
+static void host_fill_sprite(void *context, ludo_target_id target, const ludo_sprite_desc *desc) {
+    (void)context;
+    (void)target;
+    asked("fill_sprite", &desc->image, sizeof desc->image);
+    if (desc->image == LUDO_HANDLE_NONE || desc->image > (ludo_image_id)host.image_count) {
+        host.misused++;
+        return;
+    }
+    (void)strcpy(host.sprite, host.images[desc->image - 1]);
+    host.sprite_position = desc->position;
+}
+
 bool ludo_platform_open(const ludo_platform_config *config, ludo_platform **out) {
     host.misused += config->windowed ? 0 : 1;
     host.keeps_picture = config->keeps_picture;
@@ -62,12 +74,39 @@ void ludo_platform_wire(ludo_platform *p, ludo_host *vtable, ludo_host_constants
     ludo_stub_constants(constants);
     vtable->print = host_print;
     vtable->fill_rect = host_fill_rect;
+    vtable->fill_sprite = host_fill_sprite;
+}
+
+static bool read_image(ludo_platform *p, const char *path, char *out) {
+    char text[sizeof p->images[0]] = "";
+    FILE *file = fopen(path, "rb");
+    p->images_read++;
+    if (file == NULL) {
+        return false;
+    }
+    (void)fread(text, 1, sizeof text - 1, file);
+    (void)fclose(file);
+    if (strncmp(text, PICTURE, strlen(PICTURE)) != 0) {
+        return false;
+    }
+    (void)strcpy(out, text + strlen(PICTURE));
+    return true;
 }
 
 ludo_image_id ludo_platform_load_image(ludo_platform *p, const char *path) {
-    (void)p;
-    (void)path;
-    return LUDO_HANDLE_NONE;
+    if (p->image_count == (int)(sizeof p->images / sizeof p->images[0]) ||
+        !read_image(p, path, p->images[p->image_count])) {
+        return LUDO_HANDLE_NONE;
+    }
+    return (ludo_image_id)++p->image_count;
+}
+
+bool ludo_platform_reload_image(ludo_platform *p, ludo_image_id image, const char *path) {
+    if (image == LUDO_HANDLE_NONE || image > (ludo_image_id)p->image_count) {
+        p->misused++;
+        return false;
+    }
+    return read_image(p, path, p->images[image - 1]);
 }
 
 ludo_storage_id ludo_platform_open_slot(ludo_platform *p, const char *name) {

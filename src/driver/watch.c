@@ -9,6 +9,7 @@ enum { LOOK_NS = 100000000 };
 struct watched {
     const char *path;
     bool there;
+    bool saved; /* and watch_took was not asked since */
     ludo_file_stamp stamp;
 };
 
@@ -62,6 +63,7 @@ bool watch_look(watch *w, uint64_t now) {
         if (changed(&w->files[i])) {
             const uint64_t when = saved_when(w, &w->files[i], now);
             w->saved = any && w->saved > when ? w->saved : when;
+            w->files[i].saved = true;
             any = true;
         }
     }
@@ -69,6 +71,17 @@ bool watch_look(watch *w, uint64_t now) {
     w->unsettled = any;
     w->looked = now;
     return settled;
+}
+
+bool watch_took(watch *w, const char *path) {
+    bool took = false;
+    for (size_t i = 0; i < w->count; i++) {
+        if (w->files[i].saved && strcmp(w->files[i].path, path) == 0) {
+            w->files[i].saved = false;
+            took = true;
+        }
+    }
+    return took;
 }
 
 void watch_end(watch *w) { ludo_arena_destroy(&w->arena); }
