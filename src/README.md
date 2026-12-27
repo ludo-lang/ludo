@@ -647,6 +647,7 @@ make test       # one binary per library; the exit code is the verdict
 make check      # the same suite under UBSan -- the everyday signal
 make asan       # and under ASan + UBSan, with ASAN_CC (default cc): zig cc has no ASan
 make cross      # compile-only macOS and Windows checks (zig cc only)
+make wasm-check # the C test programs as 32-bit WebAssembly (zig cc, and Node 22)
 make format     # apply .clang-format
 make standard   # the ban list a grep can see
 make tokens     # regenerate the committed token dump after editing reference.ludo
@@ -662,7 +663,8 @@ make platform-check   # test the SDL3 host and that CLI in a window, under UBSan
 **`zig` 0.15.1 or newer** on a development host, and CI pins that exact version — `zig cc` is
 clang, and `-Werror` on a drifting warning set stops CI on code nobody touched. `CC` is
 overridable (`make CC=clang check`), which is what keeps `zig cc` the swappable build-time
-dependency ADR-0020 calls it; `make cross` is the one target that needs `zig` specifically.
+dependency ADR-0020 calls it; `make cross`, `make wasm-check` and `make play-windows`
+are the targets that need `zig` specifically.
 **`clang-format` is pinned separately** — `zig` exposes `zig cc` and `zig ar`, not
 `clang-format` — so the `Makefile` fetches the pinned release through `uvx`, which a host
 needs on its path. `make CLANG_FORMAT=clang-format format` uses a local one instead, at the

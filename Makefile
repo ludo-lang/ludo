@@ -69,7 +69,7 @@ FUZZ_INPUTS = $(wildcard $(FUZZ_CORPUS)/*) $(wildcard docs/spec/reference/*.ludo
               $(wildcard src/frontend/tests/reject/*.ludo) \
               $(wildcard src/frontend/tests/reject/*/*.ludo)
 
-.PHONY: all test check cross clean format format-check standard tokens tokens-check ast ast-check coverage error-table reject-corpus fuzz fuzz-lexer fuzz-parser
+.PHONY: all test run-tests check wasm-check cross clean format format-check standard tokens tokens-check ast ast-check coverage error-table reject-corpus fuzz fuzz-lexer fuzz-parser
 
 all: $(BUILD)/ludo
 
@@ -102,10 +102,14 @@ $(BUILD)/fuzz_replay: src/frontend/tests/fuzz_replay.c $(FUZZ_SRC) $(FRONTEND_SR
 
 # One binary per library; the exit code is the verdict. The corpus replay and
 # the token dump ride along, so `make check` runs both under the sanitizers.
-test: $(TESTS) $(BUILD)/fuzz_replay $(BUILD)/fuzz_parser_replay tokens-check ast-check error-table reject-corpus
-	@for t in $(TESTS); do echo "run $$t"; $$t || exit 1; done
+test: run-tests $(BUILD)/fuzz_replay $(BUILD)/fuzz_parser_replay tokens-check ast-check error-table reject-corpus
 	@echo "run $(BUILD)/fuzz_replay"; $(BUILD)/fuzz_replay $(FUZZ_INPUTS)
 	@echo "run $(BUILD)/fuzz_parser_replay"; $(BUILD)/fuzz_parser_replay $(PARSER_INPUTS)
+
+# What starts a test binary the host cannot start itself; `wasm-check` sets it.
+TEST_RUNNER =
+run-tests: $(TESTS)
+	@for t in $(TESTS); do echo "run $$t"; $(TEST_RUNNER) $$t || { echo "FAILED $$t" >&2; exit 1; }; done
 
 ast: $(BUILD)/ludo
 	$(BUILD)/ludo ast $(TOKEN_SRC) > $(AST_DUMP)
@@ -189,6 +193,17 @@ ASAN_CC ?= cc
 asan:
 	tools/check-asan.sh $(ASAN_CC)
 	$(MAKE) CC="$(ASAN_CC)" BUILD="$(BUILD)/asan" CFLAGS="$(CFLAGS) -w" check
+
+# The same test binaries, from the same list, as 32-bit WebAssembly under Node
+# (#225): the web build is this code. zig cc only, as `cross` is, for its WASI C
+# library. The checker and the evaluator recurse, so the stack is set here, to the
+# 8 MiB a Linux program gets, and not left to the linker.
+WASM_STACK = 8388608
+NODE ?= node
+wasm-check:
+	$(MAKE) CC="$(CC) --target=wasm32-wasi" BUILD="$(BUILD)/wasm" \
+	  EXTRA="-Wl,-z,stack-size=$(WASM_STACK) $(EXTRA)" \
+	  TEST_RUNNER="$(NODE) --no-warnings tools/run-wasm.mjs" run-tests
 
 # The SDL3 host (#150), apart from everything above so that `make check` needs
 # neither SDL3, cmake nor a network. tools/build-sdl3.sh is the pin; the first
