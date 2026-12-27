@@ -29,8 +29,16 @@ LDLIBS = -lm
 # everything built from these lists must build without them (#150).
 FRONTEND_SRC = src/frontend/frontend.c src/frontend/lexer.c src/frontend/arena.c \
                src/frontend/parser.c src/frontend/ast.c src/frontend/diagnostic.c \
-               src/frontend/check.c src/frontend/facades.c src/frontend/literal.c \
-               src/frontend/modules.c src/frontend/integer.c
+               src/frontend/facades.c src/frontend/literal.c src/frontend/modules.c \
+               src/frontend/integer.c $(CHECKER_SRC)
+# The checker, a file for each subject; checker.h says which.
+CHECKER_SRC = src/frontend/check.c src/frontend/check_decl.c src/frontend/check_const.c \
+              src/frontend/check_stmt.c src/frontend/check_match.c src/frontend/check_expr.c \
+              src/frontend/check_operators.c src/frontend/check_literals.c \
+              src/frontend/check_calls.c src/frontend/check_containers.c \
+              src/frontend/check_generics.c src/frontend/check_type_expr.c \
+              src/frontend/check_views.c src/frontend/check_moves.c src/frontend/check_types.c \
+              src/frontend/check_names.c src/frontend/check_report.c
 INTERP_SRC = src/interp/interp.c src/interp/stub_host.c src/interp/eval.c src/interp/text.c \
              src/interp/coverage.c src/interp/fault.c
 DRIVER_SRC = src/driver/main.c src/driver/load.c src/driver/report.c
@@ -40,7 +48,8 @@ HEADLESS_SRC = src/driver/run_headless.c
 RUNNER_SRC = src/driver/run.c src/driver/turn.c
 DRIVER_HEADERS = $(wildcard src/driver/*.h)
 
-FRONTEND_HEADERS = $(wildcard src/frontend/include/*.h) src/frontend/session.h src/frontend/facades.h
+FRONTEND_HEADERS = $(wildcard src/frontend/include/*.h) src/frontend/session.h src/frontend/facades.h \
+                   src/frontend/checker.h
 HEADERS = $(FRONTEND_HEADERS) $(wildcard src/interp/include/*.h) src/interp/text.h src/interp/fault.h src/test.h src/test_program.h
 
 LIB_SRC = $(FRONTEND_SRC) $(INTERP_SRC)

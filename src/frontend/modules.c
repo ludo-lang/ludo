@@ -285,6 +285,17 @@ const ludo_token *ludo_program_token(const ludo_checked_program *program, ludo_n
                                                                : NULL;
 }
 
+const char *ludo_node_text(const ludo_parsed_file *file, ludo_node_id id, size_t *length) {
+    const ludo_ast_node *node = ludo_ast_get(&file->ast, id);
+    if (node == NULL || node->token >= file->token_count) {
+        *length = 0;
+        return "";
+    }
+    const ludo_token *token = &file->tokens[node->token];
+    *length = token->length;
+    return file->source + token->offset;
+}
+
 const char *ludo_program_text(const ludo_checked_program *program, ludo_node_id id,
                               size_t *length) {
     const ludo_module *module = ludo_program_module(program, id);

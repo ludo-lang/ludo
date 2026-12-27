@@ -292,7 +292,8 @@ begun by [#143](https://github.com/ludo-lang/ludo/issues/143), band 1:
 `reference.ludo` from `MAX_ROCKS` to `count_where`, chapter 1's surface.
 
 **Declaration collection is whole-file; checking is band-local.**
-`frontend/check.c` collects every top-level name before it checks any body,
+The checker is `frontend/check.c` and a `check_*.c` for each subject; `checker.h` says
+which, and what they share. It collects every top-level name before it checks any body,
 then resolves types, then signatures and constants, then bodies — so a body may
 name a declaration written below it (ch4 §7.3's flat mapping), and band 2 does
 not rewrite the name table. A construct no band has checked yet is
@@ -521,7 +522,8 @@ ship, shoots a rock, hears its tone stop and is hit. The other steers round the 
 **The review of the six bands** ([#129](https://github.com/ludo-lang/ludo/issues/129))
 closed what probing found the checker accepting:
 
-- **What a value wraps, it moves** (ch3 §3.1.2): `consume` in `check.c` looks through
+- **What a value wraps, it moves** (ch3 §3.1.2): `ludo_check_consume` in
+  `check_views.c` looks through
   `some(…)`, `or`, `rescue` and groups, and the values of a `return` move in order.
 - **A call is judged whole** (ch3 §7.3.1). Moves, loans and kills are events in the list
   that already replayed a loop, so a view is checked against what the later arguments do,
