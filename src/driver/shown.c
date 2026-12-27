@@ -145,8 +145,7 @@ static void add_calls(shown_text *to, const ludo_session *session, const char *e
             (void)snprintf(again, sizeof again, " (%zu times)", times);
         }
         const char *line = joined(&to->arena, fault->calls[i].callee, ", called at ");
-        line = joined(&to->arena, line,
-                      place_of(&to->arena, session, entry, fault->calls[i].span));
+        line = joined(&to->arena, line, place_of(&to->arena, session, entry, fault->calls[i].span));
         add(to, joined(&to->arena, line, again), LUDO_OVERLAY_WRAP, PLAIN);
     }
 }
