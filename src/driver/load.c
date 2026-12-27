@@ -215,8 +215,13 @@ static load_status add_source(loader *l, const char *path, const char *shown, si
     }
     const char *directory = parent_of(&l->program->arena, path);
     const ludo_parsed_file *parsed = NULL;
-    if (add_folder(l, directory, parent_of(&l->program->arena, shown)) == NULL ||
-        ludo_parse_file(l->program->session, shown, text, length, &parsed) != LUDO_FRONTEND_OK) {
+    const ludo_frontend_status status =
+        ludo_parse_file(l->program->session, shown, text, length, &parsed);
+    if (status == LUDO_FRONTEND_RESOURCE_LIMIT) {
+        return failed(l, "blocks or brackets are nested more than 256 deep in", shown);
+    }
+    if (status != LUDO_FRONTEND_OK ||
+        add_folder(l, directory, parent_of(&l->program->arena, shown)) == NULL) {
         return exhausted(l);
     }
     source *grown = grow(l, l->sources, l->source_count, &l->source_capacity, sizeof *l->sources);

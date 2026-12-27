@@ -8,12 +8,15 @@ typedef struct parser {
     ludo_ast_node *nodes;
     size_t node_count;
     size_t node_capacity;
+    uint32_t *heights; /* of each node: how deep the tree is from there down */
+    size_t height_capacity;
     ludo_diagnostic *diagnostics;
     size_t diagnostic_count;
     size_t diagnostic_capacity;
     size_t pos;
     size_t end;
     size_t depth;
+    bool too_deep; /* and it was reported */
     bool exhausted;
     ludo_frontend_status failure;
 } parser;
@@ -77,25 +80,15 @@ static ludo_node_id node(parser *p, ludo_ast_kind kind, size_t token) {
         return 0;
     }
     p->nodes = data;
+    void *heights = p->heights;
+    if (!grow(p, &heights, &p->height_capacity, p->node_count, sizeof *p->heights)) {
+        return 0;
+    }
+    p->heights = heights;
     ludo_node_id id = p->node_count++;
+    p->heights[id] = 1;
     p->nodes[id] = (ludo_ast_node){.kind = kind, .span = span_at(p, token), .token = token};
     return id;
-}
-
-static void add(parser *p, ludo_node_id parent, ludo_node_id child) {
-    if (parent == 0 || child == 0) {
-        return;
-    }
-    ludo_node_id last = p->nodes[parent].last_child;
-    if (last == 0) {
-        p->nodes[parent].first_child = child;
-    } else {
-        p->nodes[last].next_sibling = child;
-    }
-    while (p->nodes[child].next_sibling != 0) {
-        child = p->nodes[child].next_sibling;
-    }
-    p->nodes[parent].last_child = child;
 }
 
 static ludo_node_id finish(parser *p, ludo_node_id id, size_t start) {
@@ -107,14 +100,60 @@ static ludo_node_id finish(parser *p, ludo_node_id id, size_t start) {
     return id;
 }
 
-static void diagnostic(parser *p, size_t pos, const char *code, const char *message) {
+static void diagnostic_at(parser *p, ludo_span at, const char *code, const char *message) {
     void *data = p->diagnostics;
     if (!grow(p, &data, &p->diagnostic_capacity, p->diagnostic_count, sizeof *p->diagnostics)) {
         return;
     }
     p->diagnostics = data;
     p->diagnostics[p->diagnostic_count++] =
-        (ludo_diagnostic){.code = code, .message = message, .primary = span_at(p, pos)};
+        (ludo_diagnostic){.code = code, .message = message, .primary = at};
+}
+
+static void diagnostic(parser *p, size_t pos, const char *code, const char *message) {
+    diagnostic_at(p, span_at(p, pos), code, message);
+}
+
+/* What walks the tree goes as deep as the tree is, on the stack. MAX_PARSE_DEPTH bounds what the
+   parser itself nests, and this what it makes in a loop: `a + a + a` is a tree as deep as it is
+   long. No program that a person wrote comes near it. */
+enum { MAX_HEIGHT = 1000 };
+
+/* The node is an error from here on, so the tree is no deeper. One report is enough: what follows
+   is mostly the rest of the same chain. */
+static void cut(parser *p, ludo_node_id id) {
+    if (!p->too_deep) {
+        diagnostic_at(p, p->nodes[id].span, "bootstrap:parse-too-deep",
+                      "this expression is more than 1000 deep: give a part of it a name");
+    }
+    p->too_deep = true;
+    p->nodes[id].kind = LUDO_AST_ERROR;
+    p->nodes[id].first_child = 0;
+    p->nodes[id].last_child = 0;
+    p->heights[id] = 1;
+}
+
+/* A child is whole when it is added, so its height is known. */
+static void add(parser *p, ludo_node_id parent, ludo_node_id child) {
+    if (parent == 0 || child == 0) {
+        return;
+    }
+    if (p->heights[child] == MAX_HEIGHT) {
+        cut(p, child);
+    }
+    if (p->heights[parent] <= p->heights[child]) {
+        p->heights[parent] = p->heights[child] + 1;
+    }
+    ludo_node_id last = p->nodes[parent].last_child;
+    if (last == 0) {
+        p->nodes[parent].first_child = child;
+    } else {
+        p->nodes[last].next_sibling = child;
+    }
+    while (p->nodes[child].next_sibling != 0) {
+        child = p->nodes[child].next_sibling;
+    }
+    p->nodes[parent].last_child = child;
 }
 
 static ludo_node_id error(parser *p, const char *message) {

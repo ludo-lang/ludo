@@ -50,6 +50,8 @@ def emitted():
     for m in re.finditer(r'refuse\([^"]*"(bootstrap:[^"]+)",\s*((?:"[^"]*"\s*)+)', modules):
         pairs.add((m.group(1), "".join(re.findall(r'"([^"]*)"', m.group(2)))))
     parser = (FRONTEND / "parser.c").read_text()
+    for m in re.finditer(r'diagnostic_at\([^"]*"(bootstrap:[^"]+)",\s*((?:"[^"]*"\s*)+)', parser):
+        pairs.add((m.group(1), "".join(re.findall(r'"([^"]*)"', m.group(2)))))
     for m in re.finditer(r'error\(p, "([^"]+)"\)', parser):
         pairs.add(("bootstrap:parse-syntax", m.group(1)))
     if "ludo_token_kind_name(kind)" in parser:

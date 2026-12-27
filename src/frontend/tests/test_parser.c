@@ -292,6 +292,37 @@ static void test_sessions_and_limits(void) {
     ludo_arena_destroy(&arena);
 }
 
+/* `1 + 1 + ...`: each operator holds everything before it, so the tree is as deep as the
+   chain is long, and whatever walks it goes as deep. */
+static void test_long_chains(void) {
+    static char text[200000];
+    static const struct {
+        size_t terms;
+        size_t diagnostics;
+    } chains[] = {{900, 0}, {1100, 1}, {60000, 1}};
+    for (size_t i = 0; i < sizeof chains / sizeof chains[0]; i++) {
+        ludo_session *session = NULL;
+        const ludo_parsed_file *file = NULL;
+        const ludo_checked_program *checked = NULL;
+        size_t length = strlen(strcpy(text, "const n: i32 = 1"));
+        for (size_t term = 1; term < chains[i].terms; term++) {
+            memcpy(text + length, "+1", 2);
+            length += 2;
+        }
+        LUDO_CHECK(ludo_session_create(&session) == LUDO_FRONTEND_OK);
+        LUDO_CHECK(ludo_parse_file(session, "chain", text, length, &file) == LUDO_FRONTEND_OK);
+        LUDO_CHECK(file->diagnostic_count == chains[i].diagnostics);
+        if (file->diagnostic_count != 0) {
+            const ludo_diagnostic *found = &file->diagnostics[0];
+            LUDO_CHECK(strcmp(found->code, "bootstrap:parse-too-deep") == 0);
+            LUDO_CHECK(found->primary.offset == strlen("const n: i32 = "));
+        }
+        LUDO_CHECK(ludo_check_program(session, file, &checked) == LUDO_FRONTEND_OK);
+        LUDO_CHECK(checked->diagnostic_count == chains[i].diagnostics);
+        ludo_session_destroy(session);
+    }
+}
+
 static void test_json(void) {
     ludo_diagnostic diagnostic = {
         .code = "bootstrap:parse-syntax", .message = "a\"b\\c\n", .primary = {7, 13, 0}};
@@ -335,5 +366,6 @@ LUDO_TEST_MAIN({
     test_error_set_boundary(session);
     ludo_session_destroy(session);
     test_sessions_and_limits();
+    test_long_chains();
     test_json();
 })

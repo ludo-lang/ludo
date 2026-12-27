@@ -913,6 +913,28 @@ static void check_endless_recursion_on_a_small_stack(void) {
     }
 }
 
+/* As deep a tree as the parser gives: whatever walks it has the stack for it. */
+static void check_a_long_chain(const engine *with) {
+    static char source[8192];
+    size_t length = strlen(strcpy(source, "persist n: !i64 = 1\n" FRAME("  n! = n")));
+    length -= strlen("end\n");
+    for (int i = 1; i < 950; i++) {
+        memcpy(source + length, " + n", 4);
+        length += 4;
+    }
+    (void)strcpy(source + length, "\n  $.assert(n == 950, \"wrong\")\nend\n");
+    subject program;
+    void *run = NULL;
+    made_up on;
+    make_up(&on);
+    LUDO_CHECK(subject_from_source(&program, "chain.ludo", source));
+    LUDO_CHECK(with->open(program.checked, &run) == LUDO_INTERP_OK);
+    LUDO_CHECK(with->start(run, &on.host, &on.constants) == LUDO_INTERP_OK);
+    LUDO_CHECK(with->frame(run, ludo_stub_frame(&on.state)) == LUDO_INTERP_OK);
+    with->stop(run);
+    subject_close(&program);
+}
+
 static ludo_fault_report turn_that_faults(const engine *with, void *run, const made_up *on) {
     ludo_diagnostic found = {0};
     LUDO_CHECK(with->frame(run, ludo_stub_frame(&on->state)) == LUDO_INTERP_FAULT);
@@ -1034,6 +1056,8 @@ static void check_what_plays(const char *folder) {
     check_endless_recursion(
         "fn on(xs: [10000000]u64) -> u64\n  on(xs) + 1\nend\n" FRAME("  _ = on({ [_] = 0 })\n"));
     check_persist_after_a_fault(&interpreter);
+    check_a_long_chain(&compiled);
+    check_a_long_chain(&interpreter);
     check_persist_after_a_fault(&compiled);
     check_a_long_run_does_not_grow();
 }
