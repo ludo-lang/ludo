@@ -21,11 +21,13 @@ typedef struct engine {
                                 const ludo_host_constants *constants);
 
     /* One call of the frame entry, against the input latched for it (ch6 6.8.1). After a
-       FAULT the caller asks for no more. */
+       FAULT the caller asks for no more, until a reload has gone well. */
     ludo_interp_status (*frame)(void *run, const ludo_frame_input *input);
 
     /* Puts a changed program in the place of the one that plays, between two frames, with
-       `persist` kept (ch5 5), or is NULL for an engine that cannot. On OK the new program and
+       `persist` kept (ch5 5), or is NULL for an engine that cannot. The run may have stopped on a
+       FAULT, but only in a frame: a top level that did not end has left `persist` values that were
+       never made. On OK the new program and
        constants take over what start and open said of the old ones, which may then go.
        After anything else the run is as it was, so that the old program plays on, and *why has
        the FAULT or the UNCHECKED, with its places in the new program, or a NULL code when there

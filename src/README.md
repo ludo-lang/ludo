@@ -662,9 +662,8 @@ latch, one call of the frame entry, present.
   most entry files are called `main.ludo`; a program that moves starts with fresh saves. It
   holds one `.slot` file per storage slot, and `window`: the window's size, its display and the
   render scale, which ch5 §11 and ch6 §7.16 have survive a relaunch.
-- **A fault prints ch5 §6.5.1's report and exits 1.** ch5 §6.3.2 has a dev runner stay alive so
-  that a fix can be loaded, which waits for
-  [#250](https://github.com/ludo-lang/ludo/issues/250).
+- **A fault prints ch5 §6.5.1's report and exits 1**, interpreted or with `--frames`. Otherwise a
+  compiled program pauses: see below.
 - **stderr is ch7's stream.** A request the host does not support stops the run after that
   frame, and a save that fails is a warning, both with the producer `run` (ch7 §2.2.1). The
   host's own remarks, such as having no audio device, are written only to a terminal, because
@@ -693,6 +692,17 @@ Built by [#243](https://github.com/ludo-lang/ludo/issues/243), for `--compiled` 
   `platform/overlay.c` draws it over the finished picture: in device pixels, inside the canvas, and
   opaque, so the window's size, the render scale and the game's colours do not matter to it. A path
   loses its start when it is too long, and a message its end.
+- **A fault pauses the window** ([#250](https://github.com/ludo-lang/ludo/issues/250), ch5 §6.3.2):
+  the last picture stays, with the report over it, and the sound ends once what is queued has
+  played. A save that plays goes on from there with `persist` as the faulting frame left it, and one
+  that does not is shown above the report. Closing the window then exits 1. A fault at top level, before
+  any frame, has left no state to go on from, because some initialisers never ran: the next save
+  that compiles starts the program from its beginning.
+- **F5 starts the program again**, playing or paused, with every `persist` new and every voice ended.
+  Slots stay open, with what was saved. The running program has the key's frame first, as it would in
+  release.
+- **`driver/shown.c` makes the text** of the banner and the report. To have a last picture, the host
+  draws each frame of such a run into a texture and copies it to the window (`keeps_picture`).
 - **On a terminal it says how long the last save took** to the screen; `run_reloaded` gives the same.
 - `test_reload` plays it over the made-up host and clock, and `tools/check-play.py` with a real file
   and window.
@@ -827,5 +837,5 @@ sudo apt-get install -y $(tools/build-sdl3.sh --packages)
 
 The first `make sdl3` takes a minute or two; `SDL3_JOBS=2` limits its parallelism.
 `make platform-check` opens real windows, so without a display run it as `xvfb-run -a make
-platform-check` (package `xvfb`), which is what CI does. Its tests require SDL's `gpu` renderer
+platform-check` (package `xvfb`, and `libxtst6` to press a key), which is what CI does. Its tests require SDL's `gpu` renderer
 (ADR-0061), so the machine needs a Vulkan driver: without a GPU, install `mesa-vulkan-drivers`. `make clean` leaves `.deps/` alone.

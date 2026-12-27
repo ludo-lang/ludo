@@ -109,6 +109,14 @@ void ludo_audio_fill(ludo_platform *p) {
     }
 }
 
+void ludo_audio_clear(ludo_platform *p) {
+    platform_audio *a = &p->audio;
+    if (SDL_GetAudioStreamQueued(a->stream) <= 0) {
+        a->mixer.count = 0; /* nothing is heard, and a fade would be */
+    }
+    ludo_mixer_fade_all(&a->mixer);
+}
+
 static ludo_voice_id host_play(void *context, const ludo_voice_desc *desc) {
     ludo_platform *p = context;
     return ludo_mixer_play(&p->audio.mixer, desc);

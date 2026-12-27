@@ -27,6 +27,9 @@ ludo_voice_id ludo_mixer_play(ludo_mixer *mixer, const ludo_voice_desc *desc);
 void ludo_mixer_stop(ludo_mixer *mixer, ludo_voice_id voice);
 void ludo_mixer_set(ludo_mixer *mixer, ludo_voice_id voice, const ludo_voice_patch *patch);
 
+/* Ends every voice over one step, a long release too, for a program that starts again. */
+void ludo_mixer_fade_all(ludo_mixer *mixer);
+
 /* The next frames of sound, two channels interleaved, within -1 and 1. */
 void ludo_mixer_render(ludo_mixer *mixer, float *out, size_t frames);
 

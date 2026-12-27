@@ -192,3 +192,12 @@ bool ludo_platform_present(ludo_platform *platform, const ludo_overlay *overlay)
     ludo_storage_flush(platform);
     return shown;
 }
+
+bool ludo_platform_present_last(ludo_platform *platform, const ludo_overlay *overlay) {
+    return ludo_draw_present_last(platform, overlay);
+}
+
+void ludo_platform_restart(ludo_platform *platform) {
+    ludo_audio_clear(platform);
+    ludo_draw_forget(platform);
+}

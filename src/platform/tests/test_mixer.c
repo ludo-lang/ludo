@@ -226,6 +226,20 @@ static void a_release_runs_instead_of_the_fade(void) {
     LUDO_CHECK(silent(RATE, 2 * RATE) && m.count == 0);
 }
 
+static void every_voice_ends_when_a_program_starts_again(void) {
+    ludo_mixer m = new_mixer();
+    ludo_voice_desc slow = voice_of(LUDO_WAVEFORM_SQUARE, 1000.0f, 1.0f);
+    slow.amplitude_envelope.release = 2.0f;
+    const ludo_voice_id held = play(&m, slow);
+    ludo_mixer_stop(&m, play(&m, slow));
+    ludo_mixer_fade_all(&m);
+    ludo_mixer_set(&m, held, &(ludo_voice_patch){.has_amplitude = true, .amplitude = 1.0f});
+    (void)play(&m, voice_of(LUDO_WAVEFORM_SQUARE, 1000.0f, 0.25f)); /* the new program's */
+    render(&m, 2 * STEP);
+    LUDO_CHECK(fabsf(left(0)) == 1.0f); /* and no click */
+    LUDO_CHECK(fabsf(left(STEP)) == 0.25f && fabsf(left(2 * STEP - 1)) == 0.25f);
+}
+
 /* ch6 5.4.3.1. */
 static void a_one_shot_ends_when_it_has_decayed_to_silence(void) {
     ludo_mixer m = new_mixer();
@@ -331,6 +345,7 @@ LUDO_TEST_MAIN({
     changes_ramp_over_one_step();
     stop_fades_over_one_step_and_the_handle_is_gone();
     a_release_runs_instead_of_the_fade();
+    every_voice_ends_when_a_program_starts_again();
     a_one_shot_ends_when_it_has_decayed_to_silence();
     a_pitch_envelope_decays_to_the_frequency();
     a_voice_that_is_not_a_number_is_silent();

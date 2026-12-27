@@ -303,7 +303,7 @@ def a_fault_reports_the_same_compiled(r):
                              ("asserts", top + FRAME + "end\n", "assert")):
         path = r.program(name, text)
         plain = r.run(path)
-        compiled = r.run(path, "--compiled")
+        compiled = r.run(path, "--compiled", "--frames", "60")  # without it, a fault waits (#250)
         got = messages(compiled)
         check(plain.returncode == 1 and len(got) == 1 and got[0]["fault"]["kind"] == kind,
               f"the program that {name} did not fault so", plain.stderr + compiled.stderr)
@@ -336,6 +336,17 @@ class Screen:
                                 ctypes.c_uint, ctypes.c_uint, ctypes.c_ulong, ctypes.c_int]
         x.XDestroyImage.argtypes = [ctypes.POINTER(XImage)]
         x.XCloseDisplay.argtypes = [ctypes.c_void_p]
+        x.XKeysymToKeycode.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+        x.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
+        x.XInternAtom.restype = ctypes.c_ulong
+        x.XQueryTree.argtypes = [ctypes.c_void_p, ctypes.c_ulong] + [ctypes.c_void_p] * 4
+        x.XFree.argtypes = [ctypes.c_void_p]
+        x.XSendEvent.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_long,
+                                 ctypes.c_void_p]
+        x.XSync.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        self.test = ctypes.CDLL("libXtst.so.6")
+        self.test.XTestFakeKeyEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int,
+                                                ctypes.c_ulong]
         self.display = x.XOpenDisplay(None)
 
     def __enter__(self):
@@ -354,6 +365,12 @@ class Screen:
         self.x.XDestroyImage(image)
         return data
 
+    def scale(self):
+        """Device pixels to a unit of the canvas, in a window as large as the screen."""
+        width, height = (size(self.display, 0) for size in
+                         (self.x.XDisplayWidth, self.x.XDisplayHeight))
+        return min(width / 1280, height / 720)
+
     def row(self):
         """The one across its middle."""
         data = self.pixels(self.x.XDisplayHeight(self.display, 0) // 2, 1)
@@ -365,6 +382,31 @@ class Screen:
         red, green, blue = colour
         planes = zip(data[2::4], data[1::4], data[::4])
         return sum(pixel == (red, green, blue) for pixel in planes)
+
+    def press(self, keysym):
+        """A key, down for a few frames, as a keyboard sends it."""
+        code = self.x.XKeysymToKeycode(self.display, keysym)
+        for down in (1, 0):
+            self.test.XTestFakeKeyEvent(self.display, code, down, 0)
+            self.x.XSync(self.display, 0)
+            time.sleep(0.1)
+
+    def close_windows(self):
+        """Asks every program's window to close, as its title bar's button does."""
+        root = self.x.XDefaultRootWindow(self.display)
+        protocols = self.x.XInternAtom(self.display, b"WM_PROTOCOLS", 0)
+        close = self.x.XInternAtom(self.display, b"WM_DELETE_WINDOW", 0)
+        windows, count = ctypes.POINTER(ctypes.c_ulong)(), ctypes.c_uint()
+        spare = ctypes.c_ulong()
+        self.x.XQueryTree(self.display, root, ctypes.byref(spare), ctypes.byref(spare),
+                          ctypes.byref(windows), ctypes.byref(count))
+        for window in windows[:count.value]:
+            message = (ctypes.c_long * 24)()  # an XEvent; its first field is a C int
+            message[0], message[4], message[5], message[6], message[7] = (
+                33, window, protocols, 32, close)  # ClientMessage, of 32-bit items
+            self.x.XSendEvent(self.display, window, 0, 0, message)
+        self.x.XFree(windows)
+        self.x.XSync(self.display, 0)
 
     def wait_for(self, colour, seconds=20):
         """Where the first pixel of the colour is, once there is one; None if none came."""
@@ -438,6 +480,70 @@ def a_save_changes_the_running_game(r):
           said.decode())
 
 
+def a_fault_pauses_the_window(r):
+    """#250: the report over the last picture, a fix that goes on from there, F5, and closing."""
+    if not GENERATOR:
+        return
+    red, green, banner, f5 = (250, 10, 20), (10, 250, 20), (24, 24, 32), 0xFFC2
+
+    def wait_for_the_report(screen):
+        until = time.monotonic() + 20
+        while screen.count(banner) < 1000 and time.monotonic() < until:
+            time.sleep(0.05)
+        return screen.count(banner) >= 1000
+
+    def bar(colour, speed, divisor):
+        """It faults on the frame whose divisor is 0."""
+        return ("persist x: !f32 = 0.0\npersist left: !i32 = 120\n" + FRAME +
+                f"  x! += {speed}\n  left! -= 1\n  _ = 1 / ({divisor})\n"
+                "  screen!.fill_rect({ position = $.vec2(x, 0.0),\n"
+                f"    size = $.vec2(100.0, 720.0), paint = $.rgb8{colour} }})\nend\n")
+
+    path = r.program("pauses", bar(red, "4.0", "left"))
+    running = subprocess.Popen([r.ludo, "--compiled", str(path)], stderr=subprocess.PIPE,
+                               env=r.environment)
+    try:
+        with Screen() as screen:
+            check(wait_for_the_report(screen), "a fault shows no report")
+            stopped = screen.wait_for(red, 1)
+            time.sleep(0.5)
+            check(stopped is not None and screen.wait_for(red, 1) == stopped,
+                  "the last picture is not under the report, or it moves")
+            screen.press(f5)
+            check(screen.wait_for(red, 1) < stopped and screen.count(banner) == 0,
+                  "F5 did not start the paused game again")
+            check(wait_for_the_report(screen) and screen.wait_for(red, 1) == stopped,
+                  "it did not come to the same fault again")
+            path.write_text(bar(green, "0.0", "left * 0 + 1"), encoding="utf-8")
+            after = screen.wait_for(green)  # the frame that faulted had moved it once more
+            check(after is not None and abs(after - stopped - 4 * screen.scale()) <= 1,
+                  f"the fix did not go on from the fault: from {stopped} to {after}")
+            check(screen.count(banner) == 0, "the report stays after the fix")
+            screen.press(f5)
+            check(screen.wait_for(green, 1) == 0, "F5 did not start the playing game again")
+            path.write_text(bar(red, "0.0", "left * 0"), encoding="utf-8")
+            check(wait_for_the_report(screen), "the second fault shows no report")
+            screen.close_windows()
+            check(running.wait(timeout=60) == 1, "closing a paused game is no failure")
+    finally:
+        running.kill()
+        said = running.communicate()[1].decode()
+    check(len(said.splitlines()) == 3 and said.count('"divide-by-zero"') == 3,
+          "each fault is not told once", said)
+
+    path = r.program("top", "n: u8 = 255\n_ = n + 1\n" + FRAME + "end\n")
+    running = subprocess.Popen([r.ludo, "--compiled", str(path)], stderr=subprocess.PIPE,
+                               env=r.environment)
+    try:
+        with Screen() as screen:
+            check(wait_for_the_report(screen), "a fault before the first frame shows no report")
+            screen.close_windows()
+            check(running.wait(timeout=60) == 1, "closing that window is no failure")
+    finally:
+        running.kill()
+        running.communicate()
+
+
 def windows_paths_are_one_file(r):
     """`\\`, `/` and a relative path name one program, with one place for its files."""
     folder = REFERENCE.parent
@@ -476,6 +582,7 @@ def main():
         the_rectangle_plays_compiled(r)
         a_fault_reports_the_same_compiled(r)
         a_save_changes_the_running_game(r)
+        a_fault_pauses_the_window(r)
         if WINDOWS:
             windows_paths_are_one_file(r)
         r.clean_up()
