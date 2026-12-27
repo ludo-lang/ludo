@@ -8,6 +8,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "ludo_arena.h"
 #include "ludo_ast.h"
 #include "ludo_types.h"
 
@@ -344,6 +345,13 @@ typedef struct ludo_binding {
     ludo_node_id module;
 } ludo_binding;
 
+/* A construct that a declaration is PENDING for. */
+typedef struct ludo_waiting {
+    ludo_node_id decl; /* the declaration that waits */
+    ludo_node_id node; /* the construct, in this declaration or in one that it uses */
+    const char *what;  /* its name to the program's author: "`defer`" */
+} ludo_waiting;
+
 struct ludo_checked_program {
     const ludo_parsed_file *file; /* the entry file */
     /* A module comes after the ones it uses, unless they use it back; the
@@ -360,6 +368,8 @@ struct ludo_checked_program {
     size_t instance_count;
     const ludo_impl *impls;
     size_t impl_count;
+    const ludo_waiting *waiting; /* the first of a declaration is what it is said to wait for */
+    size_t waiting_count;
     const ludo_diagnostic *diagnostics; /* parse diagnostics, then check ones */
     size_t diagnostic_count;
     const size_t *module_of_file; /* by source id: 1 + the module's index, or 0 */
@@ -375,8 +385,42 @@ ludo_frontend_status ludo_check_program(ludo_session *session, const ludo_parsed
 ludo_node_id ludo_checked_lookup(const ludo_checked_program *checked, const char *name,
                                  size_t name_length);
 
+/* ---- The types under `$.` (ch6) ---------------------------------------------- */
+
+/* A type a facade's signature names: a fixed kind, a FACADE or DISTINCT whose
+   `of` is a ludo_facade_type, an EXTERN whose `of` is its class, a FALLIBLE
+   that yields nothing or the error set `of`, an OPTIONAL view of the fixed
+   `of`, or another kind over it. */
+typedef struct ludo_signature_type {
+    ludo_type_kind kind;
+    uint32_t of;
+} ludo_signature_type;
+
+typedef struct ludo_facade_type_row {
+    const char *module; /* NULL in the prelude, "" in the root itself */
+    const char *name;
+    const char *const *variants; /* or NULL; in the order of the host's enum (ludo_interp.h) */
+    uint32_t required;           /* a struct's fields: those a literal writes, */
+    uint32_t defaulted;          /* and those it may leave out */
+    ludo_type_kind base;         /* a quantity's (ch6 3.7.1) */
+    bool open;                   /* the spec gives it more fields than are built */
+} ludo_facade_type_row;
+extern const ludo_facade_type_row ludo_facade_types[LUDO_FACADE_TYPE_COUNT];
+
+/* A VoicePatch's fields are these, each made optional (ch6 5.2.5). */
+typedef struct ludo_facade_field_row {
+    const char *name;
+    ludo_signature_type type;
+} ludo_facade_field_row;
+extern const ludo_facade_field_row ludo_facade_fields[LUDO_FIELD_COUNT];
+
+/* ---- The nodes of a program --------------------------------------------------- */
+
 /* The module a program node is in, and the node's token, or NULL. */
 const ludo_module *ludo_program_module(const ludo_checked_program *program, ludo_node_id id);
+/* The declaration at the top of its file that a node is in, which a message is said to be about
+   (ch7 7.1), or 0. */
+ludo_node_id ludo_program_declaration(const ludo_checked_program *program, ludo_node_id node);
 const ludo_token *ludo_program_token(const ludo_checked_program *program, ludo_node_id id);
 
 /* A literal's value as written, from its token's text: an integer's magnitude
@@ -432,6 +476,32 @@ const char *ludo_program_text(const ludo_checked_program *program, ludo_node_id 
    writes what fits of it, with a NUL. */
 size_t ludo_type_name(const ludo_checked_program *program, ludo_type_id type, char *out,
                       size_t capacity);
+
+/* ---- Instances of generics (ch2 5.1) ---- */
+
+/* A checked program whose type table grows by the types that only an instance of a generic has.
+   An id of the checker's stays what it is, and a type still has one id. */
+typedef struct ludo_instance_types {
+    ludo_checked_program program; /* the checker's, but for its types: use this one instead */
+    ludo_type *types;             /* the program's */
+    size_t capacity;
+    ludo_arena *arena;
+    bool failed; /* there was no memory for a type */
+} ludo_instance_types;
+
+/* False when there is no memory. */
+bool ludo_instance_types_open(ludo_instance_types *of, const ludo_checked_program *program,
+                              ludo_arena *arena);
+/* A type of a generic body, where args stand for the parameters of generics, its generic-params.
+   args NULL: the type as it is. */
+ludo_type_id ludo_instance_type(ludo_instance_types *of, ludo_type_id type, ludo_node_id generics,
+                                const ludo_type_id *args);
+/* The impl that a constraint of the generic has for these arguments (ch2 6.7.3), or NULL. */
+const ludo_impl *ludo_instance_impl(ludo_instance_types *of, ludo_node_id constraint,
+                                    ludo_node_id generics, const ludo_type_id *args);
+
+/* The file with this id, or NULL; a NULL session has none. */
+const ludo_parsed_file *ludo_session_file(const ludo_session *session, ludo_source_id id);
 
 /* A single ch7 envelope, without newline or NUL. Returns the
    required size; writes only if capacity suffices (NULL/0 queries the size).

@@ -106,6 +106,19 @@ void ludo_platform_wait_until(uint64_t when) {
     }
 }
 
+bool ludo_platform_file_stamp(const char *path, ludo_file_stamp *out) {
+    SDL_PathInfo info;
+    SDL_Time now = 0;
+    if (!SDL_GetPathInfo(path, &info) || !SDL_GetCurrentTime(&now)) {
+        return false;
+    }
+    *out =
+        (ludo_file_stamp){.modified = (uint64_t)info.modify_time,
+                          .size = info.size,
+                          .age = now > info.modify_time ? (uint64_t)(now - info.modify_time) : 0};
+    return true;
+}
+
 const char *ludo_platform_error(void) { return SDL_GetError(); }
 
 const char *ludo_platform_renderer(const ludo_platform *platform) {
@@ -166,6 +179,7 @@ bool ludo_platform_begin_frame(ludo_platform *platform, ludo_frame_input *input)
         ludo_platform_event(platform, &event);
     }
     *input = (ludo_frame_input){0};
+    platform->unsupported[0] = '\0';
     ludo_input_latch(platform, input);
     ludo_draw_begin(platform);
     input->render_scale = platform->render_scale;
@@ -173,9 +187,18 @@ bool ludo_platform_begin_frame(ludo_platform *platform, ludo_frame_input *input)
     return !platform->close_requested;
 }
 
-bool ludo_platform_present(ludo_platform *platform) {
+bool ludo_platform_present(ludo_platform *platform, const ludo_overlay *overlay) {
     ludo_audio_fill(platform); /* first: showing a frame may wait */
-    bool shown = ludo_draw_present(platform);
+    bool shown = ludo_draw_present(platform, overlay);
     ludo_storage_flush(platform);
     return shown;
+}
+
+bool ludo_platform_present_last(ludo_platform *platform, const ludo_overlay *overlay) {
+    return ludo_draw_present_last(platform, overlay);
+}
+
+void ludo_platform_restart(ludo_platform *platform) {
+    ludo_audio_clear(platform);
+    ludo_draw_forget(platform);
 }

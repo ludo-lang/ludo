@@ -1,0 +1,334 @@
+/* The host's calls (ch6), from values as compiled code has them. */
+#include "interp/voice.h"
+#include "run.h"
+#include "support.h"
+
+bool ludo_support_screen(ludo_compiled *run, uint64_t *cells) {
+    cells[0] = run->constants->screen;
+    return true;
+}
+
+bool ludo_support_canvas_size(ludo_compiled *run, uint64_t *cells) {
+    *(ludo_vec2 *)ludo_cell_address(cells[0]) = run->constants->canvas_size;
+    return true;
+}
+
+bool ludo_support_print(ludo_compiled *run, uint64_t *cells) {
+    const support_view *text = ludo_cell_address(cells[0]);
+    run->host->print(run->host->context, text->items, (size_t)text->count);
+    return true;
+}
+
+bool ludo_support_default_font(ludo_compiled *run, uint64_t *cells) {
+    cells[0] = run->constants->default_font;
+    return true;
+}
+
+bool ludo_support_debug_image(ludo_compiled *run, uint64_t *cells) {
+    cells[0] = run->constants->debug_image;
+    return true;
+}
+
+bool ludo_support_declared(ludo_compiled *run, uint64_t *cells) {
+    const ludo_checked_program *program = run->build->list.checked;
+    const ludo_node_id item = (ludo_node_id)cells[0];
+    cells[0] = program->types[program->facts[item].type].extern_class == LUDO_EXTERN_IMAGE
+                   ? ludo_image_of(run->constants, program, item)
+                   : ludo_storage_of(run->constants, program, item);
+    return true;
+}
+
+/* ---- Drawing (ch6 4) -------------------------------------------------------------------- */
+
+/* Each has the call's node last, so that what the host cannot draw has a place (#171). */
+
+static ludo_paint host_paint(support_paint paint) {
+    if (paint.kind == LUDO_PAINT_TEXTURE) {
+        return (ludo_paint){.kind = LUDO_PAINT_TEXTURE,
+                            .texture = {.image = paint.value, .mapping = LUDO_MAPPING_STRETCH}};
+    }
+    return (ludo_paint){.kind = LUDO_PAINT_COLOR,
+                        .color = {.r = (uint8_t)(paint.value & 0xFFu),
+                                  .g = (uint8_t)((paint.value >> 8u) & 0xFFu),
+                                  .b = (uint8_t)((paint.value >> 16u) & 0xFFu),
+                                  .a = (uint8_t)((paint.value >> 24u) & 0xFFu)}};
+}
+
+bool ludo_support_fill_rect(ludo_compiled *run, uint64_t *cells) {
+    const support_rect_desc *of = ludo_cell_address(cells[1]);
+    const ludo_rect_desc desc = {.position = of->position,
+                                 .size = of->size,
+                                 .paint = host_paint(of->paint),
+                                 .blend = (ludo_blend)of->blend};
+    run->host_call = (ludo_node_id)cells[2];
+    run->host->fill_rect(run->host->context, (ludo_target_id)cells[0], &desc);
+    run->host_call = 0;
+    return true;
+}
+
+bool ludo_support_fill_ellipse(ludo_compiled *run, uint64_t *cells) {
+    const support_rect_desc *of = ludo_cell_address(cells[1]);
+    const ludo_ellipse_desc desc = {.position = of->position,
+                                    .size = of->size,
+                                    .paint = host_paint(of->paint),
+                                    .blend = (ludo_blend)of->blend};
+    run->host_call = (ludo_node_id)cells[2];
+    run->host->fill_ellipse(run->host->context, (ludo_target_id)cells[0], &desc);
+    run->host_call = 0;
+    return true;
+}
+
+bool ludo_support_stroke_rect(ludo_compiled *run, uint64_t *cells) {
+    const support_rect_stroke_desc *of = ludo_cell_address(cells[1]);
+    const ludo_rect_stroke_desc desc = {.position = of->position,
+                                        .size = of->size,
+                                        .thickness = of->thickness,
+                                        .paint = host_paint(of->paint),
+                                        .blend = (ludo_blend)of->blend};
+    run->host_call = (ludo_node_id)cells[2];
+    run->host->stroke_rect(run->host->context, (ludo_target_id)cells[0], &desc);
+    run->host_call = 0;
+    return true;
+}
+
+bool ludo_support_stroke_line(ludo_compiled *run, uint64_t *cells) {
+    const support_line_desc *of = ludo_cell_address(cells[1]);
+    const ludo_line_desc desc = {.point_a = of->point_a,
+                                 .point_b = of->point_b,
+                                 .thickness = of->thickness,
+                                 .paint = host_paint(of->paint),
+                                 .blend = (ludo_blend)of->blend};
+    run->host_call = (ludo_node_id)cells[2];
+    run->host->stroke_line(run->host->context, (ludo_target_id)cells[0], &desc);
+    run->host_call = 0;
+    return true;
+}
+
+bool ludo_support_fill_sprite(ludo_compiled *run, uint64_t *cells) {
+    const support_sprite_desc *of = ludo_cell_address(cells[1]);
+    const ludo_sprite_desc desc = {.image = of->image,
+                                   .position = of->position,
+                                   .size = of->size,
+                                   .anchor = of->anchor,
+                                   .rotation_anchor = of->rotation_anchor,
+                                   .angle = of->angle,
+                                   .flip_horizontal = of->flip_horizontal,
+                                   .flip_vertical = of->flip_vertical,
+                                   .paint = host_paint(of->paint),
+                                   .blend = (ludo_blend)of->blend};
+    run->host_call = (ludo_node_id)cells[2];
+    run->host->fill_sprite(run->host->context, (ludo_target_id)cells[0], &desc);
+    run->host_call = 0;
+    return true;
+}
+
+static ludo_text_desc host_text(const support_text_desc *of) {
+    return (ludo_text_desc){.text = of->text.items,
+                            .text_len = (size_t)of->text.count,
+                            .font = of->font,
+                            .font_size = of->font_size,
+                            .position = of->position,
+                            .anchor = of->anchor,
+                            .paint = host_paint(of->paint),
+                            .blend = (ludo_blend)of->blend};
+}
+
+bool ludo_support_fill_text(ludo_compiled *run, uint64_t *cells) {
+    const ludo_text_desc desc = host_text(ludo_cell_address(cells[1]));
+    run->host_call = (ludo_node_id)cells[2];
+    run->host->fill_text(run->host->context, (ludo_target_id)cells[0], &desc);
+    run->host_call = 0;
+    return true;
+}
+
+bool ludo_support_measure_text(ludo_compiled *run, uint64_t *cells) {
+    const ludo_text_desc desc = host_text(ludo_cell_address(cells[0]));
+    const ludo_text_metrics found = run->host->measure_text(run->host->context, &desc);
+    *(support_text_metrics *)ludo_cell_address(cells[1]) =
+        (support_text_metrics){.advance = found.advance, .bounds = found.bounds};
+    return true;
+}
+
+/* ---- Sound (ch6 5) ---------------------------------------------------------------------- */
+
+static bool is_a_bug(ludo_compiled *run, uint64_t node, const char *problem) {
+    const fault_state found = {
+        .kind = LUDO_FAULT_ASSERT, .node = (ludo_node_id)node, .reason = problem};
+    ludo_run_fault(run, &found);
+    return false;
+}
+
+bool ludo_support_play(ludo_compiled *run, uint64_t *cells) {
+    const support_voice_desc *of = ludo_cell_address(cells[0]);
+    const ludo_voice_desc desc = {
+        .waveform = (ludo_waveform)of->waveform,
+        .frequency = of->frequency,
+        .amplitude = of->amplitude,
+        .pan = of->pan,
+        .amplitude_envelope = {of->attack, of->decay, of->sustain, of->release},
+        .pitch_envelope = {of->pitch_offset, of->pitch_time},
+        .looping = of->looping};
+    const char *problem = ludo_voice_problem(&desc);
+    if (problem != NULL) {
+        return is_a_bug(run, cells[1], problem);
+    }
+    cells[0] = run->host->play(run->host->context, &desc);
+    return true;
+}
+
+bool ludo_support_set_voice(ludo_compiled *run, uint64_t *cells) {
+    const support_voice_patch *of = ludo_cell_address(cells[1]);
+    const ludo_voice_patch patch = {
+        .has_frequency = of->frequency.is_there,
+        .frequency = of->frequency.is_there ? of->frequency.value : 0.0f,
+        .has_amplitude = of->amplitude.is_there,
+        .amplitude = of->amplitude.is_there ? of->amplitude.value : 0.0f,
+        .has_pan = of->pan.is_there,
+        .pan = of->pan.is_there ? of->pan.value : 0.0f};
+    const char *problem = ludo_patch_problem(&patch);
+    if (problem != NULL) {
+        return is_a_bug(run, cells[2], problem);
+    }
+    run->host->set_voice(run->host->context, (ludo_voice_id)cells[0], &patch);
+    return true;
+}
+
+bool ludo_support_stop(ludo_compiled *run, uint64_t *cells) {
+    run->host->stop(run->host->context, (ludo_voice_id)cells[0]);
+    return true;
+}
+
+bool ludo_support_cursor(ludo_compiled *run, uint64_t *cells) {
+    cells[0] = run->host->audio_cursor(run->host->context);
+    return true;
+}
+
+bool ludo_support_sample_rate(ludo_compiled *run, uint64_t *cells) {
+    cells[0] = (uint64_t)(int64_t)run->constants->sample_rate;
+    return true;
+}
+
+/* ch6 5.2.7. */
+bool ludo_support_seconds(ludo_compiled *run, uint64_t *cells) {
+    (void)run;
+    cells[0] = ludo_f64_cell((double)cells[0] / (double)(int64_t)cells[1]);
+    return true;
+}
+
+/* ---- The latch (ch6 6.8.1) -------------------------------------------------------------- */
+
+/* No clause says what top level reads, which runs before there is one. */
+static bool has_latch(ludo_compiled *run, uint64_t node) {
+    if (run->input == NULL) {
+        ludo_run_refuse(run, (ludo_node_id)node,
+                        "a read of the input or the render scale before the first frame");
+    }
+    return run->input != NULL;
+}
+
+/* An i32, sign and all. */
+static int player_of(uint64_t cell) { return (int)(int64_t)cell; }
+
+bool ludo_support_direction(ludo_compiled *run, uint64_t *cells) {
+    const int player = player_of(cells[1]);
+    if (!has_latch(run, cells[3])) {
+        return false;
+    }
+    *(ludo_vec2 *)ludo_cell_address(cells[2]) = cells[0] == 1
+                                                    ? ludo_input_direction_right(run->input, player)
+                                                    : ludo_input_direction_left(run->input, player);
+    return true;
+}
+
+typedef bool read_button(const ludo_frame_input *input, ludo_button button, int player);
+
+static bool button(ludo_compiled *run, uint64_t *cells, read_button *reads) {
+    if (!has_latch(run, cells[2])) {
+        return false;
+    }
+    cells[0] = reads(run->input, (ludo_button)cells[0], player_of(cells[1]));
+    return true;
+}
+
+bool ludo_support_button_down(ludo_compiled *run, uint64_t *cells) {
+    return button(run, cells, ludo_input_button_down);
+}
+
+bool ludo_support_button_pressed(ludo_compiled *run, uint64_t *cells) {
+    return button(run, cells, ludo_input_button_pressed);
+}
+
+bool ludo_support_button_released(ludo_compiled *run, uint64_t *cells) {
+    return button(run, cells, ludo_input_button_released);
+}
+
+typedef bool read_key(const ludo_frame_input *input, ludo_key key);
+
+static bool key(ludo_compiled *run, uint64_t *cells, read_key *reads) {
+    if (!has_latch(run, cells[1])) {
+        return false;
+    }
+    cells[0] = reads(run->input, (ludo_key)cells[0]);
+    return true;
+}
+
+bool ludo_support_key_down(ludo_compiled *run, uint64_t *cells) {
+    return key(run, cells, ludo_input_key_down);
+}
+
+bool ludo_support_key_pressed(ludo_compiled *run, uint64_t *cells) {
+    return key(run, cells, ludo_input_key_pressed);
+}
+
+bool ludo_support_key_released(ludo_compiled *run, uint64_t *cells) {
+    return key(run, cells, ludo_input_key_released);
+}
+
+bool ludo_support_render_scale(ludo_compiled *run, uint64_t *cells) {
+    if (!has_latch(run, cells[0])) {
+        return false;
+    }
+    cells[0] = ludo_f32_cell(run->input->render_scale);
+    return true;
+}
+
+bool ludo_support_set_render_scale(ludo_compiled *run, uint64_t *cells) {
+    run->host->set_render_scale(run->host->context, ludo_cell_f32(cells[0]));
+    return true;
+}
+
+/* ---- Storage (ch6 8) -------------------------------------------------------------------- */
+
+/* ch6 8.10: too large is the one failure there is, and the first variant. */
+bool ludo_support_storage_write(ludo_compiled *run, uint64_t *cells) {
+    const support_view *bytes = ludo_cell_address(cells[1]);
+    const ludo_host_status status = run->host->storage_write(
+        run->host->context, (ludo_storage_id)cells[0], bytes->items, (size_t)bytes->count);
+    *(support_written *)ludo_cell_address(cells[2]) =
+        (support_written){.failed = status != LUDO_HOST_OK};
+    return true;
+}
+
+/* The bytes are the host's only until it is called again, and no later write may show in them (ch6
+   8.6.1). A frame's copy goes at the turn's end. Top level's bindings live as long as the build. */
+bool ludo_support_storage_read(ludo_compiled *run, uint64_t *cells) {
+    support_maybe_view *out = ludo_cell_address(cells[1]);
+    const uint8_t *bytes = NULL;
+    size_t count = 0;
+    *out = (support_maybe_view){.is_there = run->host->storage_read(
+                                    run->host->context, (ludo_storage_id)cells[0], &bytes, &count)};
+    if (!out->is_there) {
+        return true;
+    }
+    ludo_arena *keeps = run->input != NULL ? &run->heap.turn : &run->build->arena;
+    uint8_t *copy = ludo_arena_alloc(keeps, count + 1);
+    if (copy == NULL) {
+        run->status = LUDO_INTERP_OUT_OF_MEMORY;
+        return false;
+    }
+    if (count != 0) {
+        memcpy(copy, bytes, count);
+    }
+    out->value = (support_view){.items = copy, .count = count};
+    return true;
+}

@@ -66,6 +66,9 @@ bool ludo_asset_crosses_library(const ludo_session *session, const ludo_parsed_f
 /* ch4 7.2.1: a key spells a claim with `-` where the claim has `_`. */
 bool ludo_key_names(const char *key, size_t key_length, const char *claim, size_t claim_length);
 
+/* Whether two entries of a type table are one type, with their inner types from the same table. */
+bool ludo_same_type(const ludo_type *a, const ludo_type *b);
+
 /* Fills program's modules and node table from the entry file. false: no memory. */
 bool ludo_link_program(ludo_session *session, const ludo_parsed_file *entry,
                        ludo_checked_program *program);

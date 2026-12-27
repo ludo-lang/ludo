@@ -1,6 +1,7 @@
-# The C bootstrap prototype
+# The toolchain, in C
 
-The frontend and interpreter that prove the specification, in C.
+The frontend and interpreter that prove the specification, the keeper compiler that grows on
+the same frontend, and the runner that plays a program with either.
 Established by [ADR-0020](../docs/adr/0020-the-bootstrap-compiler-is-written-in-c.md)
 and scoped by [#49](https://github.com/ludo-lang/ludo/issues/49); it lives here
 rather than in a repository of its own per
@@ -8,27 +9,33 @@ rather than in a repository of its own per
 §7, which puts the bootstrap in `src/` and reserves `core/` for the standard
 library when it exists.
 
-**Almost nothing is built yet.** This directory fixes the one seam ADR-0020
-says cannot be retrofitted, and it has a build, a coding standard and CI —
-which exist *before* the code they check (#135). There is a **lexer** (#141),
-a **parser with a session-owned AST** (#142), and the first band of a
-**checker and evaluator** grown region by region over `reference.ludo` (#143),
-over **every module the program's `use` lines reach** (#146).
-[`frontend/AST.md`](frontend/AST.md) describes the tree and recovery contract;
-`ludo ast FILE` dumps it and `ludo check FILE` checks the program FILE enters, both
-emitting ch7 JSON diagnostics, and `ludo FILE.ludo` plays it in a window (#175, below).
-`make coverage` runs it headless and lists what never executed (#139).
+**What there is**:
+
+- a **lexer** (#141), a **parser with a session-owned AST** (#142), and a **checker and
+  evaluator** grown region by region over `reference.ludo` (#143), over **every module the
+  program's `use` lines reach** (#146). [`frontend/AST.md`](frontend/AST.md) describes the tree
+  and recovery contract; `ludo ast FILE` dumps it and `ludo check FILE` checks the program FILE
+  enters, both emitting ch7 JSON diagnostics;
+- the **runner**: `ludo FILE.ludo` plays a program in a window (#175, below), on Linux and
+  Windows and in a browser tab;
+- the **keeper compiler**: `ludo --compiled FILE.ludo` plays it as machine code, on Linux on
+  x86-64, and takes each save into the running game (below).
+
+`make coverage` runs a program headless and lists what never executed (#139).
 
 ## What this is for
 
-Its output is **holes in the specification**, not a compiler anyone runs
-(#49). [ADR-0044](../docs/adr/0044-the-map-ends-at-an-artifact-and-the-corpus-is-consolidated-into-a-spec.md)
+It began as a prototype, whose output is **holes in the specification** (#49).
+[ADR-0044](../docs/adr/0044-the-map-ends-at-an-artifact-and-the-corpus-is-consolidated-into-a-spec.md)
 §5 makes it the fastest hole-finder available and gates it on the grammar
 chapter, which is done: [`docs/spec/grammar.ebnf`](../docs/spec/grammar.ebnf)
 is the normative syntax authority, and this frontend's tests consume that file
-directly — one working tree, one path, no vendoring (ADR-0046 §3).
+directly — one working tree, one path, no vendoring (ADR-0046 §3). Since
+[ADR-0071](../docs/adr/0071-the-keeper-compiler-generates-its-own-code-from-a-simple-instruction-list.md)
+nothing of it is thrown away: the keeper compiler shares the frontend, which grows in place, and
+the interpreter stays.
 
-The completion test is a specification test, not a software test: **every
+The prototype's completion test is a specification test, not a software test: **every
 construct the spec mandates has been parsed, typechecked and executed at least
 once, and the ambiguities that surfaced are resolved in the spec** (#49).
 
@@ -47,6 +54,7 @@ second consumer appears.
 |---|---|
 | `frontend/` | Lexer, parser, typechecker, diagnostics. A library. **No ambient I/O** — no reading files, no writing to stdout, no assumed threads. Sources arrive as buffers the caller owns; diagnostics leave as values the caller renders. Parsing is error-tolerant and spans stay stable. |
 | `interp/` | The tree-walking interpreter. A library, on the **same no-ambient-I/O rule** as `frontend/`; it never links SDL3. It reaches the five facades through a **host interface the caller injects**, and it declares that interface itself. |
+| `compiler/` | The keeper compiler's back end ([ADR-0071](../docs/adr/0071-the-keeper-compiler-generates-its-own-code-from-a-simple-instruction-list.md)): from a checked program to an instruction list, to x86-64 machine code, and its run. A library on the same no-ambient-I/O rule, over the same host interface; the memory that holds code is the one thing it asks of the system. |
 | `platform/` | The SDL3 host — the platform layer ([ADR-0057](../docs/adr/0057-the-delegated-platform-layer-is-sdl3.md)). Implements `interp/`'s header; nothing depends on it but the wiring. `native.c` or `web.c` is what differs by target, and the build takes one of them. |
 | `driver/` | The CLI. Owns the filesystem, the terminal and the process; one consumer of `frontend/` among several, and the thing that wires the three together. `main.c` is its entry, and `web.c` is the entry of the web build. |
 | `web/` | The page a web game plays in, and the JavaScript that is linked into the web runner ([ADR-0069](../docs/adr/0069-the-web-build-is-a-second-compiler-and-one-shared-web-runner.md)). No C. |
@@ -69,11 +77,11 @@ not say this in as many words.
 
 ## Out of scope here
 
-Recorded so they are not mistaken for omissions. From #49's scope, which the
-move to one repository does not touch: **codegen of any kind, the platform
-layer, and the runner.** This directory is the prototype #49 describes. The
-exception since is `platform/`, the SDL3 host the played reference program needs
-([#129](https://github.com/ludo-lang/ludo/issues/129)); see *The SDL3 host* below.
+Recorded so they are not mistaken for omissions. #49 kept code generation, the platform layer and
+the runner out of the prototype. All three are here since: `compiler/` (ADR-0071), `platform/`
+([#129](https://github.com/ludo-lang/ludo/issues/129)) and `driver/run.c`
+([#175](https://github.com/ludo-lang/ludo/issues/175)). What is still out: optimised code
+(ADR-0071 §1), and the standard library as ludo files, which is `core/`'s.
 
 ## This directory holds the toolchain, and there is no second repository
 
@@ -115,6 +123,39 @@ injection answers them with an ordinary call.
 Settled by [ADR-0071](../docs/adr/0071-the-keeper-compiler-generates-its-own-code-from-a-simple-instruction-list.md).
 It is what compiled programs are compared with in tests, and it runs the web build until ludo compiles
 to WebAssembly.
+
+**The comparison** (`driver/tests/compare.h`, [#240](https://github.com/ludo-lang/ludo/issues/240))
+plays a whole program twice over the stub host with the same input, and names the first thing the two
+runs did differently: a call to the host, a printed line or the fault report, floats to the bit.
+`test_compare` shows that it looks at every value of every call, and `test_compiled` plays programs
+interpreted and compiled, the reference program among them, with every function it has. `make check` and `make asan` run both; where there is no generator for the
+machine, `test_compiled` says that it skips.
+
+## `--compiled` runs a program as machine code
+
+Built by [#241](https://github.com/ludo-lang/ludo/issues/241), on Linux on x86-64 only so far.
+`ludo --compiled FILE.ludo` compiles the program in memory and plays it; without the option the
+interpreter does, as before. Try it with
+`make play && build/play/ludo --compiled examples/rectangle/rectangle.ludo`.
+
+- **What it cannot do yet is refused before the window opens**, with the construct and its place, as
+  the diagnostic `bootstrap:compile-unsupported`. Only what the program can reach counts. It never
+  falls back to the interpreter.
+- **`compiler/lower*.c` turns the program into the instruction list** (`compiler/ir.h`), where values
+  have simple types, each generic is written out for the types it is used with, and checks and jumps
+  are instructions. `ludo list FILE` prints it.
+- **`compiler/x64*.c` turns the list into machine code.** `ludo code FILE` prints the bytes under each
+  instruction, and `tools/disassemble.py build/ludo FILE` what they are. The code holds no addresses,
+  and its memory is writable first and executable after, never both.
+- **`compiler/support*.c` is the support code**: C functions for what is no instruction, the host's
+  calls included. Every call under `$.` that the interpreter makes is there
+  ([#248](https://github.com/ludo-lang/ludo/issues/248)). A declared font or shader is not: neither has
+  a loader yet.
+- **A fault reports what the interpreter's does**
+  ([#242](https://github.com/ludo-lang/ludo/issues/242)): both fill the same record, and
+  `interp/fault.c` writes the report. A check that holds costs a compare and a jump. One that fails
+  jumps to code at the function's end, which hands over the values. The chain of calls is then read
+  off the stack, by a table of the addresses that calls return to.
 
 ## Not yet decided
 
@@ -292,7 +333,8 @@ begun by [#143](https://github.com/ludo-lang/ludo/issues/143), band 1:
 `reference.ludo` from `MAX_ROCKS` to `count_where`, chapter 1's surface.
 
 **Declaration collection is whole-file; checking is band-local.**
-`frontend/check.c` collects every top-level name before it checks any body,
+The checker is `frontend/check.c` and a `check_*.c` for each subject; `checker.h` says
+which, and what they share. It collects every top-level name before it checks any body,
 then resolves types, then signatures and constants, then bodies — so a body may
 name a declaration written below it (ch4 §7.3's flat mapping), and band 2 does
 not rewrite the name table. A construct no band has checked yet is
@@ -521,7 +563,8 @@ ship, shoots a rock, hears its tone stop and is hit. The other steers round the 
 **The review of the six bands** ([#129](https://github.com/ludo-lang/ludo/issues/129))
 closed what probing found the checker accepting:
 
-- **What a value wraps, it moves** (ch3 §3.1.2): `consume` in `check.c` looks through
+- **What a value wraps, it moves** (ch3 §3.1.2): `ludo_check_consume` in
+  `check_views.c` looks through
   `some(…)`, `or`, `rescue` and groups, and the values of a `return` move in order.
 - **A call is judged whole** (ch3 §7.3.1). Moves, loans and kills are events in the list
   that already replayed a loop, so a view is checked against what the later arguments do,
@@ -588,9 +631,11 @@ rest build without SDL3, CMake or a network, and CI keeps the SDL3 build in its 
 the declared images and slots, and turn the loop.
 
 - **What it does not draw, it remembers**: textured paint on shapes and text, a sprite filled
-  with another image, the `multiply` blend and the `smooth` style. The call draws nothing, and
-  `ludo_platform_unsupported` names the first one, for `driver/` to stop the run
-  ([#171](https://github.com/ludo-lang/ludo/issues/171)).
+  with another image, the `multiply` blend and the `smooth` style. The call draws nothing,
+  `ludo_platform_unsupported` names the first one of a frame, and the host tells `driver/` in the
+  middle of it, which then asks the engine for the call's place
+  ([#171](https://github.com/ludo-lang/ludo/issues/171)). Where a save can be taken in, the window
+  pauses with the message as it does at a fault. Anywhere else the run ends.
 - **Its sound is mixed here and pushed** ([#173](https://github.com/ludo-lang/ludo/issues/173)).
   `mixer.c` sums the voices and includes no SDL, so `make check` and `make asan` test it.
   `audio.c` queues its output once a turn, two 1/60 s steps ahead of the chunk the device
@@ -603,8 +648,14 @@ the declared images and slots, and turn the loop.
 
 ## `ludo FILE.ludo` plays the program
 
-Settled by [#175](https://github.com/ludo-lang/ludo/issues/175), in `driver/run.c`. One turn is
-latch, `ludo_interp_frame`, present.
+Settled by [#175](https://github.com/ludo-lang/ludo/issues/175), in `driver/run.c` and the files
+that `driver/runner.h` lists. One turn is
+latch, one call of the frame entry, present.
+
+- **What runs the program is behind one interface** (`driver/engine.h`,
+  [#240](https://github.com/ludo-lang/ludo/issues/240)): start it, run a frame, read the fault,
+  stop it. The runner is given one and knows nothing else of it. The interpreter is one, and compiled code the
+  other.
 
 - **The turn is a function** (`run_turn`, [#226](https://github.com/ludo-lang/ludo/issues/226)).
   The CLI calls it and waits until the next is due. A host that is called at its screen's rate,
@@ -623,8 +674,8 @@ latch, `ludo_interp_frame`, present.
   most entry files are called `main.ludo`; a program that moves starts with fresh saves. It
   holds one `.slot` file per storage slot, and `window`: the window's size, its display and the
   render scale, which ch5 §11 and ch6 §7.16 have survive a relaunch.
-- **A fault prints ch5 §6.5.1's report and exits 1.** ch5 §6.3.2 has a dev runner stay alive so
-  that a fix can be loaded, and there is no reload to load it with yet.
+- **A fault prints ch5 §6.5.1's report and exits 1**, interpreted or with `--frames`. Otherwise a
+  compiled program pauses: see below.
 - **stderr is ch7's stream.** A request the host does not support stops the run after that
   frame, and a save that fails is a warning, both with the producer `run` (ch7 §2.2.1). The
   host's own remarks, such as having no audio device, are written only to a terminal, because
@@ -632,7 +683,57 @@ latch, `ludo_interp_frame`, present.
   no sound card: it writes to stderr by itself. `SDL_AUDIO_DRIVER=dummy` avoids it.
 - **`--frames N` stops after N frames**, which is how CI runs it.
 
-Not built: a reload (ch5 §5), and a key for fullscreen (ch5 §11.9) or the render scale
+### A save changes the running game
+
+Built by [#243](https://github.com/ludo-lang/ludo/issues/243), for `--compiled` only (ch5 §5).
+
+- **`driver/watch.c` looks at the time and size of each file** the last load read, or tried to, ten
+  times a second. A save counts once a second look finds nothing more changed, because an editor may
+  still be writing at the first. A `use` of a file that is not there yet counts once it is; a whole
+  new folder in `libs/` counts from the next save of a file that is watched.
+- **Everything is loaded, checked and compiled again**, and `engine.reload` swaps the builds between
+  two frames. What cannot play is reported once for each save, and the old code goes on.
+- **A `persist` has memory of its own** (`compiler/persist.h`), and code reaches it through a table,
+  so its address stays the same while its name and structure do. Types are compared by structure,
+  because their ids belong to one session.
+- **A struct whose type changed keeps the fields that did not**
+  ([#251](https://github.com/ludo-lang/ludo/issues/251), ch5 §5.7), in nested structs too. Top level
+  runs the initialiser into fresh memory and then calls `persist_made`, which copies them over. An
+  array, a `List`, an enum, a `?T` or a `TextBuf` whose type changed in any part is fresh, whole.
+- **What is kept of an old build is the text of its literals**, until the run ends, because a
+  `string` in a `persist` may point there (ch5 §4.5.9). Text that is the same as an earlier build's
+  is kept once. Code, globals and the checked program are given back at the swap.
+- **A save that cannot play shows a banner** (#244): the place and the first message, until a save
+  plays. The runner gives it to `ludo_platform_present`, never to the program's host, and
+  `platform/overlay.c` draws it over the finished picture: in device pixels, inside the canvas, and
+  opaque, so the window's size, the render scale and the game's colours do not matter to it. A path
+  loses its start when it is too long, and a message its end.
+- **A fault pauses the window** ([#250](https://github.com/ludo-lang/ludo/issues/250), ch5 §6.3.2):
+  the last picture stays, with the report over it, and the sound ends once what is queued has
+  played. A save that plays goes on from there with `persist` as the faulting frame left it, and one
+  that does not is shown above the report. Closing the window then exits 1. A fault at top level, before
+  any frame, has left no state to go on from, because some initialisers never ran: the next save
+  that compiles starts the program from its beginning.
+- **F5 starts the program again**, playing or paused, with every `persist` new and every voice ended.
+  Slots stay open, with what was saved. The running program has the key's frame first, as it would in
+  release.
+- **`driver/shown.c` makes the text** of the banner and the report. To have a last picture, the host
+  draws each frame of such a run into a texture and copies it to the window (`keeps_picture`).
+- **An edited image shows in the next frame** ([#252](https://github.com/ludo-lang/ludo/issues/252),
+  ch5 §8.6), of another size too. `ludo_platform_reload_image` puts the new picture behind the handle
+  that the program has, so nothing is compiled or started again. A file that cannot be read, or has
+  gone, leaves the last good picture (ch5 §8.7): an error with the producer `run`, once for each
+  save, and the banner names the file until it can be read. While the window is paused the last
+  picture stays as it was drawn, and the new image is in the first frame after a fix or F5.
+- **An image that a save has just declared must be there**, or the save is refused and the old code
+  goes on. The file's arrival then brings that save in, or starts a program that could not start
+  without it. `driver/images.c` keeps every image that was asked for, open and watched, until the run
+  ends.
+- **On a terminal it says how long the last save took** to the screen; `run_reloaded` gives the same.
+- `test_reload` plays it over the made-up host and clock, and `tools/check-play.py` with a real file
+  and window.
+
+Not built: a key for fullscreen (ch5 §11.9) or the render scale
 (ch6 §7.8), which the spec has a runner offer.
 
 ## `ludo.exe` is cross-compiled from Linux
@@ -741,6 +842,8 @@ make site             # build/site/, what is published on GitHub Pages: Invaders
 make web-check        # build games that way and play them in headless Chromium
 make package-check    # what play-web copies and refuses; `make check` runs it too
 make platform-check   # test the SDL3 host and that CLI in a window, under UBSan
+make measure          # save-to-screen, cold start and check at three sizes, in a window (Linux x86-64)
+make measure-page     # the same, written to docs/save-to-screen.md with the machine it ran on
 ```
 
 **`zig` 0.15.1 or newer** on a development host, and CI pins that exact version — `zig cc` is
@@ -762,5 +865,5 @@ sudo apt-get install -y $(tools/build-sdl3.sh --packages)
 
 The first `make sdl3` takes a minute or two; `SDL3_JOBS=2` limits its parallelism.
 `make platform-check` opens real windows, so without a display run it as `xvfb-run -a make
-platform-check` (package `xvfb`), which is what CI does. Its tests require SDL's `gpu` renderer
+platform-check` (package `xvfb`, and `libxtst6` to press a key), which is what CI does. Its tests require SDL's `gpu` renderer
 (ADR-0061), so the machine needs a Vulkan driver: without a GPU, install `mesa-vulkan-drivers`. `make clean` leaves `.deps/` alone.

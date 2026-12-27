@@ -32,7 +32,7 @@ jobs:
           QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
           PUSH_BEFORE: ${{ github.event.before }}
           # The committed token dump diffs against docs/spec/reference/ (#141).
-          PATHS: '^(src/|docs/spec/reference/|examples/|libs/)|^(Makefile|\.clang-format|tools/check-c-standard\.py|tools/check-reject-corpus\.py|tools/build-sdl3\.sh|tools/emscripten\.sh|tools/package-web\.py|tools/check-package\.py|tools/check-web\.mjs|tools/check-asan\.sh|tools/check-play\.py|tools/run-wasm\.mjs|\.github/actions/web-tools/action\.yml|\.github/workflows/build\.yml)$'
+          PATHS: '^(src/|docs/spec/reference/|examples/|libs/)|^(Makefile|\.clang-format|tools/check-c-standard\.py|tools/check-reject-corpus\.py|tools/build-sdl3\.sh|tools/emscripten\.sh|tools/package-web\.py|tools/check-package\.py|tools/check-web\.mjs|tools/check-asan\.sh|tools/check-play\.py|tools/generate_program\.py|tools/(test_)?measure_times\.py|tools/run-wasm\.mjs|\.github/actions/web-tools/action\.yml|\.github/workflows/build\.yml)$'
         run: |
           case "$EVENT" in
             pull_request) base="$PR_BASE" ;;
@@ -141,10 +141,11 @@ jobs:
         with:
           version: ${{ env.ZIG_VERSION }}
       # Also on a cache hit: SDL loads the X11 libraries at run time.
+      # libxtst6 lets check-play.py press a key.
       # mesa-vulkan-drivers is lavapipe, a Vulkan driver on the CPU: the tests
       # require SDL's gpu renderer, not the one it would fall back to (ADR-0061).
       - name: Install SDL3's build dependencies, Xvfb and a Vulkan driver
-        run: sudo apt-get update && sudo apt-get install -y $(tools/build-sdl3.sh --packages) xvfb mesa-vulkan-drivers
+        run: sudo apt-get update && sudo apt-get install -y $(tools/build-sdl3.sh --packages) xvfb libxtst6 mesa-vulkan-drivers
       # The script is the pin (release, checksum, flags), so its hash is the key.
       # No restore-keys: any other SDL3 is the wrong one.
       - uses: actions/cache@v4
@@ -155,6 +156,11 @@ jobs:
         run: make sdl3
       - name: Test the SDL3 host, and run the reference program for 150 frames
         run: xvfb-run -a make platform-check
+      # So that the command keeps working: a slow number does not fail it (#254).
+      - name: Measure save-to-screen, cold start and check (ch8 6)
+        run: |
+          python3 tools/test_measure_times.py
+          xvfb-run -a make measure
 
   # ludo.exe, cross-compiled here and played there: the artifact is the file a
   # person can download and run.

@@ -890,6 +890,9 @@ ludo_value ludo_value_ref(ludo_value *place);
    bits are the run that starts at its base. */
 const bool *ludo_interp_executed(const ludo_interp *interp);
 
+/* The call under `$.` that the host has been given and has not returned from, or 0. */
+ludo_node_id ludo_interp_host_call(const ludo_interp *interp);
+
 ludo_fault ludo_interp_fault(const ludo_interp *interp);
 
 /* Where the last call or load faulted: the innermost expression or statement

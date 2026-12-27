@@ -20,7 +20,7 @@ SAN = -fsanitize=address,undefined -fno-sanitize-recover=all \
       -fno-omit-frame-pointer -DLUDO_ARENA_POISON
 EXTRA ?=
 
-INCLUDES = -Isrc -Isrc/frontend/include -Isrc/interp/include
+INCLUDES = -Isrc -Isrc/frontend/include -Isrc/interp/include -Isrc/compiler/include
 ALL_CFLAGS = $(STD) $(WARNINGS) $(OPT) $(INCLUDES) $(EXTRA) $(CFLAGS)
 # fmod and fmodf: float % (ch2 16.2) evaluated at the operand's own width.
 LDLIBS = -lm
@@ -29,27 +29,57 @@ LDLIBS = -lm
 # everything built from these lists must build without them (#150).
 FRONTEND_SRC = src/frontend/frontend.c src/frontend/lexer.c src/frontend/arena.c \
                src/frontend/parser.c src/frontend/ast.c src/frontend/diagnostic.c \
-               src/frontend/check.c src/frontend/facades.c src/frontend/literal.c \
-               src/frontend/modules.c src/frontend/integer.c
+               src/frontend/facades.c src/frontend/literal.c src/frontend/modules.c \
+               src/frontend/integer.c $(CHECKER_SRC)
+# The checker, a file for each subject; checker.h says which.
+CHECKER_SRC = src/frontend/check.c src/frontend/check_decl.c src/frontend/check_const.c \
+              src/frontend/check_stmt.c src/frontend/check_match.c src/frontend/check_expr.c \
+              src/frontend/check_operators.c src/frontend/check_literals.c \
+              src/frontend/check_calls.c src/frontend/check_containers.c \
+              src/frontend/check_generics.c src/frontend/check_type_expr.c \
+              src/frontend/check_views.c src/frontend/check_moves.c src/frontend/check_types.c \
+              src/frontend/check_names.c src/frontend/check_report.c \
+              src/frontend/check_pending.c \
+              src/frontend/instance_types.c
 INTERP_SRC = src/interp/interp.c src/interp/stub_host.c src/interp/eval.c src/interp/text.c \
-             src/interp/coverage.c src/interp/fault.c
-DRIVER_SRC = src/driver/main.c src/driver/load.c src/driver/report.c
+             src/interp/coverage.c src/interp/fault.c src/interp/voice.c
+# The keeper compiler (ADR-0071): lower.h and x64.h say which file has what. Apart from LIB_SRC,
+# because the web build interprets only.
+COMPILER_SRC = src/compiler/run.c src/compiler/ir.c src/compiler/print.c src/compiler/text_out.c \
+               src/compiler/lower.c src/compiler/lower_layout.c src/compiler/lower_stmt.c \
+               src/compiler/lower_absence.c src/compiler/lower_loops.c src/compiler/lower_enums.c src/compiler/lower_declared.c src/compiler/lower_aggregate.c \
+               src/compiler/lower_places.c \
+               src/compiler/lower_expr.c src/compiler/lower_numbers.c src/compiler/lower_calls.c \
+               src/compiler/lower_facade.c src/compiler/lower_refuse.c \
+               src/compiler/lower_lists.c src/compiler/lower_text.c src/compiler/lower_owned.c \
+               src/compiler/x64.c src/compiler/x64_frames.c src/compiler/x64_encode.c src/compiler/x64_memory.c \
+               src/compiler/x64_numbers.c src/compiler/x64_calls.c src/compiler/code_memory.c \
+               src/compiler/support.c src/compiler/support_numbers.c src/compiler/support_host.c \
+               src/compiler/support_text.c src/compiler/persist.c src/compiler/rooms.c src/compiler/heap.c \
+               src/driver/engine_compiled.c
+COMPILER_HEADERS = $(wildcard src/compiler/*.h) $(wildcard src/compiler/include/*.h)
+DRIVER_SRC = src/driver/main.c src/driver/bindings.c src/driver/engine.c src/driver/load.c \
+             src/driver/report.c
 # `ludo FILE.ludo` needs the SDL3 host. The CLI most targets build has this in the
 # runner's place, and `make play` builds the one that plays.
 HEADLESS_SRC = src/driver/run_headless.c
-RUNNER_SRC = src/driver/run.c src/driver/turn.c
+RUNNER_SRC = src/driver/run.c src/driver/run_version.c src/driver/run_reload.c src/driver/run_pause.c \
+             src/driver/run_report.c src/driver/images.c src/driver/shown.c src/driver/turn.c src/driver/watch.c
 DRIVER_HEADERS = $(wildcard src/driver/*.h)
 
-FRONTEND_HEADERS = $(wildcard src/frontend/include/*.h) src/frontend/session.h src/frontend/facades.h
-HEADERS = $(FRONTEND_HEADERS) $(wildcard src/interp/include/*.h) src/interp/text.h src/interp/fault.h src/test.h src/test_program.h
+FRONTEND_HEADERS = $(wildcard src/frontend/include/*.h) src/frontend/session.h src/frontend/facades.h \
+                   src/frontend/checker.h
+HEADERS = $(FRONTEND_HEADERS) $(wildcard src/interp/include/*.h) src/interp/text.h src/interp/fault.h src/interp/voice.h src/test.h src/test_program.h
 
 LIB_SRC = $(FRONTEND_SRC) $(INTERP_SRC)
 
 # The one file of platform/ that needs no SDL, so `make check` and `make asan` test it.
 MIXER_SRC = src/platform/mixer.c
 
+# Only machine code is reloaded, so `wasm-check` leaves this out: it needs more of POSIX.
+RELOAD_TEST = $(BUILD)/test_reload
 TESTS = $(BUILD)/test_frontend $(BUILD)/test_parser $(BUILD)/test_check $(BUILD)/test_interp $(BUILD)/test_mixer \
-        $(BUILD)/test_turn
+        $(BUILD)/test_turn $(BUILD)/test_compare $(BUILD)/test_compiled $(RELOAD_TEST)
 
 # The lexer's committed token dump (#141). Committed rather than generated so a
 # change to what the lexer reads is a diff someone reviews. After an edit to
@@ -76,8 +106,8 @@ all: $(BUILD)/ludo
 $(BUILD):
 	mkdir -p $(BUILD)
 
-$(BUILD)/ludo: $(DRIVER_SRC) $(HEADLESS_SRC) $(DRIVER_HEADERS) $(LIB_SRC) $(HEADERS) | $(BUILD)
-	$(CC) $(ALL_CFLAGS) -o $@ $(DRIVER_SRC) $(HEADLESS_SRC) $(LIB_SRC) $(LDLIBS)
+$(BUILD)/ludo: $(DRIVER_SRC) $(HEADLESS_SRC) $(DRIVER_HEADERS) $(COMPILER_SRC) $(COMPILER_HEADERS) $(LIB_SRC) $(HEADERS) | $(BUILD)
+	$(CC) $(ALL_CFLAGS) -o $@ $(DRIVER_SRC) $(HEADLESS_SRC) $(COMPILER_SRC) $(LIB_SRC) $(LDLIBS)
 
 $(BUILD)/test_frontend: src/frontend/tests/test_frontend.c $(FRONTEND_SRC) $(FRONTEND_HEADERS) src/test.h src/test_program.h | $(BUILD)
 	$(CC) $(ALL_CFLAGS) -o $@ src/frontend/tests/test_frontend.c $(FRONTEND_SRC) $(LDLIBS)
@@ -95,9 +125,27 @@ $(BUILD)/test_mixer: src/platform/tests/test_mixer.c $(MIXER_SRC) src/platform/m
 	$(CC) $(ALL_CFLAGS) -o $@ src/platform/tests/test_mixer.c $(MIXER_SRC) src/frontend/arena.c $(LDLIBS)
 
 # The runner over a made-up host, so it needs platform/'s header and none of SDL's.
-TURN_SRC = $(RUNNER_SRC) src/driver/load.c src/driver/report.c
-$(BUILD)/test_turn: src/driver/tests/test_turn.c $(TURN_SRC) $(DRIVER_HEADERS) src/platform/include/ludo_platform.h $(LIB_SRC) $(HEADERS) | $(BUILD)
-	$(CC) $(ALL_CFLAGS) -Isrc/platform/include -o $@ src/driver/tests/test_turn.c $(TURN_SRC) $(LIB_SRC) $(LDLIBS)
+TURN_SRC = $(RUNNER_SRC) src/driver/bindings.c src/driver/engine.c src/driver/load.c src/driver/report.c \
+           src/driver/tests/made_up_host.c
+$(BUILD)/test_turn: src/driver/tests/test_turn.c $(TURN_SRC) src/driver/tests/made_up_host.h $(DRIVER_HEADERS) src/platform/include/ludo_platform.h $(COMPILER_SRC) $(COMPILER_HEADERS) $(LIB_SRC) $(HEADERS) | $(BUILD)
+	$(CC) $(ALL_CFLAGS) -Isrc/platform/include -o $@ src/driver/tests/test_turn.c $(TURN_SRC) $(COMPILER_SRC) $(LIB_SRC) $(LDLIBS)
+
+# The same runner with compiled code, whose files are saved while it plays (#243). It writes
+# them in a folder beside the binary.
+$(BUILD)/test_reload: src/driver/tests/test_reload.c $(TURN_SRC) src/driver/tests/made_up_host.h $(DRIVER_HEADERS) src/platform/include/ludo_platform.h $(COMPILER_SRC) $(COMPILER_HEADERS) $(LIB_SRC) $(HEADERS) | $(BUILD)
+	$(CC) $(ALL_CFLAGS) -Isrc/platform/include -o $@ src/driver/tests/test_reload.c $(TURN_SRC) $(COMPILER_SRC) $(LIB_SRC) $(LDLIBS)
+
+# Whole programs, played twice over the stub host and compared (#240).
+COMPARE_SRC = src/driver/tests/compare.c src/driver/bindings.c src/driver/engine.c src/driver/load.c \
+              src/driver/report.c src/driver/turn.c
+$(BUILD)/test_compare: src/driver/tests/test_compare.c $(COMPARE_SRC) src/driver/tests/compare.h $(DRIVER_HEADERS) $(LIB_SRC) $(HEADERS) | $(BUILD)
+	$(CC) $(ALL_CFLAGS) -o $@ src/driver/tests/test_compare.c $(COMPARE_SRC) $(LIB_SRC) $(LDLIBS)
+
+# The same comparison, of the interpreter with compiled code (#241). A subject's programs are
+# in a programs_*.c of its own (src/driver/tests/compiled.h).
+COMPILED_PROGRAMS = $(wildcard src/driver/tests/programs_*.c)
+$(BUILD)/test_compiled: src/driver/tests/test_compiled.c $(COMPILED_PROGRAMS) $(COMPARE_SRC) src/driver/tests/compare.h src/driver/tests/compiled.h $(DRIVER_HEADERS) $(COMPILER_SRC) $(COMPILER_HEADERS) $(LIB_SRC) $(HEADERS) | $(BUILD)
+	$(CC) $(ALL_CFLAGS) -o $@ src/driver/tests/test_compiled.c $(COMPILED_PROGRAMS) $(COMPARE_SRC) $(COMPILER_SRC) $(LIB_SRC) $(LDLIBS)
 
 $(BUILD)/fuzz_replay: src/frontend/tests/fuzz_replay.c $(FUZZ_SRC) $(FRONTEND_SRC) $(FRONTEND_HEADERS) src/test.h src/test_program.h | $(BUILD)
 	$(CC) $(ALL_CFLAGS) -o $@ src/frontend/tests/fuzz_replay.c $(FUZZ_SRC) $(FRONTEND_SRC) $(LDLIBS)
@@ -208,7 +256,7 @@ asan:
 WASM_STACK = 8388608
 NODE ?= node
 wasm-check:
-	$(MAKE) CC="$(CC) --target=wasm32-wasi" BUILD="$(BUILD)/wasm" \
+	$(MAKE) CC="$(CC) --target=wasm32-wasi" BUILD="$(BUILD)/wasm" RELOAD_TEST= \
 	  EXTRA="-Wl,-z,stack-size=$(WASM_STACK) $(EXTRA)" \
 	  TEST_RUNNER="$(NODE) --no-warnings tools/run-wasm.mjs" run-tests
 
@@ -220,6 +268,7 @@ SDL3_PREFIX ?= .deps/sdl3
 SDL3_STAMP = $(SDL3_PREFIX)/ludo-sdl3.stamp
 HOST_SRC = src/platform/platform.c src/platform/draw.c src/platform/input.c \
            src/platform/storage.c src/platform/font.c src/platform/audio.c src/platform/window.c \
+           src/platform/overlay.c \
            $(MIXER_SRC)
 # What differs between a desktop and a browser is a file for each, and not a conditional
 # (ADR-0006 R3).
@@ -243,9 +292,9 @@ $(BUILD)/test_platform: src/platform/tests/test_platform.c $(PLATFORM_SRC) $(PLA
 # The CLI that plays: build/play/ludo docs/spec/reference/reference.ludo
 play: $(BUILD)/play/ludo
 
-$(BUILD)/play/ludo: $(DRIVER_SRC) $(RUNNER_SRC) $(DRIVER_HEADERS) $(PLATFORM_SRC) $(PLATFORM_HEADERS) $(LIB_SRC) $(HEADERS) $(SDL3_STAMP) | $(BUILD)
+$(BUILD)/play/ludo: $(DRIVER_SRC) $(RUNNER_SRC) $(DRIVER_HEADERS) $(PLATFORM_SRC) $(PLATFORM_HEADERS) $(COMPILER_SRC) $(COMPILER_HEADERS) $(LIB_SRC) $(HEADERS) $(SDL3_STAMP) | $(BUILD)
 	mkdir -p $(BUILD)/play
-	$(CC) $(ALL_CFLAGS) $(PLATFORM_CFLAGS) -o $@ $(DRIVER_SRC) $(RUNNER_SRC) $(PLATFORM_SRC) $(LIB_SRC) $(PLATFORM_LDLIBS)
+	$(CC) $(ALL_CFLAGS) $(PLATFORM_CFLAGS) -o $@ $(DRIVER_SRC) $(RUNNER_SRC) $(PLATFORM_SRC) $(COMPILER_SRC) $(LIB_SRC) $(PLATFORM_LDLIBS)
 
 # The same CLI for x86-64 Windows, cross-compiled: one file, with SDL3 inside. zig cc
 # only, as `cross` is. The manifest makes the C library's paths UTF-8, which SDL's are.
@@ -261,9 +310,9 @@ play-windows: $(BUILD)/windows/ludo.exe
 $(WINDOWS_SDL3_STAMP): tools/build-sdl3.sh
 	tools/build-sdl3.sh $(WINDOWS_SDL3_PREFIX) windows
 
-$(BUILD)/windows/ludo.exe: $(DRIVER_SRC) $(RUNNER_SRC) $(DRIVER_HEADERS) $(PLATFORM_SRC) $(PLATFORM_HEADERS) $(LIB_SRC) $(HEADERS) src/driver/ludo.rc src/driver/ludo.manifest $(WINDOWS_SDL3_STAMP) | $(BUILD)
+$(BUILD)/windows/ludo.exe: $(DRIVER_SRC) $(RUNNER_SRC) $(DRIVER_HEADERS) $(PLATFORM_SRC) $(PLATFORM_HEADERS) $(COMPILER_SRC) $(COMPILER_HEADERS) $(LIB_SRC) $(HEADERS) src/driver/ludo.rc src/driver/ludo.manifest $(WINDOWS_SDL3_STAMP) | $(BUILD)
 	mkdir -p $(BUILD)/windows
-	$(WINDOWS_CC) -o $@ $(DRIVER_SRC) $(RUNNER_SRC) $(PLATFORM_SRC) $(LIB_SRC) src/driver/ludo.rc $(WINDOWS_LDLIBS)
+	$(WINDOWS_CC) -o $@ $(DRIVER_SRC) $(RUNNER_SRC) $(PLATFORM_SRC) $(COMPILER_SRC) $(LIB_SRC) src/driver/ludo.rc $(WINDOWS_LDLIBS)
 
 # The web build (#227, ADR-0069): the same host and runner, compiled by Emscripten, which
 # only these targets need. One web runner serves every game, and a game's folder is
@@ -274,7 +323,7 @@ $(BUILD)/windows/ludo.exe: $(DRIVER_SRC) $(RUNNER_SRC) $(DRIVER_HEADERS) $(PLATF
 WEB_SDL3_PREFIX ?= .deps/sdl3-web
 WEB_SDL3_STAMP = $(WEB_SDL3_PREFIX)/ludo-sdl3.stamp
 WEB_OPT = -O2
-WEB_SRC = src/driver/web.c src/driver/load.c src/driver/report.c $(RUNNER_SRC)
+WEB_SRC = src/driver/web.c src/driver/bindings.c src/driver/engine.c src/driver/load.c src/driver/report.c $(RUNNER_SRC)
 WEB_CFLAGS = $(STD) $(WARNINGS) $(WEB_OPT) $(INCLUDES) -Isrc/platform/include -isystem $(WEB_SDL3_PREFIX)/include
 # The stack is the 8 MiB of `wasm-check`, for the same reason.
 WEB_LDFLAGS = -sENVIRONMENT=web -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=$(WASM_STACK) -lidbfs.js --pre-js src/web/files.js
@@ -325,6 +374,17 @@ platform-test: $(BUILD)/test_platform $(BUILD)/play/ludo
 platform-check:
 	$(MAKE) BUILD="$(BUILD)/san" EXTRA="$(SAN) $(EXTRA)" platform-test
 
+# How long a save takes to reach the screen, a cold start and a check, at the three sizes of
+# ch8 6 (#254). `measure` prints the numbers, and `measure-page` writes them to the page as
+# well. A slow number fails neither. Without a display: `xvfb-run -a make measure`.
+MEASURED = docs/save-to-screen.md
+.PHONY: measure measure-page
+measure: $(BUILD)/play/ludo
+	python3 tools/measure_times.py $(BUILD)/play/ludo
+
+measure-page: $(BUILD)/play/ludo
+	python3 tools/measure_times.py $(BUILD)/play/ludo --write $(MEASURED)
+
 # Compile-only cross checks, of everything but platform/. ADR-0020's single-binary cross-compilation claim
 # is untested without them. zig cc only; a swapped CC will not have --target.
 cross:
@@ -334,7 +394,7 @@ cross:
 .PHONY: cross-each
 cross-each:
 	@echo "cross $(TARGET)"
-	@for f in $(DRIVER_SRC) $(HEADLESS_SRC) $(RUNNER_SRC) $(LIB_SRC); do \
+	@for f in $(DRIVER_SRC) $(HEADLESS_SRC) $(RUNNER_SRC) $(COMPILER_SRC) $(LIB_SRC); do \
 	  $(CC) $(STD) $(WARNINGS) $(INCLUDES) -Isrc/platform/include --target=$(TARGET) -c $$f -o /dev/null || exit 1; \
 	done
 

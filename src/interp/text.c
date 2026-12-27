@@ -3,8 +3,6 @@
    as the same value, the same on every machine. */
 #include "text.h"
 
-#include "ludo_frontend.h"
-
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -170,4 +168,43 @@ size_t ludo_text_float(double value, bool single, uint8_t *out) {
         }
     }
     return sign + used;
+}
+
+bool ludo_text_add(ludo_text_builder *to, const uint8_t *bytes, size_t count) {
+    uint8_t *grown = ludo_arena_widen(to->arena, to->bytes, to->count, count, &to->capacity);
+    if (grown == NULL && count != 0) {
+        return false;
+    }
+    to->bytes = grown;
+    if (count != 0) {
+        memcpy(to->bytes + to->count, bytes, count);
+    }
+    to->count += count;
+    return true;
+}
+
+bool ludo_text_add_text(ludo_text_builder *to, const uint8_t *bytes, size_t count) {
+    for (size_t at = 0; at < count;) {
+        uint8_t encoded[4];
+        const size_t length = ludo_encode_scalar(ludo_utf8_decode(bytes, count, &at), encoded);
+        if (!ludo_text_add(to, encoded, length)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool ludo_text_add_value(ludo_text_builder *to, ludo_type_kind kind, uint64_t bits, double number) {
+    uint8_t digits[LUDO_TEXT_NUMBER_MAX];
+    if (kind == LUDO_TYPE_BOOL) {
+        return ludo_text_add(to, digits, write_word(bits != 0 ? "true" : "false", digits));
+    }
+    if (kind == LUDO_TYPE_F32 || kind == LUDO_TYPE_F64) {
+        return ludo_text_add(to, digits, ludo_text_float(number, kind == LUDO_TYPE_F32, digits));
+    }
+    if (kind == LUDO_TYPE_CHAR) {
+        return ludo_text_add(to, digits, ludo_encode_scalar((uint32_t)bits, digits));
+    }
+    const bool is_signed = kind >= LUDO_TYPE_I8 && kind <= LUDO_TYPE_I64;
+    return ludo_text_add(to, digits, ludo_text_integer(bits, is_signed, digits));
 }

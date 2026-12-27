@@ -16,8 +16,8 @@
 #include "ludo_arena.h"
 #include "ludo_interp.h"
 #include "text.h"
+#include "voice.h"
 
-#include <math.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -55,7 +55,8 @@ struct ludo_interp {
     ludo_arena retired; /* what the last turn gave back (ludo_arena_retire) */
     ludo_arena *into;   /* where an allocation goes now */
     store *stores;      /* one per persist */
-    const ludo_checked_program *program;
+    ludo_instance_types instances;
+    const ludo_checked_program *program; /* its, with the types that instances added */
     const ludo_ast *ast;
     const ludo_node_fact *facts;
     const ludo_host *host;
@@ -68,10 +69,11 @@ struct ludo_interp {
     ludo_type_id result_type;  /* the running function's declared result */
     ludo_interp_status status; /* why the last FLOW_STOP stopped */
     fault_state fault;
-    uint64_t frames;      /* the frame entry's calls so far, the running one included */
-    frame top;            /* the entry file's top-level bindings, kept for the frame (ch5 2.6) */
-    size_t allocations;   /* the program's allocating calls so far (ch3 11.6) */
-    ludo_node_id persist; /* the persist whose initialiser is running, or 0 */
+    uint64_t frames;        /* the frame entry's calls so far, the running one included */
+    frame top;              /* the entry file's top-level bindings, kept for the frame (ch5 2.6) */
+    size_t allocations;     /* the program's allocating calls so far (ch3 11.6) */
+    ludo_node_id persist;   /* the persist whose initialiser is running, or 0 */
+    ludo_node_id host_call; /* the call under `$.` that is being made, or 0 */
     const ludo_frame_input *input; /* this turn's latch (ch6 6.8.1); NULL outside a frame */
 };
 
@@ -989,44 +991,19 @@ static flow eval_args(ludo_interp *in, frame *f, arguments written, ludo_node_id
     return FLOW_NORMAL;
 }
 
-/* A type as the running instance sees it: a parameter of the frame's generic
-   is its argument. Only a bare parameter is resolved, which is every type
-   argument the program passes on. */
-static ludo_type_id concrete(const ludo_interp *in, const frame *f, ludo_type_id type) {
-    if (tkind(in, type) != LUDO_TYPE_PARAM || f->type_args == NULL) {
-        return type;
-    }
-    size_t index = 0;
-    for (ludo_node_id it = first(in, f->generics); it != 0; it = next(in, it), index++) {
-        if (it == type_at(in, type)->decl) {
-            return f->type_args[index];
-        }
-    }
-    return type;
+/* A type as the running instance sees it. */
+static ludo_type_id concrete(ludo_interp *in, const frame *f, ludo_type_id type) {
+    return ludo_instance_type(&in->instances, type, f->generics, f->type_args);
 }
 
 /* The impl discharging a constraint for this instance's arguments. */
-static const ludo_impl *find_impl(const ludo_interp *in, const frame *f, ludo_node_id constraint) {
-    ludo_node_id interface = in->facts[constraint].target;
-    ludo_type_id args[16];
-    size_t count = 0;
-    for (ludo_node_id it = first(in, child_of_kind(in, constraint, LUDO_AST_GENERIC_ARGS));
-         it != 0 && count < 16; it = next(in, it)) {
-        args[count++] = concrete(in, f, in->facts[it].type);
-    }
-    for (size_t i = 0; i < in->program->impl_count; i++) {
-        const ludo_impl *impl = &in->program->impls[i];
-        if (impl->interface == interface && impl->arg_count == count &&
-            (count == 0 || memcmp(impl->args, args, count * sizeof *args) == 0)) {
-            return impl;
-        }
-    }
-    return NULL;
+static const ludo_impl *find_impl(ludo_interp *in, const frame *f, ludo_node_id constraint) {
+    return ludo_instance_impl(&in->instances, constraint, f->generics, f->type_args);
 }
 
 /* ch2 5.5.1, 6.3: a constraint member resolves to the discharging fn of the
    impl for this instance's arguments. */
-static ludo_node_id dispatch(const ludo_interp *in, const frame *f, const ludo_node_fact *fact) {
+static ludo_node_id dispatch(ludo_interp *in, const frame *f, const ludo_node_fact *fact) {
     const ludo_impl *impl = find_impl(in, f, fact->target);
     return impl != NULL && fact->index < impl->member_count ? impl->discharge[fact->index] : 0;
 }
@@ -1044,7 +1021,7 @@ static const ludo_type_id *instance_args(ludo_interp *in, const frame *f, ludo_n
             args[i] = concrete(in, f, entry->args[i]);
         }
     }
-    return args;
+    return in->instances.failed ? NULL : args;
 }
 
 /* $.assert and $.panic (ch6 12.2): the report carries the message, and an
@@ -1214,66 +1191,20 @@ static const uint8_t *bytes_of(ludo_interp *in, const ludo_value *text, size_t *
     return bytes;
 }
 
-/* Bytes being put together, in the arena. */
-typedef struct builder {
-    uint8_t *bytes;
-    size_t count;
-    size_t capacity;
-} builder;
-
-static bool add_bytes(ludo_interp *in, builder *b, const uint8_t *bytes, size_t count) {
-    if (count > b->capacity - b->count) {
-        size_t capacity = (b->count + count) * 2;
-        uint8_t *grown = ludo_arena_alloc(in->into, capacity);
-        if (grown == NULL) {
-            return false;
-        }
-        if (b->count != 0) {
-            memcpy(grown, b->bytes, b->count);
-        }
-        b->bytes = grown;
-        b->capacity = capacity;
-    }
-    if (count != 0) {
-        memcpy(b->bytes + b->count, bytes, count);
-    }
-    b->count += count;
-    return true;
-}
-
-/* Text, with U+FFFD for what is not UTF-8, so that what format wrote is. */
-static bool add_text(ludo_interp *in, builder *b, const uint8_t *bytes, size_t count) {
-    for (size_t at_byte = 0; at_byte < count;) {
-        uint8_t encoded[4];
-        size_t length = ludo_encode_scalar(ludo_utf8_decode(bytes, count, &at_byte), encoded);
-        if (!add_bytes(in, b, encoded, length)) {
-            return false;
-        }
-    }
-    return true;
-}
-
 /* ch2 17.5.1: one hole's value. */
-static bool add_value(ludo_interp *in, builder *b, ludo_type_id type, const ludo_value *value) {
-    uint8_t digits[LUDO_TEXT_NUMBER_MAX];
-    ludo_type_kind kind = tkind(in, base_of(in, type));
-    if (value->kind == LUDO_VALUE_BOOL) {
-        const char *word = value->as.boolean ? "true" : "false";
-        return add_bytes(in, b, (const uint8_t *)word, strlen(word));
-    }
-    if (value->kind == LUDO_VALUE_FLOAT) {
-        return add_bytes(in, b, digits,
-                         ludo_text_float(value->as.number, kind == LUDO_TYPE_F32, digits));
-    }
-    if (kind == LUDO_TYPE_CHAR) {
-        return add_bytes(in, b, digits, ludo_encode_scalar((uint32_t)value->as.bits, digits));
-    }
-    if (value->kind == LUDO_VALUE_INT) {
-        return add_bytes(in, b, digits, ludo_text_integer(value->as.bits, is_signed(kind), digits));
+static bool add_value(ludo_interp *in, ludo_text_builder *b, ludo_type_id type,
+                      const ludo_value *value) {
+    if (value->kind == LUDO_VALUE_BOOL || value->kind == LUDO_VALUE_INT ||
+        value->kind == LUDO_VALUE_FLOAT) {
+        const uint64_t bits = value->kind == LUDO_VALUE_BOOL  ? (value->as.boolean ? 1 : 0)
+                              : value->kind == LUDO_VALUE_INT ? value->as.bits
+                                                              : 0;
+        return ludo_text_add_value(b, tkind(in, base_of(in, type)), bits,
+                                   value->kind == LUDO_VALUE_FLOAT ? value->as.number : 0.0);
     }
     size_t count = 0;
     const uint8_t *bytes = bytes_of(in, value, &count);
-    return bytes != NULL && add_text(in, b, bytes, count);
+    return bytes != NULL && ludo_text_add_text(b, bytes, count);
 }
 
 /* Writes what fits of text at the start of a place's items; how much did. */
@@ -1293,7 +1224,7 @@ static flow eval_format(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *
     ludo_value *to = NULL;
     size_t length = 0;
     size_t from = 0;
-    builder made = {0};
+    ludo_text_builder made = {.arena = in->into};
     in->executed[literal] = true;
     flow result = locate(in, f, dst, &to);
     if (result != FLOW_NORMAL) {
@@ -1309,11 +1240,11 @@ static flow eval_format(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *
         if (result != FLOW_NORMAL) {
             return result;
         }
-        ok = add_bytes(in, &made, text + from, hole - from) &&
+        ok = ludo_text_add(&made, text + from, hole - from) &&
              add_value(in, &made, in->facts[it].type, &value);
         from = hole + 2;
     }
-    if (!ok || !add_bytes(in, &made, text + from, length - from)) {
+    if (!ok || !ludo_text_add(&made, text + from, length - from)) {
         return stop(in, LUDO_INTERP_OUT_OF_MEMORY);
     }
     *out = (ludo_value){.kind = LUDO_VALUE_VIEW,
@@ -1497,35 +1428,6 @@ static flow measured(ludo_interp *in, ludo_type_id type, const ludo_text_metrics
     return FLOW_NORMAL;
 }
 
-/* ch6 5.7.8: the voice numbers that are bugs, asserted before the host hears
-   them. A NaN fails the comparison, and an amplitude above 1.0 is legal (ch6 5.7.9). */
-static bool audible(const ludo_voice_patch *of) {
-    return !(of->has_frequency && (!isfinite(of->frequency) || of->frequency < 0.0f)) &&
-           !(of->has_amplitude && !(of->amplitude >= 0.0f)) && !(of->has_pan && isnan(of->pan));
-}
-
-static const char INAUDIBLE[] =
-    "a voice's frequency must be finite and not negative, its amplitude not negative, "
-    "and none of its numbers NaN";
-
-/* ch6 5.7.8.2. */
-static bool well_shaped(const ludo_voice_desc *desc) {
-    const float lengths_and_level[] = {desc->amplitude_envelope.attack,
-                                       desc->amplitude_envelope.decay,
-                                       desc->amplitude_envelope.sustain,
-                                       desc->amplitude_envelope.release, desc->pitch_envelope.time};
-    for (size_t i = 0; i < sizeof lengths_and_level / sizeof lengths_and_level[0]; i++) {
-        if (!isfinite(lengths_and_level[i]) || lengths_and_level[i] < 0.0f) {
-            return false;
-        }
-    }
-    return isfinite(desc->pitch_envelope.start_offset);
-}
-
-static const char MISSHAPEN[] =
-    "a voice's attack, decay, sustain, release and pitch_time must be finite and not "
-    "negative, and its pitch_offset finite";
-
 static flow play(ludo_interp *in, const ludo_value *fields, ludo_type_id type, ludo_value *out) {
     ludo_voice_desc desc = {
         .waveform = (ludo_waveform)fields[LUDO_FIELD_WAVEFORM].tag,
@@ -1540,16 +1442,9 @@ static flow play(ludo_interp *in, const ludo_value *fields, ludo_type_id type, l
                            .time = host_float(fields, LUDO_FIELD_PITCH_TIME)},
         .looping = fields[LUDO_FIELD_LOOPING].as.boolean,
     };
-    if (!audible(&(ludo_voice_patch){.has_frequency = true,
-                                     .frequency = desc.frequency,
-                                     .has_amplitude = true,
-                                     .amplitude = desc.amplitude,
-                                     .has_pan = true,
-                                     .pan = desc.pan})) {
-        return refuse(in, INAUDIBLE);
-    }
-    if (!well_shaped(&desc)) {
-        return refuse(in, MISSHAPEN);
+    const char *problem = ludo_voice_problem(&desc);
+    if (problem != NULL) {
+        return refuse(in, problem);
     }
     *out = (ludo_value){.kind = LUDO_VALUE_HANDLE,
                         .type = type,
@@ -1569,8 +1464,9 @@ static flow set_voice(ludo_interp *in, ludo_voice_id voice, const ludo_value *fi
     patch.has_frequency = present(fields, LUDO_FIELD_FREQUENCY, &patch.frequency);
     patch.has_amplitude = present(fields, LUDO_FIELD_AMPLITUDE, &patch.amplitude);
     patch.has_pan = present(fields, LUDO_FIELD_PAN, &patch.pan);
-    if (!audible(&patch)) {
-        return refuse(in, INAUDIBLE);
+    const char *problem = ludo_patch_problem(&patch);
+    if (problem != NULL) {
+        return refuse(in, problem);
     }
     in->host->set_voice(in->host->context, voice, &patch);
     return FLOW_NORMAL;
@@ -1764,9 +1660,13 @@ static flow eval_call(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *ou
             mark_path(in, callee);
         }
         flow result = eval_args(in, f, written, 0, false, &args, &count);
-        return result == FLOW_NORMAL ? eval_facade(in, (ludo_facade_call)fact->index, args, count,
-                                                   in->facts[id].type, out)
-                                     : result;
+        if (result == FLOW_NORMAL) {
+            in->host_call = id;
+            result = eval_facade(in, (ludo_facade_call)fact->index, args, count, in->facts[id].type,
+                                 out);
+            in->host_call = 0;
+        }
+        return result;
     }
     if (fact->ref == LUDO_REF_VEC2_NEW || fact->ref == LUDO_REF_IVEC2_NEW ||
         fact->ref == LUDO_REF_ASSERT || fact->ref == LUDO_REF_PANIC) {
@@ -1934,7 +1834,7 @@ static flow eval_binary(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *
                 *out = a.items[0];
                 return FLOW_NORMAL;
             }
-            return eval(in, f, right, out);
+            return eval_as(in, f, right, in->facts[id].type, out); /* ch2 9.11 */
         }
         if (a.as.boolean == (op == LUDO_TOK_KW_OR)) {
             *out = a;
@@ -2066,7 +1966,7 @@ static flow eval_rescue(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *
         /* ch2 10.8: the handler diverges, by checking. */
         return result == FLOW_NORMAL ? stop(in, LUDO_INTERP_UNCHECKED) : result;
     }
-    return eval(in, f, tail, out); /* a default value of type T */
+    return eval_as(in, f, tail, in->facts[id].type, out); /* a default value of type T */
 }
 
 static flow eval_kind(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *out) {
@@ -2751,20 +2651,19 @@ ludo_interp_status ludo_interp_create(const ludo_checked_program *program, const
         ludo_arena_destroy(&arena);
         return LUDO_INTERP_OUT_OF_MEMORY;
     }
-    *in = (ludo_interp){.program = program,
-                        .ast = &program->ast,
-                        .facts = program->facts,
-                        .host = host,
-                        .constants = constants};
+    *in = (ludo_interp){
+        .ast = &program->ast, .facts = program->facts, .host = host, .constants = constants};
     in->executed = ludo_arena_alloc(&arena, nodes * sizeof *in->executed);
     in->globals = ludo_arena_alloc(&arena, nodes * sizeof *in->globals);
     in->arena = arena;
     in->into = &in->arena;
-    if (in->executed == NULL || in->globals == NULL) {
+    if (in->executed == NULL || in->globals == NULL ||
+        !ludo_instance_types_open(&in->instances, program, &in->arena)) {
         ludo_arena_destroy(&in->arena);
         return LUDO_INTERP_OUT_OF_MEMORY;
     }
     memset(in->executed, 0, nodes * sizeof *in->executed);
+    in->program = &in->instances.program;
     memset(in->globals, 0, nodes * sizeof *in->globals);
     if (load(in) == FLOW_STOP) {
         ludo_interp_status status = in->status;
@@ -2789,7 +2688,7 @@ void ludo_interp_destroy(ludo_interp *interp) {
     ludo_arena_destroy(&arena);
 }
 
-static bool satisfies(const ludo_interp *in, ludo_node_id decl, const ludo_type_id *type_args);
+static bool satisfies(ludo_interp *in, ludo_node_id decl, const ludo_type_id *type_args);
 
 ludo_interp_status ludo_interp_call(ludo_interp *interp, const char *name, const ludo_value *args,
                                     size_t count, ludo_value *result) {
@@ -2849,7 +2748,7 @@ ludo_interp_status ludo_interp_call_instance(ludo_interp *interp, const char *na
 }
 
 /* Each constraint of decl, with the arguments substituted, has an impl. */
-static bool satisfies(const ludo_interp *in, ludo_node_id decl, const ludo_type_id *type_args) {
+static bool satisfies(ludo_interp *in, ludo_node_id decl, const ludo_type_id *type_args) {
     frame f = {.generics = child_of_kind(in, decl, LUDO_AST_GENERIC_PARAMS),
                .type_args = type_args};
     for (ludo_node_id param = first(in, f.generics); param != 0; param = next(in, param)) {
@@ -3098,6 +2997,8 @@ ludo_interp_status ludo_interp_function(ludo_interp *interp, const char *name, l
 }
 
 const bool *ludo_interp_executed(const ludo_interp *interp) { return interp->executed; }
+
+ludo_node_id ludo_interp_host_call(const ludo_interp *interp) { return interp->host_call; }
 
 ludo_fault ludo_interp_fault(const ludo_interp *interp) { return interp->fault.kind; }
 

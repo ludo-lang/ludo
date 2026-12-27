@@ -1,0 +1,60 @@
+/* `while`, `for`, `break` and `continue` (ch1 6.9 to 6.11, ch3 12). */
+#include "compiled.h"
+
+static const compiled_program items[] = {
+    {.name = "a while loop, broken and continued",
+     .source = "fn odd_sum(until: u32) -> u32\n  n: u32 = 0\n  sum: u32 = 0\n"
+               "  while true do\n    n += 1\n    break if n > until\n    continue if n % 2 == 0\n"
+               "    sum += n\n  end\n  sum\nend\n" FRAME(
+                   IS("odd_sum(9)", "25") IS("odd_sum(0)", "0")
+                       SHOW("odd_sum(100) as f32", "0.0") "  n: i32 = 3\n"
+                                                          "  while n > 0 do\n    n -= 1\n"
+                                                          "    $.print(\"turn\")\n  end\n"
+                                                          "  while n > 0 do\n"
+                                                          "    $.print(\"never\")\n  end\n"),
+     .frames = 2},
+    {.name = "a while loop's condition is asked before each turn",
+     .source = "fn more(n: !u32) -> bool\n  n! += 1\n  $.print(\"asked\")\n"
+               "  n % 4 != 0\nend\n" FRAME(
+                   "  n: !u32 = 0\n  while more(n!) do\n    $.print(\"turn\")\n  end\n"),
+     .frames = 2},
+    {.name = "a loop in a loop: each break and continue is its own",
+     .source =
+         FRAME("  n: f32 = 0.0\n  last: i32 = 5\n  for i in 0..<last do\n    continue if i == 1\n"
+               "    k: i32 = 0\n    while true do\n      k += 1\n      continue if k == 2\n"
+               "      break if k > i\n      n += (i * 10 + k) as f32\n    end\n"
+               "    break if i == 3\n" SHOW("i as f32", "n") "  end\n" SHOW("n", "0.0")),
+     .frames = 1},
+    {.name = "a loop that returns",
+     .source = "fn first_over(n: i32, of: i32) -> i32\n  for i in 0..<of * 100 do\n"
+               "    return i if i * i > n and i % of == 0\n  end\n  -1\nend\n" FRAME(
+                   IS("first_over(50, 3)", "9") IS("first_over(0, 1)", "1")
+                       IS("first_over(100000, 1)", "-1") SHOW("first_over(7, 5) as f32", "0.0")),
+     .frames = 1},
+    {.name = "a range up and one down, at the ends of a type",
+     .source = "fn up(lo: u8, hi: u8) -> u32\n  sum: u32 = 0\n  for i in lo..<hi do\n"
+               "    sum = sum * 3 % 1000003 + i as u32\n  end\n  sum\nend\n"
+               "fn down(hi: i8, lo: i8) -> i32\n  sum: i32 = 0\n  for i in hi>..lo do\n"
+               "    sum = sum * 3 % 1000003 + i as i32\n  end\n  sum\nend\n" FRAME(
+                   IS("up(253, 255)", "253 * 3 + 254") IS("up(5, 5)", "0") IS("up(6, 5)", "0")
+                       IS("down(-126, -128)", "-127 * 3 - 128") IS("down(-128, 127)", "0")
+                           SHOW("up(0, 255) as f32", "down(127, -128) as f32")),
+     .frames = 1},
+    {.name = "a range's bounds are evaluated once, the first one first",
+     .source = "fn said(n: usize, word: string) -> usize\n  $.print(word)\n  n\nend\n" FRAME(
+         "  last: usize = 3\n  for i in said(0, \"from\")..<said(last, \"to\") do\n"
+         "    last = 9\n" SHOW(
+             "i as f32",
+             "last as f32") "  end\n"
+                            "  for i in said(last, \"from\")>..said(6, \"to\") do\n" SHOW(
+                                "i as f32", "0.0") "  end\n  for _ in 0..<last - 7 do\n    "
+                                                   "$.print(\"turn\")\n  end\n"),
+     .frames = 1},
+    {.name = "a range in a binding",
+     .source =
+         FRAME("  n: u64 = 18446744073709551615\n  few := n - 3..<n\n"
+               "  for i in few do\n" SAY("i == n - 1", "last") "    $.print(\"turn\")\n  end\n"),
+     .frames = 1},
+};
+
+const compiled_programs programs_loops = {items, sizeof items / sizeof items[0]};

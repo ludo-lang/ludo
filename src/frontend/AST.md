@@ -105,7 +105,9 @@ travel exclusively through diagnostics and error nodes. Allocation failure or
 the bounded native parse stack's exhaustion publishes no partial file and
 returns a host status. The stack budget is 256 active recursive parser entries,
 not a language nesting rule; `RESOURCE_LIMIT` is distinct from syntax failure.
-This adds an explicit host resource limit to the seam decision's allocation
+A tree is at most 1000 nodes high: a longer chain, such as `a + a + …`, gets one
+`bootstrap:parse-too-deep`, and what is below is cut off as an error node, so
+nothing that walks a tree needs more stack than that. This adds an explicit host resource limit to the seam decision's allocation
 failure rather than pretending deeply nested valid source is malformed.
 
 Ch7 §5.7 leaves the spec's own codes to the follow-on toolchain effort, and

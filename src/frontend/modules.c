@@ -13,13 +13,11 @@ static ludo_span span_of(const library *claim) { return claim->root->ast.nodes[c
 /* ch7 6.3: both claims are locations, and neither is in the message. */
 static bool refuse(ludo_session *session, ludo_diagnostic *out, const char *code,
                    const char *message, const library *earlier, const library *later) {
-    char *name = ludo_arena_alloc(&session->check_arena, later->length + 1);
+    const char *name = ludo_arena_text(&session->check_arena, later->name, later->length);
     ludo_secondary *other = ludo_arena_alloc(&session->check_arena, sizeof *other);
     if (name == NULL || other == NULL) {
         return false;
     }
-    memcpy(name, later->name, later->length);
-    name[later->length] = '\0';
     *other = (ludo_secondary){span_of(earlier), "the other claim"};
     *out = (ludo_diagnostic){.code = code,
                              .message = message,
@@ -278,11 +276,38 @@ const ludo_module *ludo_program_module(const ludo_checked_program *program, ludo
     return index != 0 ? &program->modules[index - 1] : NULL;
 }
 
+ludo_node_id ludo_program_declaration(const ludo_checked_program *program, ludo_node_id node) {
+    const ludo_module *module = ludo_program_module(program, node);
+    const ludo_ast_node *nodes = program->ast.nodes;
+    const ludo_span at = nodes[node].span;
+    ludo_node_id it = nodes[module->base + module->file->ast.root].first_child;
+    while (it != 0 && nodes[it].span.offset + nodes[it].span.length <= at.offset) {
+        it = nodes[it].next_sibling;
+    }
+    const ludo_ast_kind kind = it != 0 ? nodes[it].kind : LUDO_AST_ERROR;
+    return kind == LUDO_AST_FN || kind == LUDO_AST_FRAME || kind == LUDO_AST_CONST ||
+                   kind == LUDO_AST_PERSIST || kind == LUDO_AST_EXTERN_ITEM ||
+                   kind == LUDO_AST_EXTERN_FN || kind == LUDO_AST_TYPE_DECL
+               ? it
+               : 0;
+}
+
 const ludo_token *ludo_program_token(const ludo_checked_program *program, ludo_node_id id) {
     const ludo_module *module = ludo_program_module(program, id);
     size_t token = module != NULL ? program->ast.nodes[id].token : SIZE_MAX;
     return module != NULL && token < module->file->token_count ? &module->file->tokens[token]
                                                                : NULL;
+}
+
+const char *ludo_node_text(const ludo_parsed_file *file, ludo_node_id id, size_t *length) {
+    const ludo_ast_node *node = ludo_ast_get(&file->ast, id);
+    if (node == NULL || node->token >= file->token_count) {
+        *length = 0;
+        return "";
+    }
+    const ludo_token *token = &file->tokens[node->token];
+    *length = token->length;
+    return file->source + token->offset;
 }
 
 const char *ludo_program_text(const ludo_checked_program *program, ludo_node_id id,

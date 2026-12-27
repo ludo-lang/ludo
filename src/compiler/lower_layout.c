@@ -1,0 +1,166 @@
+/* How types lie in memory: ch3 8 for what it covers, and C's rules for the rest. */
+#include "lower.h"
+
+static const layout NOWHERE = {.size = 0, .align = 1, .scalar = IR_NONE};
+static const layout TWO_WORDS = {.size = 16, .align = 8, .scalar = IR_NONE};
+static const layout FOUR_WORDS = {.size = 32, .align = 8, .scalar = IR_NONE};
+static const layout TWO_HALVES = {.size = 8, .align = 4, .scalar = IR_NONE};
+
+layout ludo_lower_view_layout(void) { return TWO_WORDS; }
+
+static layout scalar(ir_type type) {
+    return (layout){.size = ludo_ir_size(type), .align = ludo_ir_size(type), .scalar = type};
+}
+
+ludo_type_id ludo_lower_concrete(lowering *l, ludo_type_id type) {
+    const ludo_type_id made =
+        ludo_instance_type(&l->instances, type, l->fn->generics, l->fn->type_args);
+    l->no_memory = l->no_memory || l->instances.failed;
+    return made;
+}
+
+ludo_type_id ludo_lower_type_of(lowering *l, ludo_node_id node) {
+    return ludo_lower_concrete(l, l->facts[node].type);
+}
+
+const ludo_type *ludo_lower_base(const lowering *l, ludo_type_id type) {
+    const ludo_type *t = ludo_lower_shape(l, type);
+    while (t->kind == LUDO_TYPE_DISTINCT) {
+        t = ludo_lower_shape(l, t->inner);
+    }
+    return t;
+}
+
+static layout struct_layout(ludo_facade_type type, ludo_facade_field until);
+
+/* A facade's type. A closed enum is its tag, which every one of them fits in a byte (ch3 8.5). */
+static layout facade_layout(ludo_facade_type type) {
+    if (ludo_facade_types[type].variants != NULL) {
+        return scalar(IR_U8);
+    }
+    if (type == LUDO_FACADE_PAINT) {
+        return TWO_HALVES; /* support_paint */
+    }
+    if (type == LUDO_FACADE_COLOR || type == LUDO_FACADE_VOICE || type == LUDO_FACADE_SCRATCH) {
+        return scalar(IR_U32);
+    }
+    return struct_layout(type, LUDO_FIELD_COUNT);
+}
+
+/* A type as the facades' own tables write it: only what a field of a struct has. */
+static layout signature_layout(ludo_signature_type of) {
+    if (of.kind == LUDO_TYPE_DISTINCT) {
+        of = (ludo_signature_type){ludo_facade_types[of.of].base, 0};
+    }
+    return of.kind == LUDO_TYPE_FACADE   ? facade_layout((ludo_facade_type)of.of)
+           : of.kind == LUDO_TYPE_VEC2   ? TWO_HALVES
+           : of.kind == LUDO_TYPE_VIEW   ? TWO_WORDS
+           : of.kind == LUDO_TYPE_BOOL   ? scalar(IR_BOOL)
+           : of.kind == LUDO_TYPE_EXTERN ? scalar(IR_U32)
+                                         : scalar(IR_F32);
+}
+
+/* The fields before `until`, and with COUNT the whole struct: C's rules (ch3 8.2). */
+static layout struct_layout(ludo_facade_type type, ludo_facade_field until) {
+    const ludo_facade_type_row *row = &ludo_facade_types[type];
+    layout made = NOWHERE;
+    for (uint32_t i = 0; i < LUDO_FIELD_COUNT; i++) {
+        const bool has = ((row->required | row->defaulted) >> i & 1u) != 0;
+        if (!has || i > (uint32_t)until) {
+            continue;
+        }
+        layout field = signature_layout(ludo_facade_fields[i].type);
+        if (type == LUDO_FACADE_VOICE_PATCH) { /* each is optional: a tag, and then the value */
+            field = (layout){.size = field.align + field.size, .align = field.align};
+        }
+        made.size = (made.size + field.align - 1) / field.align * field.align;
+        if (i == (uint32_t)until) {
+            return made; /* its size is where the field is */
+        }
+        made.size += field.size;
+        made.align = field.align > made.align ? field.align : made.align;
+    }
+    made.size = (made.size + made.align - 1) / made.align * made.align;
+    return made;
+}
+
+uint32_t ludo_lower_facade_offset(ludo_facade_type type, ludo_facade_field field) {
+    return struct_layout(type, field).size;
+}
+
+static layout refuse_type(lowering *l, ludo_type_id type, ludo_node_id node) {
+    (void)ludo_lower_refuse_type(l, node, "a value of type ", type);
+    return NOWHERE;
+}
+
+layout ludo_lower_layout(lowering *l, ludo_type_id type, ludo_node_id node) {
+    const ludo_type *t = ludo_lower_base(l, type);
+    switch (t->kind) {
+    case LUDO_TYPE_UNIT:
+        return NOWHERE;
+    case LUDO_TYPE_BOOL:
+        return scalar(IR_BOOL);
+    case LUDO_TYPE_I8:
+        return scalar(IR_I8);
+    case LUDO_TYPE_I16:
+        return scalar(IR_I16);
+    case LUDO_TYPE_I32:
+        return scalar(IR_I32);
+    case LUDO_TYPE_I64:
+        return scalar(IR_I64);
+    case LUDO_TYPE_U8:
+        return scalar(IR_U8);
+    case LUDO_TYPE_U16:
+        return scalar(IR_U16);
+    case LUDO_TYPE_U32:
+    case LUDO_TYPE_CHAR:
+    case LUDO_TYPE_TARGET:
+    case LUDO_TYPE_EXTERN: /* the host's id of it */
+        return scalar(IR_U32);
+    case LUDO_TYPE_U64:
+    case LUDO_TYPE_USIZE:
+    case LUDO_TYPE_HANDLE: /* opaque (ch3 10.3), and nothing makes one yet */
+        return scalar(IR_U64);
+    case LUDO_TYPE_F32:
+        return scalar(IR_F32);
+    case LUDO_TYPE_F64:
+        return scalar(IR_F64);
+    case LUDO_TYPE_FN:
+        return scalar(IR_ADDRESS);
+    case LUDO_TYPE_VEC2:
+    case LUDO_TYPE_IVEC2:
+        return TWO_HALVES;
+    case LUDO_TYPE_STRING:
+    case LUDO_TYPE_VIEW:
+    case LUDO_TYPE_CHARS:
+        return TWO_WORDS; /* support_view */
+    case LUDO_TYPE_LIST:
+        return FOUR_WORDS; /* support_list */
+    case LUDO_TYPE_STRUCT:
+    case LUDO_TYPE_ENUM:
+    case LUDO_TYPE_ARRAY:
+    case LUDO_TYPE_GROUP:
+    case LUDO_TYPE_OPTIONAL:
+    case LUDO_TYPE_FALLIBLE:
+    case LUDO_TYPE_TEXTBUF:
+        return ludo_lower_made_layout(l, type, node);
+    case LUDO_TYPE_RANGE:
+    case LUDO_TYPE_REV_RANGE: { /* its bounds, as they are written */
+        const layout bound = ludo_lower_layout(l, t->inner, node);
+        return (layout){.size = 2 * bound.size, .align = bound.align, .scalar = IR_NONE};
+    }
+    case LUDO_TYPE_FACADE:
+        return facade_layout(t->facade);
+    case LUDO_TYPE_PENDING:
+        ludo_lower_refuse_unread(l, type, node);
+        return NOWHERE;
+    case LUDO_TYPE_NONE:
+    case LUDO_TYPE_INVALID:
+    case LUDO_TYPE_DISTINCT:
+    case LUDO_TYPE_PARAM:
+    case LUDO_TYPE_INTERFACE:
+    case LUDO_TYPE_MODULE:
+        break;
+    }
+    return refuse_type(l, type, node);
+}

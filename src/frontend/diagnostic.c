@@ -64,16 +64,24 @@ static void quoted(json_writer *writer, const char *value) {
     put(writer, '"');
 }
 
+const ludo_parsed_file *ludo_session_file(const ludo_session *session, ludo_source_id id) {
+    for (const parsed_unit *it = session != NULL ? session->files : NULL; it != NULL;
+         it = it->next) {
+        if (it->file.id == id) {
+            return &it->file;
+        }
+    }
+    return NULL;
+}
+
 /* ch7 6.1. The id is the session's own, so the caller's name goes with it. */
 static void location(json_writer *writer, const ludo_session *session, ludo_span span) {
     text(writer, "\"file\":");
     number(writer, span.file);
-    for (const parsed_unit *it = session != NULL ? session->files : NULL; it != NULL;
-         it = it->next) {
-        if (it->file.id == span.file) {
-            text(writer, ",\"name\":");
-            quoted(writer, it->file.name);
-        }
+    const ludo_parsed_file *file = ludo_session_file(session, span.file);
+    if (file != NULL) {
+        text(writer, ",\"name\":");
+        quoted(writer, file->name);
     }
     text(writer, ",\"offset\":");
     number(writer, span.offset);

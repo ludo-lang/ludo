@@ -134,6 +134,13 @@ void ludo_mixer_stop(ludo_mixer *mixer, ludo_voice_id voice) {
     }
 }
 
+void ludo_mixer_fade_all(ludo_mixer *mixer) {
+    for (size_t i = 0; i < mixer->count; i++) {
+        mixer->voices[i].id = LUDO_HANDLE_NONE;
+        ramp_to(&mixer->voices[i].amplitude, 0.0, ludo_mixer_step(mixer));
+    }
+}
+
 void ludo_mixer_set(ludo_mixer *mixer, ludo_voice_id voice, const ludo_voice_patch *patch) {
     const size_t step = ludo_mixer_step(mixer);
     mixer_voice *v = find(mixer, voice);

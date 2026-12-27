@@ -13,21 +13,27 @@ That the game is any good to play, or that a real GPU, sound card or pad works. 
 is held from one side only: a shared machine can be slow, and never fast.
 """
 
+import ctypes
 import json
 import ntpath
 import os
 from pathlib import Path
+import platform
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import time
+import zlib
 
 ROOT = Path(__file__).resolve().parent.parent
 REFERENCE = ROOT / "docs/spec/reference/reference.ludo"
 INVADERS = ROOT / "examples/invaders"
+RECTANGLE = ROOT / "examples/rectangle/rectangle.ludo"
 LIBRARIES = ROOT / "libs"
 WINDOWS = os.name == "nt"
+GENERATOR = sys.platform == "linux" and platform.machine() == "x86_64"
 FRAME = "frame(screen: !Target, scratch: !Scratch)\n"
 
 failures = 0
@@ -93,20 +99,42 @@ def messages(result):
 
 
 def the_reference_program_plays(r):
+    """Interpreted, and compiled where there is a generator (#248)."""
     frames = 150
-    begun = time.monotonic()
-    result = r.run(REFERENCE, "--frames", str(frames))
-    took = time.monotonic() - begun
-    print(f"reference.ludo: {frames} frames in {took:.2f} s, startup included")
-    check(result.returncode == 0 and result.stderr == "", "the reference program stopped",
-          result.stderr)
-    check(took >= (frames - 1) / 60, f"{frames} frames took only {took:.2f} s")
-    check([line for line in result.stdout.splitlines() if line.startswith("elapsed")]
-          == ["elapsed: 1.0 (7 chars, 0 live)", "elapsed: 2.0 (7 chars, 0 live)"],
-          "it printed something else", result.stdout)
-    files = r.files(REFERENCE)
-    check(files is not None and (files / "save1.slot").is_file() and (files / "window").is_file(),
-          "its save or its window was not kept")
+    for options in ((), ("--compiled",))[:1 + GENERATOR]:
+        how = " ".join(("reference.ludo", *options))
+        if options:  # what is found below is this run's; on Linux the folder is our own
+            kept = r.files(REFERENCE)
+            if kept is not None:
+                shutil.rmtree(kept)
+        begun = time.monotonic()
+        result = r.run(REFERENCE, *options, "--frames", str(frames))
+        took = time.monotonic() - begun
+        print(f"{how}: {frames} frames in {took:.2f} s, startup included")
+        check(result.returncode == 0 and result.stderr == "", f"{how} stopped", result.stderr)
+        check(took >= (frames - 1) / 60, f"{how}: {frames} frames took only {took:.2f} s")
+        check([line for line in result.stdout.splitlines() if line.startswith("elapsed")]
+              == ["elapsed: 1.0 (7 chars, 0 live)", "elapsed: 2.0 (7 chars, 0 live)"],
+              f"{how} printed something else", result.stdout)
+        files = r.files(REFERENCE)
+        check(files is not None and (files / "save1.slot").is_file()
+              and (files / "window").is_file(), f"{how}: its save or its window was not kept")
+
+
+def a_save_goes_from_one_engine_to_the_other(r):
+    """#248: the same bytes in the same file, whichever wrote them."""
+    if not GENERATOR:
+        return
+    path = r.program("crossing", "extern storage save\npersist turns: !u8 = 64\n"
+                     "match $.storage.read(save) do\n  none then\n    $.print(\"absent\")\n  end\n"
+                     "  some(was) then\n    turns! = was[0]\n    $.print(was)\n  end\nend\n"
+                     + FRAME + "  turns! += 1\n  one: [1]u8 = { turns }\n"
+                     "  $.storage.write(save, one) rescue return\nend\n")
+    for options, printed in (((), "absent\n"), (("--compiled",), "A\n"), ((), "B\n"),
+                             (("--compiled",), "C\n")):
+        result = r.run(path, *options, "--frames", "1")
+        check((result.returncode, result.stdout, result.stderr) == (0, printed, ""),
+              "a save did not cross", result.stdout + result.stderr)
 
 
 def files_in(folder):
@@ -125,38 +153,47 @@ def the_invaders_libraries_are_the_projects(r):
 
 
 def the_invaders_play(r):
-    """The game itself, then a copy that skips the title, where nothing presses a button."""
-    result = r.run(INVADERS / "invaders.ludo", "--frames", "60")
-    check(result.returncode == 0 and result.stderr == "", "the invaders' title stopped",
-          result.stderr)
+    """The game itself, then a copy that skips the title, where nothing presses a button.
+    Interpreted, and compiled where there is a generator (#249)."""
     shutil.copytree(INVADERS, r.directory / "invaders")
     source = (INVADERS / "invaders.ludo").read_text(encoding="utf-8")
     title = "persist game: !Game = new_game(Phase.title)"
     check(source.count(title) == 1, "the invaders no longer start at a title")
     path = r.program("invaders/invaders", source.replace(title, title.replace("title", "playing")))
-    result = r.run(path, "--frames", "300")
-    check(result.returncode == 0 and result.stderr == "", "the invaders' game stopped",
-          result.stderr)
+    for options in ((), ("--compiled",))[:1 + GENERATOR]:
+        how = " ".join(("the invaders", *options))
+        result = r.run(INVADERS / "invaders.ludo", *options, "--frames", "60")
+        check(result.returncode == 0 and result.stderr == "", f"{how}: the title stopped",
+              result.stderr)
+        result = r.run(path, *options, "--frames", "300")
+        check(result.returncode == 0 and result.stderr == "", f"{how}: the game stopped",
+              result.stderr)
 
 
 def the_invaders_keep_their_best_score(r):
     """A game that starts with points, then the game as it is, which shows them again. The
-    copies share a path, so they share a slot."""
+    copies share a path, so they share a slot. Each engine shows what the other one kept."""
     shutil.copytree(INVADERS, r.directory / "best")
     source = (INVADERS / "invaders.ludo").read_text(encoding="utf-8")
     score = "score:       u32 = 0"
     check(source.count(score) == 1, "the invaders no longer start at 0 points")
-    path = r.program("best/invaders", source.replace(score, "score:       u32 = 70000"))
-    result = r.run(path, "--frames", "5")
-    files = r.files(path)
-    check(result.returncode == 0 and result.stderr == "" and files is not None
-          and (files / "best_score.slot").read_bytes() == (70000).to_bytes(4, "little"),
-          "the invaders did not save their best score", result.stderr)
     shown = 'told: ![16]u8 = { [_] = 0 }\n$.print(format(told!, "best {}", best))\n'
-    r.program("best/invaders", source.replace("\nframe(", "\n" + shown + "\nframe("))
-    result = r.run(path, "--frames", "5")
-    check(result.returncode == 0 and result.stderr == "" and result.stdout == "best 70000\n",
-          "the invaders forgot their best score", result.stdout + result.stderr)
+    engines = ((), ("--compiled",))[:1 + GENERATOR]
+    for options, points in zip(engines, (70000, 80000)):
+        how = " ".join(("the invaders", *options))
+        path = r.program("best/invaders", source.replace(score, f"score:       u32 = {points}"))
+        result = r.run(path, *options, "--frames", "5")
+        files = r.files(path)
+        check(result.returncode == 0 and result.stderr == "" and files is not None
+              and (files / "best_score.slot").read_bytes() == points.to_bytes(4, "little"),
+              f"{how} did not save their best score", result.stderr)
+        r.program("best/invaders", source.replace("\nframe(", "\n" + shown + "\nframe("))
+        for reader in engines:
+            result = r.run(path, *reader, "--frames", "5")
+            check(result.returncode == 0 and result.stderr == ""
+                  and result.stdout == f"best {points}\n",
+                  f"{how} saved a best score that was forgotten {' '.join(reader)}",
+                  result.stdout + result.stderr)
 
 
 def a_slot_of_a_mebibyte_reads_back(r):
@@ -210,6 +247,11 @@ def a_missing_asset_says_where_it_looked(r):
           and got[0]["fault"]["kind"] == "asset-resolution-failure"
           and got[0]["fault"]["path"] == (r.directory / "art/rock.png").as_posix()
           and got[0]["fault"]["frame"] == 0, "the missing asset", result.stderr)
+    if GENERATOR:
+        compiled = r.run(path, "--compiled", "--frames", "60")
+        check((compiled.returncode, compiled.stdout, compiled.stderr)
+              == (result.returncode, result.stdout, result.stderr),
+              "the missing asset, compiled", compiled.stderr)
 
 
 def what_the_host_cannot_draw_stops_the_run(r):
@@ -227,6 +269,48 @@ def what_the_host_cannot_draw_stops_the_run(r):
               and got[0]["producer"] == "run" and got[0]["severity"] == "error"
               and named in got[0]["message"], f"{named} was not refused",
               result.stdout + result.stderr)
+    called = path.read_bytes().index(b"screen!.fill_rect")
+    for options in ((), ("--compiled",))[:1 + GENERATOR]:
+        got = messages(r.run(path, *options, "--frames", "60"))
+        check(len(got) == 1 and got[0]["primary"]["offset"] == called,
+              "what cannot be drawn is not said at its call", str(got))
+
+
+def what_the_host_cannot_draw_pauses_the_window(r):
+    """As a fault does: the picture before it stays, and a fix goes on with the state."""
+    if not GENERATOR:
+        return
+    red, green, banner = (250, 10, 20), (10, 250, 20), (24, 24, 32)
+
+    def bar(colour, blend):
+        return ("persist x: !f32 = 0.0\n" + FRAME + "  x! += 2.0\n"
+                "  screen!.fill_rect({ position = $.vec2(x, 0.0), size = $.vec2(100.0, 720.0),\n"
+                f"    paint = $.rgb8{colour}, blend = $.graphics.Blend.{blend} }})\nend\n")
+
+    path = r.program("cannot", bar(red, "alpha"))
+    running = subprocess.Popen([r.ludo, "--compiled", str(path)], stderr=subprocess.PIPE,
+                               env=r.environment)
+    try:
+        with Screen() as screen:
+            check(screen.wait_for(red) is not None, "the bar does not show")
+            path.write_text(bar(green, "multiply"), encoding="utf-8")
+            until = time.monotonic() + 20
+            while screen.count(banner) < 1000 and time.monotonic() < until:
+                time.sleep(0.05)
+            check(screen.count(banner) >= 1000, "what cannot be drawn shows no message")
+            stopped = screen.wait_for(red, 1)
+            check(stopped is not None and running.poll() is None, "the last picture is not kept")
+            path.write_text(bar(green, "alpha"), encoding="utf-8")
+            after = screen.wait_for(green)
+            check(after is not None and stopped is not None and after > stopped,
+                  f"the fix did not go on from there: from {stopped} to {after}")
+            screen.close_windows()
+            check(running.wait(timeout=60) == 0, "closing the mended game is a failure")
+    finally:
+        running.kill()
+        said = running.communicate()[1].decode()
+    check(len(said.splitlines()) == 1 and "bootstrap:run-unsupported" in said,
+          "it is not told once", said)
 
 
 def a_failed_save_is_a_warning_and_the_game_goes_on(r):
@@ -265,6 +349,335 @@ def printing_is_not_held_back(r):
     running.wait(timeout=120)
 
 
+def the_rectangle_plays_compiled(r):
+    """#241. A program that the compiler cannot do yet is refused, and so is every program
+    where there is no generator: neither runs, and neither falls back to the interpreter."""
+    result = r.run(RECTANGLE, "--frames", "60")
+    check(result.returncode == 0 and result.stderr == "", "the rectangle stopped", result.stderr)
+    result = r.run(RECTANGLE, "--compiled", "--frames", "60")
+    if not GENERATOR:
+        check(result.returncode == 2 and result.stdout == ""
+              and "works on Linux on x86-64 only" in result.stderr,
+              "--compiled was not refused here", result.stdout + result.stderr)
+        return
+    check(result.returncode == 0 and result.stderr == "", "the compiled rectangle stopped",
+          result.stderr)
+    path = r.program("unsupported", '$.print("top")\n' + FRAME + "  defer $.print(\"\")\nend\n")
+    result = r.run(path, "--compiled", display=False)
+    got = messages(result)
+    check(result.returncode == 2 and result.stdout == "" and len(got) == 1
+          and got[0]["code"] == "bootstrap:compile-unsupported" and "defer" in got[0]["message"]
+          and got[0]["primary"]["name"] == path.as_posix(),
+          "an unsupported program was not refused", result.stdout + result.stderr)
+
+
+def a_fault_reports_the_same_compiled(r):
+    """#242. The exit status and the line on stderr, as a person or an agent gets them."""
+    if not GENERATOR:
+        return
+    source = ("persist left: !i32 = 2\nfn share(n: i32) -> i32\n  12 / n\nend\n" + FRAME
+              + "  left! -= 1\n  _ = share(left)\nend\n")
+    top = "fn check(n: u8)\n  $.assert(n + 1 < 9, \"too many\")\nend\n$.print(\"up\")\ncheck(8)\n"
+    for name, text, kind in (("divides", source, "divide-by-zero"),
+                             ("asserts", top + FRAME + "end\n", "assert")):
+        path = r.program(name, text)
+        plain = r.run(path)
+        compiled = r.run(path, "--compiled", "--frames", "60")  # without it, a fault waits (#250)
+        got = messages(compiled)
+        check(plain.returncode == 1 and len(got) == 1 and got[0]["fault"]["kind"] == kind,
+              f"the program that {name} did not fault so", plain.stderr + compiled.stderr)
+        check((compiled.returncode, compiled.stdout, compiled.stderr)
+              == (plain.returncode, plain.stdout, plain.stderr),
+              f"the program that {name} ends otherwise compiled", plain.stderr + compiled.stderr)
+
+
+class XImage(ctypes.Structure):
+    _fields_ = [(name, ctypes.c_int) for name in ("width", "height", "xoffset", "format")] + [
+        ("data", ctypes.POINTER(ctypes.c_ubyte))] + [
+        (name, ctypes.c_int) for name in ("byte_order", "bitmap_unit", "bitmap_bit_order",
+                                          "bitmap_pad", "depth", "bytes_per_line",
+                                          "bits_per_pixel")]
+
+
+class Screen:
+    """What the X server shows."""
+
+    def __init__(self):
+        x = self.x = ctypes.CDLL("libX11.so.6")
+        x.XOpenDisplay.restype = ctypes.c_void_p
+        x.XOpenDisplay.argtypes = [ctypes.c_char_p]
+        x.XDefaultRootWindow.restype = ctypes.c_ulong
+        x.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+        for size in (x.XDisplayWidth, x.XDisplayHeight):
+            size.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        x.XGetImage.restype = ctypes.POINTER(XImage)
+        x.XGetImage.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_int,
+                                ctypes.c_uint, ctypes.c_uint, ctypes.c_ulong, ctypes.c_int]
+        x.XDestroyImage.argtypes = [ctypes.POINTER(XImage)]
+        x.XCloseDisplay.argtypes = [ctypes.c_void_p]
+        x.XKeysymToKeycode.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
+        x.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
+        x.XInternAtom.restype = ctypes.c_ulong
+        x.XQueryTree.argtypes = [ctypes.c_void_p, ctypes.c_ulong] + [ctypes.c_void_p] * 4
+        x.XFree.argtypes = [ctypes.c_void_p]
+        x.XSendEvent.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_long,
+                                 ctypes.c_void_p]
+        x.XSync.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        self.test = ctypes.CDLL("libXtst.so.6")
+        self.test.XTestFakeKeyEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int,
+                                                ctypes.c_ulong]
+        self.display = x.XOpenDisplay(None)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.x.XCloseDisplay(self.display)
+
+    def pixels(self, top, height):
+        """Those rows, as blue, green, red and a spare byte for each pixel."""
+        every_plane, by_pixel = ctypes.c_ulong(-1).value, 2
+        image = self.x.XGetImage(self.display, self.x.XDefaultRootWindow(self.display), 0, top,
+                                 self.x.XDisplayWidth(self.display, 0), height, every_plane,
+                                 by_pixel)
+        data = ctypes.string_at(image.contents.data, image.contents.bytes_per_line * height)
+        self.x.XDestroyImage(image)
+        return data
+
+    def scale(self):
+        """Device pixels to a unit of the canvas, in a window as large as the screen."""
+        width, height = (size(self.display, 0) for size in
+                         (self.x.XDisplayWidth, self.x.XDisplayHeight))
+        return min(width / 1280, height / 720)
+
+    def row(self):
+        """The one across its middle."""
+        data = self.pixels(self.x.XDisplayHeight(self.display, 0) // 2, 1)
+        return [(data[at + 2], data[at + 1], data[at]) for at in range(0, len(data), 4)]
+
+    def count(self, colour):
+        """How many pixels of the colour there are anywhere."""
+        data = self.pixels(0, self.x.XDisplayHeight(self.display, 0))
+        red, green, blue = colour
+        planes = zip(data[2::4], data[1::4], data[::4])
+        return sum(pixel == (red, green, blue) for pixel in planes)
+
+    def press(self, keysym):
+        """A key, down for a few frames, as a keyboard sends it."""
+        code = self.x.XKeysymToKeycode(self.display, keysym)
+        for down in (1, 0):
+            self.test.XTestFakeKeyEvent(self.display, code, down, 0)
+            self.x.XSync(self.display, 0)
+            time.sleep(0.1)
+
+    def close_windows(self):
+        """Asks every program's window to close, as its title bar's button does."""
+        root = self.x.XDefaultRootWindow(self.display)
+        protocols = self.x.XInternAtom(self.display, b"WM_PROTOCOLS", 0)
+        close = self.x.XInternAtom(self.display, b"WM_DELETE_WINDOW", 0)
+        windows, count = ctypes.POINTER(ctypes.c_ulong)(), ctypes.c_uint()
+        spare = ctypes.c_ulong()
+        self.x.XQueryTree(self.display, root, ctypes.byref(spare), ctypes.byref(spare),
+                          ctypes.byref(windows), ctypes.byref(count))
+        for window in windows[:count.value]:
+            message = (ctypes.c_long * 24)()  # an XEvent; its first field is a C int
+            message[0], message[4], message[5], message[6], message[7] = (
+                33, window, protocols, 32, close)  # ClientMessage, of 32-bit items
+            self.x.XSendEvent(self.display, window, 0, 0, message)
+        self.x.XFree(windows)
+        self.x.XSync(self.display, 0)
+
+    def wait_for(self, colour, seconds=20):
+        """Where the first pixel of the colour is, once there is one; None if none came."""
+        until = time.monotonic() + seconds
+        while time.monotonic() < until:
+            row = self.row()
+            if colour in row:
+                return row.index(colour)
+            time.sleep(0.01)
+        return None
+
+
+def a_save_changes_the_running_game(r):
+    """#243: a real file, a real clock and a real window. A bar goes to the right, and an edit
+    of the source gives it another colour and stops it where it is."""
+    if not GENERATOR:
+        return
+    red, green, blue = (250, 10, 20), (10, 250, 20), (20, 10, 250)
+    banner = (24, 24, 32)  # what the text is on (platform/overlay.c)
+
+    def bar(colour, speed):
+        return (f"const SPEED: f32 = {speed}\npersist x: !f32 = 0.0\n" + FRAME +
+                "  x! += SPEED\n  screen!.fill_rect({ position = $.vec2(x, 0.0),\n"
+                f"    size = $.vec2(100.0, 720.0), paint = $.rgb8{colour} }})\nend\n")
+
+    path = r.program("saved", bar(red, "1.0"))
+    seen, stderr = os.openpty()  # the time of a reload is said to a terminal only
+    running = subprocess.Popen([r.ludo, "--compiled", str(path)], stderr=stderr,
+                               env=r.environment)
+    os.close(stderr)
+    try:
+        with Screen() as screen:
+            check(screen.wait_for(red) is not None, "the bar is not on the screen")
+            time.sleep(1)
+            before = screen.wait_for(red)
+            check(screen.count(banner) == 0, "there is a banner over a game that compiles")
+            path.write_text("persist x: !f32 = \n", encoding="utf-8")
+            time.sleep(0.5)
+            after = screen.wait_for(red, 1)
+            check(after is not None and after > before, "a mistake stopped the game")
+            check(screen.count(banner) > 1000, "a mistake shows no banner (#244)")
+
+            beside = path.with_suffix(".tmp")  # as an editor that replaces the file
+            beside.write_text(bar(green, "0.0"), encoding="utf-8")
+            beside.replace(path)
+            stopped = screen.wait_for(green)
+            check(stopped is not None and stopped >= after,
+                  f"the edit did not show, or the bar went from {after} to {stopped}")
+            time.sleep(0.2)
+            check(screen.wait_for(green) == stopped, "the new constant did not stop the bar")
+            check(screen.count(banner) == 0, "the banner stays after a save that compiles")
+            path.write_text(bar(blue, "0.0"), encoding="utf-8")
+            check(screen.wait_for(blue) == stopped, "the second edit did not show in its place")
+        check(running.poll() is None, "the game ended")
+        time.sleep(0.1)
+    finally:
+        running.terminate()
+        running.wait(timeout=60)
+    said = b""
+    try:
+        while part := os.read(seen, 65536):
+            said += part
+    except OSError:  # how Linux ends a terminal that nothing holds open
+        pass
+    os.close(seen)
+    lines = said.decode().splitlines()
+    times = re.findall(r"reloaded, ([0-9.]+) ms from save to screen", said.decode())
+    print("save to screen:", ", ".join(f"{it} ms" for it in times))
+    check(len(times) == 2 and len([line for line in lines if line.startswith("{")]) >= 1
+          and all(0 < float(it) < 5000 for it in times), "what it said of the saves",
+          said.decode())
+
+
+def png(colour, size):
+    """A square of one colour, as the bytes of a PNG file."""
+    def chunk(name, data):
+        return (len(data).to_bytes(4, "big") + name + data
+                + zlib.crc32(name + data).to_bytes(4, "big"))
+    side = size.to_bytes(4, "big")
+    rows = (b"\0" + bytes(colour) * size) * size
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", side + side + b"\x08\x02\0\0\0")
+            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+def an_edited_image_shows_in_the_reference_program(r):
+    """#252: the rock's own file, of other sizes, and one that is cut short."""
+    if not GENERATOR:
+        return
+    green, blue, banner = (10, 250, 20), (20, 10, 250), (24, 24, 32)
+    shutil.copytree(REFERENCE.parent, r.directory / "edited")
+    path = r.program("edited/reference", REFERENCE.read_text(encoding="utf-8"))
+    rock = path.parent / "art/rock.png"
+
+    def wait_for(holds):
+        until = time.monotonic() + 20
+        while not holds() and time.monotonic() < until:
+            time.sleep(0.05)
+        return holds()
+
+    running = subprocess.Popen([r.ludo, "--compiled", str(path)], stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, env=r.environment)
+    try:
+        with Screen() as screen:
+            check(any(line.startswith(b"elapsed: 1.0") for line in running.stdout),
+                  "it does not play")
+            check(screen.count(green) == 0, "a rock is green before it was painted")
+            rock.write_bytes(png(green, 3))
+            check(wait_for(lambda: screen.count(green) > 100), "the green rock does not show")
+            rock.write_bytes(png(blue, 200)[:-40])
+            check(wait_for(lambda: screen.count(banner) > 1000), "a broken image shows no banner")
+            check(screen.count(green) > 100 and screen.count(blue) == 0,
+                  "a broken image does not keep the last good one")
+            beside = rock.with_suffix(".tmp")
+            beside.write_bytes(png(blue, 200))
+            beside.replace(rock)
+            check(wait_for(lambda: screen.count(blue) > 100), "the blue rock does not show")
+            check(screen.count(green) == 0 and screen.count(banner) == 0,
+                  "the green rock or the banner stays")
+        check(running.poll() is None, "the reference program ended")
+    finally:
+        running.kill()
+        printed, said = (it.decode() for it in running.communicate())
+    check("elapsed: 1.0 " not in printed, "an edited image started the program again", printed)
+    lines = said.splitlines()
+    check(len(lines) == 1 and json.loads(lines[0])["producer"] == "run"
+          and json.loads(lines[0])["entity"] == "rock", "what it said of the broken image", said)
+
+
+def a_fault_pauses_the_window(r):
+    """#250: the report over the last picture, a fix that goes on from there, F5, and closing."""
+    if not GENERATOR:
+        return
+    red, green, banner, f5 = (250, 10, 20), (10, 250, 20), (24, 24, 32), 0xFFC2
+
+    def wait_for_the_report(screen):
+        until = time.monotonic() + 20
+        while screen.count(banner) < 1000 and time.monotonic() < until:
+            time.sleep(0.05)
+        return screen.count(banner) >= 1000
+
+    def bar(colour, speed, divisor):
+        """It faults on the frame whose divisor is 0."""
+        return ("persist x: !f32 = 0.0\npersist left: !i32 = 120\n" + FRAME +
+                f"  x! += {speed}\n  left! -= 1\n  _ = 1 / ({divisor})\n"
+                "  screen!.fill_rect({ position = $.vec2(x, 0.0),\n"
+                f"    size = $.vec2(100.0, 720.0), paint = $.rgb8{colour} }})\nend\n")
+
+    path = r.program("pauses", bar(red, "4.0", "left"))
+    running = subprocess.Popen([r.ludo, "--compiled", str(path)], stderr=subprocess.PIPE,
+                               env=r.environment)
+    try:
+        with Screen() as screen:
+            check(wait_for_the_report(screen), "a fault shows no report")
+            stopped = screen.wait_for(red, 1)
+            time.sleep(0.5)
+            check(stopped is not None and screen.wait_for(red, 1) == stopped,
+                  "the last picture is not under the report, or it moves")
+            screen.press(f5)
+            check(screen.wait_for(red, 1) < stopped and screen.count(banner) == 0,
+                  "F5 did not start the paused game again")
+            check(wait_for_the_report(screen) and screen.wait_for(red, 1) == stopped,
+                  "it did not come to the same fault again")
+            path.write_text(bar(green, "0.0", "left * 0 + 1"), encoding="utf-8")
+            after = screen.wait_for(green)  # the frame that faulted had moved it once more
+            check(after is not None and abs(after - stopped - 4 * screen.scale()) <= 1,
+                  f"the fix did not go on from the fault: from {stopped} to {after}")
+            check(screen.count(banner) == 0, "the report stays after the fix")
+            screen.press(f5)
+            check(screen.wait_for(green, 1) == 0, "F5 did not start the playing game again")
+            path.write_text(bar(red, "0.0", "left * 0"), encoding="utf-8")
+            check(wait_for_the_report(screen), "the second fault shows no report")
+            screen.close_windows()
+            check(running.wait(timeout=60) == 1, "closing a paused game is no failure")
+    finally:
+        running.kill()
+        said = running.communicate()[1].decode()
+    check(len(said.splitlines()) == 3 and said.count('"divide-by-zero"') == 3,
+          "each fault is not told once", said)
+
+    path = r.program("top", "n: u8 = 255\n_ = n + 1\n" + FRAME + "end\n")
+    running = subprocess.Popen([r.ludo, "--compiled", str(path)], stderr=subprocess.PIPE,
+                               env=r.environment)
+    try:
+        with Screen() as screen:
+            check(wait_for_the_report(screen), "a fault before the first frame shows no report")
+            screen.close_windows()
+            check(running.wait(timeout=60) == 1, "closing that window is no failure")
+    finally:
+        running.kill()
+        running.communicate()
+
+
 def windows_paths_are_one_file(r):
     """`\\`, `/` and a relative path name one program, with one place for its files."""
     folder = REFERENCE.parent
@@ -296,10 +709,17 @@ def main():
         a_program_with_no_frame_needs_no_display(r)
         a_fault_is_reported_and_keeps_the_save(r)
         a_missing_asset_says_where_it_looked(r)
+        a_save_goes_from_one_engine_to_the_other(r)
         what_the_host_cannot_draw_stops_the_run(r)
         a_failed_save_is_a_warning_and_the_game_goes_on(r)
         a_folder_may_have_any_name(r)
         printing_is_not_held_back(r)
+        the_rectangle_plays_compiled(r)
+        a_fault_reports_the_same_compiled(r)
+        a_save_changes_the_running_game(r)
+        an_edited_image_shows_in_the_reference_program(r)
+        a_fault_pauses_the_window(r)
+        what_the_host_cannot_draw_pauses_the_window(r)
         if WINDOWS:
             windows_paths_are_one_file(r)
         r.clean_up()

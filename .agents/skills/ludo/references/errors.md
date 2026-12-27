@@ -47,6 +47,7 @@ case in front of you.
 | `bootstrap:parse-syntax` — attributes require type or fn | An attribute such as `#align(16)` above something other than a `type` or `fn`. | Move it onto the `type` or `fn` it marks. |
 | `bootstrap:parse-syntax` — #explicit takes no space after # | `# explicit` with a space. | `#explicit` |
 | `bootstrap:parse-syntax` — unexpected token | A token that no production accepts here. | Delete it, or check the line above for a missing `end` or `)`. |
+| `bootstrap:parse-too-deep` — this expression is more than 1000 deep: give a part of it a name | A chain such as `a + a + …` or `a.b.c…` with more than about 1000 parts. Each part holds the ones before it. | Bind the first half to a name and go on from that, or loop over the values. |
 
 ## Modules
 

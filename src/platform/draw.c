@@ -59,51 +59,73 @@ static void clear(SDL_Renderer *renderer) {
     (void)SDL_RenderClear(renderer);
 }
 
-/* At most one, no larger than the canvas rect (ch6 7.7). */
-static bool raster_ready(ludo_platform *p, const platform_view *view) {
-    if (p->raster != NULL && (p->raster->w != view->right || p->raster->h != view->bottom)) {
-        SDL_DestroyTexture(p->raster);
-        p->raster = NULL;
+/* Makes it as large as the view needs, and the target. At a scale of 1 the pixels are the
+   window's own, with the bars, so that it is copied and not scaled. */
+static bool raster_ready(ludo_platform *p, bool scaled) {
+    platform_picture *raster = &p->raster;
+    const platform_view *view = &p->view;
+    const int width = scaled ? view->right : p->output_width;
+    const int height = scaled ? view->bottom : p->output_height;
+    if (raster->pixels != NULL && (raster->pixels->w != width || raster->pixels->h != height)) {
+        SDL_DestroyTexture(raster->pixels);
+        raster->pixels = NULL;
     }
-    if (p->raster == NULL) {
-        p->raster = SDL_CreateTexture(p->renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET,
-                                      view->right, view->bottom);
+    if (raster->pixels == NULL) {
+        raster->pixels = SDL_CreateTexture(p->renderer, SDL_PIXELFORMAT_RGBA32,
+                                           SDL_TEXTUREACCESS_TARGET, width, height);
     }
-    return p->raster != NULL && SDL_SetTextureBlendMode(p->raster, SDL_BLENDMODE_NONE) &&
-           SDL_SetTextureScaleMode(p->raster, SDL_SCALEMODE_LINEAR) && /* ch6 7.14 */
-           SDL_SetRenderTarget(p->renderer, p->raster);
+    raster->canvas = (SDL_FRect){view->origin.x, view->origin.y, view->scale.x * LUDO_CANVAS_WIDTH,
+                                 view->scale.y * LUDO_CANVAS_HEIGHT};
+    return raster->pixels != NULL && SDL_SetTextureBlendMode(raster->pixels, SDL_BLENDMODE_NONE) &&
+           SDL_SetTextureScaleMode(raster->pixels, scaled ? SDL_SCALEMODE_LINEAR /* ch6 7.14 */
+                                                          : SDL_SCALEMODE_NEAREST) &&
+           SDL_SetRenderTarget(p->renderer, raster->pixels);
+}
+
+static void drop(platform_picture *picture) {
+    SDL_DestroyTexture(picture->pixels);
+    *picture = (platform_picture){0};
 }
 
 void ludo_draw_begin(ludo_platform *p) {
     platform_view window = window_view(p);
     p->view = window;
     p->render_scale = p->wanted_scale;
-    if (p->render_scale < LUDO_RENDER_SCALE_MAX) {
+    const bool scaled = p->render_scale < LUDO_RENDER_SCALE_MAX;
+    if (scaled) {
         p->view = raster_view(&window, p->render_scale);
-        if (!raster_ready(p, &p->view)) {
-            p->render_scale = p->wanted_scale = LUDO_RENDER_SCALE_MAX;
-            p->view = window;
-        }
     }
-    if (p->render_scale == LUDO_RENDER_SCALE_MAX) {
-        SDL_DestroyTexture(p->raster);
-        p->raster = NULL;
+    if (!scaled && !p->config.keeps_picture) {
+        drop(&p->raster); /* at most one, and only if it is needed (ch6 7.7) */
+    } else if (!raster_ready(p, scaled)) {
+        drop(&p->raster);
+        (void)SDL_SetRenderTarget(p->renderer, NULL);
+        p->render_scale = p->wanted_scale = LUDO_RENDER_SCALE_MAX;
+        p->view = window;
     }
     clear(p->renderer); /* the bars too (ch5 9.10) */
     clip_to(p->renderer, &p->view);
     p->drawing = true;
 }
 
-bool ludo_draw_present(ludo_platform *p) {
+/* A picture, or black, and what is over it. With no picture given, the frame was drawn into the
+   window itself. */
+static bool show(ludo_platform *p, const platform_picture *picture, const ludo_overlay *overlay) {
+    const platform_view window = window_view(p);
     p->drawing = false;
-    if (p->raster != NULL) {
-        platform_view window = window_view(p);
-        SDL_FRect canvas = {window.origin.x, window.origin.y, window.scale.x * LUDO_CANVAS_WIDTH,
-                            window.scale.y * LUDO_CANVAS_HEIGHT};
+    if (picture != NULL) {
+        const SDL_FRect canvas = {window.origin.x, window.origin.y,
+                                  window.scale.x * LUDO_CANVAS_WIDTH,
+                                  window.scale.y * LUDO_CANVAS_HEIGHT};
         (void)SDL_SetRenderTarget(p->renderer, NULL);
         clear(p->renderer);
         clip_to(p->renderer, &window);
-        (void)SDL_RenderTexture(p->renderer, p->raster, NULL, &canvas);
+        if (picture->pixels != NULL) {
+            (void)SDL_RenderTexture(p->renderer, picture->pixels, &picture->canvas, &canvas);
+        }
+    }
+    if (overlay != NULL && overlay->count != 0) {
+        ludo_overlay_draw(p, &window, overlay);
     }
     bool shown = SDL_RenderPresent(p->renderer);
     /* Read here, not when the next frame begins: the gpu renderer draws into a
@@ -112,11 +134,30 @@ bool ludo_draw_present(ludo_platform *p) {
     return shown;
 }
 
+bool ludo_draw_present(ludo_platform *p, const ludo_overlay *overlay) {
+    const bool shown = show(p, p->raster.pixels != NULL ? &p->raster : NULL, overlay);
+    if (p->config.keeps_picture) { /* the next frame is drawn into the other one */
+        const platform_picture other = p->last;
+        p->last = p->raster;
+        p->raster = other;
+    }
+    return shown;
+}
+
+bool ludo_draw_present_last(ludo_platform *p, const ludo_overlay *overlay) {
+    return show(p, &p->last, overlay);
+}
+
+void ludo_draw_forget(ludo_platform *p) { drop(&p->last); }
+
 /* ---- Paint and blend ------------------------------------------------------------- */
 
 void ludo_draw_refuse(ludo_platform *p, const char *what, const char *with) {
     if (p->unsupported[0] == '\0') {
         (void)SDL_snprintf(p->unsupported, sizeof p->unsupported, "%s with %s", what, with);
+        if (p->config.refused != NULL) {
+            p->config.refused(p->config.context);
+        }
     }
 }
 
@@ -375,6 +416,25 @@ static void whiten(SDL_Surface *rgba) {
 
 /* Takes an RGBA32 surface, which it changes. Both textures are made now: a
    program decides at a call which one it draws, and that is no time to upload. */
+static bool make_image(ludo_platform *p, SDL_Surface *rgba, platform_image *out) {
+    out->pixels = texture_of(p, rgba);
+    if (out->pixels == NULL) {
+        return false;
+    }
+    whiten(rgba);
+    out->silhouette = texture_of(p, rgba);
+    if (out->silhouette == NULL) {
+        SDL_DestroyTexture(out->pixels);
+        return false;
+    }
+    return true;
+}
+
+static void drop_image(platform_image *image) {
+    SDL_DestroyTexture(image->pixels);
+    SDL_DestroyTexture(image->silhouette);
+}
+
 static ludo_image_id add_image(ludo_platform *p, SDL_Surface *rgba) {
     platform_image *images =
         ludo_arena_grow(&p->arena, p->images, p->image_count, &p->image_capacity, sizeof *images);
@@ -383,28 +443,38 @@ static ludo_image_id add_image(ludo_platform *p, SDL_Surface *rgba) {
         return LUDO_HANDLE_NONE;
     }
     p->images = images;
-    platform_image image = {.pixels = texture_of(p, rgba)};
-    if (image.pixels == NULL) {
+    if (!make_image(p, rgba, &images[p->image_count])) {
         return LUDO_HANDLE_NONE;
     }
-    whiten(rgba);
-    image.silhouette = texture_of(p, rgba);
-    if (image.silhouette == NULL) {
-        SDL_DestroyTexture(image.pixels);
-        return LUDO_HANDLE_NONE;
-    }
-    images[p->image_count++] = image;
-    return (ludo_image_id)p->image_count;
+    return (ludo_image_id)++p->image_count;
 }
 
-ludo_image_id ludo_platform_load_image(ludo_platform *platform, const char *path) {
+/* The picture in a PNG file, or NULL. */
+static SDL_Surface *decode(const char *path) {
     SDL_Surface *decoded = SDL_LoadPNG(path);
     SDL_Surface *rgba =
         decoded != NULL ? SDL_ConvertSurface(decoded, SDL_PIXELFORMAT_RGBA32) : NULL;
+    SDL_DestroySurface(decoded);
+    return rgba;
+}
+
+ludo_image_id ludo_platform_load_image(ludo_platform *platform, const char *path) {
+    SDL_Surface *rgba = decode(path);
     ludo_image_id id = rgba != NULL ? add_image(platform, rgba) : LUDO_HANDLE_NONE;
     SDL_DestroySurface(rgba);
-    SDL_DestroySurface(decoded);
     return id;
+}
+
+bool ludo_platform_reload_image(ludo_platform *platform, ludo_image_id image, const char *path) {
+    platform_image made;
+    SDL_Surface *rgba = decode(path);
+    const bool read = rgba != NULL && make_image(platform, rgba, &made);
+    SDL_DestroySurface(rgba);
+    if (read) {
+        drop_image(&platform->images[image - 1]);
+        platform->images[image - 1] = made;
+    }
+    return read;
 }
 
 /* ch6 4.9.10: a checkerboard no artwork would be mistaken for. */
@@ -534,6 +604,23 @@ static ludo_text_metrics host_measure_text(void *context, const ludo_text_desc *
                    .size = {advance, desc->font_size}}};
 }
 
+void ludo_draw_glyphs(ludo_platform *p, const char *text, size_t length, SDL_FPoint at,
+                      SDL_FPoint size, SDL_Color color, SDL_BlendMode blend) {
+    (void)SDL_SetTextureColorMod(p->font, color.r, color.g, color.b);
+    (void)SDL_SetTextureAlphaMod(p->font, color.a);
+    (void)SDL_SetTextureBlendMode(p->font, blend);
+    for (size_t i = 0; length != 0; i++) {
+        int glyph = ludo_font_glyph(next_character(&text, &length));
+        if (glyph == LUDO_FONT_BLANK) {
+            continue;
+        }
+        SDL_FRect from = {(float)(glyph % FONT_COLUMNS * FONT_CELL + 1),
+                          (float)(glyph / FONT_COLUMNS * FONT_CELL + 1), 8.0f, 8.0f};
+        SDL_FRect to = {at.x + (float)i * size.x, at.y, size.x, size.y};
+        (void)SDL_RenderTexture(p->renderer, p->font, &from, &to);
+    }
+}
+
 static void host_fill_text(void *context, ludo_target_id target, const ludo_text_desc *desc) {
     ludo_platform *p = context;
     if (!may_fill(p, target, "fill_text", &desc->paint, desc->blend)) {
@@ -544,25 +631,13 @@ static void host_fill_text(void *context, ludo_target_id target, const ludo_text
         !isfinite(bounds.size.x)) {
         return;
     }
-    ludo_color color = desc->paint.color;
-    (void)SDL_SetTextureColorMod(p->font, color.r, color.g, color.b);
-    (void)SDL_SetTextureAlphaMod(p->font, color.a);
-    (void)SDL_SetTextureBlendMode(p->font, blend_mode(desc->blend));
-    const char *text = (const char *)desc->text;
-    size_t left = desc->text_len;
-    for (size_t i = 0; left != 0; i++) {
-        int glyph = ludo_font_glyph(next_character(&text, &left));
-        if (glyph == LUDO_FONT_BLANK) {
-            continue;
-        }
-        SDL_FRect from = {(float)(glyph % FONT_COLUMNS * FONT_CELL + 1),
-                          (float)(glyph / FONT_COLUMNS * FONT_CELL + 1), 8.0f, 8.0f};
-        float x = bounds.position.x + (float)i * desc->font_size;
-        SDL_FRect to = {p->view.origin.x + x * p->view.scale.x,
-                        p->view.origin.y + bounds.position.y * p->view.scale.y,
-                        desc->font_size * p->view.scale.x, desc->font_size * p->view.scale.y};
-        (void)SDL_RenderTexture(p->renderer, p->font, &from, &to);
-    }
+    const ludo_color color = desc->paint.color;
+    const platform_view *view = &p->view;
+    ludo_draw_glyphs(p, (const char *)desc->text, desc->text_len,
+                     (SDL_FPoint){view->origin.x + bounds.position.x * view->scale.x,
+                                  view->origin.y + bounds.position.y * view->scale.y},
+                     (SDL_FPoint){desc->font_size * view->scale.x, desc->font_size * view->scale.y},
+                     (SDL_Color){color.r, color.g, color.b, color.a}, blend_mode(desc->blend));
 }
 
 /* ---- The render scale, and wiring ------------------------------------------------ */
@@ -577,11 +652,11 @@ bool ludo_draw_open(ludo_platform *p) { return make_font(p) && make_debug_image(
 
 void ludo_draw_close(ludo_platform *p) {
     for (size_t i = 0; i < p->image_count; i++) {
-        SDL_DestroyTexture(p->images[i].pixels);
-        SDL_DestroyTexture(p->images[i].silhouette);
+        drop_image(&p->images[i]);
     }
     p->image_count = 0;
-    SDL_DestroyTexture(p->raster);
+    drop(&p->raster);
+    drop(&p->last);
     SDL_DestroyTexture(p->font);
 }
 

@@ -29,7 +29,8 @@ typedef struct folder {
 
 typedef struct loader {
     loaded_program *program;
-    source *sources; /* in the order the session minted their ids */
+    const load_observer *observer; /* or NULL */
+    source *sources;               /* in the order the session minted their ids */
     size_t source_count;
     size_t source_capacity;
     folder *folders;
@@ -131,12 +132,7 @@ const char *stem_of(ludo_arena *arena, const char *path) {
     const char *name = slash != NULL ? slash + 1 : path;
     const char *dot = strrchr(name, '.');
     size_t length = dot != NULL ? (size_t)(dot - name) : strlen(name);
-    char *out = ludo_arena_alloc(arena, length + 1);
-    if (out != NULL) {
-        memcpy(out, name, length);
-        out[length] = '\0';
-    }
-    return out;
+    return ludo_arena_text(arena, name, length);
 }
 
 const char *parent_of(ludo_arena *arena, const char *path) {
@@ -205,14 +201,22 @@ static load_status add_source(loader *l, const char *path, const char *shown, si
         }
     }
     size_t length = 0;
+    if (l->observer != NULL) {
+        l->observer->reading(l->observer->context, shown);
+    }
     char *text = read_file(&l->program->arena, shown, &length);
     if (text == NULL) {
         return LOAD_OK;
     }
     const char *directory = parent_of(&l->program->arena, path);
     const ludo_parsed_file *parsed = NULL;
-    if (add_folder(l, directory, parent_of(&l->program->arena, shown)) == NULL ||
-        ludo_parse_file(l->program->session, shown, text, length, &parsed) != LUDO_FRONTEND_OK) {
+    const ludo_frontend_status status =
+        ludo_parse_file(l->program->session, shown, text, length, &parsed);
+    if (status == LUDO_FRONTEND_RESOURCE_LIMIT) {
+        return failed(l, "blocks or brackets are nested more than 256 deep in", shown);
+    }
+    if (status != LUDO_FRONTEND_OK ||
+        add_folder(l, directory, parent_of(&l->program->arena, shown)) == NULL) {
         return exhausted(l);
     }
     source *grown = grow(l, l->sources, l->source_count, &l->source_capacity, sizeof *l->sources);
@@ -306,6 +310,9 @@ static load_status scan_libs(loader *l, const char *beside, const char *shown) {
     const char *libs_shown = join_path(arena, shown, "libs", 4);
     const char **names = NULL;
     size_t count = 0;
+    if (libs_shown != NULL && l->observer != NULL) {
+        l->observer->listing(l->observer->context, libs_shown);
+    }
     if (libs == NULL || libs_shown == NULL || !list(l, libs_shown, &names, &count)) {
         return exhausted(l);
     }
@@ -321,6 +328,9 @@ static load_status scan_libs(loader *l, const char *beside, const char *shown) {
             continue; /* a file beside the libraries */
         }
         (void)closedir(directory);
+        if (l->observer != NULL) {
+            l->observer->listing(l->observer->context, name);
+        }
         load_status status = scan(l, path, name);
         if (status != LOAD_OK) {
             return status;
@@ -519,9 +529,9 @@ static const char *entry_from(ludo_arena *arena, const char **here, const char *
     return out;
 }
 
-load_status load_program(const char *entry, loaded_program *out) {
+load_status load_program(const char *entry, const load_observer *observer, loaded_program *out) {
     *out = (loaded_program){0};
-    loader l = {.program = out};
+    loader l = {.program = out, .observer = observer};
     if (ludo_session_create(&out->session) != LUDO_FRONTEND_OK) {
         return exhausted(&l);
     }

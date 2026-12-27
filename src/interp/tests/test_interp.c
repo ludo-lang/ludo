@@ -569,6 +569,19 @@ static const behaviour behaviours[] = {
                           "  low: i64 = -9223372036854775808\n"
                           "  0 == -low\n"
                           "end\n"},
+    /* ch2 8.3: the remainder of a type's least value by -1 is 0, which every width holds. The
+       quotient is what overflows. */
+    {LUDO_FAULT_NONE, "const LAST: i64 = -9223372036854775808 % -1\n"
+                      "fn t() -> bool\n"
+                      "  a: i8 = -128\n"
+                      "  b: i32 = -2147483648\n"
+                      "  c: i64 = -9223372036854775808\n"
+                      "  a % -1 == 0 and b % -1 == 0 and c % -1 == 0 and LAST == 0\n"
+                      "end\n"},
+    {LUDO_FAULT_OVERFLOW, "fn t() -> bool\n"
+                          "  low: i64 = -9223372036854775808\n"
+                          "  low / -1 == 0\n"
+                          "end\n"},
     /* ch2 17.2.1: a string as bytes where a value is handed over. */
     {LUDO_FAULT_NONE, "fn name(p: []u8) -> []u8, ?[]u8\n"
                       "  return \"ab\", \"cd\"\n"
@@ -778,6 +791,36 @@ static const behaviour behaviours[] = {
                       "    s = s * 10 + x\n"
                       "  end\n"
                       "  s == 123\n"
+                      "end\n"},
+    /* ch2 9.11: a fallback is injected where the inner type is itself optional. */
+    {LUDO_FAULT_NONE, "type Bad = enum\n"
+                      "  no\n"
+                      "end\n"
+                      "fn bad() -> ?i32 rescue Bad\n"
+                      "  return Bad.no\n"
+                      "end\n"
+                      "fn t() -> bool\n"
+                      "  outer: ??i32 = none\n"
+                      "  return ((outer or 3) or 4) == 3 and ((bad() rescue 5) or 4) == 5\n"
+                      "end\n"},
+    /* ch2 5.5.1: the constraint's argument is a type that the parameter makes. */
+    {LUDO_FAULT_NONE, "type Rock = struct\n"
+                      "  size: i32\n"
+                      "end\n"
+                      "type Shown[T] = interface\n"
+                      "  fn show(v: T) -> i32\n"
+                      "end\n"
+                      "impl Rock: Shown[?Rock]\n"
+                      "fn show(v: ?Rock) -> i32\n"
+                      "  v?.size or -1\n"
+                      "end\n"
+                      "fn both[T: Shown[?T]](x: T) -> i32\n"
+                      "  gone: ?T = none\n"
+                      "  show(x) + show(gone)\n"
+                      "end\n"
+                      "fn t() -> bool\n"
+                      "  rock: Rock = { size = 5 }\n"
+                      "  both(rock) == 4\n"
                       "end\n"},
     /* ch3 14: destructured, and handed on whole. */
     {LUDO_FAULT_NONE, "fn two(n: i32) -> i32, ?i32\n"
