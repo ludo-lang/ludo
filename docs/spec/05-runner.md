@@ -358,15 +358,16 @@ notation. An implementation MUST NOT accept the declaration on that basis.
 
 ## 5. Reload
 
-**5.1 Mechanism.** In **dev** the compiler emits a **shared library** rather
-than a program; the runner owns the process, loads the library and drives the
-frame entry. On a save it builds a new library, unloads the old one, loads the
-new one and calls the next frame entry. In **release** there is no runner, no
-library and no swap. (#17 §1.)
+**5.1 Mechanism.** In **dev** the runner owns the process, holds the program's
+code as a **build** it can replace, and drives the frame entry. On a save it
+makes a new build, puts it in place of the old one and calls the next frame
+entry. **What carries a build is the implementation's choice**: a shared library
+and code written straight into memory both conform. In **release** there is no
+runner and no swap. (#17 §1, as amended by ADR-0072 §1.)
 
 **5.2 Where `persist` lives.** `persist` lives in **runner-controlled memory
 that outlives the swapped code**. On a native target the runner holds it outside
-the swapped library; on a hosted target where the program's own linear memory is
+the swapped code; on a hosted target where the program's own linear memory is
 the only addressable memory, the runner holds that memory and instantiates each
 build against it. (ADR-0041 §5, correcting #17 §1.)
 

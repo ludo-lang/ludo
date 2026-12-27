@@ -6,6 +6,9 @@ status: accepted
 > the `wasm32` target is no longer deferred, and Emscripten builds it. `zig cc` stays the build
 > tool for everything else.
 
+> **Amended by [ADR-0071](0071-the-keeper-compiler-generates-its-own-code-from-a-simple-instruction-list.md):**
+> the prototype is not thrown away: its interpreter stays, for tests and the web build.
+
 # The bootstrap compiler is written in C, and ludo self-hosts after v1
 
 ADR-0001 recorded that the platform layer is written in ludo and therefore

@@ -1,6 +1,6 @@
 # The C bootstrap prototype
 
-The throwaway frontend-and-interpreter that proves the specification, in C.
+The frontend and interpreter that prove the specification, in C.
 Established by [ADR-0020](../docs/adr/0020-the-bootstrap-compiler-is-written-in-c.md)
 and scoped by [#49](https://github.com/ludo-lang/ludo/issues/49); it lives here
 rather than in a repository of its own per
@@ -110,10 +110,14 @@ the program branches on (`measure_text`, `button_pressed`, the voice handle,
 suspend-and-resume evaluator — too large a machine for a prototype, and
 injection answers them with an ordinary call.
 
+## The interpreter stays beside the keeper compiler
+
+Settled by [ADR-0071](../docs/adr/0071-the-keeper-compiler-generates-its-own-code-from-a-simple-instruction-list.md).
+It is what compiled programs are compared with in tests, and it runs the web build until ludo compiles
+to WebAssembly.
+
 ## Not yet decided
 
-- Whether the interpreter survives as a `ludo eval` surface, or is genuinely
-  discarded (#49).
 - The **host interface's surface** — which entry points the header `interp/` declares
   actually has, and at what granularity. #96 fixed its owner and designed nothing;
   [#133](https://github.com/ludo-lang/ludo/issues/133).
