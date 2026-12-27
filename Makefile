@@ -50,6 +50,7 @@ COMPILER_SRC = src/compiler/run.c src/compiler/ir.c src/compiler/print.c src/com
                src/compiler/x64.c src/compiler/x64_encode.c src/compiler/x64_memory.c \
                src/compiler/x64_numbers.c src/compiler/x64_calls.c src/compiler/code_memory.c \
                src/compiler/support.c src/compiler/support_numbers.c src/compiler/support_host.c \
+               src/compiler/persist.c \
                src/driver/engine_compiled.c
 COMPILER_HEADERS = $(wildcard src/compiler/*.h) $(wildcard src/compiler/include/*.h)
 DRIVER_SRC = src/driver/main.c src/driver/bindings.c src/driver/engine.c src/driver/load.c \
@@ -57,7 +58,7 @@ DRIVER_SRC = src/driver/main.c src/driver/bindings.c src/driver/engine.c src/dri
 # `ludo FILE.ludo` needs the SDL3 host. The CLI most targets build has this in the
 # runner's place, and `make play` builds the one that plays.
 HEADLESS_SRC = src/driver/run_headless.c
-RUNNER_SRC = src/driver/run.c src/driver/turn.c
+RUNNER_SRC = src/driver/run.c src/driver/turn.c src/driver/watch.c
 DRIVER_HEADERS = $(wildcard src/driver/*.h)
 
 FRONTEND_HEADERS = $(wildcard src/frontend/include/*.h) src/frontend/session.h src/frontend/facades.h \
@@ -69,8 +70,10 @@ LIB_SRC = $(FRONTEND_SRC) $(INTERP_SRC)
 # The one file of platform/ that needs no SDL, so `make check` and `make asan` test it.
 MIXER_SRC = src/platform/mixer.c
 
+# Only machine code is reloaded, so `wasm-check` leaves this out: it needs more of POSIX.
+RELOAD_TEST = $(BUILD)/test_reload
 TESTS = $(BUILD)/test_frontend $(BUILD)/test_parser $(BUILD)/test_check $(BUILD)/test_interp $(BUILD)/test_mixer \
-        $(BUILD)/test_turn $(BUILD)/test_compare $(BUILD)/test_compiled
+        $(BUILD)/test_turn $(BUILD)/test_compare $(BUILD)/test_compiled $(RELOAD_TEST)
 
 # The lexer's committed token dump (#141). Committed rather than generated so a
 # change to what the lexer reads is a diff someone reviews. After an edit to
@@ -116,9 +119,15 @@ $(BUILD)/test_mixer: src/platform/tests/test_mixer.c $(MIXER_SRC) src/platform/m
 	$(CC) $(ALL_CFLAGS) -o $@ src/platform/tests/test_mixer.c $(MIXER_SRC) src/frontend/arena.c $(LDLIBS)
 
 # The runner over a made-up host, so it needs platform/'s header and none of SDL's.
-TURN_SRC = $(RUNNER_SRC) src/driver/engine.c src/driver/load.c src/driver/report.c
-$(BUILD)/test_turn: src/driver/tests/test_turn.c $(TURN_SRC) $(DRIVER_HEADERS) src/platform/include/ludo_platform.h $(COMPILER_SRC) $(COMPILER_HEADERS) $(LIB_SRC) $(HEADERS) | $(BUILD)
+TURN_SRC = $(RUNNER_SRC) src/driver/engine.c src/driver/load.c src/driver/report.c \
+           src/driver/tests/made_up_host.c
+$(BUILD)/test_turn: src/driver/tests/test_turn.c $(TURN_SRC) src/driver/tests/made_up_host.h $(DRIVER_HEADERS) src/platform/include/ludo_platform.h $(COMPILER_SRC) $(COMPILER_HEADERS) $(LIB_SRC) $(HEADERS) | $(BUILD)
 	$(CC) $(ALL_CFLAGS) -Isrc/platform/include -o $@ src/driver/tests/test_turn.c $(TURN_SRC) $(COMPILER_SRC) $(LIB_SRC) $(LDLIBS)
+
+# The same runner with compiled code, whose files are saved while it plays (#243). It writes
+# them in a folder beside the binary.
+$(BUILD)/test_reload: src/driver/tests/test_reload.c $(TURN_SRC) src/driver/tests/made_up_host.h $(DRIVER_HEADERS) src/platform/include/ludo_platform.h $(COMPILER_SRC) $(COMPILER_HEADERS) $(LIB_SRC) $(HEADERS) | $(BUILD)
+	$(CC) $(ALL_CFLAGS) -Isrc/platform/include -o $@ src/driver/tests/test_reload.c $(TURN_SRC) $(COMPILER_SRC) $(LIB_SRC) $(LDLIBS)
 
 # Whole programs, played twice over the stub host and compared (#240).
 COMPARE_SRC = src/driver/tests/compare.c src/driver/bindings.c src/driver/engine.c src/driver/load.c \
@@ -241,7 +250,7 @@ asan:
 WASM_STACK = 8388608
 NODE ?= node
 wasm-check:
-	$(MAKE) CC="$(CC) --target=wasm32-wasi" BUILD="$(BUILD)/wasm" \
+	$(MAKE) CC="$(CC) --target=wasm32-wasi" BUILD="$(BUILD)/wasm" RELOAD_TEST= \
 	  EXTRA="-Wl,-z,stack-size=$(WASM_STACK) $(EXTRA)" \
 	  TEST_RUNNER="$(NODE) --no-warnings tools/run-wasm.mjs" run-tests
 

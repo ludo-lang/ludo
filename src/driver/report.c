@@ -20,9 +20,9 @@ bool print_diagnostics(const ludo_session *session, const ludo_diagnostic *diagn
     return true;
 }
 
-int load_and_check(const char *path, loaded_program *program,
+int load_and_check(const char *path, const load_observer *observer, loaded_program *program,
                    const ludo_checked_program **checked) {
-    load_status status = load_program(path, program);
+    load_status status = load_program(path, observer, program);
     if (status == LOAD_REJECTED) {
         return print_diagnostics(program->session, program->diagnostics, program->diagnostic_count)
                    ? 1

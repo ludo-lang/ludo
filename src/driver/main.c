@@ -145,7 +145,7 @@ static int dump_ast(const char *path) {
 static int check(const char *path) {
     loaded_program program;
     const ludo_checked_program *checked = NULL;
-    int status = load_and_check(path, &program, &checked);
+    int status = load_and_check(path, NULL, &program, &checked);
     if (status == 0) {
         status = checked->diagnostic_count == 0 ? 0 : 1;
         if (!print_diagnostics(program.session, checked->diagnostics, checked->diagnostic_count)) {
@@ -182,7 +182,7 @@ static int list_files(const char *path) {
     loaded_program program;
     const ludo_checked_program *checked = NULL;
     ludo_arena images = {0}; /* their bytes, read to see that they can be */
-    int status = load_and_check(path, &program, &checked);
+    int status = load_and_check(path, NULL, &program, &checked);
     if (status == 0 && checked->diagnostic_count != 0) {
         status = print_diagnostics(program.session, checked->diagnostics, checked->diagnostic_count)
                      ? 1
@@ -360,7 +360,7 @@ static int coverage(const char *path, const char *exempt_path) {
     const ludo_checked_program *checked = NULL;
     bool *executed = NULL;
     ludo_node_id *stack = NULL;
-    int status = load_and_check(path, &program, &checked);
+    int status = load_and_check(path, NULL, &program, &checked);
     if (status != 0) {
         goto done;
     }
@@ -401,7 +401,7 @@ done:
 static int print_compiled(const char *path, ludo_compiled_form form) {
     loaded_program program;
     const ludo_checked_program *checked = NULL;
-    int status = load_and_check(path, &program, &checked);
+    int status = load_and_check(path, NULL, &program, &checked);
     if (status == 0 && checked->diagnostic_count != 0) {
         status = print_diagnostics(program.session, checked->diagnostics, checked->diagnostic_count)
                      ? 1

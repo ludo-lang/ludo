@@ -23,9 +23,17 @@ typedef struct loaded_program {
     const char *path;
 } loaded_program;
 
+/* Is told the path of each file just before it is read, also of one that is then not there.
+   The path is good for the call only. */
+typedef struct load_observer {
+    void (*reading)(void *context, const char *path);
+    void *context;
+} load_observer;
+
 /* Reads the entry file and every file its program may reach, and supplies the
-   complete mapping before anything is checked. Release it whatever it says. */
-load_status load_program(const char *entry, loaded_program *out);
+   complete mapping before anything is checked. observer may be NULL. Release it whatever
+   it says. */
+load_status load_program(const char *entry, const load_observer *observer, loaded_program *out);
 void unload_program(loaded_program *program);
 
 /* base/rest, with `.` and `..` resolved as text; base "" is no directory at

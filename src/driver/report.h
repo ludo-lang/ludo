@@ -7,8 +7,9 @@
 bool print_diagnostics(const ludo_session *session, const ludo_diagnostic *diagnostics,
                        size_t count);
 
-/* Loads a program and checks it. 0 with *checked set, 1 when its mapping was
-   refused, whose diagnostics are printed, 2 on a host failure. */
-int load_and_check(const char *path, loaded_program *program, const ludo_checked_program **checked);
+/* Loads a program and checks it, for an observer or NULL. 0 with *checked set, 1 when its mapping
+   was refused, whose diagnostics are printed, 2 on a host failure. */
+int load_and_check(const char *path, const load_observer *observer, loaded_program *program,
+                   const ludo_checked_program **checked);
 
 #endif

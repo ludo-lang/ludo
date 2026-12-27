@@ -35,6 +35,14 @@ bool run_turn(runner *r);
 /* run's status so far: 0 for a run that goes on, and for one that ended by itself. */
 int run_status(const runner *r);
 
+/* The reloads so far: a save of any file the program is made of puts its new code into the
+   running game, if the engine can and the program compiles. */
+typedef struct run_reloads {
+    uint64_t count;          /* those whose first frame has been shown */
+    uint64_t save_to_screen; /* the last one's time from the save to that, in nanoseconds */
+} run_reloads;
+run_reloads run_reloaded(const runner *r);
+
 /* The host it plays on, or NULL if it did not come to have one. */
 struct ludo_platform *run_platform(const runner *r);
 

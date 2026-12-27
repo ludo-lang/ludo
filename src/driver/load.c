@@ -29,7 +29,8 @@ typedef struct folder {
 
 typedef struct loader {
     loaded_program *program;
-    source *sources; /* in the order the session minted their ids */
+    const load_observer *observer; /* or NULL */
+    source *sources;               /* in the order the session minted their ids */
     size_t source_count;
     size_t source_capacity;
     folder *folders;
@@ -205,6 +206,9 @@ static load_status add_source(loader *l, const char *path, const char *shown, si
         }
     }
     size_t length = 0;
+    if (l->observer != NULL) {
+        l->observer->reading(l->observer->context, shown);
+    }
     char *text = read_file(&l->program->arena, shown, &length);
     if (text == NULL) {
         return LOAD_OK;
@@ -519,9 +523,9 @@ static const char *entry_from(ludo_arena *arena, const char **here, const char *
     return out;
 }
 
-load_status load_program(const char *entry, loaded_program *out) {
+load_status load_program(const char *entry, const load_observer *observer, loaded_program *out) {
     *out = (loaded_program){0};
-    loader l = {.program = out};
+    loader l = {.program = out, .observer = observer};
     if (ludo_session_create(&out->session) != LUDO_FRONTEND_OK) {
         return exhausted(&l);
     }

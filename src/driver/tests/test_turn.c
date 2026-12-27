@@ -4,113 +4,12 @@
 #include "../run.h"
 #include "../turn.h"
 #include "ludo_compiler.h"
-#include "ludo_platform.h"
+#include "made_up_host.h"
 #include "test.h"
 
 #include <string.h>
 
 static const char *const PROGRAM = "src/driver/tests/turn.ludo";
-static const uint64_t SECOND = 1000000000u;
-static const uint64_t MS = 1000000u;
-
-/* ---- The made-up host -------------------------------------------------------------- */
-
-struct ludo_platform {
-    ludo_stub_state stub;
-    uint64_t now;
-    uint64_t work; /* how long each frame takes */
-    uint64_t last; /* when the last turn began */
-    uint64_t shortest;
-    int entered;
-    int shown;
-    int flushed;
-    int open;
-    uint16_t held;
-    uint16_t tapped; /* as the real one: down and up again, until the latch */
-    bool screen_fails;
-    bool close_requested;
-    char printed[64];
-};
-
-static ludo_platform host;
-
-static void host_print(void *context, const uint8_t *bytes, size_t length) {
-    (void)context;
-    const size_t used = strlen(host.printed);
-    LUDO_CHECK(used + length + 1 < sizeof host.printed);
-    if (used + length + 1 < sizeof host.printed) {
-        memcpy(host.printed + used, bytes, length);
-        host.printed[used + length] = ' ';
-    }
-}
-
-bool ludo_platform_open(const ludo_platform_config *config, ludo_platform **out) {
-    LUDO_CHECK(config->windowed);
-    host.open++;
-    *out = &host;
-    return true;
-}
-
-void ludo_platform_close(ludo_platform *p) { p->open--; }
-
-bool ludo_platform_user_directory(const char *name, char *out, size_t capacity) {
-    return snprintf(out, capacity, "%s", name) < (int)capacity;
-}
-
-uint64_t ludo_platform_now(void) { return host.now; }
-
-void ludo_platform_wait_until(uint64_t when) { host.now = when > host.now ? when : host.now; }
-
-const char *ludo_platform_error(void) { return "made up"; }
-
-void ludo_platform_wire(ludo_platform *p, ludo_host *vtable, ludo_host_constants *constants) {
-    ludo_stub_host(&p->stub, vtable, &ludo_stub_answers_quiet);
-    ludo_stub_constants(constants);
-    vtable->print = host_print;
-}
-
-ludo_image_id ludo_platform_load_image(ludo_platform *p, const char *path) {
-    (void)p;
-    (void)path;
-    return LUDO_HANDLE_NONE;
-}
-
-ludo_storage_id ludo_platform_open_slot(ludo_platform *p, const char *name) {
-    (void)p;
-    (void)name;
-    return LUDO_HANDLE_NONE;
-}
-
-bool ludo_platform_begin_frame(ludo_platform *p, ludo_frame_input *input) {
-    if (p->entered > 0 && p->now - p->last < p->shortest) {
-        p->shortest = p->now - p->last;
-    }
-    p->entered++;
-    p->last = p->now;
-    *input = (ludo_frame_input){.render_scale = LUDO_RENDER_SCALE_MAX};
-    input->players[0].down = p->held | p->tapped;
-    p->tapped = 0;
-    p->now += p->work;
-    return !p->close_requested;
-}
-
-bool ludo_platform_present(ludo_platform *p) {
-    p->shown++;
-    return !p->screen_fails;
-}
-
-const char *ludo_platform_unsupported(const ludo_platform *p) {
-    (void)p;
-    return NULL;
-}
-
-void ludo_platform_flush(ludo_platform *p) { p->flushed++; }
-
-const char *ludo_platform_storage_failure(const ludo_platform *p, ludo_storage_id *slot) {
-    (void)p;
-    (void)slot;
-    return NULL;
-}
 
 static runner *start(void) {
     host = (ludo_platform){.now = 5 * SECOND, .shortest = UINT64_MAX};
@@ -119,7 +18,7 @@ static runner *start(void) {
 
 static int finish(runner *r) {
     const int status = run_close(r);
-    LUDO_CHECK(host.open == 0 && host.flushed == 1);
+    LUDO_CHECK(host.open == 0 && host.flushed == 1 && host.misused == 0);
     return status;
 }
 

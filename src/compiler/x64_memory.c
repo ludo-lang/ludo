@@ -24,6 +24,9 @@ x64_operand ludo_x64_address(x64_generator *g, ir_address at, x64_register scrat
                             : at.base == IR_AT_GLOBAL ? offsetof(machine_context, globals)
                                                       : offsetof(machine_context, literals);
         ludo_x64_op(g, X64_WIDE, 0x8B, scratch, ludo_x64_at(X64_R15, (uint32_t)area));
+        if (at.base == IR_AT_PERSIST) { /* a table of their addresses */
+            ludo_x64_op(g, X64_WIDE, 0x8B, scratch, ludo_x64_at(scratch, 8 * at.which));
+        }
     }
     return ludo_x64_at(scratch, at.offset);
 }

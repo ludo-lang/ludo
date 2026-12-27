@@ -29,6 +29,18 @@ ludo_interp_status ludo_compiled_start(ludo_compiled *run, const ludo_host *host
 /* One call of the frame entry. */
 ludo_interp_status ludo_compiled_frame(ludo_compiled *run, const ludo_frame_input *input);
 
+/* Puts a changed program in the place of the one that plays, between two frames (ch5 5): its
+   code is new, its top level runs, and each `persist` of the same name and structure keeps its
+   value. The run must have been started. On OK nothing of the run is in the old program or
+   constants any more, and the new ones must outlive it.
+
+   After anything else the run goes on as if it had not been asked: only the host has seen what
+   the top level did before it faulted (ch5 5.6, 6.2.6). *why then has the fault or what is not
+   built yet, with its places in the new program, or no code when there is nothing to tell. Its
+   text is the run's until the next reload; its places need the new program. */
+ludo_interp_status ludo_compiled_reload(ludo_compiled *run, const ludo_checked_program *program,
+                                        const ludo_host_constants *constants, ludo_diagnostic *why);
+
 /* What stopped the run: a refusal of open's, or a fault's report (ch5 6.5.1). What *out points
    at is the run's. False when there is neither, or no memory. */
 bool ludo_compiled_report(ludo_compiled *run, ludo_diagnostic *out);

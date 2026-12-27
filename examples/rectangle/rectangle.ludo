@@ -1,36 +1,37 @@
 -- A rectangle that turns back at the edges, and changes colour there.
 --
 -- `--compiled` turns it into machine code first, on Linux on x86-64. Play it with
--- `make play && build/play/ludo --compiled examples/rectangle/rectangle.ludo`.
+-- `make play && build/play/ludo --compiled examples/rectangle/rectangle.ludo`, and then change
+-- SPEED or a colour and save this file: the rectangle goes on from where it is.
 
 const SPEED: f32 = 6.0
 
 size := $.vec2(160.0, 100.0)
 
-persist corner: !$.vec2 = $.vec2(40.0, 60.0)
-persist step:   !$.vec2 = $.vec2(SPEED, SPEED * 0.75)
-persist warm:   !bool = true
+persist corner:  !$.vec2 = $.vec2(40.0, 60.0)
+persist heading: !$.vec2 = $.vec2(1.0, 0.75)
+persist warm:    !bool = true
 
--- The step for the next frame: the other way once an edge is reached.
-fn turned(step: f32, low: f32, high: f32, edge: f32) -> f32
-  if low < 0.0 and step < 0.0 then
-    return -step
-  elseif high > edge and step > 0.0 then
-    return -step
+-- Where to head in the next frame: the other way once an edge is reached.
+fn turned(heading: f32, low: f32, high: f32, edge: f32) -> f32
+  if low < 0.0 and heading < 0.0 then
+    return -heading
+  elseif high > edge and heading > 0.0 then
+    return -heading
   end
-  step
+  heading
 end
 
 frame(screen: !Target, scratch: !Scratch)
   canvas := $.graphics.canvas_size
   far := corner + size
-  next := $.vec2(turned(step.x, corner.x, far.x, canvas.x),
-                 turned(step.y, corner.y, far.y, canvas.y))
-  if next.x != step.x or next.y != step.y then
+  next := $.vec2(turned(heading.x, corner.x, far.x, canvas.x),
+                 turned(heading.y, corner.y, far.y, canvas.y))
+  if next.x != heading.x or next.y != heading.y then
     warm! = not warm
   end
-  step! = next
-  corner! += step
+  heading! = next
+  corner! += heading * SPEED
 
   colour: !$.Color = $.rgb8(90, 170, 220)
   if warm then

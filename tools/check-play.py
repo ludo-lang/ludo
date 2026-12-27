@@ -13,11 +13,13 @@ That the game is any good to play, or that a real GPU, sound card or pad works. 
 is held from one side only: a shared machine can be slow, and never fast.
 """
 
+import ctypes
 import json
 import ntpath
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -290,6 +292,116 @@ def the_rectangle_plays_compiled(r):
           "an unsupported program was not refused", result.stdout + result.stderr)
 
 
+class XImage(ctypes.Structure):
+    _fields_ = [(name, ctypes.c_int) for name in ("width", "height", "xoffset", "format")] + [
+        ("data", ctypes.POINTER(ctypes.c_ubyte))] + [
+        (name, ctypes.c_int) for name in ("byte_order", "bitmap_unit", "bitmap_bit_order",
+                                          "bitmap_pad", "depth", "bytes_per_line",
+                                          "bits_per_pixel")]
+
+
+class Screen:
+    """What the X server shows: the row of pixels across its middle."""
+
+    def __init__(self):
+        x = self.x = ctypes.CDLL("libX11.so.6")
+        x.XOpenDisplay.restype = ctypes.c_void_p
+        x.XOpenDisplay.argtypes = [ctypes.c_char_p]
+        x.XDefaultRootWindow.restype = ctypes.c_ulong
+        x.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+        for size in (x.XDisplayWidth, x.XDisplayHeight):
+            size.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        x.XGetImage.restype = ctypes.POINTER(XImage)
+        x.XGetImage.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_int,
+                                ctypes.c_uint, ctypes.c_uint, ctypes.c_ulong, ctypes.c_int]
+        x.XDestroyImage.argtypes = [ctypes.POINTER(XImage)]
+        x.XCloseDisplay.argtypes = [ctypes.c_void_p]
+        self.display = x.XOpenDisplay(None)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.x.XCloseDisplay(self.display)
+
+    def row(self):
+        every_plane, by_pixel = ctypes.c_ulong(-1).value, 2
+        width = self.x.XDisplayWidth(self.display, 0)
+        image = self.x.XGetImage(self.display, self.x.XDefaultRootWindow(self.display), 0,
+                                 self.x.XDisplayHeight(self.display, 0) // 2, width, 1,
+                                 every_plane, by_pixel)
+        data = ctypes.string_at(image.contents.data, image.contents.bytes_per_line)
+        self.x.XDestroyImage(image)
+        return [(data[at + 2], data[at + 1], data[at]) for at in range(0, 4 * width, 4)]
+
+    def wait_for(self, colour, seconds=20):
+        """Where the first pixel of the colour is, once there is one; None if none came."""
+        until = time.monotonic() + seconds
+        while time.monotonic() < until:
+            row = self.row()
+            if colour in row:
+                return row.index(colour)
+            time.sleep(0.01)
+        return None
+
+
+def a_save_changes_the_running_game(r):
+    """#243: a real file, a real clock and a real window. A bar goes to the right, and an edit
+    of the source gives it another colour and stops it where it is."""
+    if not GENERATOR:
+        return
+    red, green, blue = (250, 10, 20), (10, 250, 20), (20, 10, 250)
+
+    def bar(colour, speed):
+        return (f"const SPEED: f32 = {speed}\npersist x: !f32 = 0.0\n" + FRAME +
+                "  x! += SPEED\n  screen!.fill_rect({ position = $.vec2(x, 0.0),\n"
+                f"    size = $.vec2(100.0, 720.0), paint = $.rgb8{colour} }})\nend\n")
+
+    path = r.program("saved", bar(red, "1.0"))
+    seen, stderr = os.openpty()  # the time of a reload is said to a terminal only
+    running = subprocess.Popen([r.ludo, "--compiled", str(path)], stderr=stderr,
+                               env=r.environment)
+    os.close(stderr)
+    try:
+        with Screen() as screen:
+            check(screen.wait_for(red) is not None, "the bar is not on the screen")
+            time.sleep(1)
+            before = screen.wait_for(red)
+            path.write_text("persist x: !f32 = \n", encoding="utf-8")
+            time.sleep(0.5)
+            after = screen.wait_for(red, 1)
+            check(after is not None and after > before, "a mistake stopped the game")
+
+            beside = path.with_suffix(".tmp")  # as an editor that replaces the file
+            beside.write_text(bar(green, "0.0"), encoding="utf-8")
+            beside.replace(path)
+            stopped = screen.wait_for(green)
+            check(stopped is not None and stopped >= after,
+                  f"the edit did not show, or the bar went from {after} to {stopped}")
+            time.sleep(0.2)
+            check(screen.wait_for(green) == stopped, "the new constant did not stop the bar")
+            path.write_text(bar(blue, "0.0"), encoding="utf-8")
+            check(screen.wait_for(blue) == stopped, "the second edit did not show in its place")
+        check(running.poll() is None, "the game ended")
+        time.sleep(0.1)
+    finally:
+        running.terminate()
+        running.wait(timeout=60)
+    said = b""
+    try:
+        while part := os.read(seen, 65536):
+            said += part
+    except OSError:  # how Linux ends a terminal that nothing holds open
+        pass
+    os.close(seen)
+    lines = said.decode().splitlines()
+    times = re.findall(r"reloaded, ([0-9.]+) ms from save to screen", said.decode())
+    print("save to screen:", ", ".join(f"{it} ms" for it in times))
+    check(len(times) == 2 and len([line for line in lines if line.startswith("{")]) >= 1
+          and all(0 < float(it) < 5000 for it in times), "what it said of the saves",
+          said.decode())
+
+
 def windows_paths_are_one_file(r):
     """`\\`, `/` and a relative path name one program, with one place for its files."""
     folder = REFERENCE.parent
@@ -326,6 +438,7 @@ def main():
         a_folder_may_have_any_name(r)
         printing_is_not_held_back(r)
         the_rectangle_plays_compiled(r)
+        a_save_changes_the_running_game(r)
         if WINDOWS:
             windows_paths_are_one_file(r)
         r.clean_up()

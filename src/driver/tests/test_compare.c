@@ -303,9 +303,10 @@ static bool asks_report(void *run, ludo_diagnostic *out) {
 static void asks_stop(void *run) { LUDO_CHECK(run == &asks); }
 
 static void check_every_value(void) {
-    const engine changed = {"changed", asks_open, asks_start, asks_frame, asks_report, asks_stop};
-    const engine unchanged = {"unchanged", asks_open,   asks_unchanged,
-                              asks_frame,  asks_report, asks_stop};
+    const engine changed = {"changed", asks_open,   asks_start, asks_frame,
+                            NULL,      asks_report, asks_stop};
+    const engine unchanged = {"unchanged", asks_open,   asks_unchanged, asks_frame,
+                              NULL,        asks_report, asks_stop};
     subject any;
     char why[WHY];
     LUDO_CHECK(subject_from_source(&any, "any.ludo", "$.print(\"\")\n"));

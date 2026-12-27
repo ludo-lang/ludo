@@ -16,12 +16,16 @@ static uint8_t *area(ludo_arena *arena, ir_area of) {
     return made + (of.align - (uintptr_t)made % of.align) % of.align;
 }
 
-static ludo_interp_status compile(const ludo_checked_program *program, build *out,
-                                  ludo_diagnostic *refusal) {
-    const ludo_interp_status status = ludo_lower(program, &out->arena, &out->list, refusal);
-    if (status != LUDO_INTERP_OK) {
-        return status;
+static void free_build(build *it) {
+    if (it == NULL) {
+        return;
     }
+    ludo_code_memory_free(&it->memory);
+    ludo_arena arena = it->arena; /* it is in there itself */
+    ludo_arena_destroy(&arena);
+}
+
+static ludo_interp_status generate(build *out) {
     out->globals = area(&out->arena, out->list.build);
     return out->globals != NULL && ludo_x64_generate(&out->list, &out->arena, &out->code) &&
                    ludo_code_memory_make(out->code.bytes, out->code.size, &out->memory)
@@ -29,7 +33,153 @@ static ludo_interp_status compile(const ludo_checked_program *program, build *ou
                : LUDO_INTERP_OUT_OF_MEMORY;
 }
 
+/* *out is NULL when there was no memory for one. It has no literals and no `persist` yet. */
+static ludo_interp_status compile(const ludo_checked_program *program, build **out) {
+    ludo_arena arena = {0};
+    build *made = ludo_arena_alloc(&arena, sizeof *made);
+    *out = made;
+    if (made == NULL) {
+        return LUDO_INTERP_OUT_OF_MEMORY;
+    }
+    *made = (build){.arena = arena};
+    const ludo_interp_status status = ludo_lower(program, &made->arena, &made->list, &made->report);
+    made->reported = status == LUDO_INTERP_UNCHECKED;
+    return status == LUDO_INTERP_OK ? generate(made) : status;
+}
+
+/* ---- What the run holds for a build ------------------------------------------------------- */
+
+static bool find_text(const ludo_compiled *run, build *it) {
+    const ir_program *list = &it->list;
+    for (literals *text = run->texts; text != NULL; text = text->earlier) {
+        if (text->size == list->literal_size &&
+            (text->size == 0 || memcmp(text->bytes, list->literals, text->size) == 0)) {
+            it->text = text;
+            return true;
+        }
+    }
+    ludo_arena arena = {0};
+    literals *made = ludo_arena_alloc(&arena, sizeof *made);
+    uint8_t *bytes = ludo_arena_alloc(&arena, list->literal_size + 1);
+    if (made == NULL || bytes == NULL) {
+        ludo_arena_destroy(&arena);
+        return false;
+    }
+    if (list->literal_size != 0) {
+        memcpy(bytes, list->literals, list->literal_size);
+    }
+    *made = (literals){.arena = arena, .bytes = bytes, .size = list->literal_size};
+    it->text = made;
+    it->text_is_new = true;
+    return true;
+}
+
+static void free_text(literals *it) {
+    ludo_arena arena = it->arena;
+    ludo_arena_destroy(&arena);
+}
+
+/* The memory of each `persist`: the old build's own for one that goes on, or fresh. */
+static bool find_persists(build *it, const build *old) {
+    const size_t count = it->list.persist_count;
+    persist **persists = ludo_arena_alloc(&it->arena, (count + 1) * sizeof *persists);
+    uint8_t **places = ludo_arena_alloc(&it->arena, (count + 1) * sizeof *places);
+    bool *kept = ludo_arena_alloc(&it->arena, (count + 1) * sizeof *kept);
+    if (persists == NULL || places == NULL || kept == NULL) {
+        return false;
+    }
+    memset(persists, 0, (count + 1) * sizeof *persists); /* for let_go, if one is not made */
+    memset(kept, 0, (count + 1) * sizeof *kept);
+    it->persists = persists;
+    it->places = places;
+    it->kept = kept;
+    for (size_t i = 0; i < it->list.global_count; i++) {
+        const ir_global *of = &it->list.globals[i];
+        if (of->at.base != IR_AT_PERSIST) {
+            continue;
+        }
+        const size_t which = of->at.which;
+        const ir_global *was = old != NULL ? ludo_persist_before(&old->list, &it->list, of) : NULL;
+        kept[which] = was != NULL;
+        persists[which] = was != NULL ? old->persists[was->at.which] : ludo_persist_make(of);
+        if (persists[which] == NULL) {
+            return false;
+        }
+        places[which] = persists[which]->bytes;
+    }
+    return true;
+}
+
+/* Gives back a build that never came to play, and what the run would have held for it. Its
+   report stays. */
+static void let_go(build *it) {
+    for (size_t i = 0; it->persists != NULL && i < it->list.persist_count; i++) {
+        if (it->persists[i] != NULL && !it->kept[i]) {
+            ludo_persist_free(it->persists[i]);
+        }
+    }
+    it->persists = NULL;
+    if (it->text_is_new) {
+        free_text(it->text);
+        it->text_is_new = false;
+    }
+    ludo_code_memory_free(&it->memory);
+}
+
+/* Gives back a build that another one has taken over from: its code, its globals, and the
+   `persist` values that did not go on. Nothing that is left can point into them, because a
+   `persist` stores no function (ch5 4.5.3) and no view (ch3 6.3). */
+static void retire(build *old, const build *by) {
+    for (size_t i = 0; i < old->list.persist_count; i++) {
+        bool goes_on = false;
+        for (size_t k = 0; by != NULL && k < by->list.persist_count && !goes_on; k++) {
+            goes_on = by->persists[k] == old->persists[i];
+        }
+        if (!goes_on) {
+            ludo_persist_free(old->persists[i]);
+        }
+    }
+    free_build(old);
+}
+
+/* ---- Running it ------------------------------------------------------------------------- */
+
 static void stopped(ludo_compiled *run, const void *frame);
+
+static void use(ludo_compiled *run, build *it) {
+    run->build = it;
+    run->constants = it->constants;
+    run->machine = (machine_context){.persists = it->places,
+                                     .globals = it->globals,
+                                     .literals = it->text->bytes,
+                                     .support = ludo_support,
+                                     .stopped = stopped};
+}
+
+static ludo_interp_status enter(ludo_compiled *run, size_t function) {
+    const uint8_t *code = run->build->memory.bytes;
+    const void *way_in = code + run->build->code.enter;
+    x64_enter *call = NULL;
+    memcpy(&call, &way_in, sizeof call); /* C has no conversion from an object to a function */
+    run->status = LUDO_INTERP_OK;
+    return call(run, code + run->build->code.functions[function]) != 0 ? LUDO_INTERP_OK
+                                                                       : run->status;
+}
+
+/* The constants, then top level. The build plays from then on if that went well. */
+static ludo_interp_status begin(ludo_compiled *run) {
+    const ludo_interp_status status = enter(run, run->build->list.constants);
+    return status == LUDO_INTERP_OK ? enter(run, run->build->list.top_level) : status;
+}
+
+static void hold_text(ludo_compiled *run) {
+    build *it = run->build;
+    if (it->text_is_new) {
+        it->text->earlier = run->texts;
+        run->texts = it->text;
+        it->text_is_new = false;
+    }
+}
 
 ludo_interp_status ludo_compiled_open(const ludo_checked_program *program, ludo_compiled **out) {
     ludo_arena arena = {0};
@@ -39,40 +189,37 @@ ludo_interp_status ludo_compiled_open(const ludo_checked_program *program, ludo_
         return LUDO_INTERP_OUT_OF_MEMORY;
     }
     *run = (ludo_compiled){.arena = arena};
-    const ludo_interp_status status = compile(program, &run->build, &run->refusal);
-    run->refused = status == LUDO_INTERP_UNCHECKED;
-    if (status != LUDO_INTERP_OK) {
-        return status;
+    ludo_interp_status status = compile(program, &run->build);
+    if (status == LUDO_INTERP_OK &&
+        (!find_text(run, run->build) || !find_persists(run->build, NULL))) {
+        status = LUDO_INTERP_OUT_OF_MEMORY;
     }
-    run->machine = (machine_context){.persists = area(&run->arena, run->build.list.persists),
-                                     .globals = run->build.globals,
-                                     .literals = run->build.list.literals,
-                                     .support = ludo_support,
-                                     .stopped = stopped};
-    return run->machine.persists != NULL ? LUDO_INTERP_OK : LUDO_INTERP_OUT_OF_MEMORY;
+    if (status == LUDO_INTERP_OK) {
+        hold_text(run);
+        use(run, run->build);
+    } else if (run->build != NULL) {
+        let_go(run->build);
+    }
+    return status;
 }
 
 void ludo_compiled_close(ludo_compiled *run) {
     if (run == NULL) {
         return;
     }
-    ludo_code_memory_free(&run->build.memory);
-    ludo_arena_destroy(&run->build.arena);
-    /* The run itself is in this one. */
-    ludo_arena arena = run->arena;
+    if (run->build != NULL && run->build->persists != NULL) {
+        retire(run->build, NULL);
+    } else {
+        free_build(run->build);
+    }
+    free_build(run->failed);
+    for (literals *it = run->texts; it != NULL;) {
+        literals *earlier = it->earlier;
+        free_text(it);
+        it = earlier;
+    }
+    ludo_arena arena = run->arena; /* the run itself is in this one */
     ludo_arena_destroy(&arena);
-}
-
-/* ---- Running it ------------------------------------------------------------------------- */
-
-static ludo_interp_status enter(ludo_compiled *run, size_t function) {
-    const uint8_t *code = run->build.memory.bytes;
-    const void *way_in = code + run->build.code.enter;
-    x64_enter *call = NULL;
-    memcpy(&call, &way_in, sizeof call); /* C has no conversion from an object to a function */
-    run->status = LUDO_INTERP_OK;
-    return call(run, code + run->build.code.functions[function]) != 0 ? LUDO_INTERP_OK
-                                                                      : run->status;
 }
 
 ludo_interp_status ludo_compiled_start(ludo_compiled *run, const ludo_host *host,
@@ -81,40 +228,116 @@ ludo_interp_status ludo_compiled_start(ludo_compiled *run, const ludo_host *host
         return LUDO_INTERP_BAD_ARGUMENT;
     }
     run->host = host;
+    run->build->constants = constants;
     run->constants = constants;
-    const ludo_interp_status status = enter(run, run->build.list.constants);
-    return status == LUDO_INTERP_OK ? enter(run, run->build.list.top_level) : status;
+    return begin(run);
 }
 
 ludo_interp_status ludo_compiled_frame(ludo_compiled *run, const ludo_frame_input *input) {
-    if (!run->build.list.has_frame) {
+    if (!run->build->list.has_frame) {
         return LUDO_INTERP_UNCHECKED;
     }
     run->frames++;
     run->input = input;
-    const ludo_interp_status status = enter(run, run->build.list.frame);
+    const ludo_interp_status status = enter(run, run->build->list.frame);
     run->input = NULL;
+    return status;
+}
+
+/* ---- Reloading it ------------------------------------------------------------------------ */
+
+/* A top level may write a `persist`, and one that then faults must leave it as it was (ch5
+   6.2.6). So the values that go on are copied first. NULL when there is no memory. */
+static uint8_t *copy_kept(build *it) {
+    size_t size = 1;
+    for (size_t i = 0; i < it->list.persist_count; i++) {
+        size += it->kept[i] ? it->persists[i]->size : 0;
+    }
+    uint8_t *copy = ludo_arena_alloc(&it->arena, size);
+    size_t used = 0;
+    for (size_t i = 0; copy != NULL && i < it->list.persist_count; i++) {
+        if (it->kept[i]) {
+            memcpy(copy + used, it->persists[i]->bytes, it->persists[i]->size);
+            used += it->persists[i]->size;
+        }
+    }
+    return copy;
+}
+
+static void put_back(const build *it, const uint8_t *copy) {
+    for (size_t i = 0; i < it->list.persist_count; i++) {
+        if (it->kept[i]) {
+            memcpy(it->persists[i]->bytes, copy, it->persists[i]->size);
+            copy += it->persists[i]->size;
+        }
+    }
+}
+
+static ludo_interp_status swap(ludo_compiled *run, build *made) {
+    build *old = run->build;
+    const uint8_t *copy = NULL;
+    if (!find_text(run, made) || !find_persists(made, old) || (copy = copy_kept(made)) == NULL) {
+        return LUDO_INTERP_OUT_OF_MEMORY;
+    }
+    use(run, made);
+    const ludo_interp_status status = begin(run);
+    if (status != LUDO_INTERP_OK) {
+        put_back(made, copy);
+        use(run, old);
+        return status;
+    }
+    hold_text(run);
+    retire(old, made);
+    return LUDO_INTERP_OK;
+}
+
+static bool report_of(build *it, uint64_t frame, ludo_diagnostic *out);
+
+ludo_interp_status ludo_compiled_reload(ludo_compiled *run, const ludo_checked_program *program,
+                                        const ludo_host_constants *constants,
+                                        ludo_diagnostic *why) {
+    *why = (ludo_diagnostic){0};
+    free_build(run->failed);
+    run->failed = NULL;
+    if (run->host == NULL || ludo_constants_check(constants) != LUDO_HOST_OK) {
+        return LUDO_INTERP_BAD_ARGUMENT;
+    }
+    build *made = NULL;
+    ludo_interp_status status = compile(program, &made);
+    if (made == NULL) {
+        return status;
+    }
+    made->constants = constants;
+    status = status == LUDO_INTERP_OK ? swap(run, made) : status;
+    if (status != LUDO_INTERP_OK) {
+        if (!report_of(made, 0, why)) { /* no frame of it has run */
+            *why = (ludo_diagnostic){0};
+        }
+        let_go(made);
+        run->failed = made;
+    }
     return status;
 }
 
 /* ---- Faults ----------------------------------------------------------------------------- */
 
 bool ludo_support_fault(ludo_compiled *run, uint64_t *cells) {
-    const ir_fault *of = &run->build.list.faults[cells[0]];
+    const ir_fault *of = &run->build->list.faults[cells[0]];
     run->status = LUDO_INTERP_FAULT;
-    run->fault = (fault_state){.kind = of->kind,
-                               .node = of->node,
-                               .operation = of->operation,
-                               .value_count = of->value_count};
+    run->build->fault = (fault_state){.kind = of->kind,
+                                      .node = of->node,
+                                      .operation = of->operation,
+                                      .value_count = of->value_count};
     for (size_t i = 0; i < of->value_count; i++) {
-        run->fault.values[i] = (ludo_fault_value){of->names[i], cells[1 + i], of->is_signed[i]};
+        run->build->fault.values[i] =
+            (ludo_fault_value){of->names[i], cells[1 + i], of->is_signed[i]};
     }
     return false;
 }
 
 static const x64_site *site_at(const ludo_compiled *run, const void *address) {
-    const x64_program *code = &run->build.code;
-    const size_t offset = (size_t)((uintptr_t)address - (uintptr_t)run->build.memory.bytes);
+    const x64_program *code = &run->build->code;
+    const size_t offset = (size_t)((uintptr_t)address - (uintptr_t)run->build->memory.bytes);
     size_t low = 0;
     size_t high = code->site_count;
     while (low < high) {
@@ -131,7 +354,7 @@ static const x64_site *site_at(const ludo_compiled *run, const void *address) {
 /* The chain of calls, read off the frames while they are still there. frame is the innermost
    function's rbp, or NULL when a function found no stack to start on. */
 static void stopped(ludo_compiled *run, const void *frame) {
-    fault_state *of = &run->fault;
+    fault_state *of = &run->build->fault;
     if (frame == NULL) {
         run->status = LUDO_INTERP_OUT_OF_MEMORY;
     }
@@ -141,8 +364,8 @@ static void stopped(ludo_compiled *run, const void *frame) {
         const x64_site *site = site_at(run, words[1]);
         fault_call *calls = NULL;
         if (site != NULL) {
-            calls = ludo_arena_grow(&run->arena, of->calls, of->call_count, &of->call_capacity,
-                                    sizeof *calls);
+            calls = ludo_arena_grow(&run->build->arena, of->calls, of->call_count,
+                                    &of->call_capacity, sizeof *calls);
         }
         if (calls != NULL) { /* with no memory the chain is cut, as the interpreter's is */
             of->calls = calls;
@@ -152,12 +375,15 @@ static void stopped(ludo_compiled *run, const void *frame) {
     }
 }
 
-bool ludo_compiled_report(ludo_compiled *run, ludo_diagnostic *out) {
-    if (run->refused) {
-        *out = run->refusal;
-        return true;
+static bool report_of(build *it, uint64_t frame, ludo_diagnostic *out) {
+    if (!it->reported && it->fault.kind != LUDO_FAULT_NONE) {
+        it->reported = ludo_fault_diagnose(it->list.checked, it->constants, &it->fault, frame,
+                                           &it->arena, &it->report);
     }
-    return run->fault.kind != LUDO_FAULT_NONE &&
-           ludo_fault_diagnose(run->build.list.checked, run->constants, &run->fault, run->frames,
-                               &run->arena, out);
+    *out = it->report;
+    return it->reported;
+}
+
+bool ludo_compiled_report(ludo_compiled *run, ludo_diagnostic *out) {
+    return run->build != NULL && report_of(run->build, run->frames, out);
 }

@@ -37,7 +37,7 @@ typedef enum ir_base {
     IR_AT_NOTHING,
     IR_AT_SLOT,    /* which: a slot of this frame */
     IR_AT_TEMP,    /* which: a temp that holds an address */
-    IR_AT_PERSIST, /* the run's `persist` values, which outlive the build (ch5 5.2) */
+    IR_AT_PERSIST, /* which: a `persist` value of the run's, which outlives the build (ch5 5.2) */
     IR_AT_GLOBAL,  /* the build's constants and top-level bindings */
     IR_AT_LITERAL  /* the build's bytes of text, which nothing writes (ch5 4.5.9) */
 } ir_base;
@@ -131,11 +131,14 @@ typedef struct ir_fault {
     bool is_signed[FAULT_VALUE_MAX];
 } ir_fault;
 
-/* A `persist`, a constant or a top-level binding, and where it is in its area. */
+/* A constant or a top-level binding, and where it is in its area; or a `persist`, which has
+   memory of its own. */
 typedef struct ir_global {
     ludo_node_id node;
     ludo_type_id type;
     ir_address at;
+    uint32_t size;
+    uint32_t align;
 } ir_global;
 
 typedef struct ir_area {
@@ -155,8 +158,8 @@ typedef struct ir_program {
     ir_global *globals;
     size_t global_count;
     size_t global_capacity;
-    ir_area persists;
-    ir_area build; /* IR_AT_GLOBAL */
+    size_t persist_count; /* in source order: a global's `which` says which it is */
+    ir_area build;        /* IR_AT_GLOBAL */
     uint8_t *literals;
     size_t literal_size;
     size_t literal_capacity;

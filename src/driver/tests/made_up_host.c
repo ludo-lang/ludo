@@ -1,0 +1,148 @@
+#include "made_up_host.h"
+
+#include <string.h>
+
+ludo_platform host;
+
+static void host_print(void *context, const uint8_t *bytes, size_t length) {
+    (void)context;
+    const size_t used = strlen(host.printed);
+    if (used + length + 1 < sizeof host.printed) {
+        memcpy(host.printed + used, bytes, length);
+        host.printed[used + length] = ' ';
+    } else {
+        host.misused++;
+    }
+}
+
+static void host_fill_rect(void *context, ludo_target_id target, const ludo_rect_desc *desc) {
+    (void)context;
+    (void)target;
+    host.rect = *desc;
+}
+
+bool ludo_platform_open(const ludo_platform_config *config, ludo_platform **out) {
+    host.misused += config->windowed ? 0 : 1;
+    host.open++;
+    *out = &host;
+    return true;
+}
+
+void ludo_platform_close(ludo_platform *p) { p->open--; }
+
+bool ludo_platform_user_directory(const char *name, char *out, size_t capacity) {
+    return snprintf(out, capacity, "%s", name) < (int)capacity;
+}
+
+uint64_t ludo_platform_now(void) { return host.now; }
+
+void ludo_platform_wait_until(uint64_t when) { host.now = when > host.now ? when : host.now; }
+
+const char *ludo_platform_error(void) { return "made up"; }
+
+void ludo_platform_wire(ludo_platform *p, ludo_host *vtable, ludo_host_constants *constants) {
+    ludo_stub_host(&p->stub, vtable, &ludo_stub_answers_quiet);
+    ludo_stub_constants(constants);
+    vtable->print = host_print;
+    vtable->fill_rect = host_fill_rect;
+}
+
+ludo_image_id ludo_platform_load_image(ludo_platform *p, const char *path) {
+    (void)p;
+    (void)path;
+    return LUDO_HANDLE_NONE;
+}
+
+ludo_storage_id ludo_platform_open_slot(ludo_platform *p, const char *name) {
+    (void)name;
+    return p->has_slots ? (ludo_storage_id)++p->slots_opened : LUDO_HANDLE_NONE;
+}
+
+bool ludo_platform_begin_frame(ludo_platform *p, ludo_frame_input *input) {
+    if (p->entered > 0 && p->now - p->last < p->shortest) {
+        p->shortest = p->now - p->last;
+    }
+    p->entered++;
+    p->last = p->now;
+    *input = (ludo_frame_input){.render_scale = LUDO_RENDER_SCALE_MAX};
+    input->players[0].down = p->held | p->tapped;
+    p->tapped = 0;
+    p->now += p->work;
+    return !p->close_requested;
+}
+
+bool ludo_platform_present(ludo_platform *p) {
+    p->shown++;
+    return !p->screen_fails;
+}
+
+const char *ludo_platform_unsupported(const ludo_platform *p) {
+    (void)p;
+    return NULL;
+}
+
+void ludo_platform_flush(ludo_platform *p) { p->flushed++; }
+
+const char *ludo_platform_storage_failure(const ludo_platform *p, ludo_storage_id *slot) {
+    (void)p;
+    (void)slot;
+    return NULL;
+}
+
+/* ---- The files ------------------------------------------------------------------------ */
+
+enum { SAVED_MAX = 32 };
+
+static struct {
+    char path[256];
+    uint64_t at;
+    uint64_t save; /* which one it was */
+} saved[SAVED_MAX];
+static size_t saved_count;
+static uint64_t saves;
+
+static size_t saved_at(const char *path) {
+    size_t i = 0;
+    while (i < saved_count && strcmp(saved[i].path, path) != 0) {
+        i++;
+    }
+    return i;
+}
+
+static bool write_file(const char *path, const char *to, const char *text) {
+    FILE *file = fopen(to, "wb");
+    const size_t i = saved_at(path);
+    if (file == NULL || i == SAVED_MAX || strlen(path) >= sizeof saved[i].path) {
+        return false;
+    }
+    (void)strcpy(saved[i].path, path);
+    saved[i].at = host.now;
+    saved[i].save = ++saves;
+    saved_count = i == saved_count ? i + 1 : saved_count;
+    const size_t length = strlen(text);
+    const bool written = fwrite(text, 1, length, file) == length;
+    return fclose(file) == 0 && written;
+}
+
+bool save_file(const char *path, const char *text) { return write_file(path, path, text); }
+
+bool replace_file(const char *path, const char *text) {
+    char beside[300];
+    (void)snprintf(beside, sizeof beside, "%s.new", path);
+    return write_file(path, beside, text) && rename(beside, path) == 0;
+}
+
+bool remove_file(const char *path) { return remove(path) == 0; }
+
+bool ludo_platform_file_stamp(const char *path, ludo_file_stamp *out) {
+    FILE *file = fopen(path, "rb");
+    if (file == NULL) {
+        return false;
+    }
+    (void)fclose(file);
+    const size_t i = saved_at(path);
+    *out = i < saved_count
+               ? (ludo_file_stamp){.modified = saved[i].save, .age = host.now - saved[i].at}
+               : (ludo_file_stamp){.age = UINT64_MAX};
+    return true;
+}

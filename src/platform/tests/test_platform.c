@@ -1599,6 +1599,30 @@ static void the_clock_is_waited_for(void) {
     LUDO_CHECK(ludo_platform_now() - late < SDL_NS_PER_SECOND);
 }
 
+static bool write_text(const char *path, const char *text) {
+    return SDL_SaveFile(path, text, SDL_strlen(text));
+}
+
+static void a_save_changes_the_stamp_of_a_file(void) {
+    char path[512];
+    char other[512];
+    ludo_file_stamp first;
+    ludo_file_stamp second;
+    (void)snprintf(path, sizeof path, "%s/saved", files);
+    (void)snprintf(other, sizeof other, "%s/saved.new", files);
+    (void)SDL_RemovePath(path);
+    LUDO_CHECK(!ludo_platform_file_stamp(path, &first));
+    LUDO_CHECK(write_text(path, "one") && ludo_platform_file_stamp(path, &first));
+    LUDO_CHECK(first.size == 3 && first.age < 10 * SDL_NS_PER_SECOND);
+    LUDO_CHECK(ludo_platform_file_stamp(path, &second) && second.modified == first.modified);
+    SDL_Delay(20);
+    LUDO_CHECK(write_text(path, "two") && ludo_platform_file_stamp(path, &second));
+    LUDO_CHECK(second.modified != first.modified && second.size == 3);
+    SDL_Delay(20);
+    LUDO_CHECK(write_text(other, "six") && SDL_RenamePath(other, path));
+    LUDO_CHECK(ludo_platform_file_stamp(path, &first) && first.modified != second.modified);
+}
+
 static void print_writes_one_line(void) {
     fixture f;
     char output[64];
@@ -1665,6 +1689,7 @@ int main(int argc, char **argv) {
     the_window_opens_as_it_was_left();
     without_a_window_the_rest_is_there();
     the_clock_is_waited_for();
+    a_save_changes_the_stamp_of_a_file();
     print_writes_one_line();
     if (ludo_test_failures != 0) {
         (void)fprintf(stderr, "%d check(s) failed\n", ludo_test_failures);

@@ -22,10 +22,11 @@ typedef enum support_which {
     SUPPORT_SCREEN,      /* the target the frame entry draws to */
     SUPPORT_CANVAS_SIZE, /* where to write the vec2 */
     SUPPORT_PRINT,       /* the address of a support_view */
-    SUPPORT_FILL_RECT    /* the target, the address of a support_rect_desc */
+    SUPPORT_FILL_RECT,   /* the target, the address of a support_rect_desc */
+    SUPPORT_PERSIST_KEPT /* which `persist`: whether a reload kept its value */
 } support_which;
 
-enum { SUPPORT_COUNT = SUPPORT_FILL_RECT + 1 };
+enum { SUPPORT_COUNT = SUPPORT_PERSIST_KEPT + 1 };
 
 typedef bool support_function(ludo_compiled *run, uint64_t *cells);
 
@@ -42,6 +43,7 @@ bool ludo_support_screen(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_canvas_size(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_print(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_fill_rect(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_persist_kept(ludo_compiled *run, uint64_t *cells);
 
 /* ---- Values as compiled code lays them out (lower_layout.c) --------------------------------
    The facades' structs are their fields in the order of ludo_facade_field, with C's padding. */

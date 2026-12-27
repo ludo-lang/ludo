@@ -65,6 +65,16 @@ bool ludo_platform_user_directory(const char *name, char *out, size_t capacity);
 uint64_t ludo_platform_now(void);
 void ludo_platform_wait_until(uint64_t when);
 
+/* What a save changes about a file. Two with the same modified and size are of one save. */
+typedef struct ludo_file_stamp {
+    uint64_t modified; /* the file system's time: only to compare */
+    uint64_t size;
+    uint64_t age; /* nanoseconds from then until now; 0 for a time that is still to come */
+} ludo_file_stamp;
+
+/* False when nothing is at the path. Needs no open host. */
+bool ludo_platform_file_stamp(const char *path, ludo_file_stamp *out);
+
 /* Why the last open or load failed, in SDL's words. SDL owns the text. */
 const char *ludo_platform_error(void);
 

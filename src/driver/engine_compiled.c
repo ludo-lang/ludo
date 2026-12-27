@@ -18,6 +18,11 @@ static ludo_interp_status frame(void *run, const ludo_frame_input *input) {
     return ludo_compiled_frame(run, input);
 }
 
+static ludo_interp_status reload(void *run, const ludo_checked_program *program,
+                                 const ludo_host_constants *constants, ludo_diagnostic *why) {
+    return ludo_compiled_reload(run, program, constants, why);
+}
+
 static bool report(void *run, ludo_diagnostic *out) { return ludo_compiled_report(run, out); }
 
 static void stop(void *run) { ludo_compiled_close(run); }
@@ -26,5 +31,6 @@ const engine compiled = {.name = "compiled code",
                          .open = open_run,
                          .start = start,
                          .frame = frame,
+                         .reload = reload,
                          .report = report,
                          .stop = stop};

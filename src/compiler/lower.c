@@ -229,7 +229,7 @@ static void lower_function(lowering *l, const wanted_function *it) {
 
 static ir_address place_global(lowering *l, ir_base base, ludo_node_id node, ludo_type_id type) {
     ir_program *out = l->out;
-    ir_area *area = base == IR_AT_PERSIST ? &out->persists : &out->build;
+    ir_area *area = &out->build;
     const layout of = ludo_lower_layout(l, type, node);
     ir_global *globals =
         grown(l, out->globals, out->global_count, &out->global_capacity, sizeof *globals);
@@ -237,11 +237,17 @@ static ir_address place_global(lowering *l, ir_base base, ludo_node_id node, lud
         return (ir_address){0};
     }
     out->globals = globals;
-    area->align = of.align > area->align ? of.align : area->align;
-    area->size = (area->size + of.align - 1) / of.align * of.align;
-    const ir_address at = {.base = base, .offset = area->size};
-    area->size += of.size;
-    globals[out->global_count++] = (ir_global){.node = node, .type = type, .at = at};
+    ir_address at = {.base = base};
+    if (base == IR_AT_PERSIST) {
+        at.which = (uint32_t)out->persist_count++;
+    } else {
+        area->align = of.align > area->align ? of.align : area->align;
+        area->size = (area->size + of.align - 1) / of.align * of.align;
+        at.offset = area->size;
+        area->size += of.size;
+    }
+    globals[out->global_count++] =
+        (ir_global){.node = node, .type = type, .at = at, .size = of.size, .align = of.align};
     l->places[node] = at;
     return at;
 }
@@ -311,10 +317,17 @@ static void refuse_externs(lowering *l) {
     }
 }
 
+/* The initialiser runs unless a reload kept the value (ch5 4.4.1), which only the run knows. */
 static void lower_persist(lowering *l, ludo_node_id it) {
     const ludo_type_id type = ludo_lower_type_of(l, it);
     l->node = it;
-    ludo_lower_into(l, ludo_lower_next(l, ludo_lower_first(l, it)), type, l->places[it]);
+    const ir_address at = place_global(l, IR_AT_PERSIST, it, type);
+    const ir_temp which = ludo_lower_const(l, IR_U32, at.which);
+    const ir_temp kept = ludo_lower_support(l, SUPPORT_PERSIST_KEPT, IR_BOOL, &which, 1);
+    const ir_label done = ludo_lower_label(l);
+    ludo_lower_jump(l, IR_JUMP_IF, kept, done);
+    ludo_lower_into(l, ludo_lower_next(l, ludo_lower_first(l, it)), type, at);
+    ludo_lower_place_label(l, done);
 }
 
 /* The entry file's statements and `persist` initialisers, in source order (ch5 2.2, 2.4). */
@@ -336,7 +349,6 @@ static void lower_top_level(lowering *l) {
         if (l->facts[it].state != LUDO_CHECK_CHECKED) {
             ludo_lower_refuse_pending(l, it);
         } else if (kind == LUDO_AST_PERSIST) {
-            (void)place_global(l, IR_AT_PERSIST, it, ludo_lower_type_of(l, it));
             lower_persist(l, it);
         } else {
             ludo_lower_statement(l, it);
@@ -392,7 +404,7 @@ ludo_interp_status ludo_lower(const ludo_checked_program *program, ludo_arena *a
                   .facts = program->facts,
                   .arena = arena,
                   .out = out};
-    *out = (ir_program){.checked = program, .persists = {0, 1}, .build = {0, 1}};
+    *out = (ir_program){.checked = program, .build = {0, 1}};
     l.places = ludo_arena_alloc(arena, program->ast.count * sizeof *l.places);
     if (l.places == NULL) {
         return LUDO_INTERP_OUT_OF_MEMORY;
