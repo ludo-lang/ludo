@@ -4,7 +4,9 @@
 #define LUDO_RUN_H
 
 #include "code_memory.h"
+#include "heap.h"
 #include "interp/fault.h"
+#include "interp/text.h"
 #include "ludo_compiler.h"
 #include "persist.h"
 #include "rooms.h"
@@ -59,6 +61,9 @@ struct ludo_compiled {
     build *failed;           /* the last reload's, if that failed: its report, and no code */
     literals *texts;         /* the last one first */
     rooms rooms;             /* what the running calls have that the stack has no space for */
+    heap heap;               /* what Lists hold */
+    ludo_arena text_memory;
+    ludo_text_builder text; /* the `format` that is under way */
     const ludo_host *host;
     const ludo_host_constants *constants; /* the build's */
     const ludo_frame_input *input;        /* this turn's latch (ch6 6.8.1); NULL outside a frame */

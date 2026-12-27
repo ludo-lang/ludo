@@ -11,11 +11,16 @@
 static void check_programs(const compiled_programs *programs) {
     for (size_t i = 0; i < programs->count; i++) {
         const compiled_program *it = &programs->items[i];
-        const play how = {.frames = it->frames, .fault = it->fault};
         subject program;
         LUDO_CHECK(subject_from_source(&program, it->name, it->source));
-        LUDO_CHECK(program.checked != NULL &&
-                   plays_the_same(&program, &interpreter, &compiled, &how));
+        LUDO_CHECK(program.checked != NULL);
+        for (size_t nth = 0; program.checked != NULL && nth <= it->allocations; nth++) {
+            const bool stops = nth != 0 && nth <= it->persist_allocations;
+            const play how = {.frames = it->frames,
+                              .failing_allocation = nth,
+                              .fault = stops ? "allocation-failure" : it->fault};
+            LUDO_CHECK(plays_the_same(&program, &interpreter, &compiled, &how));
+        }
         subject_close(&program);
     }
 }
@@ -40,16 +45,17 @@ typedef struct refusal {
 } refusal;
 
 static const refusal refusals[] = {
-    {FRAME("  x: TextBuf[8] = {}\n  _ = x.len\n"), "a value of type `TextBuf[8]`", "x: TextBuf",
-     "frame"},
-    {"type Box = struct\n  held: ?TextBuf[8] = none\nend\npersist box: !Box = {}\n" FRAME(""),
-     "a value of type `TextBuf[8]`", "persist box", "box"},
+    {FRAME("  x: ?$.audio.VoicePatch = none\n  _ = x\n"), "a value of type `VoicePatch`",
+     "x: ?$.audio.VoicePatch", "frame"},
+    {"type Box = struct\n  held: ?$.audio.VoicePatch = none\nend\npersist box: !Box = {}\n" FRAME(
+         ""),
+     "a value of type `VoicePatch`", "persist box", "box"},
     /* Its instances have no end, though the program's run does. */
     {"fn deeper[T](x: T, n: i32) -> i32\n  return n if n > 9\n  y: ?T = x\n"
      "  deeper(y, n + 1)\nend\n" FRAME("  n: i32 = 0\n  _ = deeper(n, n)\n"),
      "a generic function with this many sets of types", "deeper(y", "deeper"},
-    {"persist xs: !List[f32] = List.from(heap, {})\n" FRAME(""), "a value of type `List[f32]`",
-     "persist xs", "xs"},
+    {"fn f(xs: []?$.audio.VoicePatch) -> usize\n  xs.len\nend\n" FRAME("  _ = f({ none })\n"),
+     "a value of type `VoicePatch`", "{ none", "frame"},
     {"fn far(xs: [268435457]f32) -> f32\n  xs[0]\nend\n" FRAME("  _ = far({ [_] = 0.0 })\n"),
      "a value as large as a `[268435457]f32`", "{ [_]", "frame"},
     {"a: [200000000]f32 = { [_] = 0.0 }\nb: [200000000]f32 = { [_] = 0.0 }\n" FRAME(""),
@@ -221,6 +227,11 @@ typedef struct holder {
     aligned it;
 } holder;
 
+typedef struct buffer { /* ch2 17.6 */
+    uint8_t bytes[5];
+    uint64_t len;
+} buffer;
+
 /* Read off the printed list, where a binding has its size, and a field's write its offset. */
 static void check_layouts(void) {
     static const char source[] =
@@ -244,7 +255,9 @@ static void check_layouts(void) {
         "small_one: ?bool = true\nabsent: ?Mixed = none\nfunction := mix\n"
         "fn may_fail() -> u16 rescue Shape\n  5\nend\nfn hold[T](x: T) -> ??T\n  some(x)\nend\n"
         "tried := may_fail()\nheld := hold(kind)\n"
-        "text := \"text\"\ncell := $.ivec2(1, 2)\nshapes: [5]Shape = { [_] = Shape.point }\n";
+        "text := \"text\"\ncell := $.ivec2(1, 2)\nshapes: [5]Shape = { [_] = Shape.point }\n"
+        "persist numbers: !List[u8] = List.from(heap, {})\npersist name: !TextBuf[5] = {}\n"
+        "name!.append(\"ab\")\n";
     const laid_out expected[] = {{"mixed: Mixed", sizeof(mixed), _Alignof(mixed)},
                                  {"nested: Nested", sizeof(nested), _Alignof(nested)},
                                  {"kind: Kind", 1, 1},
@@ -260,7 +273,9 @@ static void check_layouts(void) {
                                  {"held: ??Kind", 3, 1},
                                  {"text: string", sizeof(support_view), _Alignof(support_view)},
                                  {"cell: $.ivec2", 8, 4},
-                                 {"shapes: [5]Shape", 5 * sizeof(shape), _Alignof(shape)}};
+                                 {"shapes: [5]Shape", 5 * sizeof(shape), _Alignof(shape)},
+                                 {"numbers: List[u8]", sizeof(support_list), 8},
+                                 {"name: TextBuf[5]", sizeof(buffer), _Alignof(buffer)}};
     const struct {
         const char *type;
         size_t offset;
@@ -388,6 +403,54 @@ static void check_persist_after_a_fault(const engine *with) {
     subject_close(&program);
 }
 
+/* A turn takes scratch, grows and cuts Lists, asks for more and more room and moves Lists between
+   others, for five minutes at 60 frames a second. The most the run ever held was held early. */
+static void check_a_long_run_does_not_grow(void) {
+    static const char source[] =
+        "type Node = struct\n  n: i32\n  kids: List[Node]\nend\n"
+        "persist tree: !List[Node] = List.from(heap, { { n = 1, kids = List.from(heap, {}) },\n"
+        "  { n = 2, kids = List.from(heap, { { n = 3, kids = List.from(heap, {}) } }) } })\n"
+        "persist grown: !List[i32] = List.from(heap, {})\n"
+        "persist roomy: !List[u8] = List.from(heap, { 9 })\n"
+        "persist turn: !i32 = 0\npersist name: !TextBuf[32] = {}\n" FRAME(
+            "  turn! += 1\n"
+            "  near: !List[i32] = List.from(scratch!, {}) rescue return\n"
+            "  for i in 0..<(500 as usize) do\n    near!.push(turn) rescue return\n  end\n"
+            "  for n in near do\n    grown!.push(n) rescue return\n  end\n"
+            "  grown!.truncate(3) if grown.len > 5000\n"
+            "  roomy!.reserve((turn % 1900) as usize * 16) rescue return\n"
+            "  first := tree!.swap_remove(0)\n  tree![0].kids.push(first) rescue return\n"
+            "  back := tree![0].kids.swap_remove(0)\n  tree!.push(back) rescue return\n"
+            "  $.panic(\"tree\") if tree.len != 2 or tree[0].kids.len + tree[1].kids.len > 2\n"
+            "  $.panic(\"changed\") if roomy[0] != 9 or grown[0] != 1\n"
+            "  out: ![32]u8 = { [_] = 0 }\n"
+            "  name!.clear()\n  name!.append(format(out!, \"turn {}\", turn))\n");
+    enum { TURNS = 18000, EARLY = 2000 };
+    subject program;
+    void *run = NULL;
+    made_up on;
+    size_t most[2] = {0, 0};
+    ludo_interp_status status = LUDO_INTERP_OK;
+    make_up(&on);
+    LUDO_CHECK(subject_from_source(&program, "long.ludo", source));
+    LUDO_CHECK(compiled.open(program.checked, &run) == LUDO_INTERP_OK);
+    LUDO_CHECK(compiled.start(run, &on.host, &on.constants) == LUDO_INTERP_OK);
+    for (int i = 0; i < TURNS && status == LUDO_INTERP_OK; i++) {
+        status = compiled.frame(run, ludo_stub_frame(&on.state));
+        size_t *of = &most[i < EARLY ? 0 : 1];
+        const size_t held = ludo_compiled_memory(run);
+        *of = held > *of ? held : *of;
+    }
+    LUDO_CHECK(status == LUDO_INTERP_OK);
+    const bool level = most[1] <= most[0] && most[0] < (size_t)4 * 1024 * 1024;
+    LUDO_CHECK(level);
+    if (!level) {
+        (void)fprintf(stderr, "held %zu bytes at most, and later %zu\n", most[0], most[1]);
+    }
+    compiled.stop(run);
+    subject_close(&program);
+}
+
 static void check_what_plays(void) {
     if (!ludo_compiler_runs_here()) {
         (void)puts("skipped: compiled code runs on Linux on x86-64 only");
@@ -409,6 +472,8 @@ static void check_what_plays(void) {
     check_programs(&programs_optionals);
     check_programs(&programs_failures);
     check_programs(&programs_generics);
+    check_programs(&programs_lists);
+    check_programs(&programs_text);
     check_the_rectangle();
     check_no_memory_is_open_to_both();
     check_endless_recursion("fn on(n: u64) -> u64\n  on(n) + 1\nend\n" FRAME("  _ = on(0)\n"));
@@ -416,6 +481,7 @@ static void check_what_plays(void) {
         "fn on(xs: [10000000]u64) -> u64\n  on(xs) + 1\nend\n" FRAME("  _ = on({ [_] = 0 })\n"));
     check_persist_after_a_fault(&interpreter);
     check_persist_after_a_fault(&compiled);
+    check_a_long_run_does_not_grow();
 }
 
 LUDO_TEST_MAIN({

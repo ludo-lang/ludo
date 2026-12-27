@@ -349,6 +349,7 @@ static void record_run(recorder *out, side on, const play *how) {
     ludo_host_constants constants;
     ludo_stub_constants(&constants);
     constants.style = ludo_program_style(on.program->checked);
+    constants.failing_allocation = how->failing_allocation;
     if (!bind_stubbed(on.program->checked, &out->arena, &constants)) {
         out->out_of_memory = true;
         return;

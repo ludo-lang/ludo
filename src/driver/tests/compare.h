@@ -39,6 +39,10 @@ typedef struct play {
     const held *script;
     size_t script_count;
 
+    /* Which of the program's allocating calls finds no memory, counted from 1; 0 is none
+       (ludo_host_constants). */
+    size_t failing_allocation;
+
     /* The kind of fault both runs must end in, as the report spells it ("overflow"), or
        NULL when both must play every frame. Without it, two runs that stop before they
        did anything would agree. */

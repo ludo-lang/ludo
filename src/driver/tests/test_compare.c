@@ -325,6 +325,40 @@ static void check_every_value(void) {
     subject_close(&any);
 }
 
+/* The host's made-up failure (ch3 11.6): each call that allocates is one, in the order they run,
+   and only the one that is named finds no memory. */
+static void check_a_failing_allocation(void) {
+    static const char source[] = "persist xs: !List[i32] = List.from(heap, { 1 })\n"
+                                 "frame(screen: !Target, scratch: !Scratch)\n"
+                                 "  xs!.push(2) rescue err then\n"
+                                 "    $.print(\"no memory\")\n"
+                                 "    return\n"
+                                 "  end\n"
+                                 "  $.print(\"pushed\")\n"
+                                 "end\n";
+    subject lists;
+    char why[WHY] = "";
+    LUDO_CHECK(subject_from_source(&lists, "lists.ludo", source));
+    for (size_t nth = 0; lists.checked != NULL && nth <= 3; nth++) {
+        const play how = {.frames = 2,
+                          .failing_allocation = nth,
+                          .fault = nth == 1 ? "allocation-failure" : NULL};
+        LUDO_CHECK(plays_the_same(&lists, &interpreter, &interpreter, &how));
+        const play otherwise = {.frames = 2,
+                                .failing_allocation = nth,
+                                .fault = nth == 1 ? NULL : "allocation-failure"};
+        LUDO_CHECK(!compare_runs((side){&interpreter, &lists}, (side){&interpreter, &lists},
+                                 &otherwise, why, sizeof why));
+    }
+    subject_close(&lists);
+    /* What the frame that found none printed is what tells it from one that found some. */
+    expect_difference(source,
+                      "frame(screen: !Target, scratch: !Scratch)\n  $.print(\"pushed\")\nend\n",
+                      &(play){.frames = 1, .failing_allocation = 2},
+                      "frame 1, print: line='no memory' in the first run, line='pushed' in the "
+                      "second");
+}
+
 LUDO_TEST_MAIN({
     check_a_drawn_coordinate();
     check_a_printed_line();
@@ -333,4 +367,5 @@ LUDO_TEST_MAIN({
     check_the_reference_program();
     check_scripted_input();
     check_every_value();
+    check_a_failing_allocation();
 })

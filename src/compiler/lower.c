@@ -264,6 +264,7 @@ static ir_address place_global(lowering *l, ir_base base, ludo_node_id node, lud
     }
     globals[out->global_count++] =
         (ir_global){.node = node, .type = type, .at = at, .size = of.size, .align = of.align};
+    globals[out->global_count - 1].owned = ludo_lower_owned(l, type, node);
     l->places[node] = at;
     return at;
 }
@@ -342,7 +343,9 @@ static void lower_persist(lowering *l, ludo_node_id it) {
     const ir_temp kept = ludo_lower_support(l, SUPPORT_PERSIST_KEPT, IR_BOOL, &which, 1);
     const ir_label done = ludo_lower_label(l);
     ludo_lower_jump(l, IR_JUMP_IF, kept, done);
+    l->persist = it;
     ludo_lower_into(l, ludo_lower_next(l, ludo_lower_first(l, it)), type, at);
+    l->persist = 0;
     ludo_lower_place_label(l, done);
 }
 
@@ -395,6 +398,13 @@ static void lower_frame(lowering *l) {
     const ir_temp target = ludo_lower_support(l, SUPPORT_SCREEN, IR_U32, NULL, 0);
     (void)ludo_lower_emit(l,
                           (ir_instruction){.op = IR_STORE, .type = IR_U32, .at = at, .a = target});
+    const ludo_node_id scratch = ludo_lower_next(l, screen);
+    if (scratch != 0) { /* there is one, so its value says nothing */
+        const ir_address arena = ludo_lower_bind(l, scratch, ludo_lower_type_of(l, scratch));
+        const ir_temp zero = ludo_lower_const(l, IR_U32, 0);
+        (void)ludo_lower_emit(
+            l, (ir_instruction){.op = IR_STORE, .type = IR_U32, .at = arena, .a = zero});
+    }
     ludo_lower_block(l, ludo_lower_child(l, decl, LUDO_AST_BLOCK));
     end(l, before);
 }

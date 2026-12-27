@@ -135,7 +135,7 @@ void ludo_lower_chain(lowering *l, ludo_node_id id, ir_address to) {
     write_tag(l, to, is_there);
     ludo_lower_jump(l, IR_JUMP_UNLESS, is_there, done);
     if (l->facts[id].ref == LUDO_REF_LEN) {
-        const ir_temp count = ludo_lower_items(l, inner, held, id).count;
+        const ir_temp count = ludo_lower_count(l, inner, held, id);
         (void)ludo_lower_emit(
             l, (ir_instruction){.op = IR_STORE, .type = IR_U64, .at = link, .a = count});
     } else {

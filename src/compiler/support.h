@@ -19,17 +19,31 @@ typedef enum support_which {
     SUPPORT_FAULT,   /* the ir_fault's index, then what it takes. Never true */
     SUPPORT_FMOD_32, /* a % b, both f32 */
     SUPPORT_FMOD_64,
-    SUPPORT_CAST,        /* the ludo_type_kind it is of, the one it becomes, the value */
-    SUPPORT_SCREEN,      /* the target the frame entry draws to */
-    SUPPORT_CANVAS_SIZE, /* where to write the vec2 */
-    SUPPORT_PRINT,       /* the address of a support_view */
-    SUPPORT_FILL_RECT,   /* the target, the address of a support_rect_desc */
-    SUPPORT_TAKE_ROOM,   /* a size and an alignment: the address of a room */
-    SUPPORT_GIVE_ROOM,   /* the last one that was taken */
-    SUPPORT_PERSIST_KEPT /* which `persist`: whether a reload kept its value */
+    SUPPORT_CAST,         /* the ludo_type_kind it is of, the one it becomes, the value */
+    SUPPORT_SCREEN,       /* the target the frame entry draws to */
+    SUPPORT_CANVAS_SIZE,  /* where to write the vec2 */
+    SUPPORT_PRINT,        /* the address of a support_view */
+    SUPPORT_FILL_RECT,    /* the target, the address of a support_rect_desc */
+    SUPPORT_TAKE_ROOM,    /* a size and an alignment: the address of a room */
+    SUPPORT_GIVE_ROOM,    /* the last one that was taken */
+    SUPPORT_PERSIST_KEPT, /* which `persist`: whether a reload kept its value */
+    /* The two that allocate for a List: whether there was no memory. An item is its size and its
+       alignment. */
+    SUPPORT_LIST_MAKE, /* where, how many items, the item, whether it is a scratch List */
+    SUPPORT_LIST_GROW, /* the List, for how many more, the item */
+    /* `format`: BEGIN gives a mark, and END takes it, the view to write to and where to write the
+       view of what was written. In between, each piece in order. */
+    SUPPORT_TEXT_BEGIN,
+    SUPPORT_TEXT_ADD,       /* bytes, and how many */
+    SUPPORT_TEXT_ADD_TEXT,  /* the address of a support_view */
+    SUPPORT_TEXT_ADD_VALUE, /* the ludo_type_kind it is of, the value */
+    SUPPORT_TEXT_END,
+    SUPPORT_TEXT_APPEND, /* a TextBuf's bytes, how many it has, its length's address, a view's */
+    SUPPORT_NEXT_CHAR,   /* a view's address, and a cursor's, which it moves on */
+    SUPPORT_ZERO_BYTES   /* an address, and how many */
 } support_which;
 
-enum { SUPPORT_COUNT = SUPPORT_PERSIST_KEPT + 1 };
+enum { SUPPORT_COUNT = SUPPORT_ZERO_BYTES + 1 };
 
 typedef bool support_function(ludo_compiled *run, uint64_t *cells);
 
@@ -50,6 +64,16 @@ bool ludo_support_fill_rect(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_take_room(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_give_room(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_persist_kept(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_list_make(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_list_grow(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_text_begin(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_text_add(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_text_add_text(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_text_add_value(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_text_end(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_text_append(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_next_char(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_zero_bytes(ludo_compiled *run, uint64_t *cells);
 
 /* ---- Values as compiled code lays them out (lower_layout.c) --------------------------------
    The facades' structs are their fields in the order of ludo_facade_field, with C's padding. */
@@ -59,6 +83,14 @@ typedef struct support_view {
     const void *items;
     uint64_t count;
 } support_view;
+
+/* A List (ch3 11). It begins as a view of its items does. */
+typedef struct support_list {
+    void *items;
+    uint64_t count;
+    uint64_t room;
+    struct heap_block *block; /* the items are in, or NULL for a List that `scratch` holds */
+} support_list;
 
 /* kind is a ludo_paint_kind, and value a Color, r lowest, or an image's id. */
 typedef struct support_paint {

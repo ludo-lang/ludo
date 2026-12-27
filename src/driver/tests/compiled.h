@@ -11,6 +11,11 @@ typedef struct compiled_program {
     const char *source;
     uint64_t frames;   /* 0 for one that is only top level */
     const char *fault; /* the kind it must end in, or NULL */
+
+    /* How many calls allocate in those frames. The program is played once more for each of them,
+       with that one failing. Those of `persist` initialisers come first, and each is a fault. */
+    size_t allocations;
+    size_t persist_allocations;
 } compiled_program;
 
 typedef struct compiled_programs {
@@ -34,6 +39,8 @@ extern const compiled_programs programs_large;
 extern const compiled_programs programs_optionals;
 extern const compiled_programs programs_generics;
 extern const compiled_programs programs_failures;
+extern const compiled_programs programs_lists;
+extern const compiled_programs programs_text;
 
 /* A frame around some statements. */
 #define FRAME(body) "frame(screen: !Target, scratch: !Scratch)\n" body "end\n"

@@ -148,6 +148,31 @@ typedef struct ir_fault {
     bool is_signed[FAULT_VALUE_MAX];
 } ir_fault;
 
+/* Where the Lists are in a value of a type, which the run follows to know what is in use (heap.h).
+   A type that can hold none has none. The one of a List's items may be its own: a struct may have a
+   List of itself. */
+typedef enum ir_owned_kind {
+    IR_OWNED_LIST,
+    IR_OWNED_ARRAY,
+    IR_OWNED_PARTS /* a struct's fields, or what the variants of a sum type hold */
+} ir_owned_kind;
+
+typedef struct ir_owned_part {
+    uint32_t offset;
+    uint32_t tag; /* a variant's, where there is a tag */
+    const struct ir_owned *of;
+    const struct ir_owned_part *next;
+} ir_owned_part;
+
+typedef struct ir_owned {
+    ir_owned_kind kind;
+    uint32_t item_size;          /* a LIST's and an ARRAY's */
+    uint64_t count;              /* an ARRAY's */
+    const struct ir_owned *item; /* NULL when a LIST's items hold none */
+    uint32_t tag_size;           /* PARTS: 0 without a tag, which is at the start */
+    const ir_owned_part *parts;
+} ir_owned;
+
 /* A constant or a top-level binding, and where it is in its area; or a `persist`, which has
    memory of its own. */
 typedef struct ir_global {
@@ -156,6 +181,7 @@ typedef struct ir_global {
     ir_address at;
     uint32_t size;
     uint32_t align;
+    const ir_owned *owned; /* or NULL */
 } ir_global;
 
 typedef struct ir_area {

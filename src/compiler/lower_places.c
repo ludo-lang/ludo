@@ -22,10 +22,14 @@ lowered_items ludo_lower_items(lowering *l, ludo_type_id type, ir_address at, lu
     if (t->kind == LUDO_TYPE_ARRAY) {
         return (lowered_items){.first = at, .count = ludo_lower_const(l, IR_U64, t->length)};
     }
-    if (t->kind != LUDO_TYPE_VIEW && t->kind != LUDO_TYPE_STRING) {
+    if (t->kind != LUDO_TYPE_VIEW && t->kind != LUDO_TYPE_STRING && t->kind != LUDO_TYPE_LIST) {
         (void)ludo_lower_refuse_node(l, node);
         return (lowered_items){0};
     }
+    return ludo_lower_view_items(l, at);
+}
+
+lowered_items ludo_lower_view_items(lowering *l, ir_address at) {
     const ir_address count = ludo_ir_offset(at, (uint32_t)offsetof(support_view, count));
     lowered_items made = {.first = {.base = IR_AT_TEMP}};
     made.first.which =
@@ -69,24 +73,26 @@ static ir_address indexed_place(lowering *l, ludo_node_id id) {
 
 /* ---- Views ------------------------------------------------------------------------------ */
 
-static void store_view(lowering *l, ir_address to, ir_address first, ir_temp count) {
+void ludo_lower_store_view(lowering *l, ir_address to, lowered_items of) {
     const ir_address count_at = ludo_ir_offset(to, (uint32_t)offsetof(support_view, count));
+    (void)ludo_lower_emit(l, (ir_instruction){.op = IR_STORE,
+                                              .type = IR_ADDRESS,
+                                              .at = to,
+                                              .a = ludo_lower_address_of(l, of.first)});
     (void)ludo_lower_emit(
-        l, (ir_instruction){
-               .op = IR_STORE, .type = IR_ADDRESS, .at = to, .a = ludo_lower_address_of(l, first)});
-    (void)ludo_lower_emit(
-        l, (ir_instruction){.op = IR_STORE, .type = IR_U64, .at = count_at, .a = count});
+        l, (ir_instruction){.op = IR_STORE, .type = IR_U64, .at = count_at, .a = of.count});
 }
 
-/* A string is a view of its bytes already (ch2 17.2), and an array is lent where it is. */
+/* A string is a view of its bytes already (ch2 17.2), and an array or a List is lent where it is.
+ */
 void ludo_lower_view(lowering *l, ludo_node_id id, ir_address to) {
     const ludo_type_id type = ludo_lower_type_of(l, id);
-    if (ludo_lower_base(l, type)->kind != LUDO_TYPE_ARRAY) {
+    const ludo_type_kind kind = ludo_lower_base(l, type)->kind;
+    if (kind != LUDO_TYPE_ARRAY && kind != LUDO_TYPE_LIST) {
         (void)ludo_lower_expr(l, id, to);
         return;
     }
-    const lowered_items items = ludo_lower_items(l, type, ludo_lower_place(l, id), id);
-    store_view(l, to, items.first, items.count);
+    ludo_lower_store_view(l, to, ludo_lower_items(l, type, ludo_lower_place(l, id), id));
 }
 
 /* xs[a..<b], which shares the items of xs. Both checks are of one fault. */
@@ -118,15 +124,25 @@ ir_temp ludo_lower_slice(lowering *l, ludo_node_id id, ir_address to) {
     const uint32_t size = ludo_lower_layout(l, ludo_lower_element(l, type), id).size;
     const ir_temp count = ludo_lower_emit(
         l, (ir_instruction){.op = IR_SUBTRACT, .type = IR_U64, .a = until, .b = from});
-    store_view(l, to, ludo_lower_item(l, items, size, from), count);
+    ludo_lower_store_view(
+        l, to, (lowered_items){.first = ludo_lower_item(l, items, size, from), .count = count});
     return 0;
 }
 
 /* The receiver is evaluated for an array too, though its length is known: it may fault. */
+ir_temp ludo_lower_count(lowering *l, ludo_type_id type, ir_address at, ludo_node_id node) {
+    if (ludo_lower_base(l, type)->kind == LUDO_TYPE_TEXTBUF) {
+        return ludo_lower_emit(l, (ir_instruction){.op = IR_LOAD,
+                                                   .type = IR_U64,
+                                                   .at = ludo_lower_text_length(l, type, at)});
+    }
+    return ludo_lower_items(l, type, at, node).count;
+}
+
 ir_temp ludo_lower_len(lowering *l, ludo_node_id id) {
     const ludo_node_id receiver = ludo_lower_first(l, id);
     const ir_address at = ludo_lower_place(l, receiver);
-    return ludo_lower_items(l, ludo_lower_type_of(l, receiver), at, id).count;
+    return ludo_lower_count(l, ludo_lower_type_of(l, receiver), at, id);
 }
 
 /* ---- Places ----------------------------------------------------------------------------- */
