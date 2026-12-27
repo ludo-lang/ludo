@@ -15,8 +15,26 @@ static bool same_type(const ludo_type *a, const ludo_type *b) {
     return true;
 }
 
+/* Equal for two types that same_type holds for. */
+static uint64_t hash_type(const ludo_type *type) {
+    uint64_t hash = hash_with(HASH_START, (uint64_t)type->kind);
+    hash = hash_with(hash, type->decl);
+    /* settle_distinct writes a distinct's inner once it is in the table. */
+    hash = hash_with(hash, type->kind == LUDO_TYPE_DISTINCT ? 0 : type->inner);
+    hash = hash_with(hash, type->error);
+    hash = hash_with(hash, type->length);
+    hash = hash_with(hash, (uint64_t)type->facade);
+    for (size_t i = 0; i < type->param_count; i++) {
+        hash = hash_with(hash, type->params[i]);
+    }
+    return hash;
+}
+
 ludo_type_id ludo_check_intern(checker *c, ludo_type type) {
-    for (size_t i = LUDO_TYPE_FIXED_COUNT; i < c->type_count; i++) {
+    const uint64_t hash = hash_type(&type);
+    size_t probe = 0;
+    for (size_t i = ludo_check_table_next(&c->type_index, hash, &probe); i != SIZE_MAX;
+         i = ludo_check_table_next(&c->type_index, hash, &probe)) {
         if (same_type(&c->types[i], &type)) {
             return (ludo_type_id)i;
         }
@@ -36,6 +54,7 @@ ludo_type_id ludo_check_intern(checker *c, ludo_type type) {
         return LUDO_TYPE_ID_OF(LUDO_TYPE_INVALID);
     }
     c->types = grown;
+    ludo_check_table_add(c, &c->type_index, hash, c->type_count);
     c->types[c->type_count] = type;
     return (ludo_type_id)c->type_count++;
 }

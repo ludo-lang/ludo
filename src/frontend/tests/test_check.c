@@ -1,11 +1,13 @@
 /* The checker's reject side for band 1's rules (#143). reference.ludo is
    well-formed by construction, so it witnesses no MUST-reject clause; #149
    grows the corpus, and these are the cases the band itself introduced. */
+#include "ludo_arena.h"
 #include "ludo_frontend.h"
 #include "test.h"
 #include "test_program.h"
 
 #include <string.h>
+#include <time.h>
 
 static const char prelude[] = "type Rock = struct\n"
                               "  radius: f32 = 4.0\n"
@@ -3229,6 +3231,58 @@ static void check_joined_lines(void) {
                    ONLY, "more-errors");
 }
 
+/* Seconds to check `count` copies of a declaration, which holds each of its %d for the number
+   of the copy. */
+static double seconds_to_check(const char *declaration, int count) {
+    ludo_arena arena = {0};
+    const size_t room = (size_t)count * (strlen(declaration) + 32) + 1;
+    char *source = ludo_arena_alloc(&arena, room);
+    ludo_session *session = NULL;
+    const ludo_parsed_file *file = NULL;
+    const ludo_checked_program *checked = NULL;
+    struct timespec start = {0};
+    struct timespec end = {0};
+    size_t length = 0;
+    for (int i = 0; source != NULL && i < count; i++) {
+        length += (size_t)snprintf(source + length, room - length, declaration, i, i);
+    }
+    if (source != NULL && ludo_session_create(&session) == LUDO_FRONTEND_OK &&
+        ludo_parse_file(session, "case.ludo", source, length, &file) == LUDO_FRONTEND_OK) {
+        (void)timespec_get(&start, TIME_UTC);
+        (void)ludo_check_program(session, file, &checked);
+        (void)timespec_get(&end, TIME_UTC);
+    }
+    LUDO_CHECK(checked != NULL && checked->diagnostic_count == 0);
+    ludo_session_destroy(session);
+    ludo_arena_destroy(&arena);
+    return (double)(end.tv_sec - start.tv_sec) + (double)(end.tv_nsec - start.tv_nsec) / 1e9;
+}
+
+/* #253: one program takes about as long as ten that are a tenth of it. A search through all the
+   declarations for each one makes it ten times as long, and the limit is between the two. A busy
+   machine can slow one side alone, so this fails only when every attempt does. */
+static void expect_linear(const char *what, const char *declaration) {
+    double small = 0;
+    double large = 1;
+    for (int attempt = 0; attempt < 5 && large > small * 4; attempt++) {
+        small = 0;
+        for (int i = 0; i < 10; i++) {
+            small += seconds_to_check(declaration, 1000);
+        }
+        large = seconds_to_check(declaration, 10000);
+    }
+    if (large > small * 4) {
+        (void)fprintf(stderr, "%s: %.4f s for ten of 1000, %.4f s for one of 10000\n", what, small,
+                      large);
+    }
+    LUDO_CHECK(large <= small * 4);
+}
+
+static void check_growth(void) {
+    expect_linear("names", "fn f_%d() -> i32\n  f_%d()\nend\n");
+    expect_linear("types", "type T_%d = struct\n  next: List[?T_%d]\nend\n");
+}
+
 LUDO_TEST_MAIN({
     /* ch1 5.6.1: an unannotated const takes its initialiser's type, and a
        bare literal has none. */
@@ -3320,4 +3374,5 @@ LUDO_TEST_MAIN({
     check_module_name();
     check_band5();
     check_band6();
+    check_growth();
 })
