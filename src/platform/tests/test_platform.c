@@ -823,6 +823,37 @@ static void keys_reach_the_latch(void) {
     press(SDL_SCANCODE_RIGHT, false);
     press(SDL_SCANCODE_A, false);
 
+    /* one to four again, on their other keys (ch6 6.7.1), and the directions they make
+       (ch6 6.3.6). */
+    static const struct {
+        SDL_Scancode key;
+        ludo_button button;
+        float x, y;
+    } faces[] = {
+        {SDL_SCANCODE_SPACE, LUDO_BUTTON_ONE, 0, 1}, {SDL_SCANCODE_K, LUDO_BUTTON_ONE, 0, 1},
+        {SDL_SCANCODE_L, LUDO_BUTTON_TWO, 1, 0},     {SDL_SCANCODE_J, LUDO_BUTTON_THREE, -1, 0},
+        {SDL_SCANCODE_I, LUDO_BUTTON_FOUR, 0, -1},
+    };
+    for (size_t i = 0; i < SDL_arraysize(faces); i++) {
+        press(faces[i].key, true);
+        turn(&f);
+        LUDO_CHECK(one->down == 1u << faces[i].button);
+        LUDO_CHECK(points(one->direction_right, faces[i].x, faces[i].y));
+        press(faces[i].key, false);
+        turn(&f);
+        LUDO_CHECK(one->down == 0);
+    }
+
+    press(SDL_SCANCODE_SPACE, true);
+    press(SDL_SCANCODE_Z, true);
+    turn(&f);
+    press(SDL_SCANCODE_SPACE, false);
+    turn(&f);
+    LUDO_CHECK(one->down == 1u << LUDO_BUTTON_ONE); /* Z still holds it (ch6 6.7.1.1) */
+    press(SDL_SCANCODE_Z, false);
+    turn(&f);
+    LUDO_CHECK(one->down == 0);
+
     press(SDL_SCANCODE_X, true); /* east, and so right (ch6 6.3.6) */
     turn(&f);
     LUDO_CHECK(points(one->direction_right, 1, 0) && points(one->direction_left, 0, 0));

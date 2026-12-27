@@ -1338,13 +1338,21 @@ fact about where a control sits, and the physical addressing never surfaces as a
 |---|---|---|
 | `direction(.left)` | D-pad + left stick | `WASD` + arrow keys |
 | `direction(.right)` | Right stick | Face-button keys, per §6.3.6 |
-| `one` … `four` | South, east, west, north | `Z`, `X`, `C`, `V` |
+| `one` | South | `Space`, `K`, `Z` |
+| `two` | East | `L`, `X` |
+| `three` | West | `J`, `C` |
+| `four` | North | `I`, `V` |
 | `five`, `six` | Left, right shoulder | `Q`, `E` |
 | `seven`, `eight` | Left, right trigger | `1`, `3` |
 | `nine`, `ten` | Start, select | `Enter`, `Tab` |
 | `eleven`, `twelve` | Left, right stick click | `Left Shift`, `Right Shift` |
 
-(ADR-0011, *the normative default binding table*.)
+(ADR-0011, *the normative default binding table*;
+[ADR-0070](../adr/0070-every-face-button-has-a-key-under-each-hand.md) §1.)
+
+**6.7.1.1** **A button is down while any of its keys is.** Pressing a second key of a
+button that is down is no press, and letting go of one while another is held is no
+release. (ADR-0070 §1.)
 
 **6.7.2** **Players 1–3 have no keyboard bindings.** (ADR-0011, *the normative
 default binding table*.)
