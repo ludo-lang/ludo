@@ -20,11 +20,15 @@ bool subject_open(subject *out, const char *path);
 bool subject_from_source(subject *out, const char *name, const char *source);
 void subject_close(subject *it);
 
-/* Player one's hands for so many frames. */
+/* One player's hands for so many frames, and the keyboard. */
 typedef struct held {
     uint64_t frames;
     uint16_t buttons; /* 1u << LUDO_BUTTON_ONE, and so on */
     ludo_vec2 direction;
+    ludo_vec2 right; /* the other stick */
+    size_t player;   /* 0 is player one */
+    const ludo_key *keys;
+    size_t key_count;
 } held;
 
 typedef struct play {
@@ -43,10 +47,26 @@ typedef struct play {
        (ludo_host_constants). */
     size_t failing_allocation;
 
+    /* The declared image that the host does not find, or NULL. */
+    const char *missing_image;
+
+    /* Plays the program as often before, on the same host, so that the run finds what that one
+       stored. NULL: every slot is as the table has it. */
+    const engine *stored_by;
+
     /* The kind of fault both runs must end in, as the report spells it ("overflow"), or
        NULL when both must play every frame. Without it, two runs that stop before they
        did anything would agree. */
     const char *fault;
+
+    /* What both runs must have done at some point: each is part of a line of the record, such as
+       "text='score 1'". For a script that is meant to get somewhere. */
+    const char *const *shows;
+    size_t show_count;
+
+    /* When not NULL, one for each node of the program: true is written where the interpreter,
+       as one of the two, executed the node (ludo_interp_executed). */
+    bool *executed;
 } play;
 
 typedef struct side {

@@ -1,0 +1,221 @@
+/* What reaches the host (ch6): drawing, sound, input, video and storage. */
+#include "compiled.h"
+
+#define VOICE(frequency, amplitude, pan)                                                           \
+    "waveform = $.audio.Waveform.saw, frequency = " frequency ", amplitude = " amplitude           \
+    ", pan = " pan
+
+/* A voice that is a bug, two calls down (ch6 5.7.8). ZERO is there to divide by. */
+#define FAULTY(call)                                                                               \
+    "fn sound(zero: f32) -> f32\n  " call "\n  zero\nend\n"                                        \
+    "fn louder(zero: f32) -> f32\n  sound(zero)\nend\n" FRAME("  _ = louder(0.0)\n")
+#define PLAYS(fields) FAULTY("_ = $.audio.play({ " fields " })")
+#define SETS(fields)                                                                               \
+    FAULTY("$.audio.set($.audio.play({ " VOICE("1.0", "1.0", "0.0") " }), { " fields " })")
+
+static const compiled_program items[] = {
+    {.name = "every shape, its blend left out and written",
+     .source = "fn turned(screen: !Target, n: f32)\n"
+               "  screen!.fill_ellipse({ paint = $.rgb8(1, 2, 3), size = $.vec2(n, 4.0),\n"
+               "    position = $.vec2(1.0, 2.0), blend = $.graphics.Blend.additive })\n"
+               "end\n"
+               "frame(screen: !Target, scratch: !Scratch)\n"
+               "  turned(screen!, 9.5)\n"
+               "  $.graphics.fill_ellipse(screen!, { position = $.vec2(5.0, 6.0),\n"
+               "    size = $.vec2(7.0, 8.0), paint = $.rgb8(4, 5, 6) })\n"
+               "  screen!.stroke_rect({ position = $.vec2(1.0, 2.0), size = $.vec2(3.0, 4.0),\n"
+               "    thickness = 5.0, paint = $.rgb8(6, 7, 8) })\n"
+               "  screen!.stroke_rect({ position = $.vec2(1.0, 2.0), size = $.vec2(3.0, 4.0),\n"
+               "    thickness = 5.5, paint = $.rgb8(6, 7, 9),\n"
+               "    blend = $.graphics.Blend.multiply })\n"
+               "  line: $.graphics.LineDesc = { point_a = $.vec2(1.0, 2.0),\n"
+               "    point_b = $.vec2(3.0, 4.0), thickness = 2.0, paint = $.rgb8(1, 1, 1) }\n"
+               "  screen!.stroke_line(line)\n"
+               "  screen!.stroke_line({ point_a = line.point_b, point_b = line.point_a,\n"
+               "    thickness = line.thickness, paint = line.paint, blend = line.blend })\n"
+               "end\n",
+     .frames = 2},
+    {.name = "images are values: returned, kept, chosen and drawn",
+     .source =
+         "extern image rock = \"art/rock.png\"\nextern image ship = \"art/ship.png\"\n"
+         "type Look = struct\n  image: $.graphics.Image\n  size: f32 = 8.0\nend\n"
+         "fn look_of(second: bool) -> $.graphics.Image\n"
+         "  return ship if second\n  rock\nend\n"
+         "fn may_look(n: i32) -> ?$.graphics.Image\n"
+         "  return none if n == 0\n  look_of(n == 1)\nend\n"
+         "persist worn: !$.graphics.Image = look_of(true)\n"
+         "at_first := rock\n"
+         "frame(screen: !Target, scratch: !Scratch)\n"
+         "  looks: [3]Look = { { image = rock }, { image = $.graphics.debug_image, size = 2.0 },\n"
+         "    { image = may_look(0) or worn } }\n"
+         "  for l in looks do\n"
+         "    screen!.fill_sprite({ image = l.image, position = $.vec2(1.0, 2.0),\n"
+         "      size = $.vec2(l.size, 9.0) })\n"
+         "  end\n"
+         "  screen!.fill_sprite({ image = at_first, position = $.vec2(1.0, 2.0),\n"
+         "    size = $.vec2(3.0, 4.0), anchor = $.vec2(0.1, 0.2),\n"
+         "    rotation_anchor = $.vec2(0.3, 0.4), angle = 1.5 as $.Radians,\n"
+         "    flip_horizontal = true, paint = $.rgb8(9, 8, 7),\n"
+         "    blend = $.graphics.Blend.additive })\n"
+         "  desc: !$.graphics.SpriteDesc = { image = ship, position = $.vec2(1.0, 2.0),\n"
+         "    size = $.vec2(3.0, 4.0), flip_vertical = true }\n"
+         "  desc!.image = rock\n"
+         "  screen!.fill_sprite(desc)\n"
+         "  desc!.anchor.y = 0.75\n"
+         "  desc!.paint = $.rgb8(1, 2, 3)\n"
+         "  screen!.fill_sprite(desc)\n"
+         "  worn! = may_look(1) or rock\n"
+         "end\n",
+     .frames = 2},
+    {.name = "text from everywhere it may come from, drawn and measured",
+     .source =
+         "persist name: !TextBuf[8] = {}\n"
+         "persist bytes: !List[u8] = List.from(heap, { 104, 105 })\n"
+         "fn told(screen: !Target, text: []u8) -> f32\n"
+         "  desc: $.graphics.TextDesc = { text = text, font = $.graphics.default_font,\n"
+         "    font_size = 16.5, position = $.vec2(1.0, 2.0), anchor = $.vec2(0.5, 0.25),\n"
+         "    paint = $.rgb8(1, 2, 3) }\n"
+         "  screen!.fill_text(desc)\n"
+         "  metrics := $.graphics.measure_text(desc)\n"
+         "  screen!.fill_rect({ position = metrics.bounds.position, size = metrics.bounds.size,\n"
+         "    paint = $.rgb8(1, 2, 3) })\n"
+         "  metrics.advance\n"
+         "end\n"
+         "frame(screen: !Target, scratch: !Scratch)\n"
+         "  few: [3]u8 = { 97, 0, 255 }\n"
+         "  out: ![16]u8 = { [_] = 0 }\n"
+         "  name!.append(\"ab\")\n"
+         "  wide := told(screen!, \"straight\") + told(screen!, few) + told(screen!, bytes)\n"
+         "    + told(screen!, format(out!, \"{} x\", bytes.len)) + told(screen!, \"\")\n"
+         "  screen!.fill_text({ text = \"last\", font = $.graphics.default_font, font_size = "
+         "wide,\n"
+         "    position = $.vec2(0.0, 0.0), anchor = $.vec2(0.0, 0.0), paint = $.rgb8(0, 0, 0),\n"
+         "    blend = $.graphics.Blend.additive })\n"
+         "end\n",
+     .frames = 2},
+    {.name = "voices are played, changed, kept and stopped",
+     .source = "persist tone: !?$.audio.Voice = none\npersist turn: !i32 = 0\n"
+               "persist kept: !$.audio.VoicePatch = { pan = 0.5 }\n"
+               "fn note(waveform: $.audio.Waveform, frequency: f32) -> $.audio.Voice\n"
+               "  $.audio.play({ frequency = frequency, waveform = waveform, pan = -0.5,\n"
+               "    amplitude = 0.25, attack = 0.1, decay = 0.2, sustain = 0.3, release = 0.4,\n"
+               "    pitch_offset = -50.0, pitch_time = 0.5, looping = true })\n"
+               "end\n"
+               "fn hush(tone: !?$.audio.Voice)\n"
+               "  if voice := tone then\n    $.audio.stop(voice)\n  end\n  tone! = none\n"
+               "end\n"
+               "frame(screen: !Target, scratch: !Scratch)\n"
+               "  hush(tone!)\n"
+               "  first := $.audio.play({ waveform = $.audio.Waveform.saw, frequency = 440.0,\n"
+               "    amplitude = 0.4, pan = 0.0 })\n"
+               "  desc: !$.audio.VoiceDesc = { waveform = $.audio.Waveform.saw, frequency = 1.0,\n"
+               "    amplitude = 2.0, pan = 0.0, decay = 0.125 }\n"
+               "  desc!.waveform = $.audio.Waveform.noise\n"
+               "  desc!.sustain = desc.sustain * 0.5\n"
+               "  $.audio.stop($.audio.play(desc))\n"
+               "  second := note($.audio.Waveform.triangle, 220.5)\n"
+               "  $.audio.set(first, { frequency = 660.0 })\n"
+               "  $.audio.set(second, { pan = 1.0, amplitude = 0.0 })\n"
+               "  $.audio.set(second, {})\n"
+               "  $.audio.set(first, kept)\n"
+               "  maybe: ?f32 = none\n"
+               "  kept! = { frequency = 5.0, pan = maybe }\n"
+               "  maybe = 0.75 if turn == 1\n"
+               "  $.audio.set(first, { amplitude = maybe, pan = none })\n"
+               "  tone! = second if turn % 2 == 0\n"
+               "  turn! += 1\n"
+               "end\n",
+     .frames = 4},
+    {.name = "the cursor in seconds",
+     .source = PUT_AT "frame(screen: !Target, scratch: !Scratch)\n"
+                      "  at := $.audio.cursor()\n"
+                      "  rate := $.audio.sample_rate()\n"
+                      "  text: ![64]u8 = { [_] = 0 }\n"
+                      "  $.print(format(text!, \"{} at {}\", at as u64, rate))\n"
+                      "  $.print(format(text!, \"{}\", $.audio.seconds(at, rate) as f64))\n"
+                      "  $.print(format(text!, \"{}\", $.audio.seconds(at, -7) as f64))\n"
+                      "  whole: u64 = 18446744073709551615\n"
+                      "  late := whole as $.SampleFrames\n"
+                      "  $.print(format(text!, \"{}\", $.audio.seconds(late, 3) as f64))\n"
+                      "end\n",
+     .frames = 3},
+    {.name = "a frequency below 0",
+     .source = PLAYS(VOICE("zero - 1.0", "1.0", "0.0")),
+     .frames = 1,
+     .fault = "assert"},
+    {.name = "a frequency without end",
+     .source = PLAYS(VOICE("1.0 / zero", "1.0", "0.0")),
+     .frames = 1,
+     .fault = "assert"},
+    {.name = "an amplitude that is no number",
+     .source = PLAYS(VOICE("1.0", "zero / zero", "0.0")),
+     .frames = 1,
+     .fault = "assert"},
+    {.name = "a pan that is no number",
+     .source = PLAYS(VOICE("1.0", "1.0", "zero / zero")),
+     .frames = 1,
+     .fault = "assert"},
+    {.name = "a decay below 0",
+     .source = PLAYS(VOICE("1.0", "1.0", "0.0") ", decay = zero - 0.5"),
+     .frames = 1,
+     .fault = "assert"},
+    {.name = "a pitch offset without end",
+     .source = PLAYS(VOICE("1.0", "1.0", "0.0") ", pitch_offset = 1.0 / zero"),
+     .frames = 1,
+     .fault = "assert"},
+    {.name = "a change to an amplitude below 0",
+     .source = SETS("frequency = 5.0, amplitude = zero - 1.0"),
+     .frames = 1,
+     .fault = "assert"},
+    {.name = "a voice that is a bug at top level",
+     .source = "zero: f32 = 0.0\n_ = $.audio.play({ " VOICE("zero - 1.0", "1.0", "0.0") " })\n",
+     .fault = "assert"},
+    {.name = "the render scale is asked for, and read as it was applied",
+     .source = PUT_AT "frame(screen: !Target, scratch: !Scratch)\n"
+                      "  before := $.video.render_scale()\n"
+                      "  $.video.set_render_scale(before * 0.7) if before > 0.3\n"
+                      "  put_at(screen!, before, $.video.render_scale())\n"
+                      "end\n",
+     .frames = 5},
+    {.name = "slots are written with bytes of every kind, and read back",
+     .source =
+         "extern storage first\nextern storage second\n"
+         "persist name: !TextBuf[8] = {}\n"
+         "persist count: !u8 = stored(0)\n"
+         "at_first := $.storage.read(second)\n"
+         "fn stored(otherwise: u8) -> u8\n"
+         "  match $.storage.read(first) do\n"
+         "    none then\n      return otherwise\n    end\n"
+         "    some(bytes) then\n      return bytes[bytes.len - 1]\n    end\n"
+         "  end\n"
+         "end\n"
+         "fn show(what: string, bytes: ?[]u8)\n"
+         "  $.print(what)\n"
+         "  if there := bytes then\n    $.print(there)\n  else\n    $.print(\"none\")\n  end\n"
+         "end\n"
+         "fn keep(bytes: []u8) -> bool rescue $.storage.WriteError\n"
+         "  $.storage.write(first, bytes) rescue return\n  true\n"
+         "end\n"
+         "frame(screen: !Target, scratch: !Scratch)\n"
+         "  count! += 1\n"
+         "  show(\"at first\", at_first)\n"
+         "  show(\"before\", $.storage.read(first))\n"
+         "  few: [3]u8 = { 65, 0, count }\n"
+         "  if keep(few) rescue false then\n    $.print(\"kept\")\n  end\n"
+         "  was := $.storage.read(first)\n"
+         "  second.write(\"text\") rescue err then\n"
+         "    $.print(\"too large\") if err == $.storage.WriteError.oversize\n"
+         "    return\n"
+         "  end\n"
+         "  more: List[u8] = List.from(scratch!, { 66, 67 }) rescue return\n"
+         "  _ = $.storage.write(first, more)\n"
+         "  show(\"was\", was)\n"
+         "  show(\"is\", $.storage.read(first))\n"
+         "  _ = first.write(few[1..<1])\n"
+         "  show(\"empty\", $.storage.read(first))\n"
+         "  _ = first.write(few)\n"
+         "end\n",
+     .frames = 4},
+};
+
+const compiled_programs programs_host = {items, sizeof items / sizeof items[0]};

@@ -43,6 +43,11 @@ static void stop(void *run) {
     ludo_arena_destroy(&arena);
 }
 
+const bool *interpreter_executed(void *run) {
+    ludo_interp *in = ((interpreted *)run)->interp;
+    return in != NULL ? ludo_interp_executed(in) : NULL;
+}
+
 const engine interpreter = {.name = "interpreter",
                             .open = open_run,
                             .start = start,

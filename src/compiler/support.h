@@ -19,11 +19,42 @@ typedef enum support_which {
     SUPPORT_FAULT,   /* the ir_fault's index, then what it takes. Never true */
     SUPPORT_FMOD_32, /* a % b, both f32 */
     SUPPORT_FMOD_64,
-    SUPPORT_CAST,         /* the ludo_type_kind it is of, the one it becomes, the value */
-    SUPPORT_SCREEN,       /* the target the frame entry draws to */
-    SUPPORT_CANVAS_SIZE,  /* where to write the vec2 */
-    SUPPORT_PRINT,        /* the address of a support_view */
-    SUPPORT_FILL_RECT,    /* the target, the address of a support_rect_desc */
+    SUPPORT_CAST,        /* the ludo_type_kind it is of, the one it becomes, the value */
+    SUPPORT_SCREEN,      /* the target the frame entry draws to */
+    SUPPORT_CANVAS_SIZE, /* where to write the vec2 */
+    SUPPORT_PRINT,       /* the address of a support_view */
+    /* A call of the host's takes what the program's call takes (support_host.c): a struct as the
+       address of its C twin below, and text as a support_view's. */
+    SUPPORT_FILL_RECT,
+    SUPPORT_FILL_ELLIPSE,
+    SUPPORT_STROKE_RECT,
+    SUPPORT_STROKE_LINE,
+    SUPPORT_FILL_SPRITE,
+    SUPPORT_FILL_TEXT,
+    SUPPORT_MEASURE_TEXT, /* and where to write a support_text_metrics */
+    /* The two that may be a bug (ch6 5.7.8) take the call's node last. */
+    SUPPORT_PLAY,
+    SUPPORT_SET_VOICE,
+    SUPPORT_STOP,
+    SUPPORT_CURSOR,
+    SUPPORT_SAMPLE_RATE,
+    SUPPORT_SECONDS,
+    /* What reads the latch takes the call's node last too, because there is none before the first
+       frame. */
+    SUPPORT_DIRECTION, /* a side, a player, where to write the vec2 */
+    SUPPORT_BUTTON_DOWN,
+    SUPPORT_BUTTON_PRESSED,
+    SUPPORT_BUTTON_RELEASED,
+    SUPPORT_KEY_DOWN,
+    SUPPORT_KEY_PRESSED,
+    SUPPORT_KEY_RELEASED,
+    SUPPORT_RENDER_SCALE,
+    SUPPORT_SET_RENDER_SCALE,
+    SUPPORT_STORAGE_WRITE, /* the slot, the text, where the `() rescue WriteError` goes */
+    SUPPORT_STORAGE_READ,  /* the slot, where the `?[]u8` goes */
+    SUPPORT_DECLARED,      /* an image's or a slot's declaration: its id, or NONE */
+    SUPPORT_DEFAULT_FONT,
+    SUPPORT_DEBUG_IMAGE,
     SUPPORT_TAKE_ROOM,    /* a size and an alignment: the address of a room */
     SUPPORT_GIVE_ROOM,    /* the last one that was taken */
     SUPPORT_PERSIST_KEPT, /* which `persist`: whether a reload kept its value */
@@ -61,6 +92,32 @@ bool ludo_support_screen(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_canvas_size(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_print(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_fill_rect(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_fill_ellipse(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_stroke_rect(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_stroke_line(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_fill_sprite(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_fill_text(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_measure_text(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_play(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_set_voice(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_stop(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_cursor(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_sample_rate(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_seconds(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_direction(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_button_down(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_button_pressed(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_button_released(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_key_down(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_key_pressed(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_key_released(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_render_scale(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_set_render_scale(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_storage_write(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_storage_read(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_declared(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_default_font(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_debug_image(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_take_room(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_give_room(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_persist_kept(ludo_compiled *run, uint64_t *cells);
@@ -103,7 +160,86 @@ typedef struct support_rect_desc {
     ludo_vec2 size;
     support_paint paint;
     uint8_t blend;
-} support_rect_desc;
+} support_rect_desc; /* an EllipseDesc's too */
+
+typedef struct support_rect_stroke_desc {
+    ludo_vec2 position;
+    ludo_vec2 size;
+    float thickness;
+    support_paint paint;
+    uint8_t blend;
+} support_rect_stroke_desc;
+
+typedef struct support_line_desc {
+    ludo_vec2 point_a;
+    ludo_vec2 point_b;
+    float thickness;
+    support_paint paint;
+    uint8_t blend;
+} support_line_desc;
+
+typedef struct support_sprite_desc {
+    ludo_vec2 position;
+    ludo_vec2 size;
+    support_paint paint;
+    uint8_t blend;
+    uint32_t image;
+    ludo_vec2 anchor;
+    ludo_vec2 rotation_anchor;
+    float angle;
+    bool flip_horizontal;
+    bool flip_vertical;
+} support_sprite_desc;
+
+typedef struct support_text_desc {
+    ludo_vec2 position;
+    support_paint paint;
+    uint8_t blend;
+    ludo_vec2 anchor;
+    support_view text;
+    uint32_t font;
+    float font_size;
+} support_text_desc;
+
+typedef struct support_text_metrics {
+    float advance;
+    ludo_rect bounds;
+} support_text_metrics;
+
+typedef struct support_voice_desc {
+    uint8_t waveform;
+    float frequency;
+    float amplitude;
+    float pan;
+    float attack;
+    float decay;
+    float sustain;
+    float release;
+    float pitch_offset;
+    float pitch_time;
+    bool looping;
+} support_voice_desc;
+
+typedef struct support_maybe_f32 { /* a `?f32` */
+    bool is_there;
+    float value;
+} support_maybe_f32;
+
+typedef struct support_voice_patch {
+    support_maybe_f32 frequency;
+    support_maybe_f32 amplitude;
+    support_maybe_f32 pan;
+} support_voice_patch;
+
+typedef struct support_written { /* a `() rescue $.storage.WriteError` */
+    bool failed;
+    uint8_t error;
+} support_written;
+
+typedef struct support_maybe_view { /* a `?[]u8` */
+    bool is_there;
+    support_view value;
+} support_maybe_view;
 
 /* ---- Cells ------------------------------------------------------------------------------ */
 

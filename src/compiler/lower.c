@@ -325,11 +325,41 @@ static bool is_declaration(ludo_ast_kind kind) {
            kind == LUDO_AST_EXTERN_ITEM || kind == LUDO_AST_FRAME || kind == LUDO_AST_IMPL;
 }
 
-/* The runner resolves what is declared, whether or not anything names it (ch5 8.3). */
-static void refuse_externs(lowering *l) {
-    for (ludo_node_id it = 1; it < l->program->ast.count; it++) {
-        if (ludo_lower_kind(l, it) == LUDO_AST_EXTERN_ITEM) {
-            (void)ludo_lower_refuse_node(l, it);
+/* ch5 2.4, 8.3: every module's assets and slots, whether or not anything names them, before the
+   first statement. One that the runner did not find is a fault here (ch5 8.4). */
+static void lower_extern(lowering *l, ludo_node_id it) {
+    const ludo_type_id type = ludo_lower_type_of(l, it);
+    const ludo_extern_class class_id = ludo_lower_shape(l, type)->extern_class;
+    l->node = it;
+    if (l->facts[it].state != LUDO_CHECK_CHECKED) {
+        ludo_lower_refuse_pending(l, it);
+        return;
+    }
+    if (class_id != LUDO_EXTERN_IMAGE && class_id != LUDO_EXTERN_STORAGE) {
+        (void)ludo_lower_refuse(
+            l, it, class_id == LUDO_EXTERN_FONT ? "a declared font" : "a declared shader");
+        return;
+    }
+    const ir_fault missing = {.kind = LUDO_FAULT_MISSING_ASSET, .node = it};
+    const ir_address at = place_global(l, IR_AT_GLOBAL, it, type);
+    const ir_temp item = ludo_lower_const(l, IR_U32, it);
+    const ir_temp none = ludo_lower_const(l, IR_U32, LUDO_HANDLE_NONE);
+    const ir_temp id = ludo_lower_support(l, SUPPORT_DECLARED, IR_U32, &item, 1);
+    const ir_temp is_there = ludo_lower_emit(
+        l, (ir_instruction){
+               .op = IR_COMPARE, .type = IR_U32, .comparison = IR_NOT_EQUAL, .a = id, .b = none});
+    ludo_lower_jump(l, IR_JUMP_UNLESS, is_there, ludo_lower_fault(l, &missing, NULL));
+    (void)ludo_lower_emit(l, (ir_instruction){.op = IR_STORE, .type = IR_U32, .at = at, .a = id});
+}
+
+static void lower_externs(lowering *l) {
+    for (size_t m = 0; m < l->program->module_count; m++) {
+        const ludo_module *module = &l->program->modules[m];
+        for (ludo_node_id it = ludo_lower_first(l, module->base + module->file->ast.root); it != 0;
+             it = ludo_lower_next(l, it)) {
+            if (ludo_lower_kind(l, it) == LUDO_AST_EXTERN_ITEM) {
+                lower_extern(l, it);
+            }
         }
     }
 }
@@ -359,6 +389,7 @@ static void lower_top_level(lowering *l) {
     }
     fn.ir->name = "top level";
     const suspended before = begin(l, &fn, entry_root(l));
+    lower_externs(l);
     for (ludo_node_id it = ludo_lower_first(l, entry_root(l)); it != 0;
          it = ludo_lower_next(l, it)) {
         const ludo_ast_kind kind = ludo_lower_kind(l, it);
@@ -436,7 +467,6 @@ ludo_interp_status ludo_lower(const ludo_checked_program *program, ludo_arena *a
     }
     memset(l.layouts, 0, program->type_count * sizeof *l.layouts);
     memset(l.places, 0, program->ast.count * sizeof *l.places);
-    refuse_externs(&l);
     lower_top_level(&l);
     lower_frame(&l);
     for (size_t i = 0; i < l.wanted_count && !l.no_memory && l.refused == NULL; i++) {
@@ -448,7 +478,9 @@ ludo_interp_status ludo_lower(const ludo_checked_program *program, ludo_arena *a
         return LUDO_INTERP_OUT_OF_MEMORY;
     }
     if (l.refused != NULL) {
-        return ludo_lower_refusal(&l, refusal) ? LUDO_INTERP_UNCHECKED : LUDO_INTERP_OUT_OF_MEMORY;
+        return ludo_refusal(program, arena, l.refused_at, l.refused, refusal)
+                   ? LUDO_INTERP_UNCHECKED
+                   : LUDO_INTERP_OUT_OF_MEMORY;
     }
     return LUDO_INTERP_OK;
 }

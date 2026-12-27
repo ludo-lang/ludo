@@ -386,22 +386,32 @@ static const char *kept(build *it, const support_view *text) {
     return made;
 }
 
-bool ludo_support_fault(ludo_compiled *run, uint64_t *cells) {
-    const ir_fault *of = &run->build->list.faults[cells[0]];
+void ludo_run_fault(ludo_compiled *run, const fault_state *of) {
     run->status = LUDO_INTERP_FAULT;
     run->build->reported = false; /* a report of an earlier fault is not this one's */
-    run->build->fault = (fault_state){.kind = of->kind,
-                                      .node = of->node,
-                                      .operation = of->operation,
-                                      .message = of->message,
-                                      .value_count = of->value_count};
+    run->build->fault = *of;
+}
+
+void ludo_run_refuse(ludo_compiled *run, ludo_node_id node, const char *what) {
+    build *of = run->build;
+    run->status = LUDO_INTERP_UNCHECKED;
+    of->reported = ludo_refusal(of->list.checked, &of->arena, node, what, &of->report);
+}
+
+bool ludo_support_fault(ludo_compiled *run, uint64_t *cells) {
+    const ir_fault *of = &run->build->list.faults[cells[0]];
+    fault_state found = {.kind = of->kind,
+                         .node = of->node,
+                         .operation = of->operation,
+                         .message = of->message,
+                         .value_count = of->value_count};
     for (size_t i = 0; i < of->value_count; i++) {
-        run->build->fault.values[i] =
-            (ludo_fault_value){of->names[i], cells[1 + i], of->is_signed[i]};
+        found.values[i] = (ludo_fault_value){of->names[i], cells[1 + i], of->is_signed[i]};
     }
     if (of->has_text) {
-        run->build->fault.reason = kept(run->build, ludo_cell_address(cells[1 + of->value_count]));
+        found.reason = kept(run->build, ludo_cell_address(cells[1 + of->value_count]));
     }
+    ludo_run_fault(run, &found);
     return false;
 }
 

@@ -71,4 +71,10 @@ struct ludo_compiled {
     uint64_t frames; /* the frame entry's calls so far, the running one included */
 };
 
+/* Ends the run with a fault, for a support function that then gives false. Its calls are read off
+   the stack. */
+void ludo_run_fault(ludo_compiled *run, const fault_state *of);
+/* The same for what compiled code does not do, which only the run could find out. */
+void ludo_run_refuse(ludo_compiled *run, ludo_node_id node, const char *what);
+
 #endif

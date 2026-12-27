@@ -153,22 +153,6 @@ ir_temp ludo_lower_scalar(lowering *l, ludo_node_id id) {
 
 /* ---- Where a type is expected ----------------------------------------------------------- */
 
-/* ch6 4.3.8.1: a Color is a Paint without a wrapper. */
-static void colour_as_paint(lowering *l, ludo_node_id id, ir_address to) {
-    const ir_temp colour = ludo_lower_scalar(l, id);
-    const ir_temp kind = ludo_lower_const(l, IR_U32, LUDO_PAINT_COLOR);
-    (void)ludo_lower_emit(
-        l, (ir_instruction){.op = IR_STORE,
-                            .type = IR_U32,
-                            .at = ludo_ir_offset(to, (uint32_t)offsetof(support_paint, kind)),
-                            .a = kind});
-    (void)ludo_lower_emit(
-        l, (ir_instruction){.op = IR_STORE,
-                            .type = IR_U32,
-                            .at = ludo_ir_offset(to, (uint32_t)offsetof(support_paint, value)),
-                            .a = colour});
-}
-
 ir_temp ludo_lower_as(lowering *l, ludo_node_id id, ludo_type_id want, ir_address to) {
     const ludo_type_id from = ludo_lower_type_of(l, id);
     if (from == want) {
@@ -178,7 +162,8 @@ ir_temp ludo_lower_as(lowering *l, ludo_node_id id, ludo_type_id want, ir_addres
     const ludo_type *b = ludo_lower_shape(l, want);
     if (a->kind == LUDO_TYPE_FACADE && a->facade == LUDO_FACADE_COLOR &&
         b->kind == LUDO_TYPE_FACADE && b->facade == LUDO_FACADE_PAINT) {
-        colour_as_paint(l, id, to);
+        /* ch6 4.3.8.1: a Color is a Paint without a wrapper. */
+        ludo_lower_store_paint(l, to, LUDO_PAINT_COLOR, ludo_lower_scalar(l, id));
         return 0;
     }
     if (b->kind == LUDO_TYPE_OPTIONAL || b->kind == LUDO_TYPE_FALLIBLE) {

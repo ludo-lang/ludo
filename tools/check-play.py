@@ -98,20 +98,42 @@ def messages(result):
 
 
 def the_reference_program_plays(r):
+    """Interpreted, and compiled where there is a generator (#248)."""
     frames = 150
-    begun = time.monotonic()
-    result = r.run(REFERENCE, "--frames", str(frames))
-    took = time.monotonic() - begun
-    print(f"reference.ludo: {frames} frames in {took:.2f} s, startup included")
-    check(result.returncode == 0 and result.stderr == "", "the reference program stopped",
-          result.stderr)
-    check(took >= (frames - 1) / 60, f"{frames} frames took only {took:.2f} s")
-    check([line for line in result.stdout.splitlines() if line.startswith("elapsed")]
-          == ["elapsed: 1.0 (7 chars, 0 live)", "elapsed: 2.0 (7 chars, 0 live)"],
-          "it printed something else", result.stdout)
-    files = r.files(REFERENCE)
-    check(files is not None and (files / "save1.slot").is_file() and (files / "window").is_file(),
-          "its save or its window was not kept")
+    for options in ((), ("--compiled",))[:1 + GENERATOR]:
+        how = " ".join(("reference.ludo", *options))
+        if options:  # what is found below is this run's; on Linux the folder is our own
+            kept = r.files(REFERENCE)
+            if kept is not None:
+                shutil.rmtree(kept)
+        begun = time.monotonic()
+        result = r.run(REFERENCE, *options, "--frames", str(frames))
+        took = time.monotonic() - begun
+        print(f"{how}: {frames} frames in {took:.2f} s, startup included")
+        check(result.returncode == 0 and result.stderr == "", f"{how} stopped", result.stderr)
+        check(took >= (frames - 1) / 60, f"{how}: {frames} frames took only {took:.2f} s")
+        check([line for line in result.stdout.splitlines() if line.startswith("elapsed")]
+              == ["elapsed: 1.0 (7 chars, 0 live)", "elapsed: 2.0 (7 chars, 0 live)"],
+              f"{how} printed something else", result.stdout)
+        files = r.files(REFERENCE)
+        check(files is not None and (files / "save1.slot").is_file()
+              and (files / "window").is_file(), f"{how}: its save or its window was not kept")
+
+
+def a_save_goes_from_one_engine_to_the_other(r):
+    """#248: the same bytes in the same file, whichever wrote them."""
+    if not GENERATOR:
+        return
+    path = r.program("crossing", "extern storage save\npersist turns: !u8 = 64\n"
+                     "match $.storage.read(save) do\n  none then\n    $.print(\"absent\")\n  end\n"
+                     "  some(was) then\n    turns! = was[0]\n    $.print(was)\n  end\nend\n"
+                     + FRAME + "  turns! += 1\n  one: [1]u8 = { turns }\n"
+                     "  $.storage.write(save, one) rescue return\nend\n")
+    for options, printed in (((), "absent\n"), (("--compiled",), "A\n"), ((), "B\n"),
+                             (("--compiled",), "C\n")):
+        result = r.run(path, *options, "--frames", "1")
+        check((result.returncode, result.stdout, result.stderr) == (0, printed, ""),
+              "a save did not cross", result.stdout + result.stderr)
 
 
 def files_in(folder):
@@ -215,6 +237,11 @@ def a_missing_asset_says_where_it_looked(r):
           and got[0]["fault"]["kind"] == "asset-resolution-failure"
           and got[0]["fault"]["path"] == (r.directory / "art/rock.png").as_posix()
           and got[0]["fault"]["frame"] == 0, "the missing asset", result.stderr)
+    if GENERATOR:
+        compiled = r.run(path, "--compiled", "--frames", "60")
+        check((compiled.returncode, compiled.stdout, compiled.stderr)
+              == (result.returncode, result.stdout, result.stderr),
+              "the missing asset, compiled", compiled.stderr)
 
 
 def what_the_host_cannot_draw_stops_the_run(r):
@@ -575,6 +602,7 @@ def main():
         a_program_with_no_frame_needs_no_display(r)
         a_fault_is_reported_and_keeps_the_save(r)
         a_missing_asset_says_where_it_looked(r)
+        a_save_goes_from_one_engine_to_the_other(r)
         what_the_host_cannot_draw_stops_the_run(r)
         a_failed_save_is_a_warning_and_the_game_goes_on(r)
         a_folder_may_have_any_name(r)

@@ -315,9 +315,14 @@ static ludo_frame_input input_for(const recorder *out, const play *how, levels *
     input.now_seconds += (double)out->frame / 60.0;
     uint64_t before = out->frame - 1;
     for (size_t i = 0; i < how->script_count; i++) {
-        if (before < how->script[i].frames) {
-            input.players[0].down = how->script[i].buttons;
-            input.players[0].direction_left = how->script[i].direction;
+        const held *hands = &how->script[i];
+        if (before < hands->frames) {
+            input.players[hands->player].down = hands->buttons;
+            input.players[hands->player].direction_left = hands->direction;
+            input.players[hands->player].direction_right = hands->right;
+            for (size_t k = 0; k < hands->key_count; k++) {
+                input.keys.down[hands->keys[k]] = true;
+            }
             break;
         }
         before -= how->script[i].frames;
@@ -326,10 +331,20 @@ static ludo_frame_input input_for(const recorder *out, const play *how, levels *
     return input;
 }
 
-static void record_run(recorder *out, side on, const play *how) {
-    *out = (recorder){0};
-    ludo_stub_host(&out->state, &out->stub, how->answers);
-    out->state.memory = &out->arena;
+/* As the runner binds one that it cannot load. The bindings are the arena's. */
+static void lose_image(const ludo_host_constants *constants, const char *name) {
+    for (size_t i = 0; name != NULL && i < constants->image_count; i++) {
+        ludo_image_binding *it = (ludo_image_binding *)&constants->images[i];
+        if (strcmp(it->name, name) == 0) {
+            it->id = LUDO_HANDLE_NONE;
+            it->path = "/made/up.png";
+            it->problem = "it is not there";
+        }
+    }
+}
+
+/* Adds to *out, whose stub is wired. */
+static void play_once(recorder *out, side on, const play *how) {
     const ludo_host host = {.context = out,
                             .fill_rect = on_fill_rect,
                             .fill_ellipse = on_fill_ellipse,
@@ -354,6 +369,7 @@ static void record_run(recorder *out, side on, const play *how) {
         out->out_of_memory = true;
         return;
     }
+    lose_image(&constants, how->missing_image);
     void *run = NULL;
     levels down = {0};
     out->status = on.engine->open(on.program->checked, &run);
@@ -371,9 +387,32 @@ static void record_run(recorder *out, side on, const play *how) {
         out->fault = fault.fault->kind;
         record_fault(out, on.program, &fault);
     }
+    if (run != NULL && how->executed != NULL && on.engine == &interpreter) {
+        const bool *executed = interpreter_executed(run);
+        for (size_t i = 0; executed != NULL && i < on.program->checked->ast.count; i++) {
+            how->executed[i] = how->executed[i] || executed[i];
+        }
+    }
     if (run != NULL) {
         on.engine->stop(run);
     }
+}
+
+static void record_run(recorder *out, side on, const play *how) {
+    *out = (recorder){0};
+    ludo_stub_host(&out->state, &out->stub, how->answers);
+    out->state.memory = &out->arena;
+    if (how->stored_by != NULL) {
+        play_once(out, (side){how->stored_by, on.program}, how);
+        ludo_stub_slot *slots = out->state.slots;
+        ludo_stub_host(&out->state, &out->stub, how->answers);
+        out->state.memory = &out->arena;
+        out->state.slots = slots;
+        out->length = 0;
+        out->frame = 0;
+        out->fault = NULL;
+    }
+    play_once(out, on, how);
 }
 
 /* ---- The first difference --------------------------------------------------------------- */
@@ -508,6 +547,27 @@ static bool ended_well(const recorder *it, const play *how, const char *which, s
     return false;
 }
 
+static bool contains(const recorder *it, const char *part) {
+    const size_t length = strlen(part);
+    size_t at = 0;
+    while (at + length <= it->length && memcmp(it->text + at, part, length) != 0) {
+        at++;
+    }
+    return at + length <= it->length;
+}
+
+/* Of one run: the other's text is the same. */
+static bool shows_all(const recorder *it, const play *how, sentence *why) {
+    for (size_t i = 0; i < how->show_count; i++) {
+        if (!contains(it, how->shows[i])) {
+            say_words(why, "neither run shows ");
+            say_words(why, how->shows[i]);
+            return false;
+        }
+    }
+    return true;
+}
+
 bool compare_runs(side first, side second, const play *how, char *why, size_t capacity) {
     recorder a;
     recorder b;
@@ -519,7 +579,7 @@ bool compare_runs(side first, side second, const play *how, char *why, size_t ca
         say_words(&out, "no memory to write a run down");
     }
     equal = equal && same_text(&a, &b, &out) && ended_well(&a, how, "first", &out) &&
-            ended_well(&b, how, "second", &out);
+            ended_well(&b, how, "second", &out) && shows_all(&a, how, &out);
     ludo_arena_destroy(&a.arena);
     ludo_arena_destroy(&b.arena);
     return equal;

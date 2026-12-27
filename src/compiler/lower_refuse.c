@@ -92,32 +92,34 @@ void ludo_lower_refuse_pending(lowering *l, ludo_node_id decl) {
 }
 
 /* ch7 7.1: the declaration of the entry file or of a module that a node is in. */
-static ludo_node_id declaration_of(const lowering *l, const ludo_module *module,
+static ludo_node_id declaration_of(const ludo_checked_program *program, const ludo_module *module,
                                    ludo_node_id node) {
-    const ludo_span at = l->nodes[node].span;
-    ludo_node_id it = ludo_lower_first(l, module->base + module->file->ast.root);
-    while (it != 0 && l->nodes[it].span.offset + l->nodes[it].span.length <= at.offset) {
-        it = ludo_lower_next(l, it);
+    const ludo_ast_node *nodes = program->ast.nodes;
+    const ludo_span at = nodes[node].span;
+    ludo_node_id it = nodes[module->base + module->file->ast.root].first_child;
+    while (it != 0 && nodes[it].span.offset + nodes[it].span.length <= at.offset) {
+        it = nodes[it].next_sibling;
     }
-    const ludo_ast_kind kind = it != 0 ? ludo_lower_kind(l, it) : LUDO_AST_ERROR;
+    const ludo_ast_kind kind = it != 0 ? nodes[it].kind : LUDO_AST_ERROR;
     return kind == LUDO_AST_FN || kind == LUDO_AST_FRAME || kind == LUDO_AST_CONST ||
                    kind == LUDO_AST_PERSIST || kind == LUDO_AST_EXTERN_ITEM
                ? it
                : 0;
 }
 
-bool ludo_lower_refusal(const lowering *l, ludo_diagnostic *out) {
-    const ludo_module *module = ludo_program_module(l->program, l->refused_at);
-    const ludo_node_id decl = declaration_of(l, module, l->refused_at);
-    text_out message = {.arena = l->arena};
-    text_out entity = {.arena = l->arena};
+bool ludo_refusal(const ludo_checked_program *program, ludo_arena *arena, ludo_node_id node,
+                  const char *what, ludo_diagnostic *out) {
+    const ludo_module *module = ludo_program_module(program, node);
+    const ludo_node_id decl = declaration_of(program, module, node);
+    text_out message = {.arena = arena};
+    text_out entity = {.arena = arena};
     ludo_put(&message, "compiled code cannot do this yet: ");
-    ludo_put(&message, l->refused);
+    ludo_put(&message, what);
     if (decl == 0) {
         ludo_put(&entity, module->file->name);
     } else {
         size_t length = 0;
-        const char *name = ludo_program_text(l->program, decl, &length);
+        const char *name = ludo_program_text(program, decl, &length);
         ludo_put_bytes(&entity, name, length);
     }
     if (message.failed || entity.failed) {
@@ -125,7 +127,7 @@ bool ludo_lower_refusal(const lowering *l, ludo_diagnostic *out) {
     }
     *out = (ludo_diagnostic){.code = "bootstrap:compile-unsupported",
                              .message = message.text,
-                             .primary = l->nodes[l->refused_at].span,
+                             .primary = program->ast.nodes[node].span,
                              .entity = entity.text,
                              .severity = LUDO_SEVERITY_ERROR,
                              .producer = LUDO_PRODUCER_COMPILE};

@@ -167,7 +167,7 @@ ir_address ludo_lower_member(lowering *l, ludo_node_id id, ludo_type_id type, ir
     }
     return ludo_ir_offset(
         at, base->kind == LUDO_TYPE_FACADE
-                ? ludo_lower_facade_offset(l, base->facade, (ludo_facade_field)fact->index, id)
+                ? ludo_lower_facade_offset(base->facade, (ludo_facade_field)fact->index)
                 : ludo_lower_field_offset(l, type, fact->target));
 }
 

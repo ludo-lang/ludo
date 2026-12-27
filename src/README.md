@@ -121,7 +121,7 @@ to WebAssembly.
 plays a whole program twice over the stub host with the same input, and names the first thing the two
 runs did differently: a call to the host, a printed line or the fault report, floats to the bit.
 `test_compare` shows that it looks at every value of every call, and `test_compiled` plays programs
-interpreted and compiled. `make check` and `make asan` run both; where there is no generator for the
+interpreted and compiled, the reference program among them, with every function it has. `make check` and `make asan` run both; where there is no generator for the
 machine, `test_compiled` says that it skips.
 
 ## `--compiled` runs a program as machine code
@@ -141,7 +141,9 @@ interpreter does, as before. Try it with
   instruction, and `tools/disassemble.py build/ludo FILE` what they are. The code holds no addresses,
   and its memory is writable first and executable after, never both.
 - **`compiler/support*.c` is the support code**: C functions for what is no instruction, the host's
-  calls included.
+  calls included. Every call under `$.` that the interpreter makes is there
+  ([#248](https://github.com/ludo-lang/ludo/issues/248)). A declared font or shader is not: neither has
+  a loader yet.
 - **A fault reports what the interpreter's does**
   ([#242](https://github.com/ludo-lang/ludo/issues/242)): both fill the same record, and
   `interp/fault.c` writes the report. A check that holds costs a compare and a jump. One that fails
