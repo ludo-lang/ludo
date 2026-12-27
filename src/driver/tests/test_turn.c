@@ -121,18 +121,35 @@ static int finish(runner *r) {
     return status;
 }
 
-/* One call a screen refresh, for so many seconds, each up to jitter early or late. A
-   call that the frame before has kept busy comes when that is done. */
-static void draw_at(runner *r, uint64_t rate, uint64_t seconds, uint64_t jitter) {
+typedef struct screen {
+    uint64_t millihertz;
+    uint64_t jitter;    /* each call is up to this much early or late */
+    uint64_t spike;     /* and some are this much later still */
+    uint32_t per_mille; /* how many of a thousand are */
+} screen;
+
+/* One call a screen refresh, for so many seconds, and at most one turn a call. A call that
+   the frame before has kept busy comes when that is done. Gives how many calls there were. */
+static uint64_t draw_on(runner *r, screen at, uint64_t seconds) {
     const uint64_t start = host.now;
+    const uint64_t calls = at.millihertz * seconds / 1000;
     uint32_t random = 1;
-    for (uint64_t i = 0; i < rate * seconds; i++) {
+    for (uint64_t i = 0; i < calls; i++) {
         random = random * 1664525u + 1013904223u;
-        uint64_t when = start + i * SECOND / rate;
-        when += jitter != 0 ? (random >> 8) % (2 * jitter + 1) : 0;
+        uint64_t when = start + i * 1000 * SECOND / at.millihertz;
+        when += at.jitter != 0 ? (random >> 8) % (2 * at.jitter + 1) : 0;
+        random = random * 1664525u + 1013904223u;
+        when += (random >> 8) % 1000 < at.per_mille ? at.spike : 0;
         host.now = when > host.now ? when : host.now;
+        const int before = host.entered;
         LUDO_CHECK(run_turn(r));
+        LUDO_CHECK(host.entered - before <= 1);
     }
+    return calls;
+}
+
+static void draw_at(runner *r, uint64_t rate, uint64_t seconds, uint64_t jitter) {
+    (void)draw_on(r, (screen){.millihertz = rate * 1000, .jitter = jitter}, seconds);
 }
 
 /* ---- The edges ------------------------------------------------------------------------ */
@@ -224,6 +241,38 @@ static void check_jitter(void) {
     LUDO_CHECK(finish(r) == 0);
 }
 
+/* A screen a little slower than 60 Hz falls a whole step behind every 17 s. Each of its calls
+   is a turn all the same, also when some come late just then. */
+static void check_a_screen_below_60(void) {
+    static const screen screens[] = {
+        {.millihertz = 59940},
+        {.millihertz = 59940, .jitter = 2 * MS},
+        {.millihertz = 59940, .jitter = MS, .spike = 5 * MS, .per_mille = 3},
+        {.millihertz = 59940, .jitter = MS, .spike = 6 * MS, .per_mille = 20},
+        {.millihertz = 59940, .jitter = MS, .spike = 12 * MS, .per_mille = 20},
+    };
+    for (size_t i = 0; i < sizeof screens / sizeof screens[0]; i++) {
+        runner *r = start();
+        const uint64_t calls = draw_on(r, screens[i], 10 * 60);
+        LUDO_CHECK((uint64_t)host.entered == calls);
+        LUDO_CHECK(finish(r) == 0);
+    }
+}
+
+/* What a slow screen is allowed must not make a fast one faster. */
+static void check_late_calls_of_a_fast_screen(void) {
+    enum { TURNS = 60 * 10 * 60 };
+    static const uint64_t rates[] = {120000, 143980, 144000};
+    for (size_t i = 0; i < sizeof rates / sizeof rates[0]; i++) {
+        runner *r = start();
+        (void)draw_on(
+            r, (screen){.millihertz = rates[i], .jitter = MS, .spike = 6 * MS, .per_mille = 20},
+            10 * 60);
+        LUDO_CHECK(host.entered >= TURNS - 1 && host.entered <= TURNS + 1);
+        LUDO_CHECK(finish(r) == 0);
+    }
+}
+
 static void check_a_slow_machine(void) {
     runner *r = start();
     host.work = 40 * MS;
@@ -298,6 +347,8 @@ LUDO_TEST_MAIN({
     check_late_turns();
     check_screens();
     check_jitter();
+    check_a_screen_below_60();
+    check_late_calls_of_a_fast_screen();
     check_a_slow_machine();
     check_a_hidden_tab();
     check_input_between_turns();
