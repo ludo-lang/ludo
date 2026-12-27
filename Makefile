@@ -94,8 +94,10 @@ $(BUILD)/test_interp: src/interp/tests/test_interp.c $(LIB_SRC) $(HEADERS) | $(B
 $(BUILD)/test_mixer: src/platform/tests/test_mixer.c $(MIXER_SRC) src/platform/mixer.h src/frontend/arena.c $(HEADERS) | $(BUILD)
 	$(CC) $(ALL_CFLAGS) -o $@ src/platform/tests/test_mixer.c $(MIXER_SRC) src/frontend/arena.c $(LDLIBS)
 
-$(BUILD)/test_turn: src/driver/tests/test_turn.c src/driver/turn.c src/driver/turn.h $(HEADERS) | $(BUILD)
-	$(CC) $(ALL_CFLAGS) -o $@ src/driver/tests/test_turn.c src/driver/turn.c $(LDLIBS)
+# The runner over a made-up host, so it needs platform/'s header and none of SDL's.
+TURN_SRC = $(RUNNER_SRC) src/driver/load.c src/driver/report.c
+$(BUILD)/test_turn: src/driver/tests/test_turn.c $(TURN_SRC) $(DRIVER_HEADERS) src/platform/include/ludo_platform.h $(LIB_SRC) $(HEADERS) | $(BUILD)
+	$(CC) $(ALL_CFLAGS) -Isrc/platform/include -o $@ src/driver/tests/test_turn.c $(TURN_SRC) $(LIB_SRC) $(LDLIBS)
 
 $(BUILD)/fuzz_replay: src/frontend/tests/fuzz_replay.c $(FUZZ_SRC) $(FRONTEND_SRC) $(FRONTEND_HEADERS) src/test.h src/test_program.h | $(BUILD)
 	$(CC) $(ALL_CFLAGS) -o $@ src/frontend/tests/fuzz_replay.c $(FUZZ_SRC) $(FRONTEND_SRC) $(LDLIBS)

@@ -1,8 +1,141 @@
-/* The edges and the pacing, over made-up latches and a made-up clock. */
+/* The edges, and the runner's turns over a made-up host: run.c is the one players have,
+   and what it plays on here has a made-up clock, button and screen. */
+#include "../run.h"
 #include "../turn.h"
+#include "ludo_platform.h"
 #include "test.h"
 
+#include <string.h>
+
+static const char *const PROGRAM = "src/driver/tests/turn.ludo";
 static const uint64_t SECOND = 1000000000u;
+static const uint64_t MS = 1000000u;
+
+/* ---- The made-up host -------------------------------------------------------------- */
+
+struct ludo_platform {
+    ludo_stub_state stub;
+    uint64_t now;
+    uint64_t work; /* how long each frame takes */
+    uint64_t last; /* when the last turn began */
+    uint64_t shortest;
+    int entered;
+    int shown;
+    int flushed;
+    int open;
+    uint16_t held;
+    uint16_t tapped; /* as the real one: down and up again, until the latch */
+    bool screen_fails;
+    bool close_requested;
+    char printed[64];
+};
+
+static ludo_platform host;
+
+static void host_print(void *context, const uint8_t *bytes, size_t length) {
+    (void)context;
+    const size_t used = strlen(host.printed);
+    LUDO_CHECK(used + length + 1 < sizeof host.printed);
+    if (used + length + 1 < sizeof host.printed) {
+        memcpy(host.printed + used, bytes, length);
+        host.printed[used + length] = ' ';
+    }
+}
+
+bool ludo_platform_open(const ludo_platform_config *config, ludo_platform **out) {
+    LUDO_CHECK(config->windowed);
+    host.open++;
+    *out = &host;
+    return true;
+}
+
+void ludo_platform_close(ludo_platform *p) { p->open--; }
+
+bool ludo_platform_user_directory(const char *name, char *out, size_t capacity) {
+    return snprintf(out, capacity, "%s", name) < (int)capacity;
+}
+
+uint64_t ludo_platform_now(void) { return host.now; }
+
+void ludo_platform_wait_until(uint64_t when) { host.now = when > host.now ? when : host.now; }
+
+const char *ludo_platform_error(void) { return "made up"; }
+
+void ludo_platform_wire(ludo_platform *p, ludo_host *vtable, ludo_host_constants *constants) {
+    ludo_stub_host(&p->stub, vtable, &ludo_stub_answers_quiet);
+    ludo_stub_constants(constants);
+    vtable->print = host_print;
+}
+
+ludo_image_id ludo_platform_load_image(ludo_platform *p, const char *path) {
+    (void)p;
+    (void)path;
+    return LUDO_HANDLE_NONE;
+}
+
+ludo_storage_id ludo_platform_open_slot(ludo_platform *p, const char *name) {
+    (void)p;
+    (void)name;
+    return LUDO_HANDLE_NONE;
+}
+
+bool ludo_platform_begin_frame(ludo_platform *p, ludo_frame_input *input) {
+    if (p->entered > 0 && p->now - p->last < p->shortest) {
+        p->shortest = p->now - p->last;
+    }
+    p->entered++;
+    p->last = p->now;
+    *input = (ludo_frame_input){.render_scale = LUDO_RENDER_SCALE_MAX};
+    input->players[0].down = p->held | p->tapped;
+    p->tapped = 0;
+    p->now += p->work;
+    return !p->close_requested;
+}
+
+bool ludo_platform_present(ludo_platform *p) {
+    p->shown++;
+    return !p->screen_fails;
+}
+
+const char *ludo_platform_unsupported(const ludo_platform *p) {
+    (void)p;
+    return NULL;
+}
+
+void ludo_platform_flush(ludo_platform *p) { p->flushed++; }
+
+const char *ludo_platform_storage_failure(const ludo_platform *p, ludo_storage_id *slot) {
+    (void)p;
+    (void)slot;
+    return NULL;
+}
+
+static runner *start(void) {
+    host = (ludo_platform){.now = 5 * SECOND, .shortest = UINT64_MAX};
+    return run_open(PROGRAM, 0);
+}
+
+static int finish(runner *r) {
+    const int status = run_close(r);
+    LUDO_CHECK(host.open == 0 && host.flushed == 1);
+    return status;
+}
+
+/* One call a screen refresh, for so many seconds, each up to jitter early or late. A
+   call that the frame before has kept busy comes when that is done. */
+static void draw_at(runner *r, uint64_t rate, uint64_t seconds, uint64_t jitter) {
+    const uint64_t start = host.now;
+    uint32_t random = 1;
+    for (uint64_t i = 0; i < rate * seconds; i++) {
+        random = random * 1664525u + 1013904223u;
+        uint64_t when = start + i * SECOND / rate;
+        when += jitter != 0 ? (random >> 8) % (2 * jitter + 1) : 0;
+        host.now = when > host.now ? when : host.now;
+        LUDO_CHECK(run_turn(r));
+    }
+}
+
+/* ---- The edges ------------------------------------------------------------------------ */
 
 static void check_edges(void) {
     enum { ONE = 1u << LUDO_BUTTON_ONE, TWELVE = 1u << LUDO_BUTTON_TWELVE };
@@ -32,32 +165,140 @@ static void check_edges(void) {
     }
 }
 
-static void check_a_steady_rate(void) {
-    pace p = {.start = 5 * SECOND};
-    uint64_t now = p.start;
-    for (int turn = 0; turn < 60 * 60; turn++) {
-        uint64_t next = next_turn(&p, now + SECOND / 200); /* each works 5 ms */
-        LUDO_CHECK(next - now >= SECOND / 60 && next - now <= SECOND / 60 + 1);
-        now = next;
-    }
-    LUDO_CHECK(now == 65 * SECOND); /* a minute, to the nanosecond */
+/* ---- The native runner ---------------------------------------------------------------- */
+
+static void check_a_native_run(void) {
+    enum { FRAMES = 60 * 60 };
+    host = (ludo_platform){.now = 5 * SECOND, .shortest = UINT64_MAX, .work = 5 * MS};
+    LUDO_CHECK(run(PROGRAM, FRAMES) == 0);
+    LUDO_CHECK(host.entered == FRAMES && host.shown == FRAMES && host.open == 0);
+    LUDO_CHECK(host.now == 65 * SECOND); /* a minute, to the nanosecond */
+    LUDO_CHECK(host.shortest == SECOND / 60);
+}
+
+static void check_the_player_closes_the_window(void) {
+    runner *r = start();
+    LUDO_CHECK(run_turn(r));
+    host.close_requested = true;
+    host.now += SECOND;
+    LUDO_CHECK(!run_turn(r) && !run_turn(r));
+    LUDO_CHECK(host.shown == 1);
+    LUDO_CHECK(finish(r) == 0);
 }
 
 static void check_late_turns(void) {
     const uint64_t step = SECOND / 60;
-    pace p = {.start = 0};
-    /* Late by half a step: no wait, and the schedule stands. */
-    uint64_t now = step + step / 2;
-    LUDO_CHECK(next_turn(&p, now) == step);
-    LUDO_CHECK(next_turn(&p, now + 1) == 2 * SECOND / 60);
-    /* Late by ten: the next turn is due now, and the one after a whole step on. */
-    now = 12 * step;
-    LUDO_CHECK(next_turn(&p, now) == now);
-    LUDO_CHECK(next_turn(&p, now + 1) == now + step);
+    pace p = {0};
+    LUDO_CHECK(begin_turn(&p, SECOND) && next_turn(&p) == SECOND + step);
+    /* Late by half a step: the schedule stands. */
+    LUDO_CHECK(begin_turn(&p, SECOND + step + step / 2));
+    LUDO_CHECK(next_turn(&p) == SECOND + 2 * SECOND / 60);
+    /* Late by ten: the one after is a whole step on. */
+    LUDO_CHECK(begin_turn(&p, SECOND + 12 * step));
+    LUDO_CHECK(next_turn(&p) == SECOND + 13 * step);
+}
+
+/* ---- A host that calls at the screen's rate -------------------------------------------- */
+
+static void check_screens(void) {
+    static const uint64_t rates[] = {60, 120, 144};
+    for (size_t i = 0; i < sizeof rates / sizeof rates[0]; i++) {
+        runner *r = start();
+        draw_at(r, rates[i], 60, 0);
+        LUDO_CHECK(host.entered == 60 * 60 && host.shown == 60 * 60);
+        LUDO_CHECK(finish(r) == 0);
+    }
+}
+
+static void check_jitter(void) {
+    enum { SECONDS = 20 * 60 };
+    runner *r = start();
+    draw_at(r, 60, SECONDS, 2 * MS);
+    LUDO_CHECK(host.entered == 60 * SECONDS);
+    LUDO_CHECK(finish(r) == 0);
+    /* Twice the rate and the same jitter: every second call, and never two in a row. */
+    r = start();
+    draw_at(r, 120, 60, MS);
+    LUDO_CHECK(host.entered == 60 * 60);
+    LUDO_CHECK(host.shortest > SECOND / 60 - 3 * MS);
+    LUDO_CHECK(finish(r) == 0);
+}
+
+static void check_a_slow_machine(void) {
+    runner *r = start();
+    host.work = 40 * MS;
+    draw_at(r, 60, 10, 0);
+    LUDO_CHECK(host.entered == 600); /* a turn a call: the calls themselves come late */
+    LUDO_CHECK(host.shortest == 40 * MS);
+    LUDO_CHECK(host.now == 5 * SECOND + 600 * 40 * MS);
+    LUDO_CHECK(finish(r) == 0);
+}
+
+static void check_a_hidden_tab(void) {
+    runner *r = start();
+    draw_at(r, 144, 1, 0);
+    host.now += 5 * 60 * SECOND;
+    host.entered = 0;
+    LUDO_CHECK(run_turn(r) && host.entered == 1);
+    host.now += MS;
+    LUDO_CHECK(run_turn(r) && host.entered == 1);
+    host.now += SECOND / 60;
+    host.entered = 0;
+    draw_at(r, 144, 1, 0);
+    LUDO_CHECK(host.entered == 60);
+    LUDO_CHECK(finish(r) == 0);
+}
+
+static void check_input_between_turns(void) {
+    runner *r = start();
+    LUDO_CHECK(run_turn(r));
+    host.now += 5 * MS;
+    host.tapped = 1u << LUDO_BUTTON_ONE; /* and up again before any turn */
+    LUDO_CHECK(run_turn(r));
+    LUDO_CHECK(host.entered == 1 && host.shown == 1 && host.printed[0] == '\0');
+    host.now += 12 * MS;
+    LUDO_CHECK(run_turn(r) && strcmp(host.printed, "pressed ") == 0);
+    host.now += 5 * MS;
+    LUDO_CHECK(run_turn(r) && strcmp(host.printed, "pressed ") == 0);
+    host.now += 12 * MS;
+    LUDO_CHECK(run_turn(r) && strcmp(host.printed, "pressed released ") == 0);
+    LUDO_CHECK(finish(r) == 0);
+}
+
+/* ---- What ends a run ------------------------------------------------------------------- */
+
+static void check_endings(void) {
+    runner *r = start();
+    LUDO_CHECK(run_turn(r));
+    host.held = 1u << LUDO_BUTTON_TWO;
+    host.now += SECOND;
+    LUDO_CHECK(!run_turn(r)); /* its report is on stderr */
+    host.now += SECOND;
+    LUDO_CHECK(!run_turn(r));
+    LUDO_CHECK(host.entered == 2 && host.shown == 1);
+    LUDO_CHECK(finish(r) == 1);
+
+    r = start();
+    host.screen_fails = true;
+    LUDO_CHECK(!run_turn(r) && !run_turn(r));
+    LUDO_CHECK(host.entered == 1);
+    LUDO_CHECK(finish(r) == 2);
+
+    host = (ludo_platform){0};
+    r = run_open("src/driver/tests/no-such-file.ludo", 0);
+    LUDO_CHECK(!run_turn(r));
+    LUDO_CHECK(run_close(r) == 2);
 }
 
 LUDO_TEST_MAIN({
     check_edges();
-    check_a_steady_rate();
+    check_a_native_run();
+    check_the_player_closes_the_window();
     check_late_turns();
+    check_screens();
+    check_jitter();
+    check_a_slow_machine();
+    check_a_hidden_tab();
+    check_input_between_turns();
+    check_endings();
 })

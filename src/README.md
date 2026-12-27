@@ -597,14 +597,19 @@ the declared images and slots, and turn the loop.
 ## `ludo FILE.ludo` plays the program
 
 Settled by [#175](https://github.com/ludo-lang/ludo/issues/175), in `driver/run.c`. One turn is
-latch, `ludo_interp_frame`, present, wait.
+latch, `ludo_interp_frame`, present.
 
+- **The turn is a function** (`run_turn`, [#226](https://github.com/ludo-lang/ludo/issues/226)).
+  The CLI calls it and waits until the next is due. A host that is called at its screen's rate,
+  as a browser is, calls it every time, and a call that comes too early does nothing.
 - **Two CLIs from one source.** `make play` builds `build/play/ludo`, with the SDL3 host.
   `build/ludo` is the one every headless target uses, and links `run_headless.c` in the
   runner's place, which only says that it cannot play.
 - **60 Hz is counted from a start** (`driver/turn.c`), so rounding never adds up. A turn that
   ends late by less than a step shortens the next wait. One that is later than that loses the
   time, because ch5 §10.4 has the simulation slow down and never run twice.
+  A call may begin its turn up to a quarter of a step early, so the jitter of a 60 Hz screen
+  costs no turns.
 - **A program with no `frame` opens no window** and needs no display (ch5 §2.5).
 - **A program's files are in the user's data directory**, on Linux
   `~/.local/share/ludo/<stem>-<hash>/`. The hash is of the entry file's absolute path, because
