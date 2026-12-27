@@ -72,17 +72,11 @@ static ludo_node_id find_frame(const ludo_checked_program *checked) {
 }
 
 /* One directory name per entry file: its stem for a person to read, and a hash of its
-   path, because most of them are called main.ludo. FNV-1a. In a browser the page's address
-   tells them apart (web/files.js), and the path does not count: it changes with the files
-   that are packaged beside the entry. */
-static bool name_directory(ludo_arena *arena, const char *path, char *out, size_t capacity) {
-#ifdef __EMSCRIPTEN__
-    const char *hashed = "";
-#else
-    const char *hashed = path;
-#endif
+   path, because most of them are called main.ludo. FNV-1a. */
+static bool name_directory(ludo_arena *arena, const char *path, run_files files, char *out,
+                           size_t capacity) {
     uint64_t hash = 14695981039346656037u;
-    for (const char *it = hashed; *it != '\0'; it++) {
+    for (const char *it = files == RUN_FILES_BY_PATH ? path : ""; *it != '\0'; it++) {
         hash = (hash ^ (unsigned char)*it) * 1099511628211u;
     }
     const char *stem = stem_of(arena, path);
@@ -246,11 +240,11 @@ static int start_program(runner *r) {
     return report_stop(r, status);
 }
 
-static int open_host(runner *r) {
+static int open_host(runner *r, run_files files) {
     enum { NAME = 96, PATH = 4096 };
     char name[NAME];
     char directory[PATH] = "";
-    if (!name_directory(&r->arena, r->program.entry_path, name, sizeof name)) {
+    if (!name_directory(&r->arena, r->program.entry_path, files, name, sizeof name)) {
         return exhausted();
     }
     if (keeps_files(r) && !ludo_platform_user_directory(name, directory, sizeof directory)) {
@@ -276,7 +270,7 @@ static int open_host(runner *r) {
     return start_program(r);
 }
 
-static int open_program(runner *r, const char *path) {
+static int open_program(runner *r, const char *path, run_files files) {
     const int result = load_and_check(path, &r->program, &r->checked);
     if (result != 0) {
         return result;
@@ -289,10 +283,10 @@ static int open_program(runner *r, const char *path) {
     }
     (void)setvbuf(stdout, NULL, BY_LINE, BUFSIZ); /* $.print is read as it happens */
     r->frame = find_frame(r->checked);
-    return open_host(r);
+    return open_host(r, files);
 }
 
-runner *run_open(const char *path, uint64_t frames) {
+runner *run_open(const char *path, uint64_t frames, run_files files) {
     ludo_arena arena = {0};
     runner *r = ludo_arena_alloc(&arena, sizeof *r);
     if (r == NULL) {
@@ -300,7 +294,7 @@ runner *run_open(const char *path, uint64_t frames) {
         return NULL;
     }
     *r = (runner){.arena = arena, .frames = frames};
-    r->status = open_program(r, path);
+    r->status = open_program(r, path, files);
     r->over = r->status != RAN || r->frame == 0;
     if (r->over) {
         settle_storage(r);
@@ -373,7 +367,7 @@ int run_close(runner *r) {
 }
 
 int run(const char *path, uint64_t frames) {
-    runner *r = run_open(path, frames);
+    runner *r = run_open(path, frames, RUN_FILES_BY_PATH);
     while (run_turn(r)) {
         ludo_platform_wait_until(next_turn(&r->pace));
     }

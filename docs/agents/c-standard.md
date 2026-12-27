@@ -113,10 +113,15 @@ web build, played in headless Chromium, over an Emscripten and an SDL3 the job c
 `make platform-check` under Xvfb and on lavapipe, a Vulkan driver that needs no GPU, over the pinned SDL3 that `tools/build-sdl3.sh` builds and
 the job caches (#150). `make play-windows` cross-compiles `ludo.exe`, and a `windows-latest` job runs `tools/check-play.py` with it. They run only when `src/`, `docs/spec/reference/`, `examples/`, `libs/`, the `Makefile`,
 `.clang-format`, `tools/check-c-standard.py`, `tools/check-reject-corpus.py`,
-`tools/build-sdl3.sh`, `tools/emscripten.sh`, `tools/package-web.py`, `tools/check-package.py`, `tools/check-web.mjs`, `tools/check-asan.sh`, `tools/check-play.py`, `tools/run-wasm.mjs` or `build.yml` changed. The filter is a `changes` job, not a trigger
+`tools/build-sdl3.sh`, `tools/emscripten.sh`, `tools/package-web.py`, `tools/check-package.py`, `tools/check-web.mjs`, `tools/check-asan.sh`, `tools/check-play.py`, `tools/run-wasm.mjs`, `.github/actions/web-tools/` or `build.yml` changed. The filter is a `changes` job, not a trigger
 filter, so `build-ok` always reports and a docs-only PR is not left waiting on it.
 
 `checks.yml`, on the same events: the docs checkers, as `docs-conventions`.
+
+`pages.yml`, on a push to `main` that changes what the site is made of: `make site`, published to
+GitHub Pages (#231). No check requires it, and no PR or merge-queue entry starts it. It and
+`build.yml`'s web job get zig, Emscripten and the web's SDL3 from one local action,
+`.github/actions/web-tools`.
 
 **`main` takes PRs only, through the merge queue.** The required checks are `build-ok` and
 `docs-conventions`; the queue re-runs them on the PR merged onto the latest `main`, so no one

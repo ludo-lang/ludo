@@ -13,6 +13,7 @@ on:
 
 env:
   # Pinned: zig cc is clang, and clang's warning set drifts between releases.
+  # .github/actions/web-tools has it too: change both together.
   ZIG_VERSION: "0.15.1"
 
 jobs:
@@ -31,7 +32,7 @@ jobs:
           QUEUE_BASE: ${{ github.event.merge_group.base_sha }}
           PUSH_BEFORE: ${{ github.event.before }}
           # The committed token dump diffs against docs/spec/reference/ (#141).
-          PATHS: '^(src/|docs/spec/reference/|examples/|libs/)|^(Makefile|\.clang-format|tools/check-c-standard\.py|tools/check-reject-corpus\.py|tools/build-sdl3\.sh|tools/emscripten\.sh|tools/package-web\.py|tools/check-package\.py|tools/check-web\.mjs|tools/check-asan\.sh|tools/check-play\.py|tools/run-wasm\.mjs|\.github/workflows/build\.yml)$'
+          PATHS: '^(src/|docs/spec/reference/|examples/|libs/)|^(Makefile|\.clang-format|tools/check-c-standard\.py|tools/check-reject-corpus\.py|tools/build-sdl3\.sh|tools/emscripten\.sh|tools/package-web\.py|tools/check-package\.py|tools/check-web\.mjs|tools/check-asan\.sh|tools/check-play\.py|tools/run-wasm\.mjs|\.github/actions/web-tools/action\.yml|\.github/workflows/build\.yml)$'
         run: |
           case "$EVENT" in
             pull_request) base="$PR_BASE" ;;
@@ -102,8 +103,7 @@ jobs:
       - name: Run the C tests as WebAssembly
         run: make wasm-check
 
-  # The web build, played in headless Chromium (#227). Emscripten and SDL3 are cached as
-  # platform's SDL3 is: the scripts that pin them are the keys.
+  # The web build, played in headless Chromium (#227).
   web:
     needs: changes
     if: needs.changes.outputs.build == 'true'
@@ -112,36 +112,21 @@ jobs:
       PLAYWRIGHT_VERSION: "1.63.0"
     steps:
       - uses: actions/checkout@v4
-      # For the CLI that says which files a game needs (#228).
-      - uses: mlugg/setup-zig@v2
-        with:
-          version: ${{ env.ZIG_VERSION }}
+      - uses: ./.github/actions/web-tools
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
       - uses: actions/cache@v4
         with:
-          path: .deps/emsdk
-          key: emsdk-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/emscripten.sh') }}
-      - uses: actions/cache@v4
-        with:
-          path: .deps/sdl3-web
-          key: sdl3-web-${{ hashFiles('tools/build-sdl3.sh', 'tools/emscripten.sh') }}
-      - uses: actions/cache@v4
-        with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ env.PLAYWRIGHT_VERSION }}
-      - name: Install the pinned Emscripten, or accept the cached one
-        run: |
-          tools/emscripten.sh install .deps/emsdk
-          echo "$PWD/.deps/emsdk/upstream/emscripten" >> "$GITHUB_PATH"
       # Also on a cache hit: --with-deps is the system libraries, which no cache has.
       - name: Install Chromium
         run: |
           npm install --no-save --prefix .deps/playwright "playwright@$PLAYWRIGHT_VERSION"
           .deps/playwright/node_modules/.bin/playwright install --with-deps --only-shell chromium
           echo "NODE_PATH=$PWD/.deps/playwright/node_modules" >> "$GITHUB_ENV"
-      - name: Build the web engine, and play games in a browser
+      - name: Build the web runner, and play games in a browser
         run: make web-check
 
   # The SDL3 host, on a real X server (#150). A job of its own, because no other

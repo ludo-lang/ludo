@@ -47,8 +47,9 @@ second consumer appears.
 |---|---|
 | `frontend/` | Lexer, parser, typechecker, diagnostics. A library. **No ambient I/O** — no reading files, no writing to stdout, no assumed threads. Sources arrive as buffers the caller owns; diagnostics leave as values the caller renders. Parsing is error-tolerant and spans stay stable. |
 | `interp/` | The tree-walking interpreter. A library, on the **same no-ambient-I/O rule** as `frontend/`; it never links SDL3. It reaches the five facades through a **host interface the caller injects**, and it declares that interface itself. |
-| `platform/` | The SDL3 host — the platform layer ([ADR-0057](../docs/adr/0057-the-delegated-platform-layer-is-sdl3.md)). Implements `interp/`'s header; nothing depends on it but the wiring. |
-| `driver/` | The CLI. Owns the filesystem, the terminal and the process; one consumer of `frontend/` among several, and the thing that wires the three together. |
+| `platform/` | The SDL3 host — the platform layer ([ADR-0057](../docs/adr/0057-the-delegated-platform-layer-is-sdl3.md)). Implements `interp/`'s header; nothing depends on it but the wiring. `native.c` or `web.c` is what differs by target, and the build takes one of them. |
+| `driver/` | The CLI. Owns the filesystem, the terminal and the process; one consumer of `frontend/` among several, and the thing that wires the three together. `main.c` is its entry, and `web.c` is the entry of the web build. |
+| `web/` | The page a web game plays in, and the JavaScript that is linked into the web runner ([ADR-0069](../docs/adr/0069-the-web-build-is-a-second-compiler-and-one-shared-web-runner.md)). No C. |
 
 ADR-0020 gives the no-ambient-I/O rule two independent reasons, and neither is
 the other. The library shape is what makes the playground, an LSP and a
@@ -58,7 +59,7 @@ constraint on the toolchain, exactly as
 [ADR-0001](../docs/adr/0001-own-the-platform-layer.md) makes it one on the
 platform-layer API: no ambient I/O and no assumed threads in the compiler, with
 the `wasm32` target itself deferred."* That target is no longer deferred
-([ADR-0069](../docs/adr/0069-the-web-build-is-a-second-compiler-and-one-shared-engine.md)), and
+([ADR-0069](../docs/adr/0069-the-web-build-is-a-second-compiler-and-one-shared-web-runner.md)), and
 the shape is what let it be built without a change to either library.
 
 One reading is authored here rather than quoted: ADR-0020's *"one consumer among
@@ -650,7 +651,7 @@ source. It is one file: SDL3 is linked in, and the rest is Windows' own. CI buil
 `make play-web GAME=examples/invaders/invaders.ludo` writes `build/web/invaders/`, a folder of static
 files. Any plain static server plays it, such as `python3 -m http.server -d build/web/invaders`.
 Opening `index.html` as a file does not work, because a browser lets no page fetch files from disk.
-[ADR-0069](../docs/adr/0069-the-web-build-is-a-second-compiler-and-one-shared-engine.md) has the
+[ADR-0069](../docs/adr/0069-the-web-build-is-a-second-compiler-and-one-shared-web-runner.md) has the
 reasons and the costs.
 
 - **Emscripten compiles it**, and only this target needs it. `tools/emscripten.sh` is the pin:
@@ -660,10 +661,10 @@ reasons and the costs.
   . .deps/emsdk/emsdk_env.sh                # in each shell
   ```
 
-- **The engine is built once**, into `build/web-engine/`: this runner over the same pinned SDL3.
+- **The web runner is built once**, into `build/web-runner/`: this runner over the same pinned SDL3.
   `driver/web.c` is `main.c`'s place in it, and calls `run_turn` each time the screen is drawn.
-- **`web/index.html` is the page**, the same for every game. `web/files.js` is linked into the engine
-  and fetches the game's files before the program starts.
+- **`web/index.html` is the page**, the same for every game. `web/files.js` is linked into the web
+  runner and fetches the game's files before the program starts.
 - **A second game compiles nothing**, and needs no Emscripten: `tools/package-web.py` copies. It asks
   `build/ludo` for the files, so the first build also makes that, with `CC`.
 
@@ -675,9 +676,11 @@ What is in the folder, and what is refused:
   included, and each image one of those declares. Notes and drafts beside them stay with you.
   `ludo files FILE` lists what is copied, each path ended by a NUL.
 - **Folder names can show.** Files keep their places relative to each other, so a game that reaches
-  outside its own folder shows the names of the folders in between.
+  outside its own folder shows the names of the folders in between. A path that leaves a folder and
+  comes back by its name, as `../mygame/rock.png` does, shows that name too. No other folder shows.
 - **A program that would not play is refused**, with the messages `ludo` gives: one with
-  diagnostics, one whose image is missing, and one this build cannot run yet. No folder is left,
+  diagnostics, one whose image is missing, one that names a file from the disk's root,
+  which a browser does not have, and one this build cannot run yet. No folder is left,
   not even an older one of the same game. That an image is a sound PNG is not checked.
 - **The folder is named after the entry file.** `WEB_OUT=site/mine` writes another one, which two
   games called `main.ludo` need. A folder that is not a packaged game is never replaced.
@@ -702,8 +705,8 @@ How it plays in the browser:
   warning.
 
 **`pages.yml` publishes Invaders** at <https://ludo-lang.github.io/ludo/invaders/> after each push to
-`main` that changes the engine or the game. `make site` writes what it publishes, `build/site/`: the
-folder `make play-web` makes, and `web/site.html`, a root page with only a link to it.
+`main` that changes the web runner or the game. `make site` writes what it publishes, `build/site/`:
+the folder `make play-web` makes, and `web/site.html`, a root page with only a link to it.
 
 `make web-check` plays games in headless Chromium, with `tools/check-web.mjs`. It needs Node 22 and
 Playwright, found through `NODE_PATH` if it is not in a `node_modules` above the repository:

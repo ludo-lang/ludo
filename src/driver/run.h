@@ -17,9 +17,14 @@ int run(const char *path, uint64_t frames);
 typedef struct runner runner;
 struct ludo_platform;
 
+/* What tells one program's own files, its saves, from another's. Most entry files are called
+   main.ludo, so the name alone is for a host that already keeps programs apart, as a browser
+   does by the page's address (web/files.js). Its paths change with what is packaged. */
+typedef enum run_files { RUN_FILES_BY_PATH, RUN_FILES_BY_NAME } run_files;
+
 /* Runs the top level. Whatever goes wrong is reported here, and gives a run that is
    already over; NULL, when there is no memory, is one too. */
-runner *run_open(const char *path, uint64_t frames);
+runner *run_open(const char *path, uint64_t frames, run_files files);
 
 /* One turn, or nothing at all if the next one is not due: call it as often as the
    screen is drawn. False once the run is over, and from then on. */

@@ -10,7 +10,8 @@
 #   tools/build-sdl3.sh --packages       print the Debian/Ubuntu packages it needs
 #
 # This file is the whole pin: the release, the checksum, the flags. The stamp in
-# PREFIX is this file's hash and so is CI's cache key, so any edit rebuilds. For the web, both take in tools/emscripten.sh.
+# PREFIX is this file's hash and so is CI's cache key, so any edit rebuilds. For
+# the web, both take in tools/emscripten.sh.
 #
 # To upgrade, change VERSION and SHA256 together, in a commit of their own.
 # Take the digest from the release page's asset list, not from this script's

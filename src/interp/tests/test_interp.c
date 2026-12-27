@@ -1744,6 +1744,43 @@ static void check_module_assets(void) {
     ludo_session_destroy(session);
 }
 
+/* What is said before a run is what the run does. */
+static void check_can_start(void) {
+    static const struct {
+        const char *source;
+        bool starts;
+    } cases[] = {
+        {"$.print(\"ran\")\nframe(screen: !Target, scratch: !Scratch)\nend\n", true},
+        /* A function a later band owns, which nothing calls. */
+        {"fn sized()\n  size: $.vec2 = { 1.0, 2.0 }\nend\n"
+         "frame(screen: !Target, scratch: !Scratch)\nend\n",
+         true},
+        {"size: $.vec2 = { 1.0, 2.0 }\nframe(screen: !Target, scratch: !Scratch)\nend\n", false},
+        {"frame(screen: !Target, scratch: !Scratch)\n  size: $.vec2 = { 1.0, 2.0 }\nend\n", false},
+        {"extern font f = \"f.ttf\"\nframe(screen: !Target, scratch: !Scratch)\nend\n", false},
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        const test_file program[] = {{"main.ludo", cases[i].source, 0}};
+        recorder out;
+        ludo_stub_state state;
+        ludo_host host;
+        ludo_host_constants constants;
+        ludo_session *session = NULL;
+        const ludo_checked_program *checked = NULL;
+        ludo_interp *in = NULL;
+        recording_host(&out, &state, &host, &ludo_stub_answers_quiet);
+        ludo_stub_constants(&constants);
+        ludo_interp_status status = start(&session, program, 1, &host, &constants, &checked, &in);
+        if (status == LUDO_INTERP_OK) {
+            status = ludo_interp_frame(in, ludo_stub_frame(&state));
+        }
+        LUDO_CHECK(status == (cases[i].starts ? LUDO_INTERP_OK : LUDO_INTERP_UNCHECKED));
+        LUDO_CHECK(checked != NULL && ludo_program_can_start(checked) == cases[i].starts);
+        ludo_interp_destroy(in);
+        ludo_session_destroy(session);
+    }
+}
+
 /* ch6 4.2.2: the window opens with the style the program writes, or crisp. */
 static void check_program_style(void) {
     static const struct {
@@ -3482,6 +3519,7 @@ LUDO_TEST_MAIN({
     check_top_level_fault();
     check_fault_reports();
     check_module_assets();
+    check_can_start();
     check_program_style();
     check_frames();
     check_reclaimed();

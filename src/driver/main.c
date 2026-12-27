@@ -172,58 +172,6 @@ static int check(const char *path) {
     return status;
 }
 
-/* Whether a run is sure to stop because this build does not know part of the program: a font
-   or a shader, or something of top level or the frame that `check` calls pending. A pending
-   function stops one only if it is called, which nobody knows here. */
-static bool can_start(const ludo_checked_program *checked) {
-    for (size_t m = 0; m < checked->module_count; m++) {
-        const ludo_module *module = &checked->modules[m];
-        const ludo_ast *ast = &module->file->ast;
-        for (ludo_node_id it = ast->nodes[ast->root].first_child; it != 0;
-             it = ast->nodes[it].next_sibling) {
-            const ludo_node_fact *fact = &checked->facts[module->base + it];
-            const ludo_ast_kind kind = ast->nodes[it].kind;
-            const ludo_extern_class class_id = checked->types[fact->type].extern_class;
-            if (kind == LUDO_AST_EXTERN_ITEM && class_id != LUDO_EXTERN_IMAGE &&
-                class_id != LUDO_EXTERN_STORAGE) {
-                return false;
-            }
-            if (module->file == checked->file && fact->state == LUDO_CHECK_PENDING &&
-                kind != LUDO_AST_FN && kind != LUDO_AST_EXTERN_FN && kind != LUDO_AST_TYPE_DECL &&
-                kind != LUDO_AST_CONST && kind != LUDO_AST_IMPL) {
-                return false;
-            }
-        }
-    }
-    return true;
-}
-
-/* The fault the runner would stop with (ch5 8.4), found without running. */
-static bool print_missing(const loaded_program *program, const ludo_checked_program *checked,
-                          ludo_node_id item, const char *path, ludo_arena *arena) {
-    static const char format[] = "cannot load %s: it is not there, or cannot be read";
-    const size_t size = sizeof format + strlen(path);
-    size_t length = 0;
-    const char *text = ludo_program_text(checked, item, &length);
-    char *message = ludo_arena_alloc(arena, size);
-    char *entity = ludo_arena_alloc(arena, length + 1);
-    if (message == NULL || entity == NULL) {
-        return false;
-    }
-    (void)snprintf(message, size, format, path);
-    memcpy(entity, text, length);
-    entity[length] = '\0';
-    const ludo_fault_report fault = {.kind = "asset-resolution-failure", .path = path};
-    return print_diagnostics(program->session,
-                             &(ludo_diagnostic){.code = "bootstrap:fault-asset",
-                                                .message = message,
-                                                .primary = checked->ast.nodes[item].span,
-                                                .entity = entity,
-                                                .producer = LUDO_PRODUCER_FAULT,
-                                                .fault = &fault},
-                             1);
-}
-
 /* The files a program is made of, for whoever copies it (#228): every module its `use` lines
    reach and every image one of those declares, each path ended by a NUL. A file the loader
    only looked in for a `library` line is not one: without it, what is listed still means the
@@ -237,7 +185,7 @@ static int list_files(const char *path) {
         status = print_diagnostics(program.session, checked->diagnostics, checked->diagnostic_count)
                      ? 1
                      : 2;
-    } else if (status == 0 && !can_start(checked)) {
+    } else if (status == 0 && !ludo_program_can_start(checked)) {
         (void)fprintf(stderr,
                       "ludo: this build cannot run all of %s yet: `ludo check` lists the "
                       "declarations it leaves out, and it loads no font or shader\n",
@@ -248,25 +196,28 @@ static int list_files(const char *path) {
         goto done;
     }
     const char **assets = ludo_arena_alloc(&program.arena, checked->ast.count * sizeof *assets);
+    bool out_of_memory = assets == NULL;
     size_t count = 0;
-    for (ludo_node_id it = 1; assets != NULL && it < checked->ast.count; it++) {
+    for (ludo_node_id it = 1; !out_of_memory && it < checked->ast.count; it++) {
         if (checked->ast.nodes[it].kind != LUDO_AST_EXTERN_ITEM ||
             checked->types[checked->facts[it].type].extern_class != LUDO_EXTERN_IMAGE) {
             continue;
         }
         size_t length = 0;
         const char *asset = asset_path(&program.arena, checked, it);
-        if (asset == NULL) {
-            assets = NULL;
-        } else if (read_file(&images, asset, &length) != NULL) {
+        if (asset != NULL && read_file(&images, asset, &length) != NULL) {
             assets[count++] = asset;
-        } else if (print_missing(&program, checked, it, asset, &program.arena)) {
-            status = 1;
-        } else {
-            assets = NULL;
+            continue;
         }
+        const ludo_image_binding missing = {
+            .decl = it, .path = asset, .problem = "it is not there, or cannot be read"};
+        ludo_diagnostic fault;
+        out_of_memory = asset == NULL ||
+                        !ludo_missing_image_report(checked, &missing, &program.arena, &fault) ||
+                        !print_diagnostics(program.session, &fault, 1);
+        status = 1;
     }
-    if (assets == NULL) {
+    if (out_of_memory) {
         (void)fputs("ludo: out of memory\n", stderr);
         status = 2;
     }

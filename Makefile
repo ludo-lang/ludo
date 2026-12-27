@@ -143,7 +143,7 @@ error-table: $(BUILD)/ludo
 reject-corpus: $(BUILD)/ludo
 	@python3 tools/check-reject-corpus.py $(BUILD)/ludo
 
-# What `make play-web` writes and refuses (#228), over a made-up engine: the packaging is
+# What `make play-web` writes and refuses (#228), over a made-up web runner: the packaging is
 # this CLI and Python, so it needs neither Emscripten nor a browser.
 package-check: $(BUILD)/ludo
 	@python3 tools/check-package.py $(BUILD)/ludo
@@ -218,9 +218,13 @@ wasm-check:
 # outside $(BUILD) so that `make clean` does not cost an SDL build.
 SDL3_PREFIX ?= .deps/sdl3
 SDL3_STAMP = $(SDL3_PREFIX)/ludo-sdl3.stamp
-PLATFORM_SRC = src/platform/platform.c src/platform/draw.c src/platform/input.c \
-               src/platform/storage.c src/platform/font.c src/platform/audio.c src/platform/window.c \
-               $(MIXER_SRC)
+HOST_SRC = src/platform/platform.c src/platform/draw.c src/platform/input.c \
+           src/platform/storage.c src/platform/font.c src/platform/audio.c src/platform/window.c \
+           $(MIXER_SRC)
+# What differs between a desktop and a browser is a file for each, and not a conditional
+# (ADR-0006 R3).
+PLATFORM_SRC = $(HOST_SRC) src/platform/native.c
+WEB_PLATFORM_SRC = $(HOST_SRC) src/platform/web.c
 PLATFORM_HEADERS = $(wildcard src/platform/include/*.h) src/platform/platform.h src/platform/mixer.h
 # -isystem: our warning set is not SDL's. The libraries are what a static SDL
 # itself needs; X11 and the audio servers are loaded at run time.
@@ -262,8 +266,8 @@ $(BUILD)/windows/ludo.exe: $(DRIVER_SRC) $(RUNNER_SRC) $(DRIVER_HEADERS) $(PLATF
 	$(WINDOWS_CC) -o $@ $(DRIVER_SRC) $(RUNNER_SRC) $(PLATFORM_SRC) $(LIB_SRC) src/driver/ludo.rc $(WINDOWS_LDLIBS)
 
 # The web build (#227, ADR-0069): the same host and runner, compiled by Emscripten, which
-# only these targets need. One engine serves every game, and a game's folder is that
-# engine, the page and the game's own files.
+# only these targets need. One web runner serves every game, and a game's folder is
+# that, the page and the game's own files.
 #
 #   make play-web GAME=examples/invaders/invaders.ludo    writes build/web/invaders/
 #   make play-web GAME=main.ludo WEB_OUT=site/mine        writes site/mine/
@@ -276,17 +280,17 @@ WEB_CFLAGS = $(STD) $(WARNINGS) $(WEB_OPT) $(INCLUDES) -Isrc/platform/include -i
 WEB_LDFLAGS = -sENVIRONMENT=web -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=$(WASM_STACK) -lidbfs.js --pre-js src/web/files.js
 # The page calls main, on the player's click, and reads the source that a fault is in.
 WEB_LDFLAGS += -sINVOKE_RUN=0 -sEXPORTED_RUNTIME_METHODS=callMain,FS
-WEB_ENGINE = $(BUILD)/web-engine
+WEB_RUNNER = $(BUILD)/web-runner
 
 .PHONY: play-web web-check
 $(WEB_SDL3_STAMP): tools/build-sdl3.sh tools/emscripten.sh
 	tools/build-sdl3.sh $(WEB_SDL3_PREFIX) web
 
 # ludo.wasm is written beside it.
-$(WEB_ENGINE)/ludo.js: $(WEB_SRC) $(DRIVER_HEADERS) $(PLATFORM_SRC) $(PLATFORM_HEADERS) $(LIB_SRC) $(HEADERS) src/web/files.js $(WEB_SDL3_STAMP) | $(BUILD)
+$(WEB_RUNNER)/ludo.js: $(WEB_SRC) $(DRIVER_HEADERS) $(WEB_PLATFORM_SRC) $(PLATFORM_HEADERS) $(LIB_SRC) $(HEADERS) src/web/files.js $(WEB_SDL3_STAMP) | $(BUILD)
 	tools/emscripten.sh check
-	mkdir -p $(WEB_ENGINE)
-	emcc $(WEB_CFLAGS) $(WEB_LDFLAGS) -o $@ $(WEB_SRC) $(PLATFORM_SRC) $(LIB_SRC) $(WEB_SDL3_PREFIX)/lib/libSDL3.a $(LDLIBS)
+	mkdir -p $(WEB_RUNNER)
+	emcc $(WEB_CFLAGS) $(WEB_LDFLAGS) -o $@ $(WEB_SRC) $(WEB_PLATFORM_SRC) $(LIB_SRC) $(WEB_SDL3_PREFIX)/lib/libSDL3.a $(LDLIBS)
 
 # The CLI chooses the files, and refuses a program that would not play. WEB_OUT is the
 # folder to write, for a second game whose entry file has the same name. The two are read
@@ -294,9 +298,9 @@ $(WEB_ENGINE)/ludo.js: $(WEB_SRC) $(DRIVER_HEADERS) $(PLATFORM_SRC) $(PLATFORM_H
 WEB_OUT ?=
 play-web: export LUDO_GAME = $(value GAME)
 play-web: export LUDO_WEB_OUT = $(value WEB_OUT)
-play-web: $(WEB_ENGINE)/ludo.js $(BUILD)/ludo
+play-web: $(WEB_RUNNER)/ludo.js $(BUILD)/ludo
 	@test -f "$$LUDO_GAME" || { echo "usage: make play-web GAME=path/to/game.ludo [WEB_OUT=folder]" >&2; exit 2; }
-	@python3 tools/package-web.py $(BUILD)/ludo $(WEB_ENGINE) "$$LUDO_GAME" \
+	@python3 tools/package-web.py $(BUILD)/ludo $(WEB_RUNNER) "$$LUDO_GAME" \
 	  "$${LUDO_WEB_OUT:-$(BUILD)/web/$$(basename -- "$$LUDO_GAME" .ludo)}"
 
 # What pages.yml publishes at https://ludo-lang.github.io/ludo/ (#231): the folder play-web
@@ -307,7 +311,7 @@ site:
 	cp src/web/site.html $(BUILD)/site/index.html
 
 # Builds the games it plays with play-web, so $(MAKE) and its variables go along.
-web-check: $(WEB_ENGINE)/ludo.js $(BUILD)/ludo
+web-check: $(WEB_RUNNER)/ludo.js $(BUILD)/ludo
 	MAKE='$(MAKE)' $(NODE) tools/check-web.mjs $(BUILD)/web
 
 # The host by itself, and then the CLI over it, as a player would start it.

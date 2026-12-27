@@ -1,6 +1,6 @@
 // Play built games in headless Chromium, as a player opens them (#227): the folder
 // `make play-web` writes, from a plain static server. It looks at what a player would
-// see, the picture and the console, and never inside the engine.
+// see, the picture and the console, and never inside the web runner.
 //
 //   node tools/check-web.mjs WEB     WEB is where `make play-web` puts its folders
 //
@@ -92,7 +92,7 @@ class Site {
   }
 
   // `make play-web`, as an author runs it. Returns the game's address below the origin.
-  // name is its folder's, if not the entry file's. The engine is there already, so a build
+  // name is its folder's, if not the entry file's. The web runner is there already, so a build
   // that asked for Emscripten would fail: it is not on the PATH.
   build(entry, name = "") {
     const out = name === "" ? [] : [`WEB_OUT=${path.join(this.web, name)}`];
@@ -310,7 +310,7 @@ async function fillsTheTab(site, ratio) {
   // The page is black too, so an alpha that reached it could not be seen (ch6 4.1.5).
   check(await visit.page.evaluate(() => {
     const canvas = document.querySelector("canvas");
-    const context = canvas.getContext("webgl") ?? canvas.getContext("webgl2"); // the engine's own
+    const context = canvas.getContext("webgl") ?? canvas.getContext("webgl2"); // the web runner's own
     return context.getContextAttributes().alpha === false;
   }), "the drawing surface is not opaque");
   visit.noError("a resize");
@@ -585,6 +585,20 @@ async function aGameMayBeInAnyFolder(site) {
   await other.close();
 }
 
+// An image that does not load is a fault before the first frame (ch5 8.4).
+async function aPathMayLeaveAFolderAndComeBack(site) {
+  const entry = await site.program("mygame",
+    'use "../mygame/hud.ludo"\nhud.greet()\nframe(screen: !Target, scratch: !Scratch)\nend\n');
+  await copyFile(ROCK, path.join(path.dirname(entry), "rock.png"));
+  await writeFile(path.join(path.dirname(entry), "hud.ludo"),
+    'extern image rock = "../mygame/rock.png"\npub fn greet()\n  $.print("back")\nend\n');
+  const visit = await site.play(site.build(entry));
+  check(await visit.heard("back"), "a path back into its own folder does not play", visit.errors.join("\n"));
+  await sleep(300);
+  visit.noError("a path back into its own folder");
+  await visit.close();
+}
+
 // The pixels of the best score, in its own colour: two that are equal are the same number.
 function bestShown(picture) {
   const { from, to, colour } = BEST;
@@ -641,7 +655,7 @@ async function twoAddressesKeepTheirSavesApart(site) {
 }
 
 // Written in the very frame that faults, or by a top level that faults, and read by the top
-// level of the next visit. The fault leaves the engine by an exception, after the save.
+// level of the next visit. The fault leaves the web runner by an exception, after the save.
 async function aFaultKeepsTheSave(site) {
   const read = "extern storage save\nwas: ?[]u8 = $.storage.read(save)\n" +
     'match was do\n  none then\n    $.print("nothing yet")\n  end\n' +
@@ -708,6 +722,7 @@ const CASES = [
   printingReachesTheConsole,
   theReferenceProgramPlays,
   aGameMayBeInAnyFolder,
+  aPathMayLeaveAFolderAndComeBack,
   theFirstFrameIsHeard,
   aHiddenTabStopsTheGame,
   aFaultIsShownOverTheGame,

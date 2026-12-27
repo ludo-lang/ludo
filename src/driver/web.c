@@ -28,7 +28,7 @@ static void leave_if_stopped(const runner *r) {
    over takes no more turns. */
 
 SDL_AppResult SDL_AppInit(void **state, int argc, char **argv) {
-    *state = argc == 2 ? run_open(argv[1], 0) : NULL;
+    *state = argc == 2 ? run_open(argv[1], 0, RUN_FILES_BY_NAME) : NULL;
     leave_if_stopped(*state);
     return SDL_APP_CONTINUE;
 }

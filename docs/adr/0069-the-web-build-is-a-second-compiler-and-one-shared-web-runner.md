@@ -2,7 +2,7 @@
 status: accepted
 ---
 
-# The web build is a second compiler and one shared engine
+# The web build is a second compiler and one shared web runner
 
 [#224](https://github.com/ludo-lang/ludo/issues/224),
 [#227](https://github.com/ludo-lang/ludo/issues/227). The records make the web a constraint on the
@@ -20,11 +20,12 @@ everything else, and no native target needs a web tool. `tools/emscripten.sh` is
 them that way. It cannot build the rest: SDL3's browser code is written against Emscripten's
 headers and its JavaScript.
 
-## 2. One engine serves every game
+## 2. One web runner serves every game
 
 **What becomes WebAssembly is the bootstrap compiler**: the checker, the interpreter and the SDL3
-host. A game ships as its own source and images, beside a copy of that engine, and `game.json` tells
-the engine which files to fetch. Packaging a second game is a copy and compiles nothing.
+host. Together they are the web runner. A game ships as its own source and images, beside a copy of
+it, and `game.json` tells it which files to fetch. Packaging a second game is a copy and compiles
+nothing.
 
 Compiling ludo code itself to WebAssembly belongs to the keeper compiler, which does not exist yet.
 
@@ -53,17 +54,18 @@ as before.
 ## 4. What it costs
 
 - **A second toolchain** to pin and upgrade. It is 1.6 GB on disk.
-- **`#ifdef __EMSCRIPTEN__` in three places of the host**, for the renderer's name, for the kind of
-  window it needs and for a save the browser refused later. They are details of SDL and not of the
-  platform API, which stays one shape (R3). The runner has one, for the name of the folder of saves.
+- **One more file of the host for each target.** Three things differ in a browser: which renderer
+  opens, the kind of window it needs, and a save the browser refuses later. The build includes
+  `src/platform/web.c` for them, or `native.c` everywhere else. No code asks which target it is on
+  (ADR-0006 R3), and the platform API stays one shape.
 - **Two functions of IDBFS replaced**, which are not a documented interface. The browser check covers
   both when Emscripten is upgraded.
-- **Size.** Every game's folder carries the whole engine: 1.25 MB of WebAssembly and 160 kB of
+- **Size.** Every game's folder carries the whole web runner: 1.25 MB of WebAssembly and 160 kB of
   JavaScript, or 385 kB and 39 kB compressed.
 - **The game is interpreted, and its source is public.** Whoever can play it can read it.
 - **CI time.** On a 4-core machine shared with other work, installing Emscripten takes 23 s, SDL3
-  24 s, the engine 5 s and the browser check 8 s. With the first two cached, 13 s are left. The time
-  to restore the caches and to install the browser is not in these numbers.
+  24 s, the web runner 5 s and the browser check 8 s. With the first two cached, 13 s are left. The
+  time to restore the caches and to install the browser is not in these numbers.
 
 **Speed is not a cost so far.** In headless Chromium, which draws in software (SwiftShader), Invaders
 with its whole swarm on the screen ran at 60.0 turns a second over 8 s, at 1280 by 720 and at 1920 by
@@ -72,7 +74,7 @@ other browsers have not been measured.
 
 ## 5. Rejected
 
-- **Compile an engine for each game**, with its files inside. Every author would need Emscripten.
+- **Compile a web runner for each game**, with its files inside. Every author would need Emscripten.
 - **`zig cc` with our own JavaScript in place of Emscripten's.** That is a platform layer of our own,
   which ADR-0056 gave up.
 - **SDL's WebGPU backend.** It is not in the pinned SDL3, and it requires Asyncify.
@@ -90,7 +92,8 @@ the design, and none of their rules moves.
 - **[ADR-0002](0002-webgpu-model-as-renderer-api.md)** — the web backend is built on WebGL, through
   SDL's 2D API. It is not the WebGPU pass-through this ADR expected.
 - **[ADR-0006](0006-forbidden-and-required-shapes-of-the-platform-layer-api.md)** — the backend its
-  rules kept reachable is built.
+  rules kept reachable is built. R3 holds in its code: the web is chosen by the files the build
+  includes.
 - **[ADR-0020](0020-the-bootstrap-compiler-is-written-in-c.md)** — the `wasm32` target is no longer
   deferred, and `zig cc` is no longer the only build tool: Emscripten builds that target.
 - **[ADR-0037](0037-a-backend-clears-a-floor-and-shaders-are-the-third-rung.md)** — the deferred web

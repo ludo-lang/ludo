@@ -1,5 +1,5 @@
-// Part of the engine, by --pre-js: fetches the game's files into the engine's file system
-// before main, so that the driver reads them there as it does from a disk. The package's
+// Part of the web runner, by --pre-js: fetches the game's files into its file system before
+// main, so that the driver reads them there as it does from a disk. The package's
 // layout is tools/package-web.py's.
 Module["preRun"] = [].concat(Module["preRun"] ?? [], () => {
   const fetched = async (url) => {
@@ -42,7 +42,7 @@ Module["preRun"] = [].concat(Module["preRun"] ?? [], () => {
     });
   };
   addRunDependency("game");
-  // abort is where every engine failure goes: the console, and Module.onAbort if the page
+  // abort is where every web runner failure goes: the console, and Module.onAbort if the page
   // has one.
   load().then(() => removeRunDependency("game"), (error) => abort(String(error)));
 });

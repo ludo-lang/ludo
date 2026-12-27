@@ -2,27 +2,6 @@
    after the frame that changed it. */
 #include "platform.h"
 
-#ifdef __EMSCRIPTEN__
-#include <emscripten.h>
-
-/* There a file is only in memory, and the browser says later, to web/files.js, whether it
-   kept it. False: nothing has failed. */
-EM_JS_DEPS(ludo_storage, "$stringToUTF8");
-// clang-format off
-EM_JS(bool, browser_failure, (char *why, size_t capacity), {
-    const failure = Module["storageFailure"];
-    if (failure) stringToUTF8(failure, why, capacity);
-    return !!failure;
-})
-// clang-format on
-#else
-static bool browser_failure(char *why, size_t capacity) {
-    (void)why;
-    (void)capacity;
-    return false;
-}
-#endif
-
 /* ch6 8.9: a write of this size must be accepted, and a larger one may not be. */
 enum { SLOT_LIMIT = 1024 * 1024 };
 
@@ -143,7 +122,7 @@ void ludo_storage_flush(ludo_platform *p) {
         }
     }
     char why[256];
-    if (p->storage_failure[0] == '\0' && browser_failure(why, sizeof why)) {
+    if (p->storage_failure[0] == '\0' && ludo_target_storage_failure(why, sizeof why)) {
         fail(p, LUDO_HANDLE_NONE, "cannot use", "the browser's storage", why);
     }
 }

@@ -17,7 +17,7 @@ status: accepted
 > layer needs now lives in `ludo-lang/ludo` per ADR-0046 §3, and `docs/project-structure.md`
 > records the collapse.
 
-> **Amended by [ADR-0069](0069-the-web-build-is-a-second-compiler-and-one-shared-engine.md):**
+> **Amended by [ADR-0069](0069-the-web-build-is-a-second-compiler-and-one-shared-web-runner.md):**
 > the web backend is no longer deferred: it is built, over SDL3. The web stays a shaping
 > constraint.
 

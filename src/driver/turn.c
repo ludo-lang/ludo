@@ -23,18 +23,34 @@ static uint64_t due(const pace *p, uint64_t turns) {
            turns % TURNS_PER_SECOND * NS_PER_SECOND / TURNS_PER_SECOND;
 }
 
+enum { STEP_NS = NS_PER_SECOND / TURNS_PER_SECOND };
+
 /* How much too early a call may be and still begin the turn: a quarter of a step. A
    60 Hz screen's jitter is less, and a 120 Hz screen's calls, half a step apart, land
    well to either side of it. */
-enum { EARLY_NS = NS_PER_SECOND / TURNS_PER_SECOND / 4 };
+enum { EARLY_NS = STEP_NS / 4 };
+
+/* What steady gives way each turn, so that it follows a screen slower than 60 Hz and
+   still forgets a late call: one is late by milliseconds, a 59.94 Hz step by 17 us. */
+enum { GIVE_NS = STEP_NS / 16 };
+
+static uint64_t steady_after(uint64_t steady, uint64_t now) {
+    const uint64_t next = steady + STEP_NS + GIVE_NS;
+    return next < now && now < next + STEP_NS ? next : now;
+}
 
 bool begin_turn(pace *p, uint64_t now) {
-    if (now + EARLY_NS < due(p, p->turns)) {
+    const uint64_t when = due(p, p->turns);
+    if (now + EARLY_NS + p->late < when) {
         return false;
     }
-    if (now >= due(p, p->turns + 1)) {
+    const uint64_t steady = steady_after(p->steady, now);
+    if (now + EARLY_NS < when) { /* the start was the late one, and this call is not */
         *p = (pace){.start = now};
+    } else if (now >= due(p, p->turns + 1)) {
+        *p = (pace){.start = now, .late = now - steady};
     }
+    p->steady = steady;
     p->turns++;
     return true;
 }
