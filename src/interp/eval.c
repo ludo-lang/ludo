@@ -1453,6 +1453,15 @@ static void stroke_rect(ludo_interp *in, ludo_target_id target, const ludo_value
     in->host->stroke_rect(in->host->context, target, &desc);
 }
 
+static void stroke_line(ludo_interp *in, ludo_target_id target, const ludo_value *fields) {
+    ludo_line_desc desc = {.point_a = host_vec2(&fields[LUDO_FIELD_POINT_A]),
+                           .point_b = host_vec2(&fields[LUDO_FIELD_POINT_B]),
+                           .thickness = host_float(fields, LUDO_FIELD_THICKNESS),
+                           .paint = host_paint(&fields[LUDO_FIELD_PAINT]),
+                           .blend = host_blend(fields)};
+    in->host->stroke_line(in->host->context, target, &desc);
+}
+
 static void fill_sprite(ludo_interp *in, ludo_target_id target, const ludo_value *fields) {
     ludo_sprite_desc desc = {
         .image = fields[LUDO_FIELD_IMAGE].as.handle,
@@ -1605,6 +1614,9 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
         return FLOW_NORMAL;
     case LUDO_FACADE_STROKE_RECT:
         stroke_rect(in, args[0].as.handle, args[1].items);
+        return FLOW_NORMAL;
+    case LUDO_FACADE_STROKE_LINE:
+        stroke_line(in, args[0].as.handle, args[1].items);
         return FLOW_NORMAL;
     case LUDO_FACADE_FILL_SPRITE:
         fill_sprite(in, args[0].as.handle, args[1].items);

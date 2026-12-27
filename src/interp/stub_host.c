@@ -107,7 +107,7 @@ const ludo_stub_answers *const ludo_stub_tables[LUDO_STUB_TABLE_COUNT] = {
 /* The entry points                                                        */
 /* ---------------------------------------------------------------------- */
 
-/* The five drawing calls, and the two writes that report nothing. A real host
+/* The six drawing calls, and the two writes that report nothing. A real host
    draws; this one has no window, and #134's coverage question is answered by
    #139's execution bits rather than by anything recorded here. */
 static void stub_fill_rect(void *context, ludo_target_id target, const ludo_rect_desc *desc) {
@@ -124,6 +124,12 @@ static void stub_fill_ellipse(void *context, ludo_target_id target, const ludo_e
 
 static void stub_stroke_rect(void *context, ludo_target_id target,
                              const ludo_rect_stroke_desc *desc) {
+    (void)context;
+    (void)target;
+    (void)desc;
+}
+
+static void stub_stroke_line(void *context, ludo_target_id target, const ludo_line_desc *desc) {
     (void)context;
     (void)target;
     (void)desc;
@@ -309,6 +315,7 @@ void ludo_stub_host(ludo_stub_state *state, ludo_host *host, const ludo_stub_ans
     host->fill_rect = stub_fill_rect;
     host->fill_ellipse = stub_fill_ellipse;
     host->stroke_rect = stub_stroke_rect;
+    host->stroke_line = stub_stroke_line;
     host->fill_text = stub_fill_text;
     host->fill_sprite = stub_fill_sprite;
     host->measure_text = stub_measure_text;
