@@ -709,6 +709,16 @@ Built by [#243](https://github.com/ludo-lang/ludo/issues/243), for `--compiled` 
   release.
 - **`driver/shown.c` makes the text** of the banner and the report. To have a last picture, the host
   draws each frame of such a run into a texture and copies it to the window (`keeps_picture`).
+- **An edited image shows in the next frame** ([#252](https://github.com/ludo-lang/ludo/issues/252),
+  ch5 §8.6), of another size too. `ludo_platform_reload_image` puts the new picture behind the handle
+  that the program has, so nothing is compiled or started again. A file that cannot be read, or has
+  gone, leaves the last good picture (ch5 §8.7): an error with the producer `run`, once for each
+  save, and the banner names the file until it can be read. While the window is paused the last
+  picture stays as it was drawn, and the new image is in the first frame after a fix or F5.
+- **An image that a save has just declared must be there**, or the save is refused and the old code
+  goes on. The file's arrival then brings that save in, or starts a program that could not start
+  without it. `driver/images.c` keeps every image that was asked for, open and watched, until the run
+  ends.
 - **On a terminal it says how long the last save took** to the screen; `run_reloaded` gives the same.
 - `test_reload` plays it over the made-up host and clock, and `tools/check-play.py` with a real file
   and window.

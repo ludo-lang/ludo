@@ -31,13 +31,21 @@ struct ludo_platform {
     int slots_opened;
     char printed[512];   /* each line and a space */
     ludo_rect_desc rect; /* the last one filled */
-    uint64_t asked;      /* a hash of every call the program made, and what was in it */
-    char overlay[2048];  /* the last frame's, a line each; empty for none */
+    char images[8][32];  /* what each one's file had when it was read; the first has the id 1 */
+    int image_count;
+    int images_read; /* also those that could not be */
+    char sprite[32]; /* the picture in the last one drawn */
+    ludo_vec2 sprite_position;
+    uint64_t asked;     /* a hash of every call the program made, and what was in it */
+    char overlay[2048]; /* the last frame's, a line each; empty for none */
 };
 
 extern ludo_platform host;
 
-/* Saves a source file as an editor does. Its time is the made-up clock's, which a file that
+/* An image file is good when it starts so. */
+#define PICTURE "PNG "
+
+/* Saves a file as an editor does. Its time is the made-up clock's, which a file that
    was never saved here does not have, and no two saves share one. */
 bool save_file(const char *path, const char *text);
 /* The same, as an editor that writes another file and moves it into place. */

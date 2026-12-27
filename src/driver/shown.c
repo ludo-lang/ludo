@@ -68,6 +68,12 @@ static const char *place_of(ludo_arena *arena, const ludo_session *session, cons
     return joined(arena, from_entry(entry, file->name), number);
 }
 
+static void add_lines(shown_text *to, const shown_text *from) {
+    for (size_t i = 0; i < from->count; i++) {
+        add(to, from->lines[i].text, from->lines[i].fit, from->lines[i].heading);
+    }
+}
+
 /* ---- A banner (#244) -------------------------------------------------------------------- */
 
 static void banner(shown_text *shown, const char *place, const char *message) {
@@ -86,6 +92,17 @@ void show_refusal(shown_text *shown, const ludo_session *session, const char *en
                   const ludo_diagnostic *why) {
     show_nothing(shown);
     banner(shown, place_of(&shown->arena, session, entry, why->primary), why->message);
+}
+
+void add_picture(shown_text *shown, const char *entry, const char *path, const char *problem) {
+    banner(shown, from_entry(entry, path),
+           joined(&shown->arena, "the last good picture stays: ", problem));
+}
+
+void show_banner(shown_text *shown, const shown_text *refusal, const shown_text *pictures) {
+    show_nothing(shown);
+    add_lines(shown, refusal);
+    add_lines(shown, pictures);
 }
 
 /* ---- The report of a fault (#250) --------------------------------------------------------- */
@@ -162,16 +179,23 @@ static void add_fault(shown_text *to, const ludo_session *session, const char *e
     add_calls(to, session, entry, fault);
 }
 
-void show_pause(shown_text *shown, const shown_text *refusal, const ludo_session *session,
-                const char *entry, const ludo_diagnostic *fault) {
+static void add_wrapped(shown_text *to, const shown_text *from) {
+    for (size_t i = 0; i < from->count; i++) {
+        add(to, from->lines[i].text, LUDO_OVERLAY_WRAP, from->lines[i].heading);
+    }
+}
+
+void show_pause(shown_text *shown, const shown_text *refusal, const shown_text *pictures,
+                const ludo_session *session, const char *entry, const ludo_diagnostic *fault) {
     show_nothing(shown);
     if (refusal->count == 0) {
         add(shown, "Paused: save a fix, or F5 to restart", LUDO_OVERLAY_WRAP, PLAIN);
     } else {
         add(shown, "Paused: the last save does not play", LUDO_OVERLAY_WRAP, PLAIN);
-        for (size_t i = 0; i < refusal->count; i++) {
-            add(shown, refusal->lines[i].text, LUDO_OVERLAY_WRAP, refusal->lines[i].heading);
-        }
+    }
+    add_wrapped(shown, refusal);
+    add_wrapped(shown, pictures);
+    if (refusal->count + pictures->count != 0) {
         add(shown, "", LUDO_OVERLAY_WRAP, PLAIN);
     }
     add_fault(shown, session, entry, fault);

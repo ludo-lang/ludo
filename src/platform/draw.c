@@ -413,6 +413,25 @@ static void whiten(SDL_Surface *rgba) {
 
 /* Takes an RGBA32 surface, which it changes. Both textures are made now: a
    program decides at a call which one it draws, and that is no time to upload. */
+static bool make_image(ludo_platform *p, SDL_Surface *rgba, platform_image *out) {
+    out->pixels = texture_of(p, rgba);
+    if (out->pixels == NULL) {
+        return false;
+    }
+    whiten(rgba);
+    out->silhouette = texture_of(p, rgba);
+    if (out->silhouette == NULL) {
+        SDL_DestroyTexture(out->pixels);
+        return false;
+    }
+    return true;
+}
+
+static void drop_image(platform_image *image) {
+    SDL_DestroyTexture(image->pixels);
+    SDL_DestroyTexture(image->silhouette);
+}
+
 static ludo_image_id add_image(ludo_platform *p, SDL_Surface *rgba) {
     platform_image *images =
         ludo_arena_grow(&p->arena, p->images, p->image_count, &p->image_capacity, sizeof *images);
@@ -421,28 +440,38 @@ static ludo_image_id add_image(ludo_platform *p, SDL_Surface *rgba) {
         return LUDO_HANDLE_NONE;
     }
     p->images = images;
-    platform_image image = {.pixels = texture_of(p, rgba)};
-    if (image.pixels == NULL) {
+    if (!make_image(p, rgba, &images[p->image_count])) {
         return LUDO_HANDLE_NONE;
     }
-    whiten(rgba);
-    image.silhouette = texture_of(p, rgba);
-    if (image.silhouette == NULL) {
-        SDL_DestroyTexture(image.pixels);
-        return LUDO_HANDLE_NONE;
-    }
-    images[p->image_count++] = image;
-    return (ludo_image_id)p->image_count;
+    return (ludo_image_id)++p->image_count;
 }
 
-ludo_image_id ludo_platform_load_image(ludo_platform *platform, const char *path) {
+/* The picture in a PNG file, or NULL. */
+static SDL_Surface *decode(const char *path) {
     SDL_Surface *decoded = SDL_LoadPNG(path);
     SDL_Surface *rgba =
         decoded != NULL ? SDL_ConvertSurface(decoded, SDL_PIXELFORMAT_RGBA32) : NULL;
+    SDL_DestroySurface(decoded);
+    return rgba;
+}
+
+ludo_image_id ludo_platform_load_image(ludo_platform *platform, const char *path) {
+    SDL_Surface *rgba = decode(path);
     ludo_image_id id = rgba != NULL ? add_image(platform, rgba) : LUDO_HANDLE_NONE;
     SDL_DestroySurface(rgba);
-    SDL_DestroySurface(decoded);
     return id;
+}
+
+bool ludo_platform_reload_image(ludo_platform *platform, ludo_image_id image, const char *path) {
+    platform_image made;
+    SDL_Surface *rgba = decode(path);
+    const bool read = rgba != NULL && make_image(platform, rgba, &made);
+    SDL_DestroySurface(rgba);
+    if (read) {
+        drop_image(&platform->images[image - 1]);
+        platform->images[image - 1] = made;
+    }
+    return read;
 }
 
 /* ch6 4.9.10: a checkerboard no artwork would be mistaken for. */
@@ -620,8 +649,7 @@ bool ludo_draw_open(ludo_platform *p) { return make_font(p) && make_debug_image(
 
 void ludo_draw_close(ludo_platform *p) {
     for (size_t i = 0; i < p->image_count; i++) {
-        SDL_DestroyTexture(p->images[i].pixels);
-        SDL_DestroyTexture(p->images[i].silhouette);
+        drop_image(&p->images[i]);
     }
     p->image_count = 0;
     drop(&p->raster);

@@ -93,6 +93,11 @@ void ludo_platform_wire(ludo_platform *platform, ludo_host *host, ludo_host_cons
    fault. */
 ludo_image_id ludo_platform_load_image(ludo_platform *platform, const char *path);
 
+/* Reads the file again into an image that was loaded, whose handle stays good: what is drawn from
+   the next call on is the new picture, of whatever size (ch5 8.6). False when it cannot be read;
+   the image is then as it was (ch5 8.7). */
+bool ludo_platform_reload_image(ludo_platform *platform, ludo_image_id image, const char *path);
+
 /* Resolves a storage slot by its declared name, once per process (ch6 8.12).
    LUDO_HANDLE_NONE only when there is no memory. */
 ludo_storage_id ludo_platform_open_slot(ludo_platform *platform, const char *name);

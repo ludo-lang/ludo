@@ -1215,6 +1215,353 @@ static void check_f5_is_the_programs_key_too(void) {
     LUDO_CHECK(finish(r) == 0);
 }
 
+/* ---- Images (#252, ch5 8.6, 8.7) ------------------------------------------------------------ */
+
+#define SPRITE(image)                                                                              \
+    "  screen!.fill_sprite({ image = " image ", position = $.vec2(x, 0.0), size = $.vec2(8.0, "    \
+    "8.0) })\n"
+#define MOVES "  x! += 1.0\n"
+#define ROCK_IMAGE "extern image rock = \"rock.png\"\npersist x: !f32 = 0.0\n"
+
+static bool draws(const char *picture) {
+    const bool is = strcmp(host.sprite, picture) == 0;
+    if (!is) {
+        (void)fprintf(stderr, "the sprite is %s, not %s\n", host.sprite, picture);
+    }
+    return is;
+}
+
+static void check_an_edited_image_shows(void) {
+    save("rock.png", PICTURE "grey");
+    save("main.ludo", ROCK_IMAGE FRAME(MOVES SPRITE("rock")));
+    runner *r = play(&compiled);
+    frames(r, NOTICED);
+    LUDO_CHECK(draws("grey") && host.images_read == 1);
+    listen();
+    save("rock.png", PICTURE "red");
+    frames(r, NOTICED);
+    LUDO_CHECK(heard() == 0 && draws("red") && host.overlay[0] == '\0');
+    /* The same program goes on: nothing was compiled, or started again. */
+    LUDO_CHECK(host.sprite_position.x == (float)(2 * NOTICED) && run_reloaded(r).count == 0);
+    LUDO_CHECK(host.images_read == 2 && host.image_count == 1);
+    LUDO_CHECK(replace_file(at("rock.png"), PICTURE "blue"));
+    frames(r, NOTICED);
+    LUDO_CHECK(draws("blue") && host.images_read == 3);
+    LUDO_CHECK(finish(r) == 0);
+}
+
+#define STAYS "the last good picture stays: made up"
+
+static void check_a_broken_image_keeps_the_last_good_one(void) {
+    save("rock.png", PICTURE "grey");
+    save("main.ludo", ROCK_IMAGE FRAME(MOVES SPRITE("rock")));
+    runner *r = play(&compiled);
+    frames(r, 1);
+    /* Broken, broken again, and gone: each is said once, over the picture until it is mended. */
+    for (int i = 0; i < 3; i++) {
+        listen();
+        if (i < 2) {
+            save("rock.png", "half");
+        } else {
+            LUDO_CHECK(remove_file(at("rock.png")));
+        }
+        frames(r, 2 * NOTICED);
+        LUDO_CHECK(heard() == 1 && strstr(told, "rock.png: made up") != NULL);
+        LUDO_CHECK(strstr(told, "\"producer\":\"run\"") != NULL && strstr(told, "warning") == NULL);
+        LUDO_CHECK(strstr(told, "\"entity\":\"rock\"") != NULL);
+        LUDO_CHECK(draws("grey") && banner_is("rock.png", STAYS));
+    }
+    LUDO_CHECK(host.sprite_position.x == (float)(1 + 6 * NOTICED));
+    listen();
+    save("rock.png", PICTURE "red");
+    frames(r, NOTICED);
+    LUDO_CHECK(heard() == 0 && draws("red") && host.overlay[0] == '\0');
+    LUDO_CHECK(finish(r) == 0);
+}
+
+/* The first look finds half a file, and that is not read. */
+static void check_an_image_that_takes_its_time(void) {
+    save("rock.png", PICTURE "grey");
+    save("main.ludo", ROCK_IMAGE FRAME(MOVES SPRITE("rock")));
+    runner *r = play(&compiled);
+    frames(r, 1);
+    listen();
+    for (int i = 0; i < 10; i++) {
+        save("rock.png", "half");
+        frames(r, 5); /* less than the time between two looks */
+    }
+    save("rock.png", PICTURE "red");
+    frames(r, NOTICED);
+    LUDO_CHECK(heard() == 0 && draws("red") && host.images_read == 2);
+    LUDO_CHECK(finish(r) == 0);
+}
+
+#define TWO_IMAGES "extern image ship = \"ship.png\"\n" ROCK_IMAGE
+
+/* An image that a save has just declared comes with it. One that is not there leaves the old code
+   playing, and once it is there the save plays, with nothing more to be done. */
+static void check_an_image_that_an_edit_declares(void) {
+    (void)remove_file(at("ship.png")); /* what an earlier run left */
+    save("rock.png", PICTURE "grey");
+    save("main.ludo", ROCK_IMAGE FRAME(MOVES SPRITE("rock")));
+    runner *r = play(&compiled);
+    frames(r, 1);
+    listen();
+    save("main.ludo", TWO_IMAGES FRAME(MOVES SPRITE("ship")));
+    frames(r, 2 * NOTICED);
+    LUDO_CHECK(heard() == 1 && strstr(told, "\"kind\":\"asset-resolution-failure\"") != NULL);
+    LUDO_CHECK(strncmp(host.overlay, "main.ludo:1\ncannot load ", 24) == 0);
+    LUDO_CHECK(strstr(host.overlay, "ship.png: made up\n") != NULL);
+    LUDO_CHECK(draws("grey") && host.sprite_position.x == (float)(1 + 2 * NOTICED));
+    /* There, but no picture: another save, so it is said again. */
+    listen();
+    save("ship.png", "half");
+    frames(r, NOTICED);
+    LUDO_CHECK(heard() == 1 && draws("grey") && run_reloaded(r).count == 0);
+    /* The old code's image can still be edited. */
+    listen();
+    save("rock.png", PICTURE "red");
+    frames(r, NOTICED);
+    LUDO_CHECK(heard() == 0 && draws("red") && host.overlay[0] != '\0');
+    const uint64_t saved = host.now;
+    save("ship.png", PICTURE "ship");
+    frames(r, NOTICED);
+    LUDO_CHECK(draws("ship") && host.overlay[0] == '\0' && run_reloaded(r).count == 1);
+    LUDO_CHECK(run_reloaded(r).save_to_screen < SECOND / 4 && host.now > saved);
+    LUDO_CHECK(host.sprite_position.x == (float)(1 + 5 * NOTICED));
+    /* The first one's handle is as it was, wherever it is declared now. */
+    save("main.ludo", TWO_IMAGES FRAME(MOVES SPRITE("rock")));
+    frames(r, NOTICED);
+    LUDO_CHECK(draws("red") && host.image_count == 2);
+    LUDO_CHECK(finish(r) == 0);
+}
+
+/* A save that no longer needs the image is not waited for: the image then changes nothing. */
+static void check_an_image_that_no_save_wants_any_more(void) {
+    (void)remove_file(at("ship.png"));
+    save("rock.png", PICTURE "grey");
+    save("main.ludo", ROCK_IMAGE FRAME(MOVES SPRITE("rock")));
+    runner *r = play(&compiled);
+    frames(r, 1);
+    listen();
+    save("main.ludo", TWO_IMAGES FRAME(MOVES SPRITE("ship")));
+    frames(r, NOTICED);
+    save("main.ludo", "frame(");
+    frames(r, NOTICED);
+    LUDO_CHECK(heard() >= 2);
+    listen();
+    save("ship.png", PICTURE "ship");
+    frames(r, NOTICED);
+    LUDO_CHECK(heard() == 0 && draws("grey") && run_reloaded(r).count == 0);
+    LUDO_CHECK(strncmp(host.overlay, "main.ludo:1\n", 12) == 0);
+    LUDO_CHECK(finish(r) == 0);
+}
+
+/* The source and its new image, saved in the same moment. */
+static void check_a_source_and_its_image_together(void) {
+    (void)remove_file(at("ship.png"));
+    save("rock.png", PICTURE "grey");
+    save("main.ludo", ROCK_IMAGE FRAME(MOVES SPRITE("rock")));
+    runner *r = play(&compiled);
+    frames(r, 1);
+    listen();
+    save("main.ludo", TWO_IMAGES FRAME(MOVES SPRITE("ship")));
+    save("rock.png", PICTURE "red");
+    save("ship.png", PICTURE "ship");
+    frames(r, NOTICED);
+    LUDO_CHECK(heard() == 0 && draws("ship") && run_reloaded(r).count == 1);
+    listen(); /* and a source that is still being written when the image it waited for is there */
+    save("main.ludo", "extern image boat = \"boat.png\"\n" ROCK_IMAGE FRAME(MOVES SPRITE("boat")));
+    (void)remove_file(at("boat.png"));
+    frames(r, NOTICED);
+    LUDO_CHECK(heard() == 1 && draws("ship"));
+    listen();
+    save("boat.png", PICTURE "boat");
+    for (int i = 0; i < 10; i++) {
+        save("main.ludo", "extern image boat = \"bo");
+        frames(r, 5);
+    }
+    save("main.ludo", "extern image boat = \"boat.png\"\n" ROCK_IMAGE FRAME(MOVES SPRITE("boat")));
+    frames(r, NOTICED);
+    LUDO_CHECK(heard() == 0 && draws("boat") && run_reloaded(r).count == 2);
+    LUDO_CHECK(finish(r) == 0);
+}
+
+/* The file goes, and then the source is saved: what is open stays open (ch5 8.7, 8.8), whether the
+   new code still draws it or not. Only an edit that declares it anew has to find it. */
+static void check_an_image_that_goes_missing(void) {
+    save("ship.png", PICTURE "ship");
+    save("rock.png", PICTURE "grey");
+    save("main.ludo", TWO_IMAGES FRAME(MOVES SPRITE("rock")));
+    runner *r = play(&compiled);
+    frames(r, 1);
+    listen();
+    LUDO_CHECK(remove_file(at("rock.png"))); /* both in one look */
+    save("main.ludo", TWO_IMAGES FRAME("  x! += 2.0\n" SPRITE("rock")));
+    frames(r, NOTICED);
+    LUDO_CHECK(heard() == 1 && strstr(told, "\"producer\":\"run\"") != NULL);
+    LUDO_CHECK(draws("grey") && banner_is("rock.png", STAYS));
+    LUDO_CHECK(run_reloaded(r).count == 1 && host.sprite_position.x > (float)(NOTICED + 10));
+    listen();
+    save("main.ludo", TWO_IMAGES FRAME("  x! = 7.0\n" SPRITE("rock"))); /* it is still gone */
+    frames(r, NOTICED);
+    LUDO_CHECK(heard() == 0 && draws("grey") && host.sprite_position.x == 7.0f);
+    LUDO_CHECK(banner_is("rock.png", STAYS) && run_reloaded(r).count == 2);
+    /* No longer declared: nothing to say of it, and nothing said when it is saved. */
+    listen();
+    save("main.ludo",
+         "extern image ship = \"ship.png\"\npersist x: !f32 = 0.0\n" FRAME(MOVES SPRITE("ship")));
+    frames(r, NOTICED);
+    LUDO_CHECK(draws("ship") && host.overlay[0] == '\0');
+    save("rock.png", "half");
+    frames(r, NOTICED);
+    LUDO_CHECK(heard() == 0 && host.overlay[0] == '\0');
+    /* Declared again, the old picture is no answer; and it comes as soon as the file does. */
+    listen();
+    save("main.ludo", TWO_IMAGES FRAME(MOVES SPRITE("rock")));
+    frames(r, NOTICED);
+    LUDO_CHECK(heard() == 1 && strstr(told, "asset-resolution-failure") != NULL && draws("ship"));
+    save("rock.png", PICTURE "red");
+    frames(r, NOTICED);
+    LUDO_CHECK(draws("red") && host.overlay[0] == '\0' && host.image_count == 2);
+    LUDO_CHECK(finish(r) == 0);
+}
+
+/* What was edited while no code declared it is not shown as it was. */
+static void check_an_image_edited_while_nothing_uses_it(void) {
+    save("ship.png", PICTURE "ship");
+    save("rock.png", PICTURE "grey");
+    save("main.ludo", TWO_IMAGES FRAME(MOVES SPRITE("ship")));
+    runner *r = play(&compiled);
+    frames(r, 1);
+    save("main.ludo", ROCK_IMAGE FRAME(MOVES SPRITE("rock")));
+    frames(r, NOTICED);
+    save("ship.png", PICTURE "boat");
+    frames(r, NOTICED);
+    save("main.ludo", TWO_IMAGES FRAME(MOVES SPRITE("ship")));
+    frames(r, NOTICED);
+    LUDO_CHECK(draws("boat") && host.image_count == 2);
+    LUDO_CHECK(finish(r) == 0);
+}
+
+/* A mistake in the source and a broken image, and each mended alone. */
+static void check_two_things_are_wrong(void) {
+    save("rock.png", PICTURE "grey");
+    save("main.ludo", ROCK_IMAGE FRAME(MOVES SPRITE("rock")));
+    runner *r = play(&compiled);
+    frames(r, 1);
+    listen();
+    save("main.ludo", ROCK_IMAGE FRAME("  y: i32 = 1.0\n"));
+    frames(r, NOTICED);
+    save("rock.png", "half");
+    frames(r, NOTICED);
+    LUDO_CHECK(heard() == 2 && draws("grey"));
+    LUDO_CHECK(banner_is("main.ludo:4",
+                         "a float literal where an integer is expected: `1.0`\nrock.png\n" STAYS));
+    save("main.ludo", ROCK_IMAGE FRAME(MOVES SPRITE("rock")));
+    frames(r, NOTICED);
+    LUDO_CHECK(banner_is("rock.png", STAYS));
+    save("rock.png", PICTURE "red");
+    frames(r, NOTICED);
+    LUDO_CHECK(draws("red") && host.overlay[0] == '\0');
+    LUDO_CHECK(finish(r) == 0);
+}
+
+/* The last picture stays as it was drawn. The new image is in the first frame after a fix, or after
+   F5, and one that is broken is told of under the pause, whose own text stays. */
+static void check_an_image_edited_while_paused(void) {
+#define FAULTS(by)                                                                                 \
+    ROCK_IMAGE "persist left: !i32 = 2\n" FRAME(                                                   \
+        MOVES SPRITE("rock") "  left! -= 1\n  _ = 12 / (" by ")\n")
+    save("rock.png", PICTURE "grey");
+    save("main.ludo", FAULTS("left"));
+    listen();
+    runner *r = play(&compiled);
+    turns(r, 5);
+    LUDO_CHECK(heard() == 1 && host.shown == 1 && run_status(r) == 1);
+    listen();
+    save("rock.png", PICTURE "red");
+    turns(r, NOTICED);
+    LUDO_CHECK(heard() == 0 && host.images_read == 2 && run_status(r) == 1);
+    LUDO_CHECK(host.shown == 1 && draws("grey")); /* no frame was run */
+    LUDO_CHECK(shows_text("Paused: save a fix, or F5 to restart\nmain.ludo:8\n"));
+    listen();
+    save("rock.png", "half");
+    turns(r, NOTICED);
+    LUDO_CHECK(heard() == 1 && strstr(told, "rock.png: made up") != NULL && run_status(r) == 1);
+    LUDO_CHECK(shows_text("Paused: save a fix, or F5 to restart\nrock.png\n" STAYS
+                          "\n\nmain.ludo:8\ninteger divide by zero"));
+    listen();
+    save("rock.png", PICTURE "blue");
+    turns(r, NOTICED);
+    LUDO_CHECK(heard() == 0 && host.shown == 1 && !strstr(host.overlay, "rock.png"));
+    save("main.ludo", FAULTS("left * 0 + 1"));
+    turns(r, NOTICED);
+    LUDO_CHECK(run_status(r) == 0 && draws("blue") && host.overlay[0] == '\0');
+    LUDO_CHECK(host.sprite_position.x == (float)(1 + host.shown)); /* from the fault's values */
+    host.flushed = 0;
+    LUDO_CHECK(finish(r) == 0);
+
+    save("main.ludo", FAULTS("left"));
+    listen();
+    r = play(&compiled);
+    turns(r, 5);
+    save("rock.png", "half");
+    turns(r, NOTICED);
+    press_f5(r); /* the image has gone, but it is open (ch5 8.8) */
+    host.f5 = false;
+    turns(r, 1);
+    LUDO_CHECK(heard() == 2 && run_status(r) == 0 && host.shown == 2 && draws("blue"));
+    LUDO_CHECK(banner_is("rock.png", STAYS));
+    host.flushed = 0;
+    LUDO_CHECK(finish(r) == 0);
+}
+
+/* ch5 8.4: no frame has run. The image's own save is the fix, also when the source was saved with
+   a mistake meanwhile. */
+static void check_an_image_missing_at_the_start(void) {
+    (void)remove_file(at("ship.png"));
+    save("rock.png", PICTURE "grey");
+    save("main.ludo", TWO_IMAGES FRAME(MOVES SPRITE("ship")));
+    listen();
+    runner *r = play(&compiled);
+    turns(r, NOTICED);
+    LUDO_CHECK(heard() == 1 && run_status(r) == 1 && host.shown == 0 && shows_text("ship.png"));
+    listen(); /* one that is no picture is the same fault again */
+    save("ship.png", "half");
+    turns(r, NOTICED);
+    LUDO_CHECK(heard() == 1 && strstr(told, "asset-resolution-failure") != NULL);
+    LUDO_CHECK(run_status(r) == 1 && host.shown == 0);
+    listen(); /* another image is no fix */
+    save("rock.png", PICTURE "red");
+    turns(r, NOTICED);
+    LUDO_CHECK(heard() == 0 && run_status(r) == 1 && host.shown == 0);
+    listen();
+    save("main.ludo", "frame(");
+    turns(r, NOTICED);
+    LUDO_CHECK(heard() >= 1 && run_status(r) == 1);
+    listen();
+    save("ship.png", PICTURE "ship");
+    turns(r, NOTICED);
+    LUDO_CHECK(heard() == 0 && run_status(r) == 0 && draws("ship"));
+    LUDO_CHECK(host.sprite_position.x == (float)host.shown);
+    LUDO_CHECK(strncmp(host.overlay, "main.ludo:1\n", 12) == 0); /* that save still does not play */
+    host.flushed = 0;
+    LUDO_CHECK(finish(r) == 0);
+}
+
+/* The interpreter does not look for saves, of images no more than of sources. */
+static void check_the_interpreter_reads_an_image_once(void) {
+    save("rock.png", PICTURE "grey");
+    save("main.ludo", ROCK_IMAGE FRAME(MOVES SPRITE("rock")));
+    runner *r = play(&interpreter);
+    frames(r, 1);
+    save("rock.png", PICTURE "red");
+    frames(r, NOTICED);
+    LUDO_CHECK(draws("grey") && host.images_read == 1);
+    LUDO_CHECK(finish(r) == 0);
+}
+
 /* ---- The structure of a type --------------------------------------------------------------- */
 
 /* The types that have no layout yet (#245), as two programs' checkers have them. */
@@ -1329,6 +1676,18 @@ int main(int argc, char **argv) {
     check_slots_are_opened_once();
     check_a_compiled_slot_after_a_reload();
     check_f5_is_the_programs_key_too();
+    check_an_edited_image_shows();
+    check_a_broken_image_keeps_the_last_good_one();
+    check_an_image_that_takes_its_time();
+    check_an_image_that_an_edit_declares();
+    check_an_image_that_no_save_wants_any_more();
+    check_a_source_and_its_image_together();
+    check_an_image_that_goes_missing();
+    check_an_image_edited_while_nothing_uses_it();
+    check_two_things_are_wrong();
+    check_an_image_edited_while_paused();
+    check_an_image_missing_at_the_start();
+    check_the_interpreter_reads_an_image_once();
     check_structures();
     if (ludo_test_failures != 0) {
         (void)fprintf(stderr, "%d check(s) failed\n", ludo_test_failures);
