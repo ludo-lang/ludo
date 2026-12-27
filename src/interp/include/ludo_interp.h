@@ -700,6 +700,18 @@ ludo_storage_id ludo_storage_of(const ludo_host_constants *constants,
    and it never changes (ch5 9.3.1, 9.4). */
 ludo_style ludo_program_style(const ludo_checked_program *program);
 
+/* Whether a run gets past its top level and into its frame, as far as this build goes:
+   false when it is sure to be UNCHECKED, for a font or a shader, or for something of top
+   level or the frame that a later band owns. A function of that kind stops a run only if
+   it is called, which nobody knows before. */
+bool ludo_program_can_start(const ludo_checked_program *program);
+
+/* The report of the fault that the program would stop with if this image, whose id is
+   LUDO_HANDLE_NONE, were bound (ch5 8.4), without running it. False when there is no
+   memory. What *out points at is the arena's, and image's. */
+bool ludo_missing_image_report(const ludo_checked_program *program, const ludo_image_binding *image,
+                               ludo_arena *arena, ludo_diagnostic *out);
+
 /* ch6 7.11: quantise to the nearest sixteenth in [0.25, 1.0] -- thirteen legal
    values -- and ch6 7.12: clamp out-of-range input silently, never fault.
    ch8 P15 fixes the vector: 1.0, 0.3, 0.25, 0.0, -1.0 and 4.0 return 1.0,

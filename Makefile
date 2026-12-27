@@ -69,7 +69,7 @@ FUZZ_INPUTS = $(wildcard $(FUZZ_CORPUS)/*) $(wildcard docs/spec/reference/*.ludo
               $(wildcard src/frontend/tests/reject/*.ludo) \
               $(wildcard src/frontend/tests/reject/*/*.ludo)
 
-.PHONY: all test check cross clean format format-check standard tokens tokens-check ast ast-check coverage error-table reject-corpus fuzz fuzz-lexer fuzz-parser
+.PHONY: all test run-tests check wasm-check cross clean format format-check standard tokens tokens-check ast ast-check coverage error-table reject-corpus package-check fuzz fuzz-lexer fuzz-parser
 
 all: $(BUILD)/ludo
 
@@ -94,18 +94,24 @@ $(BUILD)/test_interp: src/interp/tests/test_interp.c $(LIB_SRC) $(HEADERS) | $(B
 $(BUILD)/test_mixer: src/platform/tests/test_mixer.c $(MIXER_SRC) src/platform/mixer.h src/frontend/arena.c $(HEADERS) | $(BUILD)
 	$(CC) $(ALL_CFLAGS) -o $@ src/platform/tests/test_mixer.c $(MIXER_SRC) src/frontend/arena.c $(LDLIBS)
 
-$(BUILD)/test_turn: src/driver/tests/test_turn.c src/driver/turn.c src/driver/turn.h $(HEADERS) | $(BUILD)
-	$(CC) $(ALL_CFLAGS) -o $@ src/driver/tests/test_turn.c src/driver/turn.c $(LDLIBS)
+# The runner over a made-up host, so it needs platform/'s header and none of SDL's.
+TURN_SRC = $(RUNNER_SRC) src/driver/load.c src/driver/report.c
+$(BUILD)/test_turn: src/driver/tests/test_turn.c $(TURN_SRC) $(DRIVER_HEADERS) src/platform/include/ludo_platform.h $(LIB_SRC) $(HEADERS) | $(BUILD)
+	$(CC) $(ALL_CFLAGS) -Isrc/platform/include -o $@ src/driver/tests/test_turn.c $(TURN_SRC) $(LIB_SRC) $(LDLIBS)
 
 $(BUILD)/fuzz_replay: src/frontend/tests/fuzz_replay.c $(FUZZ_SRC) $(FRONTEND_SRC) $(FRONTEND_HEADERS) src/test.h src/test_program.h | $(BUILD)
 	$(CC) $(ALL_CFLAGS) -o $@ src/frontend/tests/fuzz_replay.c $(FUZZ_SRC) $(FRONTEND_SRC) $(LDLIBS)
 
 # One binary per library; the exit code is the verdict. The corpus replay and
 # the token dump ride along, so `make check` runs both under the sanitizers.
-test: $(TESTS) $(BUILD)/fuzz_replay $(BUILD)/fuzz_parser_replay tokens-check ast-check error-table reject-corpus
-	@for t in $(TESTS); do echo "run $$t"; $$t || exit 1; done
+test: run-tests $(BUILD)/fuzz_replay $(BUILD)/fuzz_parser_replay tokens-check ast-check error-table reject-corpus package-check
 	@echo "run $(BUILD)/fuzz_replay"; $(BUILD)/fuzz_replay $(FUZZ_INPUTS)
 	@echo "run $(BUILD)/fuzz_parser_replay"; $(BUILD)/fuzz_parser_replay $(PARSER_INPUTS)
+
+# What starts a test binary the host cannot start itself; `wasm-check` sets it.
+TEST_RUNNER =
+run-tests: $(TESTS)
+	@for t in $(TESTS); do echo "run $$t"; $(TEST_RUNNER) $$t || { echo "FAILED $$t" >&2; exit 1; }; done
 
 ast: $(BUILD)/ludo
 	$(BUILD)/ludo ast $(TOKEN_SRC) > $(AST_DUMP)
@@ -136,6 +142,11 @@ error-table: $(BUILD)/ludo
 # a case is at the top of src/frontend/tests/reject/INDEX.
 reject-corpus: $(BUILD)/ludo
 	@python3 tools/check-reject-corpus.py $(BUILD)/ludo
+
+# What `make play-web` writes and refuses (#228), over a made-up web runner: the packaging is
+# this CLI and Python, so it needs neither Emscripten nor a browser.
+package-check: $(BUILD)/ludo
+	@python3 tools/check-package.py $(BUILD)/ludo
 
 tokens: $(BUILD)/ludo
 	$(BUILD)/ludo tokens $(TOKEN_SRC) > $(TOKEN_DUMP)
@@ -190,15 +201,30 @@ asan:
 	tools/check-asan.sh $(ASAN_CC)
 	$(MAKE) CC="$(ASAN_CC)" BUILD="$(BUILD)/asan" CFLAGS="$(CFLAGS) -w" check
 
+# The same test binaries, from the same list, as 32-bit WebAssembly under Node
+# (#225): the web build is this code. zig cc only, as `cross` is, for its WASI C
+# library. The checker and the evaluator recurse, so the stack is set here, to the
+# 8 MiB a Linux program gets, and not left to the linker.
+WASM_STACK = 8388608
+NODE ?= node
+wasm-check:
+	$(MAKE) CC="$(CC) --target=wasm32-wasi" BUILD="$(BUILD)/wasm" \
+	  EXTRA="-Wl,-z,stack-size=$(WASM_STACK) $(EXTRA)" \
+	  TEST_RUNNER="$(NODE) --no-warnings tools/run-wasm.mjs" run-tests
+
 # The SDL3 host (#150), apart from everything above so that `make check` needs
 # neither SDL3, cmake nor a network. tools/build-sdl3.sh is the pin; the first
 # `make sdl3` downloads and builds it, and later ones do nothing. The prefix is
 # outside $(BUILD) so that `make clean` does not cost an SDL build.
 SDL3_PREFIX ?= .deps/sdl3
 SDL3_STAMP = $(SDL3_PREFIX)/ludo-sdl3.stamp
-PLATFORM_SRC = src/platform/platform.c src/platform/draw.c src/platform/input.c \
-               src/platform/storage.c src/platform/font.c src/platform/audio.c src/platform/window.c \
-               $(MIXER_SRC)
+HOST_SRC = src/platform/platform.c src/platform/draw.c src/platform/input.c \
+           src/platform/storage.c src/platform/font.c src/platform/audio.c src/platform/window.c \
+           $(MIXER_SRC)
+# What differs between a desktop and a browser is a file for each, and not a conditional
+# (ADR-0006 R3).
+PLATFORM_SRC = $(HOST_SRC) src/platform/native.c
+WEB_PLATFORM_SRC = $(HOST_SRC) src/platform/web.c
 PLATFORM_HEADERS = $(wildcard src/platform/include/*.h) src/platform/platform.h src/platform/mixer.h
 # -isystem: our warning set is not SDL's. The libraries are what a static SDL
 # itself needs; X11 and the audio servers are loaded at run time.
@@ -238,6 +264,55 @@ $(WINDOWS_SDL3_STAMP): tools/build-sdl3.sh
 $(BUILD)/windows/ludo.exe: $(DRIVER_SRC) $(RUNNER_SRC) $(DRIVER_HEADERS) $(PLATFORM_SRC) $(PLATFORM_HEADERS) $(LIB_SRC) $(HEADERS) src/driver/ludo.rc src/driver/ludo.manifest $(WINDOWS_SDL3_STAMP) | $(BUILD)
 	mkdir -p $(BUILD)/windows
 	$(WINDOWS_CC) -o $@ $(DRIVER_SRC) $(RUNNER_SRC) $(PLATFORM_SRC) $(LIB_SRC) src/driver/ludo.rc $(WINDOWS_LDLIBS)
+
+# The web build (#227, ADR-0069): the same host and runner, compiled by Emscripten, which
+# only these targets need. One web runner serves every game, and a game's folder is
+# that, the page and the game's own files.
+#
+#   make play-web GAME=examples/invaders/invaders.ludo    writes build/web/invaders/
+#   make play-web GAME=main.ludo WEB_OUT=site/mine        writes site/mine/
+WEB_SDL3_PREFIX ?= .deps/sdl3-web
+WEB_SDL3_STAMP = $(WEB_SDL3_PREFIX)/ludo-sdl3.stamp
+WEB_OPT = -O2
+WEB_SRC = src/driver/web.c src/driver/load.c src/driver/report.c $(RUNNER_SRC)
+WEB_CFLAGS = $(STD) $(WARNINGS) $(WEB_OPT) $(INCLUDES) -Isrc/platform/include -isystem $(WEB_SDL3_PREFIX)/include
+# The stack is the 8 MiB of `wasm-check`, for the same reason.
+WEB_LDFLAGS = -sENVIRONMENT=web -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=$(WASM_STACK) -lidbfs.js --pre-js src/web/files.js
+# The page calls main, on the player's click, and reads the source that a fault is in.
+WEB_LDFLAGS += -sINVOKE_RUN=0 -sEXPORTED_RUNTIME_METHODS=callMain,FS
+WEB_RUNNER = $(BUILD)/web-runner
+
+.PHONY: play-web web-check
+$(WEB_SDL3_STAMP): tools/build-sdl3.sh tools/emscripten.sh
+	tools/build-sdl3.sh $(WEB_SDL3_PREFIX) web
+
+# ludo.wasm is written beside it.
+$(WEB_RUNNER)/ludo.js: $(WEB_SRC) $(DRIVER_HEADERS) $(WEB_PLATFORM_SRC) $(PLATFORM_HEADERS) $(LIB_SRC) $(HEADERS) src/web/files.js $(WEB_SDL3_STAMP) | $(BUILD)
+	tools/emscripten.sh check
+	mkdir -p $(WEB_RUNNER)
+	emcc $(WEB_CFLAGS) $(WEB_LDFLAGS) -o $@ $(WEB_SRC) $(WEB_PLATFORM_SRC) $(LIB_SRC) $(WEB_SDL3_PREFIX)/lib/libSDL3.a $(LDLIBS)
+
+# The CLI chooses the files, and refuses a program that would not play. WEB_OUT is the
+# folder to write, for a second game whose entry file has the same name. The two are read
+# from the environment, because a path may hold what a shell or make would act on.
+WEB_OUT ?=
+play-web: export LUDO_GAME = $(value GAME)
+play-web: export LUDO_WEB_OUT = $(value WEB_OUT)
+play-web: $(WEB_RUNNER)/ludo.js $(BUILD)/ludo
+	@test -f "$$LUDO_GAME" || { echo "usage: make play-web GAME=path/to/game.ludo [WEB_OUT=folder]" >&2; exit 2; }
+	@python3 tools/package-web.py $(BUILD)/ludo $(WEB_RUNNER) "$$LUDO_GAME" \
+	  "$${LUDO_WEB_OUT:-$(BUILD)/web/$$(basename -- "$$LUDO_GAME" .ludo)}"
+
+# What pages.yml publishes at https://ludo-lang.github.io/ludo/ (#231): the folder play-web
+# writes, and a root page that links to it.
+.PHONY: site
+site:
+	$(MAKE) play-web GAME=examples/invaders/invaders.ludo WEB_OUT=$(BUILD)/site/invaders
+	cp src/web/site.html $(BUILD)/site/index.html
+
+# Builds the games it plays with play-web, so $(MAKE) and its variables go along.
+web-check: $(WEB_RUNNER)/ludo.js $(BUILD)/ludo
+	MAKE='$(MAKE)' $(NODE) tools/check-web.mjs $(BUILD)/web
 
 # The host by itself, and then the CLI over it, as a player would start it.
 platform-test: $(BUILD)/test_platform $(BUILD)/play/ludo

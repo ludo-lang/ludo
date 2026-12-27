@@ -121,6 +121,10 @@ void ludo_storage_flush(ludo_platform *p) {
             fail(p, (ludo_storage_id)(i + 1), "cannot write", it->path, SDL_GetError());
         }
     }
+    char why[256];
+    if (p->storage_failure[0] == '\0' && ludo_target_storage_failure(why, sizeof why)) {
+        fail(p, LUDO_HANDLE_NONE, "cannot use", "the browser's storage", why);
+    }
 }
 
 void ludo_storage_wire(ludo_host *host) {

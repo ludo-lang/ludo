@@ -8,6 +8,9 @@ status: accepted
 > supplies, and two ABIs is the `#if` R3 forbids). §4's list of what survives the ADR-0001
 > reversal is unchanged.
 
+> **Amended by [ADR-0069](0069-the-web-build-is-a-second-compiler-and-one-shared-web-runner.md):**
+> §4's web backend is no longer deferred: it is built, over SDL3.
+
 # The platform layer is delegated to a third-party library, reversing ADR-0001
 
 [ADR-0001](0001-own-the-platform-layer.md) decided that we bind the OS and GPU

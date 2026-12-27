@@ -1,0 +1,26 @@
+name: web tools
+description: What a job needs to run `make play-web` (#227), for build.yml's web job and pages.yml.
+
+runs:
+  using: composite
+  steps:
+    # For the CLI that says which files a game needs (#228). The version is build.yml's
+    # ZIG_VERSION: change both together.
+    - uses: mlugg/setup-zig@v2
+      with:
+        version: "0.15.1"
+    # Emscripten and SDL3 are cached as platform's SDL3 is: the scripts that pin them are the
+    # keys.
+    - uses: actions/cache@v4
+      with:
+        path: .deps/emsdk
+        key: emsdk-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/emscripten.sh') }}
+    - uses: actions/cache@v4
+      with:
+        path: .deps/sdl3-web
+        key: sdl3-web-${{ hashFiles('tools/build-sdl3.sh', 'tools/emscripten.sh') }}
+    - name: Install the pinned Emscripten, or accept the cached one
+      shell: bash
+      run: |
+        tools/emscripten.sh install .deps/emsdk
+        echo "$PWD/.deps/emsdk/upstream/emscripten" >> "$GITHUB_PATH"

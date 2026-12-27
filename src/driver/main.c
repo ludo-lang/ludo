@@ -172,6 +172,73 @@ static int check(const char *path) {
     return status;
 }
 
+/* The files a program is made of, for whoever copies it (#228): every module its `use` lines
+   reach and every image one of those declares, each path ended by a NUL. A file the loader
+   only looked in for a `library` line is not one: without it, what is listed still means the
+   same. Nothing is listed unless the program can start. Exits as `check` does. */
+static int list_files(const char *path) {
+    loaded_program program;
+    const ludo_checked_program *checked = NULL;
+    ludo_arena images = {0}; /* their bytes, read to see that they can be */
+    int status = load_and_check(path, &program, &checked);
+    if (status == 0 && checked->diagnostic_count != 0) {
+        status = print_diagnostics(program.session, checked->diagnostics, checked->diagnostic_count)
+                     ? 1
+                     : 2;
+    } else if (status == 0 && !ludo_program_can_start(checked)) {
+        (void)fprintf(stderr,
+                      "ludo: this build cannot run all of %s yet: `ludo check` lists the "
+                      "declarations it leaves out, and it loads no font or shader\n",
+                      path);
+        status = 2;
+    }
+    if (status != 0) {
+        goto done;
+    }
+    const char **assets = ludo_arena_alloc(&program.arena, checked->ast.count * sizeof *assets);
+    bool out_of_memory = assets == NULL;
+    size_t count = 0;
+    for (ludo_node_id it = 1; !out_of_memory && it < checked->ast.count; it++) {
+        if (checked->ast.nodes[it].kind != LUDO_AST_EXTERN_ITEM ||
+            checked->types[checked->facts[it].type].extern_class != LUDO_EXTERN_IMAGE) {
+            continue;
+        }
+        size_t length = 0;
+        const char *asset = asset_path(&program.arena, checked, it);
+        if (asset != NULL && read_file(&images, asset, &length) != NULL) {
+            assets[count++] = asset;
+            continue;
+        }
+        const ludo_image_binding missing = {
+            .decl = it, .path = asset, .problem = "it is not there, or cannot be read"};
+        ludo_diagnostic fault;
+        out_of_memory = asset == NULL ||
+                        !ludo_missing_image_report(checked, &missing, &program.arena, &fault) ||
+                        !print_diagnostics(program.session, &fault, 1);
+        status = 1;
+    }
+    if (out_of_memory) {
+        (void)fputs("ludo: out of memory\n", stderr);
+        status = 2;
+    }
+    if (status != 0) {
+        goto done;
+    }
+    for (size_t m = checked->module_count; m-- != 0;) { /* the entry file first */
+        (void)fputs(checked->modules[m].file->name, stdout);
+        (void)putchar('\0');
+    }
+    for (size_t i = 0; i < count; i++) {
+        (void)fputs(assets[i], stdout);
+        (void)putchar('\0');
+    }
+    status = fflush(stdout) == 0 && !ferror(stdout) ? 0 : 2;
+done:
+    ludo_arena_destroy(&images);
+    unload_program(&program);
+    return status;
+}
+
 static const char *interp_status_name(ludo_interp_status status) {
     switch (status) {
     case LUDO_INTERP_OK:
@@ -432,6 +499,9 @@ int main(int argc, char **argv) {
     if (argc == 3 && strcmp(argv[1], "check") == 0) {
         return check(argv[2]);
     }
+    if (argc == 3 && strcmp(argv[1], "files") == 0) {
+        return list_files(argv[2]);
+    }
     if (argc == 4 && strcmp(argv[1], "coverage") == 0) {
         return coverage(argv[2], argv[3]);
     }
@@ -441,7 +511,8 @@ int main(int argc, char **argv) {
     }
     if (argc != 1) {
         (void)fputs("usage: ludo [--frames N] FILE.ludo\n"
-                    "       ludo tokens FILE | ast FILE | check FILE | coverage FILE EXEMPT\n",
+                    "       ludo tokens FILE | ast FILE | check FILE | files FILE\n"
+                    "       ludo coverage FILE EXEMPT\n",
                     stderr);
         return 2;
     }

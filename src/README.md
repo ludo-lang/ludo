@@ -47,8 +47,9 @@ second consumer appears.
 |---|---|
 | `frontend/` | Lexer, parser, typechecker, diagnostics. A library. **No ambient I/O** — no reading files, no writing to stdout, no assumed threads. Sources arrive as buffers the caller owns; diagnostics leave as values the caller renders. Parsing is error-tolerant and spans stay stable. |
 | `interp/` | The tree-walking interpreter. A library, on the **same no-ambient-I/O rule** as `frontend/`; it never links SDL3. It reaches the five facades through a **host interface the caller injects**, and it declares that interface itself. |
-| `platform/` | The SDL3 host — the platform layer ([ADR-0057](../docs/adr/0057-the-delegated-platform-layer-is-sdl3.md)). Implements `interp/`'s header; nothing depends on it but the wiring. |
-| `driver/` | The CLI. Owns the filesystem, the terminal and the process; one consumer of `frontend/` among several, and the thing that wires the three together. |
+| `platform/` | The SDL3 host — the platform layer ([ADR-0057](../docs/adr/0057-the-delegated-platform-layer-is-sdl3.md)). Implements `interp/`'s header; nothing depends on it but the wiring. `native.c` or `web.c` is what differs by target, and the build takes one of them. |
+| `driver/` | The CLI. Owns the filesystem, the terminal and the process; one consumer of `frontend/` among several, and the thing that wires the three together. `main.c` is its entry, and `web.c` is the entry of the web build. |
+| `web/` | The page a web game plays in, and the JavaScript that is linked into the web runner ([ADR-0069](../docs/adr/0069-the-web-build-is-a-second-compiler-and-one-shared-web-runner.md)). No C. |
 
 ADR-0020 gives the no-ambient-I/O rule two independent reasons, and neither is
 the other. The library shape is what makes the playground, an LSP and a
@@ -57,8 +58,9 @@ whatever happens to the browser. Separately, *"the browser is a shaping
 constraint on the toolchain, exactly as
 [ADR-0001](../docs/adr/0001-own-the-platform-layer.md) makes it one on the
 platform-layer API: no ambient I/O and no assumed threads in the compiler, with
-the `wasm32` target itself deferred."* Deferring the target does not defer the
-shape it requires.
+the `wasm32` target itself deferred."* That target is no longer deferred
+([ADR-0069](../docs/adr/0069-the-web-build-is-a-second-compiler-and-one-shared-web-runner.md)), and
+the shape is what let it be built without a change to either library.
 
 One reading is authored here rather than quoted: ADR-0020's *"one consumer among
 several"* is what forbids a privileged path from `driver/` into `frontend/`, on
@@ -200,7 +202,7 @@ is not designed, because no second consumer exists yet to shape it.
 
 **No globals, no thread-local state, no internal synchronization, and two sessions on
 two threads never interact** — ADR-0020's *no assumed threads* made checkable, and the
-`wasm32` shape it keeps while deferring the target. The public surface is one umbrella
+shape the web build needs. The public surface is one umbrella
 header per library, beside `ludo_arena.h`, which the frontend, the interpreter and the
 driver all allocate from, a `ludo_` prefix on everything exported, no varargs and no `errno`.
 The C11 subset, the coding standard and the sanitizer CI are
@@ -597,14 +599,19 @@ the declared images and slots, and turn the loop.
 ## `ludo FILE.ludo` plays the program
 
 Settled by [#175](https://github.com/ludo-lang/ludo/issues/175), in `driver/run.c`. One turn is
-latch, `ludo_interp_frame`, present, wait.
+latch, `ludo_interp_frame`, present.
 
+- **The turn is a function** (`run_turn`, [#226](https://github.com/ludo-lang/ludo/issues/226)).
+  The CLI calls it and waits until the next is due. A host that is called at its screen's rate,
+  as a browser is, calls it every time, and a call that comes too early does nothing.
 - **Two CLIs from one source.** `make play` builds `build/play/ludo`, with the SDL3 host.
   `build/ludo` is the one every headless target uses, and links `run_headless.c` in the
   runner's place, which only says that it cannot play.
 - **60 Hz is counted from a start** (`driver/turn.c`), so rounding never adds up. A turn that
   ends late by less than a step shortens the next wait. One that is later than that loses the
   time, because ch5 §10.4 has the simulation slow down and never run twice.
+  A call may begin its turn up to a quarter of a step early, so the jitter of a 60 Hz screen
+  costs no turns.
 - **A program with no `frame` opens no window** and needs no display (ch5 §2.5).
 - **A program's files are in the user's data directory**, on Linux
   `~/.local/share/ludo/<stem>-<hash>/`. The hash is of the entry file's absolute path, because
@@ -639,6 +646,73 @@ source. It is one file: SDL3 is linked in, and the rest is Windows' own. CI buil
 
 `src/platform/tests/` runs on Linux only, so on Windows the host is tested through the CLI.
 
+## A game in a browser tab
+
+`make play-web GAME=examples/invaders/invaders.ludo` writes `build/web/invaders/`, a folder of static
+files. Any plain static server plays it, such as `python3 -m http.server -d build/web/invaders`.
+Opening `index.html` as a file does not work, because a browser lets no page fetch files from disk.
+[ADR-0069](../docs/adr/0069-the-web-build-is-a-second-compiler-and-one-shared-web-runner.md) has the
+reasons and the costs.
+
+- **Emscripten compiles it**, and only this target needs it. `tools/emscripten.sh` is the pin:
+
+  ```sh
+  tools/emscripten.sh install .deps/emsdk   # once
+  . .deps/emsdk/emsdk_env.sh                # in each shell
+  ```
+
+- **The web runner is built once**, into `build/web-runner/`: this runner over the same pinned SDL3.
+  `driver/web.c` is `main.c`'s place in it, and calls `run_turn` each time the screen is drawn.
+- **`web/index.html` is the page**, the same for every game. `web/files.js` is linked into the web
+  runner and fetches the game's files before the program starts.
+- **A second game compiles nothing**, and needs no Emscripten: `tools/package-web.py` copies. It asks
+  `build/ludo` for the files, so the first build also makes that, with `CC`.
+
+What is in the folder, and what is refused:
+
+- **Players can read your game's source.** The folder holds it as you wrote it, comments included,
+  with your images. Publish a game only if that is all right with you.
+- **The folder holds only what the program uses**: each module its `use` lines reach, libraries
+  included, and each image one of those declares. Notes and drafts beside them stay with you.
+  `ludo files FILE` lists what is copied, each path ended by a NUL.
+- **Folder names can show.** Files keep their places relative to each other, so a game that reaches
+  outside its own folder shows the names of the folders in between. A path that leaves a folder and
+  comes back by its name, as `../mygame/rock.png` does, shows that name too. No other folder shows.
+- **A program that would not play is refused**, with the messages `ludo` gives: one with
+  diagnostics, one whose image is missing, one that names a file from the disk's root,
+  which a browser does not have, and one this build cannot run yet. No folder is left,
+  not even an older one of the same game. That an image is a sound PNG is not checked.
+- **The folder is named after the entry file.** `WEB_OUT=site/mine` writes another one, which two
+  games called `main.ludo` need. A folder that is not a packaged game is never replaced.
+
+How it plays in the browser:
+
+- **The program starts on the player's click**, once everything is loaded. The browser then lets it
+  play sound, and it has the keyboard, also in a frame of another page.
+- **What stops a program is shown over the last picture**, with its file, line and column, and thrown
+  as an exception. The console also has the ch7 message, and `$.print`. A game that does not load
+  says so too.
+- **A hidden tab stops the game**, because the browser draws no frame of it. The sound runs out into
+  silence, and the game goes on from there when the player returns.
+- **The browser keeps F1 to F12 and every key held with Ctrl, Alt or Cmd.** The program sees them
+  too. All other keys are the game's, so the arrows and space do not scroll.
+- **Saves are in the player's browser**, and are there before the program starts. They belong to the
+  page's address and the entry file's name: **a game moved to a new address, or with its entry file
+  renamed, starts its saves over**. An update at the same address keeps them.
+- **A save made just before the tab closes may be lost**, because the browser stores it a moment
+  after the turn it was made in. If a game is open in two tabs, the last one to save wins.
+- **Where the browser refuses storage, the game plays without saves**, and the console has the usual
+  warning.
+
+**`pages.yml` publishes Invaders** at <https://ludo-lang.github.io/ludo/invaders/> after each push to
+`main` that changes the web runner or the game. `make site` writes what it publishes, `build/site/`:
+the folder `make play-web` makes, and `web/site.html`, a root page with only a link to it.
+
+`make web-check` plays games in headless Chromium, with `tools/check-web.mjs`. It needs Node 22 and
+Playwright, found through `NODE_PATH` if it is not in a `node_modules` above the repository:
+`npm install --prefix .deps/playwright playwright`, then
+`.deps/playwright/node_modules/.bin/playwright install chromium`.
+
 ## Building it
 
 ```sh
@@ -647,6 +721,7 @@ make test       # one binary per library; the exit code is the verdict
 make check      # the same suite under UBSan -- the everyday signal
 make asan       # and under ASan + UBSan, with ASAN_CC (default cc): zig cc has no ASan
 make cross      # compile-only macOS and Windows checks (zig cc only)
+make wasm-check # the C test programs as 32-bit WebAssembly (zig cc, and Node 22)
 make format     # apply .clang-format
 make standard   # the ban list a grep can see
 make tokens     # regenerate the committed token dump after editing reference.ludo
@@ -656,13 +731,18 @@ make fuzz       # libFuzzer over the lexer (FUZZ_CC=clang, FUZZ_TIME=60)
 make sdl3       # download, verify and build the pinned SDL3 (Linux; once)
 make play       # build/play/ludo, the CLI that runs a program in a window; builds SDL3 if needed
 make play-windows     # build/windows/ludo.exe, the same for x86-64 Windows (zig cc only)
+make play-web GAME=F.ludo   # build/web/F/, a folder that plays the game in a browser (Emscripten)
+make site             # build/site/, what is published on GitHub Pages: Invaders and a link to it
+make web-check        # build games that way and play them in headless Chromium
+make package-check    # what play-web copies and refuses; `make check` runs it too
 make platform-check   # test the SDL3 host and that CLI in a window, under UBSan
 ```
 
 **`zig` 0.15.1 or newer** on a development host, and CI pins that exact version — `zig cc` is
 clang, and `-Werror` on a drifting warning set stops CI on code nobody touched. `CC` is
 overridable (`make CC=clang check`), which is what keeps `zig cc` the swappable build-time
-dependency ADR-0020 calls it; `make cross` is the one target that needs `zig` specifically.
+dependency ADR-0020 calls it; `make cross`, `make wasm-check` and `make play-windows`
+are the targets that need `zig` specifically.
 **`clang-format` is pinned separately** — `zig` exposes `zig cc` and `zig ar`, not
 `clang-format` — so the `Makefile` fetches the pinned release through `uvx`, which a host
 needs on its path. `make CLANG_FORMAT=clang-format format` uses a local one instead, at the

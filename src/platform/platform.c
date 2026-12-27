@@ -7,28 +7,12 @@ void ludo_platform_log(ludo_platform *p, const char *what, const char *why) {
     }
 }
 
-/* SDL's 2D API on SDL_GPU, by name: left to choose, SDL takes its older vulkan
-   driver first (ADR-0061). */
 static bool open_renderer(ludo_platform *p) {
-    if (!p->config.windowed) {
-        p->renderer = SDL_CreateRenderer(p->window, SDL_SOFTWARE_RENDERER);
-        return p->renderer != NULL;
+    if (p->config.windowed) {
+        return ludo_target_open_renderer(p);
     }
-    p->renderer = SDL_CreateRenderer(p->window, "gpu");
-    if (p->renderer != NULL) {
-        return true;
-    }
-    char reason[256];
-    (void)SDL_strlcpy(reason, SDL_GetError(), sizeof reason);
-    p->renderer = SDL_CreateRenderer(p->window, NULL);
-    if (p->renderer == NULL) {
-        return false;
-    }
-    char what[96];
-    (void)SDL_snprintf(what, sizeof what, "the gpu renderer did not start, using %s",
-                       SDL_GetRendererName(p->renderer));
-    ludo_platform_log(p, what, reason);
-    return true;
+    p->renderer = SDL_CreateRenderer(p->window, SDL_SOFTWARE_RENDERER);
+    return p->renderer != NULL;
 }
 
 /* Without a window, everything behind the vtable is still there, on SDL's own video
@@ -169,13 +153,17 @@ void ludo_platform_wire(ludo_platform *platform, ludo_host *host, ludo_host_cons
 
 /* ---- One turn of the loop -------------------------------------------------------- */
 
+void ludo_platform_event(ludo_platform *platform, const SDL_Event *event) {
+    if (event->type == SDL_EVENT_QUIT) {
+        platform->close_requested = true;
+    }
+    ludo_input_event(platform, event);
+}
+
 bool ludo_platform_begin_frame(ludo_platform *platform, ludo_frame_input *input) {
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
-        if (event.type == SDL_EVENT_QUIT) {
-            platform->close_requested = true;
-        }
-        ludo_input_event(platform, &event);
+        ludo_platform_event(platform, &event);
     }
     *input = (ludo_frame_input){0};
     ludo_input_latch(platform, input);

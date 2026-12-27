@@ -34,6 +34,10 @@ const char *join_path(ludo_arena *arena, const char *base, const char *rest, siz
 const char *parent_of(ludo_arena *arena, const char *path);
 const char *stem_of(ludo_arena *arena, const char *path);
 
+/* The file an asset's declaration names, from the directory of the file that has the
+   declaration (ch5 8.2). NULL when there is no memory. */
+const char *asset_path(ludo_arena *arena, const ludo_checked_program *checked, ludo_node_id item);
+
 /* The whole file in one buffer of the arena; NULL if it cannot be read. */
 char *read_file(ludo_arena *arena, const char *path, size_t *length);
 

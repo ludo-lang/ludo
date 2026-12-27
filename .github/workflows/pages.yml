@@ -1,0 +1,54 @@
+name: pages
+
+# Publishes Invaders at https://ludo-lang.github.io/ludo/invaders/ (#231). Only a push to
+# main triggers it, so a pull request and the merge queue never do; build.yml has already
+# played the game in a browser by then. The filter is on the trigger, unlike build.yml's,
+# because nothing here is a required check.
+on:
+  push:
+    branches: [main]
+    # What the site is made of. The game has its own copies of its libraries.
+    paths:
+      - "src/**"
+      - "!src/**/tests/**"
+      - "!src/**/*.md"
+      - "examples/invaders/**"
+      - "Makefile"
+      - "tools/build-sdl3.sh"
+      - "tools/emscripten.sh"
+      - "tools/package-web.py"
+      - ".github/actions/web-tools/**"
+      - ".github/workflows/pages.yml"
+
+permissions:
+  contents: read
+
+# One at a time, in order. A deployment that has begun is finished, not cancelled.
+concurrency:
+  group: pages
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/web-tools
+      - name: Build the site
+        run: make site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: build/site
+
+  # Apart from the build, so that nothing it runs can write to Pages.
+  deploy:
+    needs: site
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

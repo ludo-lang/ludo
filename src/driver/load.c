@@ -143,6 +143,22 @@ const char *parent_of(ludo_arena *arena, const char *path) {
     return join_path(arena, path, "..", 2);
 }
 
+const char *asset_path(ludo_arena *arena, const ludo_checked_program *checked, ludo_node_id item) {
+    ludo_node_id literal = checked->ast.nodes[item].first_child;
+    while (literal != 0 && checked->ast.nodes[literal].kind != LUDO_AST_LITERAL) {
+        literal = checked->ast.nodes[literal].next_sibling;
+    }
+    size_t length = 0;
+    const char *text = ludo_program_text(checked, literal, &length);
+    uint8_t *bytes = ludo_arena_alloc(arena, length + 1);
+    const char *beside = parent_of(arena, ludo_program_module(checked, item)->file->name);
+    if (bytes == NULL || beside == NULL) {
+        return NULL;
+    }
+    length = ludo_literal_string(text, length, bytes);
+    return join_path(arena, beside, (const char *)bytes, length);
+}
+
 /* path is directory, or is under it. Both are absolute. */
 static bool inside(const char *directory, const char *path) {
     size_t length = strlen(directory);

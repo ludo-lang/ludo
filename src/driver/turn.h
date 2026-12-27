@@ -15,16 +15,25 @@ typedef struct levels {
 void find_edges(levels *down, ludo_frame_input *input);
 
 /* ch5 10.1's step is 1/60 s, which is no whole number of nanoseconds, so turns are
-   counted from a start and the error never adds up. */
+   counted from a start and the error never adds up. All zero is a pace whose first
+   turn is due at once. */
 typedef struct pace {
-    uint64_t start; /* nanoseconds */
-    uint64_t turns; /* since start */
+    uint64_t start;  /* nanoseconds */
+    uint64_t turns;  /* begun since start */
+    uint64_t steady; /* when the last turn's call was due by the rhythm of the calls */
+    uint64_t late;   /* how long after that start is: a call that was late began it */
 } pace;
 
-/* When the turn after the one that ends now may begin; at or before now if there is
-   no wait. A turn that ends late by less than a step shortens the next wait, so one
-   slow frame leaves the rate alone. Later than that, the time is lost and the
-   simulation slows down (ch5 10.4): it is never made up in a burst. */
-uint64_t next_turn(pace *p, uint64_t now);
+/* Whether a turn begins now; if so it is counted. A call before the turn is due is
+   false, but for the little that a screen's jitter makes it early. A turn that is late
+   by less than a step leaves the ones after it where they were, so one slow frame
+   leaves the rate alone. Later than that, the time is lost and the simulation slows
+   down (ch5 10.4): it is never made up in a burst. A screen slower than 60 Hz gets
+   there a little at a time, and may do so on a call that was late itself: the call
+   after it, on time for the screen, is then not too early. */
+bool begin_turn(pace *p, uint64_t now);
+
+/* When the next turn is due: in the past if there is no wait. */
+uint64_t next_turn(const pace *p);
 
 #endif

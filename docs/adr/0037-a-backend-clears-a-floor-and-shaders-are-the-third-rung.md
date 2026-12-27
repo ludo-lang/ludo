@@ -5,6 +5,9 @@ status: accepted
 > **Absorbed by [spec ch8 §2-§3](../spec/08-conformance.md):** the chapter is normative; this ADR
 > keeps the argument.
 
+> **Amended by [ADR-0069](0069-the-web-build-is-a-second-compiler-and-one-shared-web-runner.md):**
+> the web backend is no longer deferred. It is built on WebGL, for the facade alone.
+
 # A backend clears a floor, not a roster; shaders are the third conformance rung
 
 Issue #74 asked what the admissible backend set is, and whether WebGL2 is in it.
