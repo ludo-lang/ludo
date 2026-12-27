@@ -14,44 +14,16 @@ bool ludo_ir_is_float(ir_type type) { return type == IR_F32 || type == IR_F64; }
 
 /* The type of what an instruction yields, or NONE. */
 static ir_type result_type(const ir_instruction *it) {
-    switch (it->op) {
-    case IR_CONST:
-    case IR_COPY:
-    case IR_PARAMETER:
-    case IR_LOAD:
-    case IR_ADD:
-    case IR_SUBTRACT:
-    case IR_MULTIPLY:
-    case IR_DIVIDE:
-    case IR_REMAINDER:
-    case IR_AND:
-    case IR_OR:
-    case IR_XOR:
-    case IR_SHIFT_LEFT:
-    case IR_SHIFT_RIGHT:
-    case IR_NEGATE:
-    case IR_CAST:
-    case IR_CALL:
-    case IR_CALL_AT:
-    case IR_SUPPORT:
-        return it->type;
-    case IR_ADDRESS_OF:
-    case IR_FUNCTION:
-    case IR_ELEMENT:
+    const ir_op op = it->op;
+    if (op == IR_ADDRESS_OF || op == IR_FUNCTION || op == IR_ELEMENT) {
         return IR_ADDRESS;
-    case IR_NOT:
-    case IR_COMPARE:
-        return IR_BOOL;
-    case IR_STORE:
-    case IR_COPY_BYTES:
-    case IR_LABEL:
-    case IR_JUMP:
-    case IR_JUMP_IF:
-    case IR_JUMP_UNLESS:
-    case IR_RETURN:
-        return IR_NONE;
     }
-    return IR_NONE;
+    if (op == IR_NOT || op == IR_COMPARE) {
+        return IR_BOOL;
+    }
+    const bool yields = op != IR_STORE && op != IR_COPY_BYTES && op != IR_LABEL && op != IR_JUMP &&
+                        op != IR_JUMP_IF && op != IR_JUMP_UNLESS && op != IR_RETURN;
+    return yields ? it->type : IR_NONE;
 }
 
 static bool add_temp(ludo_arena *arena, ir_function *function, ir_type type, ir_temp *out) {
