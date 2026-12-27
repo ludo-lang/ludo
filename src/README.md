@@ -664,10 +664,28 @@ reasons and the costs.
   `driver/web.c` is `main.c`'s place in it, and calls `run_turn` each time the screen is drawn.
 - **`web/index.html` is the page**, the same for every game. `web/files.js` is linked into the engine
   and fetches the game's files before the program starts.
+- **A second game compiles nothing**, and needs no Emscripten: `tools/package-web.py` copies. It asks
+  `build/ludo` for the files, so the first build also makes that, with `CC`.
+
+What is in the folder, and what is refused:
+
+- **Players can read your game's source.** The folder holds it as you wrote it, comments included,
+  with your images. Publish a game only if that is all right with you.
+- **The folder holds only what the program uses**: each module its `use` lines reach, libraries
+  included, and each image one of those declares. Notes and drafts beside them stay with you.
+  `ludo files FILE` lists what is copied, each path ended by a NUL.
+- **Folder names can show.** Files keep their places relative to each other, so a game that reaches
+  outside its own folder shows the names of the folders in between.
+- **A program that would not play is refused**, with the messages `ludo` gives: one with
+  diagnostics, one whose image is missing, and one this build cannot run yet. No folder is left,
+  not even an older one of the same game. That an image is a sound PNG is not checked.
+- **The folder is named after the entry file.** `WEB_OUT=site/mine` writes another one, which two
+  games called `main.ludo` need. A folder that is not a packaged game is never replaced.
+
+How it plays in the browser:
+
 - **The program starts on the player's click**, once everything is loaded. The browser then lets it
   play sound, and it has the keyboard, also in a frame of another page.
-- **`tools/package-web.py` writes the folder** from the engine, an entry file and a list of files.
-  `make play-web` gives it everything in the entry file's folder.
 - **What stops a program is shown over the last picture**, with its file, line and column, and thrown
   as an exception. The console also has the ch7 message, and `$.print`. A game that does not load
   says so too.
@@ -701,7 +719,8 @@ make sdl3       # download, verify and build the pinned SDL3 (Linux; once)
 make play       # build/play/ludo, the CLI that runs a program in a window; builds SDL3 if needed
 make play-windows     # build/windows/ludo.exe, the same for x86-64 Windows (zig cc only)
 make play-web GAME=F.ludo   # build/web/F/, a folder that plays the game in a browser (Emscripten)
-make web-check        # build that for Invaders and play it in headless Chromium
+make web-check        # build games that way and play them in headless Chromium
+make package-check    # what play-web copies and refuses; `make check` runs it too
 make platform-check   # test the SDL3 host and that CLI in a window, under UBSan
 ```
 

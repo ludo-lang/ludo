@@ -12,9 +12,10 @@
 // That the game is good to play, that a real pad works, or another browser. The speed is not
 // checked either: Chromium draws in software here, and a shared machine can be slow.
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
-import { mkdtemp, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -25,7 +26,11 @@ const { chromium } = createRequire(import.meta.url)("playwright");
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const INVADERS = path.join(ROOT, "examples/invaders/invaders.ludo");
+const REFERENCE = path.join(ROOT, "docs/spec/reference/reference.ludo");
+const ROCK = path.join(ROOT, "docs/spec/reference/art/rock.png");
 const WAIT = 20_000;
+const PATH_WITHOUT_EMSCRIPTEN = process.env.PATH.split(path.delimiter)
+  .filter((folder) => !existsSync(path.join(folder, "emcc"))).join(path.delimiter);
 
 // The Invaders' own colours, and where they are on the 1280 by 720 canvas.
 const BLACK = [0, 0, 0];
@@ -86,12 +91,16 @@ class Site {
   }
 
   // `make play-web`, as an author runs it. Returns the game's address below the origin.
-  build(entry) {
-    execFileSync(process.env.MAKE || "make", ["play-web", `GAME=${entry}`], {
+  // name is its folder's, if not the entry file's. The engine is there already, so a build
+  // that asked for Emscripten would fail: it is not on the PATH.
+  build(entry, name = "") {
+    const out = name === "" ? [] : [`WEB_OUT=${path.join(this.web, name)}`];
+    execFileSync(process.env.MAKE || "make", ["play-web", `GAME=${entry}`, ...out], {
       cwd: ROOT,
+      env: { ...process.env, PATH: PATH_WITHOUT_EMSCRIPTEN },
       stdio: ["ignore", "ignore", "inherit"],
     });
-    return `/${encodeURIComponent(path.basename(entry, ".ludo"))}/`;
+    return `/${encodeURIComponent(name || path.basename(entry, ".ludo"))}/`;
   }
 
   async program(name, source) {
@@ -379,12 +388,17 @@ async function whatCannotStartSaysWhy(site) {
   const cases = [
     // The style is one the host does not draw yet, and the program checks.
     ["smooth", "$.graphics.set_canvas($.graphics.Style.smooth)\n" + frame + "end\n", "smooth.ludo:2:1: "],
-    ["unchecked", frame + "  size: $.vec2 = { 1.0, 2.0 }\nend\n", "cannot run all of the program"],
+    // What packaging lets through (#228): a function nobody knows is called, and an image
+    // that is there and is not one.
+    ["unchecked", "fn sized()\n  size: $.vec2 = { 1.0, 2.0 }\nend\n" + frame + "  sized()\nend\n",
+     "cannot run all of the program"],
     ["asset", 'extern image rock = "rock.png"\n' + frame + "end\n", "asset.ludo:1:1: cannot load"],
     ["top", '$.panic("at once")\n' + frame + "end\n", "top.ludo:1:1: panic: at once"],
   ];
   for (const [name, source, reason] of cases) {
-    const visit = await site.play(site.build(await site.program(name, source)));
+    const entry = await site.program(name, source);
+    await writeFile(path.join(path.dirname(entry), "rock.png"), "not a picture");
+    const visit = await site.play(site.build(entry));
     const shown = await visit.stopped();
     check(shown.includes(reason), `${name} does not say why it cannot start`, shown);
     await visit.close();
@@ -509,6 +523,51 @@ async function aFaultIsSilentOnceTheQueueIsOut(site) {
   await visit.close();
 }
 
+// Libraries, a second module, an image, text, sound and a save: every facade.
+async function theReferenceProgramPlays(site) {
+  const visit = await site.play(site.build(REFERENCE));
+  check(await visit.heard("elapsed: 1.0 (7 chars, 0 live)"), "the reference program does not play",
+        [...visit.lines, ...visit.errors].join("\n"));
+  const seen = await visit.picture();
+  const later = await visit.until((picture) => !picture.bytes.equals(seen.bytes));
+  check(!later.bytes.equals(seen.bytes), "the reference program's picture does not change");
+  visit.noError("the reference program");
+  await visit.close();
+}
+
+// Two games called main.ludo, each in its own folder. The first is in a folder no URL can
+// spell as it is, and finds a module and an image outside that folder.
+async function aGameMayBeInAnyFolder(site) {
+  const at = (name) => path.join(site.scratch, name);
+  for (const folder of ["l'été #1", "partagé/Rök %41?", "autre"]) {
+    await mkdir(at(folder), { recursive: true });
+  }
+  const paint = (r, g, b) => "  screen!.fill_rect({ position = $.vec2(0.0, 0.0), " +
+    `size = $.vec2(1280.0, 720.0), paint = $.rgb8(${r}, ${g}, ${b}) })\n`;
+  const frame = (...rgb) => `frame(screen: !Target, scratch: !Scratch)\n${paint(...rgb)}end\n`;
+  await copyFile(ROCK, at("partagé/Rök %41?/roc.png"));
+  await writeFile(at("partagé/words.ludo"),
+    'extern image rock = "Rök %41?/roc.png"\npub fn greet()\n  $.print("bonjour, été")\nend\n');
+  await writeFile(at("l'été #1/main.ludo"),
+    `use "../partagé/words.ludo"\nwords.greet()\n${frame(200, 40, 60)}`);
+  await writeFile(at("autre/main.ludo"), frame(30, 90, 210));
+  const first = site.build(at("l'été #1/main.ludo"), "l'été #1");
+  const second = site.build(at("autre/main.ludo"), "autre");
+
+  const visit = await site.play(first);
+  check(await visit.heard("bonjour, été"), "a game in a folder with a French name does not play",
+        [...visit.lines, ...visit.errors].join("\n"));
+  const red = (picture) => same(picture.at(640, 360), [200, 40, 60]);
+  check(red(await visit.until(red)), "its picture is not there");
+  visit.noError("a folder with a French name");
+  await visit.close();
+
+  const other = await site.play(second);
+  const blue = (picture) => same(picture.at(640, 360), [30, 90, 210]);
+  check(blue(await other.until(blue)), "the second main.ludo is not in its own folder");
+  await other.close();
+}
+
 const CASES = [
   nothingRunsBeforeTheClick,
   invadersPlays,
@@ -517,6 +576,8 @@ const CASES = [
   keysDoNotScrollThePage,
   theProgramReadsTheKeyboard,
   printingReachesTheConsole,
+  theReferenceProgramPlays,
+  aGameMayBeInAnyFolder,
   theFirstFrameIsHeard,
   aHiddenTabStopsTheGame,
   aFaultIsShownOverTheGame,
