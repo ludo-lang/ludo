@@ -25,6 +25,9 @@ runner *run_open(const char *path, uint64_t frames);
    screen is drawn. False once the run is over, and from then on. */
 bool run_turn(runner *r);
 
+/* run's status so far: 0 for a run that goes on, and for one that ended by itself. */
+int run_status(const runner *r);
+
 /* The host it plays on, or NULL if it did not come to have one. */
 struct ludo_platform *run_platform(const runner *r);
 

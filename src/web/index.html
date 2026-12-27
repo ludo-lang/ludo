@@ -11,8 +11,19 @@
   /* The tab is the window. SDL follows the size it finds here, and the bars that keep the
      canvas at 16:9 are the host's own (ch5 9.6). */
   canvas { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh }
+  /* Anywhere in the tab is the button. */
+  #play { position: fixed; inset: 0; width: 100%; border: 0; background: #000; color: #fff;
+          font: 24px system-ui, sans-serif; cursor: pointer }
+  #play:disabled { cursor: default }
+  /* Over the game, whose last picture stays. The text is for the player to copy. */
+  #stopped { position: fixed; inset: auto 0 0; max-height: 100vh; box-sizing: border-box;
+             overflow: auto; padding: 16px 24px; background: #000d; color: #fff;
+             font: 16px system-ui, sans-serif }
+  #stopped pre { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere }
 </style>
 <canvas id="canvas"></canvas>
+<button id="play" disabled>Loading…</button>
+<div id="stopped" role="alert" hidden><span></span><pre></pre></div>
 <script>
   // SDL takes every key from the browser, which keeps the arrows and space from scrolling.
   // These stay the browser's: F11, a reload, closing the tab. The game still sees them.
@@ -22,10 +33,58 @@
     }
   }, true);
 
+  // Whatever stops the game arrives here as an exception, and is shown. The first is the
+  // reason, and any other comes of it.
+  const play = document.getElementById("play");
+  const notice = document.getElementById("stopped");
+  function showStopped(why) {
+    if (!notice.hidden) return;
+    // The button is there until the click, and no use once something failed to load.
+    notice.querySelector("span").textContent =
+      play.isConnected ? "The game did not load." : "The game has stopped.";
+    play.remove();
+    notice.querySelector("pre").textContent = why; // text: it can quote the program
+    notice.hidden = false;
+  }
+  addEventListener("error", (event) => showStopped(event.error?.message ?? event.message));
+
+  // What the program's messages say to a person. Each line is a ch7 message, or the host's
+  // own words.
+  const reports = [];
+  function readable(line) {
+    if (!line.startsWith("{")) return line;
+    const { severity, primary, message } = JSON.parse(line);
+    // The place is in bytes, and a person counts lines and characters.
+    const before = new TextDecoder().decode(Module.FS.readFile(primary.name).subarray(0, primary.offset));
+    const lines = before.split("\n");
+    const place = `${primary.name.replace(/^\/game\//, "")}:${lines.length}:${[...lines.at(-1)].length + 1}`;
+    return `${place}: ${severity === "warning" ? "warning: " : ""}${message}`;
+  }
+
   // Emscripten's own object: what the page and the engine know of each other.
   var Module = {
     canvas: document.getElementById("canvas"),
     arguments: [], // files.js adds the entry file
+    printErr(line) {
+      console.error(line);
+      reports.push(line);
+    },
+    stopped() { // the engine's, once it has reported what stopped the program
+      throw new Error(reports.map(readable).join("\n"));
+    },
+    onAbort: showStopped, // also where files.js sends a file of the game that is missing
+    onRuntimeInitialized() { // and the game's files are there
+      play.textContent = "Click to play";
+      play.disabled = false;
+      play.focus();
+    },
   };
+
+  // Nothing of the program runs before this click. It is also what lets the browser play
+  // sound, and what gives a game in a frame of another page the keyboard.
+  play.addEventListener("click", () => {
+    play.remove();
+    Module.callMain(Module.arguments);
+  });
 </script>
-<script src="ludo.js"></script>
+<script src="ludo.js" onerror="showStopped('ludo.js is missing')"></script>

@@ -14,7 +14,7 @@
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -31,6 +31,7 @@ const WAIT = 20_000;
 const BLACK = [0, 0, 0];
 const SPACE = [8, 8, 20]; // the game's background, which is not the bars' black
 const TITLE = { at: [350, 175], colour: [150, 255, 130] };
+const FRAMED_SHIELD = { at: [105, 290], colour: [90, 230, 120] }; // in a frame half the size
 const SHIELD = { at: [210, 580], colour: [90, 230, 120] };
 
 let failures = 0;
@@ -80,8 +81,8 @@ async function serve(folder) {
 // ---- One visit ---------------------------------------------------------------------
 
 class Site {
-  constructor(browser, origin, scratch) {
-    Object.assign(this, { browser, origin, scratch });
+  constructor(browser, web, origin, scratch) {
+    Object.assign(this, { browser, web, origin, scratch });
   }
 
   // `make play-web`, as an author runs it. Returns the game's address below the origin.
@@ -101,8 +102,9 @@ class Site {
     return entry;
   }
 
-  // A new visitor, with nothing stored. Everything the page says is in lines and errors.
-  // options are Playwright's for a context; script is run in the page before its own.
+  // A new visitor, with nothing stored. Everything the page says is in lines and
+  // errors, and what it threw is in exceptions as well. options are Playwright's
+  // for a context; script is run in the page before its own.
   async visit(address, options = {}, script = () => {}) {
     const context = await this.browser.newContext({ viewport: { width: 1280, height: 720 }, ...options });
     await context.addInitScript(script);
@@ -111,15 +113,31 @@ class Site {
     await page.goto(this.origin + address);
     return visit;
   }
+
+  // A visit that has clicked to play.
+  async play(address, options, script) {
+    const visit = await this.visit(address, options, script);
+    await visit.play();
+    return visit;
+  }
 }
 
 class Visit {
   constructor(context, page) {
-    Object.assign(this, { context, page, lines: [], errors: [] });
+    Object.assign(this, { context, page, lines: [], errors: [], exceptions: [] });
     page.on("console", (message) => {
       (message.type() === "error" ? this.errors : this.lines).push(message.text());
     });
-    page.on("pageerror", (error) => this.errors.push(String(error)));
+    page.on("pageerror", (error) => {
+      this.errors.push(String(error));
+      this.exceptions.push(String(error));
+    });
+  }
+
+  // The click, once the page offers it. where is the page or a frame of it.
+  play(where = this.page) {
+    return where.getByRole("button", { name: "Click to play" }).click({ timeout: WAIT })
+      .catch((error) => check(false, "there is nothing to click to play", String(error)));
   }
 
   // What is on the screen: at(x, y) is a pixel's colour.
@@ -160,6 +178,12 @@ class Visit {
     return this.lines.includes(line);
   }
 
+  // What the page says stopped the program, as its text.
+  stopped() {
+    return this.page.getByRole("alert").innerText({ timeout: WAIT })
+      .catch(() => "nothing: there is no message on the page");
+  }
+
   noError(what) {
     check(this.errors.length === 0, `${what}: an error in the console`, this.errors.join("\n"));
   }
@@ -174,8 +198,24 @@ const shows = (picture, { at, colour }) => same(picture.at(...at), colour);
 
 // ---- The cases ---------------------------------------------------------------------
 
+// The page offers the click only when all is loaded, so a program that did not wait would
+// have printed by then.
+async function nothingRunsBeforeTheClick(site) {
+  const address = site.build(await site.program("click", '$.print("ran")\n'));
+  const visit = await site.visit(address);
+  await visit.page.getByRole("button", { name: "Click to play" }).waitFor({ timeout: WAIT })
+    .catch(() => check(false, "the page does not say to click"));
+  await sleep(500);
+  check(visit.lines.length === 0, "something ran before the click", visit.lines.join("\n"));
+  await visit.play();
+  check(await visit.heard("ran"), "the click did not start the program");
+  check(await visit.page.getByRole("button").count() === 0, "the button is still over the game");
+  visit.noError("the click");
+  await visit.close();
+}
+
 async function invadersPlays(site) {
-  const visit = await site.visit(site.build(INVADERS));
+  const visit = await site.play(site.build(INVADERS));
   const title = await visit.until((picture) => shows(picture, TITLE));
   check(shows(title, TITLE), "the invaders' title is not on the screen", visit.errors.join("\n"));
   const later = await visit.until((picture) => !picture.bytes.equals(title.bytes));
@@ -190,7 +230,7 @@ async function invadersPlays(site) {
 
 // A pad that is not there: Chromium shows the page none, so the page is given one.
 async function aPadStartsTheGame(site) {
-  const visit = await site.visit(site.build(INVADERS), {}, () => {
+  const visit = await site.play(site.build(INVADERS), {}, () => {
     const button = (pressed) => ({ pressed, touched: pressed, value: pressed ? 1 : 0 });
     window.pad = {
       id: "made up (STANDARD GAMEPAD Vendor: 045e Product: 028e)", index: 0, connected: true,
@@ -222,7 +262,7 @@ async function thePictureFillsTheTab(site) {
 }
 
 async function fillsTheTab(site, ratio) {
-  const visit = await site.visit(site.build(INVADERS), { deviceScaleFactor: ratio });
+  const visit = await site.play(site.build(INVADERS), { deviceScaleFactor: ratio });
   for (const [width, height] of [[1000, 1000], [1600, 500], [640, 360]]) {
     await visit.page.setViewportSize({ width, height });
     const scale = Math.min(width / 1280, height / 720);
@@ -256,13 +296,16 @@ async function keysDoNotScrollThePage(site) {
   site.build(INVADERS);
   const visit = await site.visit("/embed.html");
   const { page } = visit;
+  await visit.play(page.frameLocator("iframe"));
   await visit.until((picture) => same(picture.at(320, 4), SPACE));
-  await page.mouse.click(320, 100); // into the game
   for (const key of ["Space", "ArrowDown", "ArrowRight", "ArrowUp", "ArrowDown"]) {
     await page.keyboard.press(key);
   }
   await sleep(300);
   const scrolled = () => page.evaluate(() => scrollY);
+  await page.keyboard.press("z");
+  const game = await visit.until((picture) => shows(picture, FRAMED_SHIELD));
+  check(shows(game, FRAMED_SHIELD), "the click did not give the game in a frame the keyboard");
   check((await scrolled()) === 0, "a key of the game scrolled the page around it");
   await page.mouse.click(320, 700); // and out of it, where the same key does scroll
   await page.keyboard.press("ArrowDown");
@@ -280,7 +323,7 @@ async function theProgramReadsTheKeyboard(site) {
     '  $.print("shot") if $.input.button_pressed($.input.Button.one)\n' +
     '  $.print("left") if $.input.key_pressed($.input.Key.left)\n' +
     '  $.print("f11") if $.input.key_pressed($.input.Key.f11)\nend\n' ));
-  const visit = await site.visit(address);
+  const visit = await site.play(address);
   await visit.page.waitForFunction(() => document.querySelector("canvas").width > 300);
   const press = (code, key) => visit.page.evaluate(([code, key]) => {
     const event = (type) => new KeyboardEvent(type, { code, key, bubbles: true, cancelable: true });
@@ -302,20 +345,184 @@ async function theProgramReadsTheKeyboard(site) {
 
 async function printingReachesTheConsole(site) {
   const address = site.build(await site.program("hello", '$.print("hello, tab")\n'));
-  const visit = await site.visit(address);
+  const visit = await site.play(address);
   check(await visit.heard("hello, tab"), "$.print is not in the console",
         [...visit.lines, ...visit.errors].join("\n"));
   visit.noError("$.print");
   await visit.close();
 }
 
+// The é is two bytes, and a place is in characters. The mark-up is the program's own text.
+async function aFaultIsShownOverTheGame(site) {
+  const address = site.build(await site.program("fault",
+    "-- é\npersist turns: !u32 = 0\nframe(screen: !Target, scratch: !Scratch)\n" +
+    "  turns! += 1\n" + '  $.print("turn")\n' +
+    "  screen!.fill_rect({ position = $.vec2(0.0, 0.0), size = $.vec2(1280.0, 720.0), paint = $.rgb8(0, 90, 160) })\n" +
+    "  if turns == 30 then\n" + '    $.panic("no <b>rock</b>, é")\n' + "  end\nend\n"));
+  const visit = await site.play(address);
+  const shown = await visit.stopped();
+  check(shown.includes("panic: no <b>rock</b>, é"), "the fault's message is not on the page", shown);
+  check(shown.includes("fault.ludo:8:5"), "the fault's place is not on the page", shown);
+  check(same((await visit.picture()).at(4, 4), [0, 90, 160]), "the message is not over the last picture");
+  const reports = visit.errors.filter((line) => line.includes('"producer":"fault"'));
+  check(reports.length === 1, "the console does not have the fault's message once", visit.errors.join("\n"));
+  check(visit.exceptions.length === 1 && visit.exceptions[0].includes("fault.ludo:8:5"),
+        "the fault is not an exception that names its place", visit.exceptions.join("\n"));
+  await sleep(500);
+  const turns = visit.lines.filter((line) => line === "turn").length;
+  check(turns === 30, `${turns} turns began, and the thirtieth faulted`);
+  await visit.close();
+}
+
+async function whatCannotStartSaysWhy(site) {
+  const frame = "frame(screen: !Target, scratch: !Scratch)\n";
+  const cases = [
+    // The style is one the host does not draw yet, and the program checks.
+    ["smooth", "$.graphics.set_canvas($.graphics.Style.smooth)\n" + frame + "end\n", "smooth.ludo:2:1: "],
+    ["unchecked", frame + "  size: $.vec2 = { 1.0, 2.0 }\nend\n", "cannot run all of the program"],
+    ["asset", 'extern image rock = "rock.png"\n' + frame + "end\n", "asset.ludo:1:1: cannot load"],
+    ["top", '$.panic("at once")\n' + frame + "end\n", "top.ludo:1:1: panic: at once"],
+  ];
+  for (const [name, source, reason] of cases) {
+    const visit = await site.play(site.build(await site.program(name, source)));
+    const shown = await visit.stopped();
+    check(shown.includes(reason), `${name} does not say why it cannot start`, shown);
+    await visit.close();
+  }
+  const visit = await site.play(site.build(INVADERS), {}, () => {
+    HTMLCanvasElement.prototype.getContext = () => null; // a browser without WebGL
+  });
+  const shown = await visit.stopped();
+  check(shown.includes("cannot open the window"), "without WebGL there is no reason", shown);
+  await visit.close();
+}
+
+async function aMissingFileSaysSo(site) {
+  // A run that was stopped in here leaves a folder without game.json, which is not built over.
+  await rm(path.join(site.web, "missing"), { recursive: true, force: true });
+  const address = site.build(await site.program("missing", '$.print("ran")\n'));
+  for (const file of ["ludo.js", "ludo.wasm", "game.json", "game/missing.ludo"]) {
+    const there = path.join(site.web, "missing", file);
+    await rename(there, `${there}.away`);
+    const visit = await site.visit(address);
+    const shown = await visit.stopped();
+    check(shown.includes("did not load"), `without ${file} the page does not say so`, shown);
+    check(await visit.page.getByRole("button").count() === 0, `without ${file} there is still a button`);
+    await visit.close();
+    await rename(`${there}.away`, there);
+  }
+}
+
+// Run in the page: keeps what goes to the speakers, a chunk of 1024 frames at a time.
+function listen() {
+  const connect = AudioNode.prototype.connect;
+  window.chunks = []; // each the number of its frames that are not silence
+  AudioNode.prototype.connect = function (to, ...rest) {
+    if (to instanceof AudioDestinationNode) {
+      const ear = this.context.createScriptProcessor(1024, 2, 1);
+      ear.onaudioprocess = ({ inputBuffer }) => {
+        const [left, right] = [inputBuffer.getChannelData(0), inputBuffer.getChannelData(1)];
+        window.rate = inputBuffer.sampleRate;
+        window.chunks.push(left.filter((value, i) => value !== 0 || right[i] !== 0).length);
+      };
+      connect.call(this, ear);
+      connect.call(ear, to);
+    }
+    return connect.call(this, to, ...rest);
+  };
+}
+
+const TONE = '$.audio.play({ waveform = $.audio.Waveform.square, frequency = 400.0, amplitude = 0.1, pan = 0.0';
+
+// A quarter of a second of sound, from the first frame. All of it is heard only if the
+// browser plays sound by then.
+async function theFirstFrameIsHeard(site) {
+  const address = site.build(await site.program("first",
+    "persist turns: !u32 = 0\nframe(screen: !Target, scratch: !Scratch)\n  if turns == 0 then\n" +
+    `    _ = ${TONE}, decay = 0.25, sustain = 0.0 })\n  end\n  turns! += 1\nend\n`));
+  const visit = await site.play(address, {}, listen);
+  await sleep(1500);
+  const heard = await visit.page.evaluate(() => window.chunks.reduce((a, b) => a + b, 0) / window.rate);
+  check(heard > 0.245 && heard < 0.255, `${heard} s of sound were heard of the first frame's 0.25`);
+  visit.noError("the first sound");
+  await visit.close();
+}
+
+const HUM = "persist turns: !u32 = 0\n" +
+  `_ = ${TONE}, decay = 0.0, sustain = 1.0 })\n` +
+  "frame(screen: !Target, scratch: !Scratch)\n  turns! += 1\n" +
+  '  text: ![16]u8 = { [_] = 0 }\n  $.print(format(text!, "turn {}", turns))\n';
+
+const silent = (chunks) => chunks.every((frames) => frames === 0);
+const humming = (visit) => visit.page
+  .waitForFunction(() => window.chunks.slice(-3).filter((frames) => frames > 0).length === 3, null, { timeout: WAIT })
+  .then(() => true, () => false);
+const chunksOf = (visit, from = 0) => visit.page.evaluate((from) => window.chunks.slice(from), from);
+
+// Playwright cannot hide a tab. What a browser does to a hidden one is to draw no frame of
+// it, so that is what is done here.
+async function aHiddenTabStopsTheGame(site) {
+  const address = site.build(await site.program("hum", `${HUM}end\n`));
+  const visit = await site.play(address, {}, `(${listen})(); (${() => {
+    const draw = window.requestAnimationFrame.bind(window);
+    let held = null;
+    window.requestAnimationFrame = (call) => (held !== null ? held.push(call) : draw(call));
+    window.hide = () => { held = []; };
+    window.show = () => {
+      held.forEach((call) => draw(call));
+      held = null;
+    };
+  }})()`);
+  check(await humming(visit), "there is no sound to fall silent");
+  await visit.page.evaluate(() => window.hide());
+  await sleep(500); // far more than is ever queued
+  const turns = visit.lines.length;
+  const from = (await chunksOf(visit)).length;
+  await sleep(1000);
+  const heard = await chunksOf(visit, from);
+  check(heard.length > 10 && silent(heard), "a hidden tab is not silent", heard.join(" "));
+  check(visit.lines.length === turns, "the game went on in a hidden tab");
+  await visit.page.evaluate(() => window.show());
+  await sleep(500);
+  const after = visit.lines.filter((line) => line.startsWith("turn "));
+  check(after.every((line, i) => line === `turn ${i + 1}`), "the game did not go on from where it was");
+  // Of the 90 turns that were lost none is made up: 30 are due, and a shared machine is slow.
+  const more = visit.lines.length - turns;
+  check(more > 0 && more < 60, `${more} turns in the half second after a hidden tab`);
+  check(await humming(visit), "the sound did not come back");
+  visit.noError("a hidden tab");
+  await visit.close();
+}
+
+async function aFaultIsSilentOnceTheQueueIsOut(site) {
+  const address = site.build(await site.program("humfault",
+    `${HUM}  $.panic("enough") if turns == 60\nend\n`));
+  const visit = await site.play(address, {}, listen);
+  check((await visit.stopped()).includes("enough"), "there was no fault");
+  await sleep(500);
+  const all = await chunksOf(visit);
+  await sleep(1000);
+  const heard = await chunksOf(visit, all.length);
+  check(!silent(all), "there was no sound before the fault");
+  // Chunks that still come are what says the sound was not cut off with the device.
+  check(heard.length > 10 && silent(heard), "it is not silent after a fault", heard.join(" "));
+  await visit.close();
+}
+
 const CASES = [
+  nothingRunsBeforeTheClick,
   invadersPlays,
   aPadStartsTheGame,
   thePictureFillsTheTab,
   keysDoNotScrollThePage,
   theProgramReadsTheKeyboard,
   printingReachesTheConsole,
+  theFirstFrameIsHeard,
+  aHiddenTabStopsTheGame,
+  aFaultIsShownOverTheGame,
+  aFaultIsSilentOnceTheQueueIsOut,
+  whatCannotStartSaysWhy,
+  aMissingFileSaysSo,
 ];
 
 // ---- The run ------------------------------------------------------------------------
@@ -328,9 +535,10 @@ async function main() {
   const web = path.resolve(process.argv[2]);
   const scratch = await mkdtemp(path.join(tmpdir(), "check-web-"));
   const server = await serve(web);
-  const browser = await chromium.launch();
+  // A player's browser plays no sound before a click, and Playwright's would.
+  const browser = await chromium.launch({ args: ["--autoplay-policy=user-gesture-required"] });
   try {
-    const site = new Site(browser, server.origin, scratch);
+    const site = new Site(browser, web, server.origin, scratch);
     for (const run of CASES) {
       console.log(`run ${run.name}`);
       await run(site);
