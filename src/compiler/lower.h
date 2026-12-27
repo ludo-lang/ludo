@@ -14,6 +14,9 @@
      lower_numbers.c    arithmetic, casts, comparison, `and`/`or`/`not`, vec2
      lower_calls.c      calls of the program's functions, and the constructors
      lower_aggregate.c  `{...}`: structs and arrays
+     lower_lists.c      `List`: made, and its methods
+     lower_text.c       `format`, `TextBuf` and `chars()`
+     lower_owned.c      where the Lists are in what outlives a turn
      lower_facade.c     calls, constants and struct literals under `$.`
      lower_refuse.c     what a refusal says
 
@@ -67,6 +70,13 @@ typedef struct layout {
     ir_type scalar; /* NONE for what lives in memory only */
 } layout;
 
+/* A List type that was looked into (lower_owned.c). */
+typedef struct owned_list_type {
+    ludo_type_id type;
+    const ir_owned *of;
+    struct owned_list_type *next;
+} owned_list_type;
+
 typedef struct lowering {
     ludo_instance_types instances;
     const ludo_checked_program *program; /* its, with the types that instances of generics added */
@@ -75,6 +85,8 @@ typedef struct lowering {
     ludo_arena *arena;
     ir_program *out;
     lowered_function *fn;
+    ludo_node_id persist; /* the one whose initialiser is being lowered, or 0 */
+    owned_list_type *owned_lists;
     ludo_node_id node;  /* what is being lowered, which each instruction is said to be for */
     ir_address *places; /* by the node that declares it: a binding's, a global's */
     layout *layouts;    /* by type id: a declared type's, once it is known. align is 0 before */
@@ -157,8 +169,15 @@ uint32_t ludo_lower_payload_offset(lowering *l, ludo_type_id type, ludo_node_id 
 /* Where what a `?T` or a `T rescue E` holds is in it, whichever it is. The tag, at its start, is
    an IR_BOOL: whether the T is there, or whether it failed (ch3 8.5). */
 uint32_t ludo_lower_held_offset(lowering *l, ludo_type_id type, ludo_node_id node);
-/* An array's or a view's element. */
+/* Where the length of a TextBuf is, after its bytes (ch2 17.6). */
+uint32_t ludo_lower_text_offset(lowering *l, ludo_type_id type);
+/* An array's, a view's or a List's element. */
 ludo_type_id ludo_lower_element(lowering *l, ludo_type_id type);
+
+/* ---- lower_owned.c ---------------------------------------------------------------------- */
+
+/* NULL for a type that can hold no List. */
+const ir_owned *ludo_lower_owned(lowering *l, ludo_type_id type, ludo_node_id node);
 
 /* ---- lower_stmt.c, lower_expr.c --------------------------------------------------------- */
 
@@ -180,6 +199,9 @@ ir_temp ludo_lower_scalar(lowering *l, ludo_node_id id);
 ir_temp ludo_lower_as(lowering *l, ludo_node_id id, ludo_type_id want, ir_address to);
 /* And stored, whichever it is. */
 void ludo_lower_into(lowering *l, ludo_node_id id, ludo_type_id want, ir_address to);
+/* A string literal's bytes in the program's, and how many. What is lowered next may move
+   out->literals. */
+ir_address ludo_lower_literal_bytes(lowering *l, ludo_node_id id, size_t *count);
 /* For what it does only. */
 void ludo_lower_effect(lowering *l, ludo_node_id id);
 
@@ -212,17 +234,23 @@ ir_temp ludo_lower_read(lowering *l, ludo_node_id id, layout of, ir_address to);
 void ludo_lower_copy(lowering *l, ludo_type_id type, ir_address to, ir_address from,
                      ludo_node_id node);
 
-/* What an index, a slice, a `for` and `.len` read: the items of an array, or behind a view. */
+/* What an index, a slice, a `for` and `.len` read: the items of an array or a List, or behind a
+   view. */
 typedef struct lowered_items {
     ir_address first;
     ir_temp count; /* a u64 */
 } lowered_items;
 /* at is where the value of the type is. A type that has none is refused at node. */
 lowered_items ludo_lower_items(lowering *l, ludo_type_id type, ir_address at, ludo_node_id node);
+/* The same of what begins as a view does: a view, a string or a List. */
+lowered_items ludo_lower_view_items(lowering *l, ir_address at);
+void ludo_lower_store_view(lowering *l, ir_address to, lowered_items of);
+/* `.len` of the value at `at`. */
+ir_temp ludo_lower_count(lowering *l, ludo_type_id type, ir_address at, ludo_node_id node);
 /* An item, of size bytes. The index was checked. */
 ir_address ludo_lower_item(lowering *l, lowered_items of, uint32_t size, ir_temp index);
 
-/* An array, a string or a view as a view, written at `to`. */
+/* An array, a List, a string or a view as a view, written at `to`. */
 void ludo_lower_view(lowering *l, ludo_node_id id, ir_address to);
 ir_temp ludo_lower_slice(lowering *l, ludo_node_id id, ir_address to);
 ir_temp ludo_lower_len(lowering *l, ludo_node_id id);
@@ -241,6 +269,16 @@ ir_temp ludo_lower_facade_value(lowering *l, ludo_node_id id, ir_address to);
 ir_temp ludo_lower_facade_struct(lowering *l, ludo_node_id id, ir_address to);
 ir_temp ludo_lower_aggregate(lowering *l, ludo_node_id id, ir_address to);
 ir_temp ludo_lower_variant(lowering *l, ludo_node_id id, ir_address to);
+
+/* lower_lists.c */
+ir_temp ludo_lower_list_method(lowering *l, ludo_node_id id, ir_address to);
+void ludo_lower_list_from(lowering *l, ludo_node_id id, ir_address to);
+/* lower_text.c */
+void ludo_lower_format(lowering *l, ludo_node_id id, ir_address to);
+ir_temp ludo_lower_text_method(lowering *l, ludo_node_id id);
+void ludo_lower_empty_text(lowering *l, ludo_node_id id, ir_address to);
+void ludo_lower_chars(lowering *l, ludo_node_id id, ir_address to);
+ir_address ludo_lower_text_length(lowering *l, ludo_type_id type, ir_address at);
 
 /* ---- lower_refuse.c --------------------------------------------------------------------- */
 

@@ -708,6 +708,93 @@ static void check_values_of_declared_types(void) {
     LUDO_CHECK(finish(r) == 0);
 }
 
+/* #247: a List goes on with the items it has, in other Lists and in what else holds one. One of
+   items of another type is fresh. */
+#define LISTS(item)                                                                                \
+    "type Bag = struct\n  n: i32\n  items: List[i32]\nend\n"                                       \
+    "persist bags: !List[Bag] = List.from(heap, { { n = 1, items = List.from(heap, { 1 }) },\n"    \
+    "  { n = 2, items = List.from(heap, { 2 }) }, { n = 3, items = List.from(heap, { 3 }) } })\n"  \
+    "persist spare: !List[Bag] = List.from(heap, {})\n"                                            \
+    "persist maybe: !?List[i32] = some(List.from(heap, { 4, 5 }))\n"                               \
+    "persist flat: !List[" item "] = List.from(heap, { 1, 2 })\n"                                  \
+    "persist name: !TextBuf[8] = {}\npersist turn: !i32 = 0\n"
+#define MORE_LISTS                                                                                 \
+    "  turn! += 1\n  bags![0].items.push(turn) rescue return\n"                                    \
+    "  bags![1].items.push(-turn) rescue return\n  flat!.push(9) rescue return\n"                  \
+    "  if turn == 3 then\n    bag := bags!.swap_remove(2)\n    spare!.push(bag) rescue return\n"   \
+    "  end\n  name!.clear()\n  name!.append(\"rocks\")\n  x: f32 = 0.0\n"
+#define SAYS_WHAT_IS_KEPT                                                                          \
+    "fn total(xs: []i32) -> i32\n  n: i32 = 0\n  for x in xs do\n    n += x\n  end\n  n\nend\n"    \
+    "sum := turn * (turn + 1) / 2\n$.print(\"kept\") if bags.len == 2 and "                        \
+    "total(bags[0].items) == 1 + sum and total(bags[1].items) == 2 - sum\n"                        \
+    "$.print(\"flat\") if flat.len as i32 == turn + 2\n"                                           \
+    "$.print(\"moved\") if spare.len == 1 and spare[0].n == 3 and spare[0].items[0] == 3\n"        \
+    "if held := maybe?.len then\n  $.print(\"some\") if held == 2\nend\n"                          \
+    "$.print(\"name\") if name.len == 5\n"
+
+static void check_lists_go_on(void) {
+    save("main.ludo", LISTS("i32") FRAME(MORE_LISTS DRAW("$.rgb8(1, 0, 0)")));
+    runner *r = play(&compiled);
+    frames(r, 500);
+    save("main.ludo", LISTS("i32") SAYS_WHAT_IS_KEPT FRAME(MORE_LISTS DRAW("$.rgb8(2, 0, 0)")));
+    until_red(r, 2);
+    LUDO_CHECK(strcmp(host.printed, "kept flat moved some name ") == 0);
+    frames(r, 500);
+    save("main.ludo", LISTS("u8") SAYS_WHAT_IS_KEPT FRAME(MORE_LISTS DRAW("$.rgb8(3, 0, 0)")));
+    until_red(r, 3);
+    LUDO_CHECK(strcmp(host.printed, "kept flat moved some name kept moved some name ") == 0);
+    LUDO_CHECK(finish(r) == 0);
+}
+
+/* ch5 6.2.6: a top level that wrote in Lists, grew them, emptied them and then faulted. */
+static void check_a_top_level_that_faults_in_the_middle_of_lists(void) {
+    static const char spoils[] =
+        "bags![0].items[0] = 77\nbags![0].items.push(5) rescue $.panic(\"\")\n"
+        "bags![1].items.truncate(0)\n"
+        "fn spoil(bags: !List[Bag], spare: !List[Bag], maybe: !?List[i32], flat: !List[i32])\n"
+        "  for i in 0..<(2000 as usize) do\n    flat!.push(3) rescue return\n  end\n"
+        "  bag := bags!.swap_remove(1)\n  bags!.push(bag) rescue return\n"
+        "  maybe! = none\n  _ = bags!.swap_remove(0)\n  _ = "
+        "spare!.swap_remove(0)\nend\nspoil(bags!, spare!, maybe!, flat!)\n"
+        "name!.clear()\nbig: u8 = 255\nbigger := big + 1\n";
+    char source[4096];
+    save("main.ludo", LISTS("i32") FRAME(MORE_LISTS DRAW("$.rgb8(1, 0, 0)")));
+    runner *r = play(&compiled);
+    frames(r, 20);
+    for (int again = 0; again < 3; again++) {
+        listen();
+        (void)snprintf(source, sizeof source, "%s%s%s", LISTS("i32"), spoils,
+                       again % 2 == 0 ? GAME("9") : GAME("8"));
+        save("main.ludo", source);
+        frames(r, NOTICED);
+        LUDO_CHECK(heard() == 1 && strstr(told, "\"kind\":\"overflow\",\"frame\":0") != NULL);
+        LUDO_CHECK(host.rect.paint.color.r == 1);
+    }
+    save("main.ludo",
+         LISTS("i32") SAYS_WHAT_IS_KEPT FRAME("  x: f32 = 0.0\n" DRAW("$.rgb8(2, 0, 0)")));
+    until_red(r, 2);
+    LUDO_CHECK(strcmp(host.printed, "kept flat moved some name ") == 0);
+    LUDO_CHECK(finish(r) == 0);
+}
+
+/* A List as the frame that faulted left it, which the fix goes on with. */
+static void check_a_fix_goes_on_with_lists(void) {
+#define THIRD(index)                                                                               \
+    "persist xs: !List[f32] = List.from(heap, { 1.0 })\n" FRAME(                                   \
+        "  xs!.push(xs.len as f32 + 1.0) rescue return\n  x := xs[" index                          \
+        "]\n" DRAW("$.rgb8(1, 0, 0)"))
+    save("main.ludo", THIRD("(xs.len - 1) % 3 + xs.len / 4 * 9"));
+    runner *r = play(&compiled);
+    listen();
+    turns(r, 5);
+    LUDO_CHECK(heard() == 1 && run_status(r) == 1 && host.shown == 2);
+    save("main.ludo", THIRD("xs.len - 1"));
+    turns(r, NOTICED);
+    LUDO_CHECK(run_status(r) == 0 && host.rect.position.x == (float)(host.shown - 2 + 4));
+    host.flushed = 0;
+    LUDO_CHECK(finish(r) == 0);
+}
+
 static void check_text_of_earlier_builds(void) {
     static const char *const sources[] = {
         "persist first: !string = \"one\"\npersist last: !string = \"\"\nlast! = \"uno\"\n",
@@ -968,6 +1055,9 @@ int main(int argc, char **argv) {
     check_a_frame_limit_and_the_window();
     check_each_declaration_by_name_and_type();
     check_values_of_declared_types();
+    check_lists_go_on();
+    check_a_top_level_that_faults_in_the_middle_of_lists();
+    check_a_fix_goes_on_with_lists();
     check_text_of_earlier_builds();
     check_old_code_goes();
     check_slots_are_opened_once();

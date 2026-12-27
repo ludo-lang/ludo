@@ -5,6 +5,7 @@
 
 static const layout NOWHERE = {.size = 0, .align = 1, .scalar = IR_NONE};
 static const layout TWO_WORDS = {.size = 16, .align = 8, .scalar = IR_NONE};
+static const layout FOUR_WORDS = {.size = 32, .align = 8, .scalar = IR_NONE};
 static const layout TWO_HALVES = {.size = 8, .align = 4, .scalar = IR_NONE};
 
 layout ludo_lower_view_layout(void) { return TWO_WORDS; }
@@ -139,13 +140,17 @@ layout ludo_lower_layout(lowering *l, ludo_type_id type, ludo_node_id node) {
         return TWO_HALVES;
     case LUDO_TYPE_STRING:
     case LUDO_TYPE_VIEW:
+    case LUDO_TYPE_CHARS:
         return TWO_WORDS; /* support_view */
+    case LUDO_TYPE_LIST:
+        return FOUR_WORDS; /* support_list */
     case LUDO_TYPE_STRUCT:
     case LUDO_TYPE_ENUM:
     case LUDO_TYPE_ARRAY:
     case LUDO_TYPE_GROUP:
     case LUDO_TYPE_OPTIONAL:
     case LUDO_TYPE_FALLIBLE:
+    case LUDO_TYPE_TEXTBUF:
         return ludo_lower_made_layout(l, type, node);
     case LUDO_TYPE_RANGE:
     case LUDO_TYPE_REV_RANGE: { /* its bounds, as they are written */
@@ -161,10 +166,7 @@ layout ludo_lower_layout(lowering *l, ludo_type_id type, ludo_node_id node) {
     case LUDO_TYPE_INVALID:
     case LUDO_TYPE_DISTINCT:
     case LUDO_TYPE_PARAM:
-    case LUDO_TYPE_LIST:
     case LUDO_TYPE_INTERFACE:
-    case LUDO_TYPE_TEXTBUF:
-    case LUDO_TYPE_CHARS:
     case LUDO_TYPE_EXTERN:
     case LUDO_TYPE_MODULE:
         break;

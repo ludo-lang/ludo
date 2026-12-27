@@ -163,6 +163,7 @@ static ludo_interp_status enter(ludo_compiled *run, size_t function) {
     memcpy(&call, &way_in, sizeof call); /* C has no conversion from an object to a function */
     run->status = LUDO_INTERP_OK;
     run->rooms.used = 0; /* a run that was stopped gave none back */
+    run->text.count = 0;
     return call(run, code + run->build->code.functions[function]) != 0 ? LUDO_INTERP_OK
                                                                        : run->status;
 }
@@ -190,6 +191,7 @@ ludo_interp_status ludo_compiled_open(const ludo_checked_program *program, ludo_
         return LUDO_INTERP_OUT_OF_MEMORY;
     }
     *run = (ludo_compiled){.arena = arena};
+    run->text.arena = &run->text_memory;
     ludo_interp_status status = compile(program, &run->build);
     if (status == LUDO_INTERP_OK &&
         (!find_text(run, run->build) || !find_persists(run->build, NULL))) {
@@ -220,6 +222,8 @@ void ludo_compiled_close(ludo_compiled *run) {
         it = earlier;
     }
     ludo_rooms_free(&run->rooms);
+    ludo_heap_free(&run->heap);
+    ludo_arena_destroy(&run->text_memory);
     ludo_arena arena = run->arena; /* the run itself is in this one */
     ludo_arena_destroy(&arena);
 }
@@ -232,7 +236,9 @@ ludo_interp_status ludo_compiled_start(ludo_compiled *run, const ludo_host *host
     run->host = host;
     run->build->constants = constants;
     run->constants = constants;
-    return begin(run);
+    const ludo_interp_status status = begin(run);
+    ludo_heap_end_turn(&run->heap, run->build, false);
+    return status;
 }
 
 ludo_interp_status ludo_compiled_frame(ludo_compiled *run, const ludo_frame_input *input) {
@@ -243,54 +249,99 @@ ludo_interp_status ludo_compiled_frame(ludo_compiled *run, const ludo_frame_inpu
     run->input = input;
     const ludo_interp_status status = enter(run, run->build->list.frame);
     run->input = NULL;
+    ludo_heap_end_turn(&run->heap, run->build, false);
     return status;
+}
+
+size_t ludo_compiled_memory(const ludo_compiled *run) {
+    size_t held = ludo_arena_size(&run->arena) + ludo_arena_size(&run->text_memory) +
+                  ludo_heap_size(&run->heap) + (size_t)run->rooms.total;
+    if (run->build != NULL) {
+        held += ludo_arena_size(&run->build->arena) + run->build->memory.size;
+        for (size_t i = 0; run->build->persists != NULL && i < run->build->list.persist_count;
+             i++) {
+            held += ludo_arena_size(&run->build->persists[i]->arena);
+        }
+    }
+    for (const literals *it = run->texts; it != NULL; it = it->earlier) {
+        held += ludo_arena_size(&it->arena);
+    }
+    return held;
 }
 
 /* ---- Reloading it ------------------------------------------------------------------------ */
 
 /* A top level may write a `persist`, and one that then faults must leave it as it was (ch5
-   6.2.6). So the values that go on are copied first. NULL when there is no memory. */
-static uint8_t *copy_kept(build *it) {
-    size_t size = 1;
-    for (size_t i = 0; i < it->list.persist_count; i++) {
-        size += it->kept[i] ? it->persists[i]->size : 0;
+   6.2.6). So the values that go on are copied first, and with them the items of every List they
+   lead to. A List that top level has grown has its old items still, because nothing is given back
+   before it has ended. */
+typedef struct saved {
+    void *place;
+    void *copy;
+    size_t size;
+    struct saved *next;
+} saved;
+
+typedef struct saving {
+    ludo_arena *arena;
+    saved *items;
+} saving;
+
+static bool save(saving *to, void *place, size_t size) {
+    saved *made = ludo_arena_alloc(to->arena, sizeof *made);
+    void *copy = ludo_arena_alloc(to->arena, size);
+    if (made == NULL || copy == NULL) {
+        return false;
     }
-    uint8_t *copy = ludo_arena_alloc(&it->arena, size);
-    size_t used = 0;
-    for (size_t i = 0; copy != NULL && i < it->list.persist_count; i++) {
-        if (it->kept[i]) {
-            memcpy(copy + used, it->persists[i]->bytes, it->persists[i]->size);
-            used += it->persists[i]->size;
-        }
+    if (size != 0) {
+        memcpy(copy, place, size);
     }
-    return copy;
+    *made = (saved){.place = place, .copy = copy, .size = size, .next = to->items};
+    to->items = made;
+    return true;
 }
 
-static void put_back(const build *it, const uint8_t *copy) {
+static bool save_items(void *context, const support_list *list, uint32_t item_size) {
+    return save(context, list->items, (size_t)(list->count * item_size));
+}
+
+static bool save_kept(const build *it, const build *old, saving *to) {
     for (size_t i = 0; i < it->list.persist_count; i++) {
-        if (it->kept[i]) {
-            memcpy(it->persists[i]->bytes, copy, it->persists[i]->size);
-            copy += it->persists[i]->size;
+        if (it->kept[i] && !save(to, it->persists[i]->bytes, it->persists[i]->size)) {
+            return false;
+        }
+    }
+    return ludo_visit_lists(old, save_items, to);
+}
+
+static void put_back(const saving *from) {
+    for (const saved *it = from->items; it != NULL; it = it->next) {
+        if (it->size != 0) {
+            memcpy(it->place, it->copy, it->size);
         }
     }
 }
 
 static ludo_interp_status swap(ludo_compiled *run, build *made) {
     build *old = run->build;
-    const uint8_t *copy = NULL;
-    if (!find_text(run, made) || !find_persists(made, old) || (copy = copy_kept(made)) == NULL) {
+    ludo_arena copies = {0};
+    saving kept = {.arena = &copies};
+    if (!find_text(run, made) || !find_persists(made, old) || !save_kept(made, old, &kept)) {
+        ludo_arena_destroy(&copies);
         return LUDO_INTERP_OUT_OF_MEMORY;
     }
     use(run, made);
     const ludo_interp_status status = begin(run);
-    if (status != LUDO_INTERP_OK) {
-        put_back(made, copy);
+    if (status == LUDO_INTERP_OK) {
+        hold_text(run);
+        retire(old, made);
+    } else {
+        put_back(&kept);
         use(run, old);
-        return status;
     }
-    hold_text(run);
-    retire(old, made);
-    return LUDO_INTERP_OK;
+    ludo_arena_destroy(&copies);
+    ludo_heap_end_turn(&run->heap, run->build, true);
+    return status;
 }
 
 static bool report_of(build *it, uint64_t frame, ludo_diagnostic *out);

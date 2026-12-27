@@ -1,6 +1,6 @@
 /* How the types that are made of others lie in memory: structs, enums, arrays, the group that
-   several return values make, `?T` and `T rescue E`. All by C's rules (ch3 8.2), and a sum type is
-   its tag and then its payload (ch3 8.5). */
+   several return values make, `?T`, `T rescue E` and TextBuf. All by C's rules (ch3 8.2), and a sum
+   type is its tag and then its payload (ch3 8.5). */
 #include "constant.h"
 #include "lower.h"
 
@@ -190,6 +190,20 @@ static layout array_layout(lowering *l, ludo_type_id type, ludo_node_id node) {
     return finished(l, made, type, node);
 }
 
+/* ch2 17.6: a struct of `bytes: [N]u8` and `len: usize`. */
+static making text_buffer(lowering *l, ludo_type_id type, ludo_node_id node, uint32_t *offset) {
+    making made = {.align = 1};
+    (void)add_member(&made, ludo_lower_layout(l, ludo_lower_base(l, type)->inner, node));
+    *offset = add_member(&made, (layout){.size = ludo_ir_size(IR_U64), .align = 8});
+    return made;
+}
+
+uint32_t ludo_lower_text_offset(lowering *l, ludo_type_id type) {
+    uint32_t offset = 0;
+    (void)text_buffer(l, type, l->node, &offset);
+    return offset;
+}
+
 layout ludo_lower_made_layout(lowering *l, ludo_type_id type, ludo_node_id node) {
     const ludo_type *t = ludo_lower_base(l, type);
     const ludo_type_id base = (ludo_type_id)(t - l->program->types);
@@ -197,6 +211,9 @@ layout ludo_lower_made_layout(lowering *l, ludo_type_id type, ludo_node_id node)
         return array_layout(l, base, node);
     }
     uint32_t ignored = 0;
+    if (t->kind == LUDO_TYPE_TEXTBUF) {
+        return finished(l, text_buffer(l, base, node, &ignored), base, node);
+    }
     if (t->kind == LUDO_TYPE_GROUP) {
         return finished(l, members(l, t, t->param_count, node, &ignored), base, node);
     }

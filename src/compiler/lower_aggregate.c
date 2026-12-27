@@ -82,6 +82,10 @@ ir_temp ludo_lower_aggregate(lowering *l, ludo_node_id id, ir_address to) {
         make_struct(l, type, items, to);
         return 0;
     }
+    if (kind == LUDO_TYPE_TEXTBUF) {
+        ludo_lower_empty_text(l, id, to);
+        return 0;
+    }
     if (kind == LUDO_TYPE_ARRAY) {
         make_array(l, type, items, to);
         return 0;

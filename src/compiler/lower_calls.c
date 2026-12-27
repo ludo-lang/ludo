@@ -205,6 +205,24 @@ ir_temp ludo_lower_call(lowering *l, ludo_node_id id, ir_address to) {
     if (fact->ref == LUDO_REF_VEC2_NEW || fact->ref == LUDO_REF_IVEC2_NEW) {
         return make_pair(l, id, fact->ref == LUDO_REF_VEC2_NEW ? IR_F32 : IR_I32, to);
     }
+    if (fact->ref == LUDO_REF_LIST_METHOD) {
+        return ludo_lower_list_method(l, id, to);
+    }
+    if (fact->ref == LUDO_REF_TEXT_METHOD) {
+        return ludo_lower_text_method(l, id);
+    }
+    if (fact->ref == LUDO_REF_LIST_FROM) {
+        ludo_lower_list_from(l, id, to);
+        return 0;
+    }
+    if (fact->ref == LUDO_REF_FORMAT) {
+        ludo_lower_format(l, id, to);
+        return 0;
+    }
+    if (fact->ref == LUDO_REF_CHARS) {
+        ludo_lower_chars(l, id, to);
+        return 0;
+    }
     if (fact->ref == LUDO_REF_VARIANT) {
         return ludo_lower_variant(l, id, to);
     }

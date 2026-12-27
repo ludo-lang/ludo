@@ -47,6 +47,9 @@ bool ludo_compiled_report(ludo_compiled *run, ludo_diagnostic *out);
 
 void ludo_compiled_close(ludo_compiled *run);
 
+/* How many bytes the run holds: its code, its values, and what they lead to. */
+size_t ludo_compiled_memory(const ludo_compiled *run);
+
 /* ---- What a person debugging the compiler reads ------------------------------------------ */
 
 typedef enum ludo_compiled_form {

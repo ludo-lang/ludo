@@ -119,6 +119,32 @@ static void lower_items(lowering *l, ludo_node_id id, ludo_node_id name, ludo_no
     ludo_lower_place_label(l, loop.done);
 }
 
+/* ch2 17.7: each turn decodes one, and moves the cursor on. */
+static void lower_chars(lowering *l, ludo_node_id name, ludo_node_id subject, ludo_node_id block) {
+    const ir_address text = ludo_lower_place(l, subject);
+    const ir_address cursor = ludo_lower_slot(l, (layout){.size = 8, .align = 8});
+    const ir_temp count = ludo_lower_view_items(l, text).count;
+    const lowered_loop loop = {.done = ludo_lower_label(l), .again = ludo_lower_label(l)};
+    const ir_temp zero = ludo_lower_const(l, IR_U64, 0);
+    (void)ludo_lower_emit(
+        l, (ir_instruction){.op = IR_STORE, .type = IR_U64, .at = cursor, .a = zero});
+    ludo_lower_place_label(l, loop.again);
+    const ir_temp from =
+        ludo_lower_emit(l, (ir_instruction){.op = IR_LOAD, .type = IR_U64, .at = cursor});
+    const ir_temp goes_on = ludo_lower_emit(
+        l, (ir_instruction){
+               .op = IR_COMPARE, .type = IR_U64, .comparison = IR_LESS, .a = from, .b = count});
+    ludo_lower_jump(l, IR_JUMP_UNLESS, goes_on, loop.done);
+    ir_temp args[2];
+    args[0] = ludo_lower_address_of(l, text);
+    args[1] = ludo_lower_address_of(l, cursor);
+    const ir_temp one = ludo_lower_support(l, SUPPORT_NEXT_CHAR, IR_U32, args, 2);
+    bind_scalar(l, name, IR_U32, one);
+    lower_turn(l, block, loop);
+    ludo_lower_jump(l, IR_JUMP, 0, loop.again);
+    ludo_lower_place_label(l, loop.done);
+}
+
 void ludo_lower_for(lowering *l, ludo_node_id id) {
     const ludo_node_id bindings = ludo_lower_first(l, id);
     const ludo_node_id subject = ludo_lower_next(l, bindings);
@@ -127,6 +153,8 @@ void ludo_lower_for(lowering *l, ludo_node_id id) {
     const ludo_type_kind kind = ludo_lower_shape(l, ludo_lower_type_of(l, subject))->kind;
     if (kind == LUDO_TYPE_RANGE || kind == LUDO_TYPE_REV_RANGE) {
         lower_range(l, name, subject, block);
+    } else if (kind == LUDO_TYPE_CHARS) {
+        lower_chars(l, name, subject, block);
     } else {
         lower_items(l, id, name, subject);
     }

@@ -20,8 +20,7 @@ static ir_temp number_literal(lowering *l, ludo_node_id id, ir_type type) {
                             type == IR_F32 ? ludo_f32_cell((float)value) : ludo_f64_cell(value));
 }
 
-/* A string is a view of the literal's bytes. */
-static void string_literal(lowering *l, ludo_node_id id, ir_address to) {
+ir_address ludo_lower_literal_bytes(lowering *l, ludo_node_id id, size_t *count) {
     size_t length = 0;
     const char *text = ludo_program_text(l->program, id, &length);
     ir_program *out = l->out;
@@ -30,7 +29,7 @@ static void string_literal(lowering *l, ludo_node_id id, ir_address to) {
         uint8_t *wider = ludo_arena_alloc(l->arena, capacity);
         if (wider == NULL) {
             l->no_memory = true;
-            return;
+            return (ir_address){0};
         }
         if (out->literal_size != 0) {
             memcpy(wider, out->literals, out->literal_size);
@@ -39,8 +38,15 @@ static void string_literal(lowering *l, ludo_node_id id, ir_address to) {
         out->literal_capacity = capacity;
     }
     const ir_address at = {.base = IR_AT_LITERAL, .offset = (uint32_t)out->literal_size};
-    const size_t count = ludo_literal_string(text, length, out->literals + out->literal_size);
-    out->literal_size += count;
+    *count = ludo_literal_string(text, length, out->literals + out->literal_size);
+    out->literal_size += *count;
+    return at;
+}
+
+/* A string is a view of the literal's bytes. */
+static void string_literal(lowering *l, ludo_node_id id, ir_address to) {
+    size_t count = 0;
+    const ir_address at = ludo_lower_literal_bytes(l, id, &count);
     const ir_temp items = ludo_lower_emit(l, (ir_instruction){.op = IR_ADDRESS_OF, .at = at});
     const ir_temp size = ludo_lower_const(l, IR_U64, count);
     (void)ludo_lower_emit(
@@ -180,7 +186,7 @@ ir_temp ludo_lower_as(lowering *l, ludo_node_id id, ludo_type_id want, ir_addres
         return 0;
     }
     if (ludo_lower_base(l, want)->kind == LUDO_TYPE_VIEW &&
-        (a->kind == LUDO_TYPE_ARRAY || a->kind == LUDO_TYPE_STRING)) {
+        (a->kind == LUDO_TYPE_ARRAY || a->kind == LUDO_TYPE_LIST || a->kind == LUDO_TYPE_STRING)) {
         ludo_lower_view(l, id, to);
         return 0;
     }

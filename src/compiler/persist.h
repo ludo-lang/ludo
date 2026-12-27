@@ -9,7 +9,7 @@
 /* One declaration's value. It has memory of its own, which does not move while it is kept, so
    that an address into it holds across reloads. */
 typedef struct persist {
-    ludo_arena arena; /* this struct and the value; #247: what the value owns too */
+    ludo_arena arena; /* this struct and the value. What its Lists hold is the heap's */
     uint8_t *bytes;
     uint32_t size;
 } persist;

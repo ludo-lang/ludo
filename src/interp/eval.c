@@ -1190,66 +1190,20 @@ static const uint8_t *bytes_of(ludo_interp *in, const ludo_value *text, size_t *
     return bytes;
 }
 
-/* Bytes being put together, in the arena. */
-typedef struct builder {
-    uint8_t *bytes;
-    size_t count;
-    size_t capacity;
-} builder;
-
-static bool add_bytes(ludo_interp *in, builder *b, const uint8_t *bytes, size_t count) {
-    if (count > b->capacity - b->count) {
-        size_t capacity = (b->count + count) * 2;
-        uint8_t *grown = ludo_arena_alloc(in->into, capacity);
-        if (grown == NULL) {
-            return false;
-        }
-        if (b->count != 0) {
-            memcpy(grown, b->bytes, b->count);
-        }
-        b->bytes = grown;
-        b->capacity = capacity;
-    }
-    if (count != 0) {
-        memcpy(b->bytes + b->count, bytes, count);
-    }
-    b->count += count;
-    return true;
-}
-
-/* Text, with U+FFFD for what is not UTF-8, so that what format wrote is. */
-static bool add_text(ludo_interp *in, builder *b, const uint8_t *bytes, size_t count) {
-    for (size_t at_byte = 0; at_byte < count;) {
-        uint8_t encoded[4];
-        size_t length = ludo_encode_scalar(ludo_utf8_decode(bytes, count, &at_byte), encoded);
-        if (!add_bytes(in, b, encoded, length)) {
-            return false;
-        }
-    }
-    return true;
-}
-
 /* ch2 17.5.1: one hole's value. */
-static bool add_value(ludo_interp *in, builder *b, ludo_type_id type, const ludo_value *value) {
-    uint8_t digits[LUDO_TEXT_NUMBER_MAX];
-    ludo_type_kind kind = tkind(in, base_of(in, type));
-    if (value->kind == LUDO_VALUE_BOOL) {
-        const char *word = value->as.boolean ? "true" : "false";
-        return add_bytes(in, b, (const uint8_t *)word, strlen(word));
-    }
-    if (value->kind == LUDO_VALUE_FLOAT) {
-        return add_bytes(in, b, digits,
-                         ludo_text_float(value->as.number, kind == LUDO_TYPE_F32, digits));
-    }
-    if (kind == LUDO_TYPE_CHAR) {
-        return add_bytes(in, b, digits, ludo_encode_scalar((uint32_t)value->as.bits, digits));
-    }
-    if (value->kind == LUDO_VALUE_INT) {
-        return add_bytes(in, b, digits, ludo_text_integer(value->as.bits, is_signed(kind), digits));
+static bool add_value(ludo_interp *in, ludo_text_builder *b, ludo_type_id type,
+                      const ludo_value *value) {
+    if (value->kind == LUDO_VALUE_BOOL || value->kind == LUDO_VALUE_INT ||
+        value->kind == LUDO_VALUE_FLOAT) {
+        const uint64_t bits = value->kind == LUDO_VALUE_BOOL  ? (value->as.boolean ? 1 : 0)
+                              : value->kind == LUDO_VALUE_INT ? value->as.bits
+                                                              : 0;
+        return ludo_text_add_value(b, tkind(in, base_of(in, type)), bits,
+                                   value->kind == LUDO_VALUE_FLOAT ? value->as.number : 0.0);
     }
     size_t count = 0;
     const uint8_t *bytes = bytes_of(in, value, &count);
-    return bytes != NULL && add_text(in, b, bytes, count);
+    return bytes != NULL && ludo_text_add_text(b, bytes, count);
 }
 
 /* Writes what fits of text at the start of a place's items; how much did. */
@@ -1269,7 +1223,7 @@ static flow eval_format(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *
     ludo_value *to = NULL;
     size_t length = 0;
     size_t from = 0;
-    builder made = {0};
+    ludo_text_builder made = {.arena = in->into};
     in->executed[literal] = true;
     flow result = locate(in, f, dst, &to);
     if (result != FLOW_NORMAL) {
@@ -1285,11 +1239,11 @@ static flow eval_format(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *
         if (result != FLOW_NORMAL) {
             return result;
         }
-        ok = add_bytes(in, &made, text + from, hole - from) &&
+        ok = ludo_text_add(&made, text + from, hole - from) &&
              add_value(in, &made, in->facts[it].type, &value);
         from = hole + 2;
     }
-    if (!ok || !add_bytes(in, &made, text + from, length - from)) {
+    if (!ok || !ludo_text_add(&made, text + from, length - from)) {
         return stop(in, LUDO_INTERP_OUT_OF_MEMORY);
     }
     *out = (ludo_value){.kind = LUDO_VALUE_VIEW,
