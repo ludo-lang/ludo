@@ -24,6 +24,8 @@ typedef enum support_which {
     SUPPORT_CANVAS_SIZE, /* where to write the vec2 */
     SUPPORT_PRINT,       /* the address of a support_view */
     SUPPORT_FILL_RECT,   /* the target, the address of a support_rect_desc */
+    SUPPORT_TAKE_ROOM,   /* a size and an alignment: the address of a room */
+    SUPPORT_GIVE_ROOM,   /* the last one that was taken */
     SUPPORT_PERSIST_KEPT /* which `persist`: whether a reload kept its value */
 } support_which;
 
@@ -45,6 +47,8 @@ bool ludo_support_screen(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_canvas_size(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_print(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_fill_rect(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_take_room(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_give_room(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_persist_kept(ludo_compiled *run, uint64_t *cells);
 
 /* ---- Values as compiled code lays them out (lower_layout.c) --------------------------------

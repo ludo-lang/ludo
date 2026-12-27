@@ -45,12 +45,14 @@ INTERP_SRC = src/interp/interp.c src/interp/stub_host.c src/interp/eval.c src/in
 # because the web build interprets only.
 COMPILER_SRC = src/compiler/run.c src/compiler/ir.c src/compiler/print.c src/compiler/text_out.c \
                src/compiler/lower.c src/compiler/lower_layout.c src/compiler/lower_stmt.c \
+               src/compiler/lower_loops.c src/compiler/lower_enums.c src/compiler/lower_declared.c src/compiler/lower_aggregate.c \
+               src/compiler/lower_places.c src/compiler/constant.c \
                src/compiler/lower_expr.c src/compiler/lower_numbers.c src/compiler/lower_calls.c \
                src/compiler/lower_facade.c src/compiler/lower_refuse.c \
-               src/compiler/x64.c src/compiler/x64_encode.c src/compiler/x64_memory.c \
+               src/compiler/x64.c src/compiler/x64_frames.c src/compiler/x64_encode.c src/compiler/x64_memory.c \
                src/compiler/x64_numbers.c src/compiler/x64_calls.c src/compiler/code_memory.c \
                src/compiler/support.c src/compiler/support_numbers.c src/compiler/support_host.c \
-               src/compiler/persist.c \
+               src/compiler/persist.c src/compiler/rooms.c \
                src/driver/engine_compiled.c
 COMPILER_HEADERS = $(wildcard src/compiler/*.h) $(wildcard src/compiler/include/*.h)
 DRIVER_SRC = src/driver/main.c src/driver/bindings.c src/driver/engine.c src/driver/load.c \

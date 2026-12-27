@@ -2,6 +2,7 @@
    refuses. compiled.h says how to add one. */
 #include "compare.h"
 #include "compiled.h"
+#include "compiler/support.h"
 #include "ludo_compiler.h"
 #include "test.h"
 
@@ -39,13 +40,18 @@ typedef struct refusal {
 } refusal;
 
 static const refusal refusals[] = {
-    {FRAME("  while true do\n    return\n  end\n"), "a `while` loop", "while true", "frame"},
-    {"fn count(n: i32)\n  for i in 0..<n do\n    _ = i\n  end\nend\n" FRAME("  count(4)\n"),
-     "a `for` loop", "for i", "count"},
-    {"fn first(xs: []i32) -> i32\n  xs[0]\nend\n" FRAME("  _ = first({ 1, 2 })\n"),
-     "a value of type `[]i32`", "{ 1, 2 }", "frame"},
-    {"persist xs: ![2]f32 = { 1.0, 2.0 }\n" FRAME(""), "a value of type `[2]f32`", "persist xs",
-     "xs"},
+    {FRAME("  x: ?i32 = 5\n  _ = x\n"), "a value of type `?i32`", "x: ?i32", "frame"},
+    {"fn half(n: i32) -> i32\n  n / 2\nend\nfn twice(f: fn(i32) -> i32) -> i32\n  "
+     "f(4)\nend\n" FRAME("  _ = twice(half)\n"),
+     "a value of type `fn`", "half)", "frame"},
+    {"type Box = struct\n  held: ?i32 = none\nend\npersist box: !Box = {}\n" FRAME(""),
+     "a value of type `?i32`", "persist box", "box"},
+    {"persist xs: !List[f32] = List.from(heap, {})\n" FRAME(""), "a value of type `List[f32]`",
+     "persist xs", "xs"},
+    {"fn far(xs: [268435457]f32) -> f32\n  xs[0]\nend\n" FRAME("  _ = far({ [_] = 0.0 })\n"),
+     "a value as large as a `[268435457]f32`", "{ [_]", "frame"},
+    {"a: [200000000]f32 = { [_] = 0.0 }\nb: [200000000]f32 = { [_] = 0.0 }\n" FRAME(""),
+     "this much memory for constants and top-level bindings", "b:", "refused.ludo"},
     {FRAME("  screen!.fill_text({ text = \"a\", font = $.graphics.default_font,\n"
            "    font_size = 9.0, position = $.vec2(0.0, 0.0), anchor = $.vec2(0.0, 0.0),\n"
            "    paint = $.rgb8(0, 0, 0) })\n"),
@@ -119,6 +125,118 @@ static void check_the_list(void) {
     subject_close(&program);
 }
 
+/* ---- How values lie in memory (ch3 8) --------------------------------------------------- */
+
+typedef struct laid_out {
+    const char *name; /* of a top-level binding */
+    size_t size;
+    size_t align;
+} laid_out;
+
+/* What C makes of the same declarations, which ch3 8.2 says a struct is laid out as. */
+typedef struct mixed {
+    uint8_t a;
+    double b;
+    bool c;
+    uint16_t d;
+    float at[2];
+    uint8_t e;
+} mixed;
+
+typedef struct nested {
+    bool on;
+    mixed inner[2];
+    uint8_t tail[3];
+} nested;
+
+typedef struct shape {
+    uint8_t tag;
+    union {
+        float circle;
+        struct {
+            uint8_t n;
+            int64_t at;
+            bool on;
+        } tile;
+    } held;
+} shape;
+
+typedef struct aligned {
+    _Alignas(64) float x;
+} aligned;
+
+typedef struct holder {
+    uint8_t n;
+    aligned it;
+} holder;
+
+/* Read off the printed list, where a binding has its size, and a field's write its offset. */
+static void check_layouts(void) {
+    static const char source[] =
+        "const LINE: usize = 16 * 4\n"
+        "type Mixed = struct\n  a: u8\n  b: f64\n  c: bool\n  d: u16\n  at: $.vec2\n  e: u8\nend\n"
+        "type Nested = struct\n  on: bool\n  inner: [2]Mixed\n  tail: [3]u8\nend\n"
+        "type Kind = enum\n  a\n  b\nend\n"
+        "type Shape = enum\n  point\n  circle(f32)\n  tile(u8, i64, bool)\nend\n"
+        "type Small = enum\n  one(u8)\n  two(bool, u8)\nend\n"
+        "#align(LINE)\ntype Aligned = struct\n  x: f32\nend\n"
+        "#align(4)\ntype Wide = enum\n  a\n  b\nend\n"
+        "type Holder = struct\n  n: u8\n  it: Aligned\nend\n"
+        "fn mix() -> Mixed\n  { a = 11, b = 0.0, c = true, d = 12, at = $.vec2(1.0, 1.0), e = 13 "
+        "}\n"
+        "end\n"
+        "mixed := mix()\nnested: Nested = { on = true, inner = { [_] = mix() }, tail = { 1, 2, 3 } "
+        "}\n"
+        "kind := Kind.b\nshape := Shape.tile(21, 22, true)\nsmall := Small.two(true, 5)\n"
+        "wide: [3]Wide = { [_] = Wide.a }\n"
+        "aligned: Aligned = { x = 1.0 }\nholder: Holder = { n = 1, it = aligned }\n"
+        "text := \"text\"\ncell := $.ivec2(1, 2)\nshapes: [5]Shape = { [_] = Shape.point }\n";
+    const laid_out expected[] = {{"mixed: Mixed", sizeof(mixed), _Alignof(mixed)},
+                                 {"nested: Nested", sizeof(nested), _Alignof(nested)},
+                                 {"kind: Kind", 1, 1},
+                                 {"shape: Shape", sizeof(shape), _Alignof(shape)},
+                                 {"small: Small", 3, 1},
+                                 {"wide: [3]Wide", 12, 4},
+                                 {"aligned: Aligned", sizeof(aligned), _Alignof(aligned)},
+                                 {"holder: Holder", sizeof(holder), _Alignof(holder)},
+                                 {"text: string", sizeof(support_view), _Alignof(support_view)},
+                                 {"cell: $.ivec2", 8, 4},
+                                 {"shapes: [5]Shape", 5 * sizeof(shape), _Alignof(shape)}};
+    const struct {
+        const char *type;
+        size_t offset;
+    } writes[] = {{"f64", offsetof(mixed, b)},
+                  {"u16", offsetof(mixed, d)},
+                  {"u8", offsetof(mixed, e)},
+                  {"f32", offsetof(mixed, at) + 4}};
+    subject program;
+    ludo_arena arena = {0};
+    ludo_diagnostic none;
+    const char *text = "";
+    size_t length = 0;
+    LUDO_CHECK(subject_from_source(&program, "layout.ludo", source));
+    if (program.checked != NULL) {
+        LUDO_CHECK(ludo_compiled_print(program.checked, LUDO_COMPILED_LIST, &arena, &text, &length,
+                                       &none) == LUDO_INTERP_OK);
+        for (size_t i = 0; i < sizeof expected / sizeof expected[0]; i++) {
+            char line[128];
+            (void)snprintf(line, sizeof line, " %s, %zu bytes, aligned to %zu\n", expected[i].name,
+                           expected[i].size, expected[i].align);
+            LUDO_CHECK(times(text, line) == 1);
+        }
+        const char *mix = strstr(text, "\nfn mix\n");
+        LUDO_CHECK(mix != NULL);
+        for (size_t i = 0; mix != NULL && i < sizeof writes / sizeof writes[0]; i++) {
+            char write[64];
+            (void)snprintf(write, sizeof write, "store %s [%%1 + %zu] =", writes[i].type,
+                           writes[i].offset);
+            LUDO_CHECK(strstr(mix, write) != NULL);
+        }
+    }
+    ludo_arena_destroy(&arena);
+    subject_close(&program);
+}
+
 /* ---- The memory it runs in -------------------------------------------------------------- */
 
 typedef struct made_up {
@@ -161,19 +279,19 @@ static void check_no_memory_is_open_to_both(void) {
 
 /* No clause has a kind for it, so this is not compared: the interpreter overflows its own stack.
    Compiled code stops without writing over anything. */
-static void check_endless_recursion(void) {
+static void check_endless_recursion(const char *source) {
     subject program;
     void *run = NULL;
     made_up on;
     ludo_diagnostic none;
     make_up(&on);
-    LUDO_CHECK(
-        subject_from_source(&program, "endless.ludo",
-                            "fn on(n: u64) -> u64\n  on(n) + 1\nend\n" FRAME("  _ = on(0)\n")));
+    LUDO_CHECK(subject_from_source(&program, "endless.ludo", source));
     LUDO_CHECK(compiled.open(program.checked, &run) == LUDO_INTERP_OK);
     LUDO_CHECK(compiled.start(run, &on.host, &on.constants) == LUDO_INTERP_OK);
-    LUDO_CHECK(compiled.frame(run, ludo_stub_frame(&on.state)) == LUDO_INTERP_OUT_OF_MEMORY);
-    LUDO_CHECK(!compiled.report(run, &none));
+    for (int i = 0; i < 2; i++) { /* the second finds the memory of the first given back */
+        LUDO_CHECK(compiled.frame(run, ludo_stub_frame(&on.state)) == LUDO_INTERP_OUT_OF_MEMORY);
+        LUDO_CHECK(!compiled.report(run, &none));
+    }
     compiled.stop(run);
     subject_close(&program);
 }
@@ -222,9 +340,18 @@ static void check_what_plays(void) {
     check_programs(&programs_faults);
     check_programs(&programs_functions);
     check_programs(&programs_globals);
+    check_programs(&programs_loops);
+    check_programs(&programs_structs);
+    check_programs(&programs_enums);
+    check_programs(&programs_arrays);
+    check_programs(&programs_views);
+    check_programs(&programs_values);
+    check_programs(&programs_large);
     check_the_rectangle();
     check_no_memory_is_open_to_both();
-    check_endless_recursion();
+    check_endless_recursion("fn on(n: u64) -> u64\n  on(n) + 1\nend\n" FRAME("  _ = on(0)\n"));
+    check_endless_recursion(
+        "fn on(xs: [10000000]u64) -> u64\n  on(xs) + 1\nend\n" FRAME("  _ = on({ [_] = 0 })\n"));
     check_persist_after_a_fault(&interpreter);
     check_persist_after_a_fault(&compiled);
 }
@@ -234,5 +361,6 @@ LUDO_TEST_MAIN({
         check_refusal(&refusals[i]);
     }
     check_the_list();
+    check_layouts();
     check_what_plays();
 })

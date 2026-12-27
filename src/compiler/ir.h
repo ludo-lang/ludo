@@ -55,9 +55,11 @@ typedef enum ir_op {
     IR_LOAD,      /* to = what is at `at` */
     IR_STORE,     /* at `at`, a */
     IR_ADDRESS_OF,
+    IR_ELEMENT,    /* to = the address `at` + b * bits, b a u64 and bits below 2^31 */
     IR_COPY_BYTES, /* bits bytes, from `from` to `at`; the same place, or two that do not overlap */
     /* On an integer, ADD to DIVIDE and the shifts go to label when the result does not fit the
-       type, and to has then no meaning. On a float label is 0. */
+       type, and to has then no meaning. On a float label is 0, and on an integer it is where the
+       lowering knows that the result fits. */
     IR_ADD,
     IR_SUBTRACT,
     IR_MULTIPLY,

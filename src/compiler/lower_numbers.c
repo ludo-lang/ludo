@@ -175,6 +175,14 @@ static ir_temp vec2_binary(lowering *l, ludo_node_id left, ludo_token_kind token
     return 0;
 }
 
+static ir_temp make_range(lowering *l, ludo_node_id left, ir_type type, ir_address to) {
+    const ir_temp from = ludo_lower_scalar(l, left);
+    const ir_temp until = ludo_lower_scalar(l, ludo_lower_next(l, left));
+    store(l, type, to, from);
+    store(l, type, ludo_ir_offset(to, ludo_ir_size(type)), until);
+    return 0;
+}
+
 ir_temp ludo_lower_binary(lowering *l, ludo_node_id id, ir_address to) {
     const ludo_node_id left = ludo_lower_first(l, id);
     const ludo_node_id right = ludo_lower_next(l, left);
@@ -185,6 +193,9 @@ ir_temp ludo_lower_binary(lowering *l, ludo_node_id id, ir_address to) {
     if (token == LUDO_TOK_KW_AND || token == LUDO_TOK_KW_OR) {
         return base->kind == LUDO_TYPE_BOOL ? short_circuit(l, left, token)
                                             : ludo_lower_refuse_node(l, id);
+    }
+    if (token == LUDO_TOK_RANGE || token == LUDO_TOK_REV_RANGE) {
+        return make_range(l, left, of.scalar, to);
     }
     if (compares(token, &comparison)) {
         if (of.scalar == IR_NONE) {

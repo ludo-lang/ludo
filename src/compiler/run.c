@@ -162,6 +162,7 @@ static ludo_interp_status enter(ludo_compiled *run, size_t function) {
     x64_enter *call = NULL;
     memcpy(&call, &way_in, sizeof call); /* C has no conversion from an object to a function */
     run->status = LUDO_INTERP_OK;
+    run->rooms.used = 0; /* a run that was stopped gave none back */
     return call(run, code + run->build->code.functions[function]) != 0 ? LUDO_INTERP_OK
                                                                        : run->status;
 }
@@ -218,6 +219,7 @@ void ludo_compiled_close(ludo_compiled *run) {
         free_text(it);
         it = earlier;
     }
+    ludo_rooms_free(&run->rooms);
     ludo_arena arena = run->arena; /* the run itself is in this one */
     ludo_arena_destroy(&arena);
 }

@@ -39,11 +39,9 @@ void ludo_x64_call(x64_generator *g, const ir_instruction *it) {
     }
 }
 
-/* function(run, cells), and then the result is in the first cell. */
-void ludo_x64_support(x64_generator *g, const ir_instruction *it) {
-    const size_t function =
-        (size_t)it->bits * sizeof(support_row) + offsetof(support_row, function);
-    pass_arguments(g, it);
+/* function(run, cells) */
+void ludo_x64_call_support(x64_generator *g, size_t which) {
+    const size_t function = which * sizeof(support_row) + offsetof(support_row, function);
     ludo_x64_op(g, X64_WIDE, 0x89, X64_R15, ludo_x64_reg(X64_RDI)); /* mov rdi, r15 */
     ludo_x64_op(g, X64_WIDE, 0x89, X64_RSP, ludo_x64_reg(X64_RSI)); /* mov rsi, rsp */
     ludo_x64_op(g, X64_WIDE, 0x8B, X64_RAX, context(offsetof(machine_context, support)));
@@ -53,6 +51,11 @@ void ludo_x64_support(x64_generator *g, const ir_instruction *it) {
     ludo_x64_byte(g, 0x84);
     ludo_x64_u32(g, 0);
     ludo_x64_patch(g, g->size - 4, g->stop);
+}
+
+void ludo_x64_support(x64_generator *g, const ir_instruction *it) {
+    pass_arguments(g, it);
+    ludo_x64_call_support(g, (size_t)it->bits);
     if (it->to != 0) {
         ludo_x64_read(g, it->type, ludo_x64_at(X64_RSP, 0));
         ludo_x64_store_temp(g, it->to, X64_RAX);

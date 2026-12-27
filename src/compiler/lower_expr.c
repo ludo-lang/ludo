@@ -1,5 +1,5 @@
-/* The dispatch over expressions, and what most of them share: places, literals and the
-   conversions the checker lets be implied. */
+/* The dispatch over expressions, and what most of them share: literals and the conversions the
+   checker lets be implied. */
 #include "lower.h"
 
 /* ---- Literals (ch1 3) ------------------------------------------------------------------- */
@@ -65,57 +65,18 @@ static ir_temp lower_literal(lowering *l, ludo_node_id id, ir_type type, ir_addr
                                                             : ludo_lower_refuse_node(l, id);
 }
 
-/* ---- Places ----------------------------------------------------------------------------- */
-
-/* Whether an expression names memory. The rest have to be evaluated first. */
-static bool names_a_place(const lowering *l, ludo_node_id id) {
-    const ludo_node_fact *fact = &l->facts[id];
-    return fact->ref == LUDO_REF_LOCAL || fact->ref == LUDO_REF_COMPONENT ||
-           (fact->ref == LUDO_REF_DECL && ludo_lower_kind(l, fact->target) != LUDO_AST_FN);
-}
-
-ir_address ludo_lower_place(lowering *l, ludo_node_id id) {
-    const ludo_node_fact *fact = &l->facts[id];
-    const ludo_ast_kind kind = ludo_lower_kind(l, id);
-    if (kind == LUDO_AST_MARK || kind == LUDO_AST_GROUP) {
-        return ludo_lower_place(l, ludo_lower_first(l, id));
-    }
-    if (!names_a_place(l, id)) {
-        const ludo_type_id type = ludo_lower_type_of(l, id);
-        const ir_address made = ludo_lower_slot(l, ludo_lower_layout(l, type, id));
-        ludo_lower_into(l, id, type, made);
-        return made;
-    }
-    if (fact->ref == LUDO_REF_COMPONENT) {
-        const layout of = ludo_lower_layout(l, ludo_lower_type_of(l, id), id);
-        return ludo_ir_offset(ludo_lower_place(l, ludo_lower_first(l, id)), fact->index * of.size);
-    }
-    if (ludo_lower_kind(l, fact->target) == LUDO_AST_CONST) {
-        return ludo_lower_constant(l, fact->target);
-    }
-    if (l->places[fact->target].base == IR_AT_NOTHING) {
-        (void)ludo_lower_refuse_node(l, id);
-    }
-    return l->places[fact->target];
-}
-
-/* What a place holds, copied out of it. */
-static ir_temp read_place(lowering *l, ludo_node_id id, layout of, ir_address to) {
-    const ir_address at = ludo_lower_place(l, id);
-    if (of.scalar != IR_NONE) {
-        return ludo_lower_emit(l, (ir_instruction){.op = IR_LOAD, .type = of.scalar, .at = at});
-    }
-    (void)ludo_lower_emit(
-        l, (ir_instruction){.op = IR_COPY_BYTES, .at = to, .from = at, .bits = of.size});
-    return 0;
-}
-
 /* ---- The dispatch ----------------------------------------------------------------------- */
 
 static ir_temp lower_member(lowering *l, ludo_node_id id, layout of, ir_address to) {
     const ludo_node_fact *fact = &l->facts[id];
     if (fact->ref == LUDO_REF_FACADE_VARIANT) {
         return ludo_lower_const(l, of.scalar, fact->index);
+    }
+    if (fact->ref == LUDO_REF_LEN) {
+        return ludo_lower_len(l, id);
+    }
+    if (fact->ref == LUDO_REF_VARIANT) {
+        return ludo_lower_variant(l, id, to);
     }
     return fact->ref == LUDO_REF_FACADE_VALUE ? ludo_lower_facade_value(l, id, to)
                                               : ludo_lower_refuse_node(l, id);
@@ -126,8 +87,9 @@ static ir_temp dispatch(lowering *l, ludo_node_id id, layout of, ir_address to) 
     if (kind == LUDO_AST_GROUP || kind == LUDO_AST_MARK) {
         return ludo_lower_expr(l, ludo_lower_first(l, id), to);
     }
-    if ((kind == LUDO_AST_IDENT || kind == LUDO_AST_MEMBER) && names_a_place(l, id)) {
-        return read_place(l, id, of, to);
+    if ((kind == LUDO_AST_IDENT || kind == LUDO_AST_MEMBER || kind == LUDO_AST_BRACKET) &&
+        ludo_lower_names_a_place(l, id)) {
+        return ludo_lower_read(l, id, of, to);
     }
     if (kind == LUDO_AST_LITERAL) {
         return lower_literal(l, id, of.scalar, to);
@@ -147,9 +109,11 @@ static ir_temp dispatch(lowering *l, ludo_node_id id, layout of, ir_address to) 
     if (kind == LUDO_AST_MEMBER) {
         return lower_member(l, id, of, to);
     }
-    if (kind == LUDO_AST_AGGREGATE &&
-        ludo_lower_base(l, ludo_lower_type_of(l, id))->kind == LUDO_TYPE_FACADE) {
-        return ludo_lower_facade_struct(l, id, to);
+    if (kind == LUDO_AST_BRACKET) {
+        return ludo_lower_slice(l, id, to);
+    }
+    if (kind == LUDO_AST_AGGREGATE) {
+        return ludo_lower_aggregate(l, id, to);
     }
     if (kind == LUDO_AST_IDENT && l->facts[id].ref == LUDO_REF_DECL) {
         return ludo_lower_refuse(l, id, "a function as a value");
@@ -198,6 +162,11 @@ ir_temp ludo_lower_as(lowering *l, ludo_node_id id, ludo_type_id want, ir_addres
     if (a->kind == LUDO_TYPE_FACADE && a->facade == LUDO_FACADE_COLOR &&
         b->kind == LUDO_TYPE_FACADE && b->facade == LUDO_FACADE_PAINT) {
         colour_as_paint(l, id, to);
+        return 0;
+    }
+    if (ludo_lower_base(l, want)->kind == LUDO_TYPE_VIEW &&
+        (a->kind == LUDO_TYPE_ARRAY || a->kind == LUDO_TYPE_STRING)) {
+        ludo_lower_view(l, id, to);
         return 0;
     }
     /* Refuses the wanted type, when that is what is not built yet. */

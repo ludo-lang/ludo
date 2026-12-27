@@ -22,61 +22,6 @@ static void jump_on(x64_generator *g, const ir_instruction *it) {
     ludo_x64_jump(g, it->op == IR_JUMP_IF ? JUMP_NOT_ZERO : JUMP_ZERO, it->label);
 }
 
-/* ---- Frames ----------------------------------------------------------------------------- */
-
-static uint32_t rounded(uint32_t size, uint32_t align) {
-    return (size + align - 1) / align * align;
-}
-
-/* Gives the temps and the slots their places. The frame's size, and the largest alignment. */
-static uint32_t lay_out(x64_generator *g, uint32_t *align) {
-    const ir_function *fn = g->function;
-    size_t cells = 1; /* a support function's result */
-    for (size_t i = 0; i < fn->instruction_count; i++) {
-        const size_t passed = fn->instructions[i].arg_count;
-        cells = passed > cells ? passed : cells;
-    }
-    g->temps = (uint32_t)(8 * cells);
-    uint32_t size = g->temps + (uint32_t)(8 * fn->temp_count);
-    *align = 16;
-    for (size_t i = 0; i < fn->slot_count; i++) {
-        size = rounded(size, fn->slots[i].align);
-        g->slots[i] = size;
-        size += fn->slots[i].size;
-        *align = fn->slots[i].align > *align ? fn->slots[i].align : *align;
-    }
-    return rounded(size, *align);
-}
-
-static void begin_function(x64_generator *g) {
-    uint32_t align = 0;
-    const uint32_t size = lay_out(g, &align);
-    ludo_x64_byte(g, 0x55); /* push rbp */
-    ludo_x64_op(g, X64_WIDE, 0x89, X64_RSP, ludo_x64_reg(X64_RBP));
-    ludo_x64_op(g, X64_WIDE, 0x89, X64_RSP, ludo_x64_reg(X64_RAX)); /* mov rax, rsp */
-    ludo_x64_op(g, X64_WIDE, 0x81, 5, ludo_x64_reg(X64_RAX));       /* sub rax, size */
-    ludo_x64_u32(g, size);
-    ludo_x64_op(g, X64_WIDE, 0x3B, X64_RAX, /* cmp rax, the end */
-                ludo_x64_at(X64_R15, (uint32_t)offsetof(machine_context, stack_end)));
-    ludo_x64_byte(g, 0x0F);
-    ludo_x64_byte(g, 0x82); /* jb */
-    ludo_x64_u32(g, 0);
-    ludo_x64_patch(g, g->size - 4, g->exhausted);
-    if (align > 16) {
-        ludo_x64_op(g, X64_WIDE, 0x81, 4, ludo_x64_reg(X64_RAX)); /* and rax, -align */
-        ludo_x64_u32(g, 0u - align);
-    }
-    ludo_x64_op(g, X64_WIDE, 0x89, X64_RAX, ludo_x64_reg(X64_RSP)); /* mov rsp, rax */
-}
-
-static void end_function(x64_generator *g, const ir_instruction *it) {
-    if (it->a != 0) {
-        ludo_x64_load_temp(g, X64_RAX, it->a);
-    }
-    ludo_x64_byte(g, 0xC9); /* leave */
-    ludo_x64_byte(g, 0xC3); /* ret */
-}
-
 /* ---- The dispatch ----------------------------------------------------------------------- */
 
 static void translate(x64_generator *g, const ir_instruction *it) {
@@ -99,6 +44,9 @@ static void translate(x64_generator *g, const ir_instruction *it) {
         return;
     case IR_ADDRESS_OF:
         ludo_x64_address_of(g, it);
+        return;
+    case IR_ELEMENT:
+        ludo_x64_element(g, it);
         return;
     case IR_COPY_BYTES:
         ludo_x64_copy_bytes(g, it);
@@ -150,7 +98,7 @@ static void translate(x64_generator *g, const ir_instruction *it) {
         ludo_x64_support(g, it);
         return;
     case IR_RETURN:
-        end_function(g, it);
+        ludo_x64_end(g, it);
         return;
     }
 }
@@ -170,10 +118,11 @@ static void generate_function(x64_generator *g, size_t index) {
     g->function = fn;
     g->jump_count = 0;
     g->slots = ludo_arena_alloc(&scratch, (fn->slot_count + 1) * sizeof *g->slots);
+    g->is_away = ludo_arena_alloc(&scratch, (fn->slot_count + 1) * sizeof *g->is_away);
     g->labels = ludo_arena_alloc(&scratch, ((size_t)fn->label_count + 1) * sizeof *g->labels);
-    g->failed = g->failed || g->slots == NULL || g->labels == NULL;
+    g->failed = g->failed || g->slots == NULL || g->is_away == NULL || g->labels == NULL;
     if (!g->failed) {
-        begin_function(g);
+        ludo_x64_begin(g);
         for (size_t i = 0; i < fn->instruction_count && !g->failed; i++) {
             mark(g, index, i);
             translate(g, &fn->instructions[i]);
