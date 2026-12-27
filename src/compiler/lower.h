@@ -150,8 +150,7 @@ const ludo_type *ludo_lower_base(const lowering *l, ludo_type_id type);
 layout ludo_lower_layout(lowering *l, ludo_type_id type, ludo_node_id node);
 layout ludo_lower_view_layout(void);
 /* A field of a facade's struct: where it is in it. */
-uint32_t ludo_lower_facade_offset(lowering *l, ludo_facade_type type, ludo_facade_field field,
-                                  ludo_node_id node);
+uint32_t ludo_lower_facade_offset(ludo_facade_type type, ludo_facade_field field);
 
 /* ---- lower_declared.c ------------------------------------------------------------------- */
 
@@ -269,6 +268,7 @@ ir_temp ludo_lower_call(lowering *l, ludo_node_id id, ir_address to);
 ir_temp ludo_lower_facade_call(lowering *l, ludo_node_id id, ir_address to);
 ir_temp ludo_lower_facade_value(lowering *l, ludo_node_id id, ir_address to);
 ir_temp ludo_lower_facade_struct(lowering *l, ludo_node_id id, ir_address to);
+void ludo_lower_store_paint(lowering *l, ir_address to, ludo_paint_kind kind, ir_temp value);
 ir_temp ludo_lower_aggregate(lowering *l, ludo_node_id id, ir_address to);
 ir_temp ludo_lower_variant(lowering *l, ludo_node_id id, ir_address to);
 
@@ -293,7 +293,9 @@ ir_temp ludo_lower_refuse_named(lowering *l, ludo_node_id node, const char *befo
 ir_temp ludo_lower_refuse_node(lowering *l, ludo_node_id node);
 /* A declaration that the checker left pending: the innermost node it did not check. */
 void ludo_lower_refuse_pending(lowering *l, ludo_node_id decl);
-bool ludo_lower_refusal(const lowering *l, ludo_diagnostic *out);
+/* The diagnostic. False when there is no memory for it. */
+bool ludo_refusal(const ludo_checked_program *program, ludo_arena *arena, ludo_node_id node,
+                  const char *what, ludo_diagnostic *out);
 
 /* ---- The tree --------------------------------------------------------------------------- */
 

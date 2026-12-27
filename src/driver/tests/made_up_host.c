@@ -55,7 +55,10 @@ void ludo_platform_wait_until(uint64_t when) { host.now = when > host.now ? when
 const char *ludo_platform_error(void) { return "made up"; }
 
 void ludo_platform_wire(ludo_platform *p, ludo_host *vtable, ludo_host_constants *constants) {
+    const ludo_stub_state before = p->stub;
     ludo_stub_host(&p->stub, vtable, &ludo_stub_answers_quiet);
+    p->stub.memory = before.memory; /* what is stored outlives a version of the program */
+    p->stub.slots = before.slots;
     ludo_stub_constants(constants);
     vtable->print = host_print;
     vtable->fill_rect = host_fill_rect;

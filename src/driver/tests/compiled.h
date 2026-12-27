@@ -41,6 +41,7 @@ extern const compiled_programs programs_generics;
 extern const compiled_programs programs_failures;
 extern const compiled_programs programs_lists;
 extern const compiled_programs programs_text;
+extern const compiled_programs programs_host;
 
 /* A frame around some statements. */
 #define FRAME(body) "frame(screen: !Target, scratch: !Scratch)\n" body "end\n"

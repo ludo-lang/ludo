@@ -33,13 +33,11 @@ const ludo_type *ludo_lower_base(const lowering *l, ludo_type_id type) {
     return t;
 }
 
-static layout struct_layout(lowering *l, const facade_type_row *row, ludo_facade_field until,
-                            ludo_node_id node);
+static layout struct_layout(ludo_facade_type type, ludo_facade_field until);
 
 /* A facade's type. A closed enum is its tag, which every one of them fits in a byte (ch3 8.5). */
-static layout facade_layout(lowering *l, ludo_facade_type type, ludo_node_id node) {
-    const facade_type_row *row = &ludo_facade_types[type];
-    if (row->variants != NULL) {
+static layout facade_layout(ludo_facade_type type) {
+    if (ludo_facade_types[type].variants != NULL) {
         return scalar(IR_U8);
     }
     if (type == LUDO_FACADE_PAINT) {
@@ -48,19 +46,15 @@ static layout facade_layout(lowering *l, ludo_facade_type type, ludo_node_id nod
     if (type == LUDO_FACADE_COLOR || type == LUDO_FACADE_VOICE || type == LUDO_FACADE_SCRATCH) {
         return scalar(IR_U32);
     }
-    if (type == LUDO_FACADE_VOICE_PATCH) { /* its fields are optional ones */
-        (void)ludo_lower_refuse_named(l, node, "a value of type ", row->name, strlen(row->name));
-        return NOWHERE;
-    }
-    return struct_layout(l, row, LUDO_FIELD_COUNT, node);
+    return struct_layout(type, LUDO_FIELD_COUNT);
 }
 
 /* A type as the facades' own tables write it: only what a field of a struct has. */
-static layout signature_layout(lowering *l, signature_type of, ludo_node_id node) {
+static layout signature_layout(signature_type of) {
     if (of.kind == LUDO_TYPE_DISTINCT) {
         of = (signature_type){ludo_facade_types[of.of].base, 0};
     }
-    return of.kind == LUDO_TYPE_FACADE   ? facade_layout(l, (ludo_facade_type)of.of, node)
+    return of.kind == LUDO_TYPE_FACADE   ? facade_layout((ludo_facade_type)of.of)
            : of.kind == LUDO_TYPE_VEC2   ? TWO_HALVES
            : of.kind == LUDO_TYPE_VIEW   ? TWO_WORDS
            : of.kind == LUDO_TYPE_BOOL   ? scalar(IR_BOOL)
@@ -69,15 +63,18 @@ static layout signature_layout(lowering *l, signature_type of, ludo_node_id node
 }
 
 /* The fields before `until`, and with COUNT the whole struct: C's rules (ch3 8.2). */
-static layout struct_layout(lowering *l, const facade_type_row *row, ludo_facade_field until,
-                            ludo_node_id node) {
+static layout struct_layout(ludo_facade_type type, ludo_facade_field until) {
+    const facade_type_row *row = &ludo_facade_types[type];
     layout made = NOWHERE;
     for (uint32_t i = 0; i < LUDO_FIELD_COUNT; i++) {
         const bool has = ((row->required | row->defaulted) >> i & 1u) != 0;
         if (!has || i > (uint32_t)until) {
             continue;
         }
-        const layout field = signature_layout(l, ludo_facade_fields[i].type, node);
+        layout field = signature_layout(ludo_facade_fields[i].type);
+        if (type == LUDO_FACADE_VOICE_PATCH) { /* each is optional: a tag, and then the value */
+            field = (layout){.size = field.align + field.size, .align = field.align};
+        }
         made.size = (made.size + field.align - 1) / field.align * field.align;
         if (i == (uint32_t)until) {
             return made; /* its size is where the field is */
@@ -89,9 +86,8 @@ static layout struct_layout(lowering *l, const facade_type_row *row, ludo_facade
     return made;
 }
 
-uint32_t ludo_lower_facade_offset(lowering *l, ludo_facade_type type, ludo_facade_field field,
-                                  ludo_node_id node) {
-    return struct_layout(l, &ludo_facade_types[type], field, node).size;
+uint32_t ludo_lower_facade_offset(ludo_facade_type type, ludo_facade_field field) {
+    return struct_layout(type, field).size;
 }
 
 static layout refuse_type(lowering *l, ludo_type_id type, ludo_node_id node) {
@@ -124,6 +120,7 @@ layout ludo_lower_layout(lowering *l, ludo_type_id type, ludo_node_id node) {
     case LUDO_TYPE_U32:
     case LUDO_TYPE_CHAR:
     case LUDO_TYPE_TARGET:
+    case LUDO_TYPE_EXTERN: /* the host's id of it */
         return scalar(IR_U32);
     case LUDO_TYPE_U64:
     case LUDO_TYPE_USIZE:
@@ -158,7 +155,7 @@ layout ludo_lower_layout(lowering *l, ludo_type_id type, ludo_node_id node) {
         return (layout){.size = 2 * bound.size, .align = bound.align, .scalar = IR_NONE};
     }
     case LUDO_TYPE_FACADE:
-        return facade_layout(l, t->facade, node);
+        return facade_layout(t->facade);
     case LUDO_TYPE_PENDING:
         (void)ludo_lower_refuse_node(l, node);
         return NOWHERE;
@@ -167,7 +164,6 @@ layout ludo_lower_layout(lowering *l, ludo_type_id type, ludo_node_id node) {
     case LUDO_TYPE_DISTINCT:
     case LUDO_TYPE_PARAM:
     case LUDO_TYPE_INTERFACE:
-    case LUDO_TYPE_EXTERN:
     case LUDO_TYPE_MODULE:
         break;
     }

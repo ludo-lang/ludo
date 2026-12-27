@@ -359,7 +359,21 @@ static void check_a_failing_allocation(void) {
                       "second");
 }
 
+/* A script that is meant to get somewhere, and did not: two runs that agree are not enough. */
+static void check_what_a_run_shows(void) {
+    static const char *const shows[] = {"line='up'", "line='down'"};
+    subject up;
+    char why[WHY] = "";
+    LUDO_CHECK(subject_from_source(&up, "up.ludo", "$.print(\"up\")\n"));
+    const side it = {&interpreter, &up};
+    LUDO_CHECK(compare_runs(it, it, &(play){.shows = shows, .show_count = 1}, why, sizeof why));
+    LUDO_CHECK(!compare_runs(it, it, &(play){.shows = shows, .show_count = 2}, why, sizeof why));
+    LUDO_CHECK(strcmp(why, "neither run shows line='down'") == 0);
+    subject_close(&up);
+}
+
 LUDO_TEST_MAIN({
+    check_what_a_run_shows();
     check_a_drawn_coordinate();
     check_a_printed_line();
     check_a_fault_value();

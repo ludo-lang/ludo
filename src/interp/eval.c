@@ -16,8 +16,8 @@
 #include "ludo_arena.h"
 #include "ludo_interp.h"
 #include "text.h"
+#include "voice.h"
 
-#include <math.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -1427,35 +1427,6 @@ static flow measured(ludo_interp *in, ludo_type_id type, const ludo_text_metrics
     return FLOW_NORMAL;
 }
 
-/* ch6 5.7.8: the voice numbers that are bugs, asserted before the host hears
-   them. A NaN fails the comparison, and an amplitude above 1.0 is legal (ch6 5.7.9). */
-static bool audible(const ludo_voice_patch *of) {
-    return !(of->has_frequency && (!isfinite(of->frequency) || of->frequency < 0.0f)) &&
-           !(of->has_amplitude && !(of->amplitude >= 0.0f)) && !(of->has_pan && isnan(of->pan));
-}
-
-static const char INAUDIBLE[] =
-    "a voice's frequency must be finite and not negative, its amplitude not negative, "
-    "and none of its numbers NaN";
-
-/* ch6 5.7.8.2. */
-static bool well_shaped(const ludo_voice_desc *desc) {
-    const float lengths_and_level[] = {desc->amplitude_envelope.attack,
-                                       desc->amplitude_envelope.decay,
-                                       desc->amplitude_envelope.sustain,
-                                       desc->amplitude_envelope.release, desc->pitch_envelope.time};
-    for (size_t i = 0; i < sizeof lengths_and_level / sizeof lengths_and_level[0]; i++) {
-        if (!isfinite(lengths_and_level[i]) || lengths_and_level[i] < 0.0f) {
-            return false;
-        }
-    }
-    return isfinite(desc->pitch_envelope.start_offset);
-}
-
-static const char MISSHAPEN[] =
-    "a voice's attack, decay, sustain, release and pitch_time must be finite and not "
-    "negative, and its pitch_offset finite";
-
 static flow play(ludo_interp *in, const ludo_value *fields, ludo_type_id type, ludo_value *out) {
     ludo_voice_desc desc = {
         .waveform = (ludo_waveform)fields[LUDO_FIELD_WAVEFORM].tag,
@@ -1470,16 +1441,9 @@ static flow play(ludo_interp *in, const ludo_value *fields, ludo_type_id type, l
                            .time = host_float(fields, LUDO_FIELD_PITCH_TIME)},
         .looping = fields[LUDO_FIELD_LOOPING].as.boolean,
     };
-    if (!audible(&(ludo_voice_patch){.has_frequency = true,
-                                     .frequency = desc.frequency,
-                                     .has_amplitude = true,
-                                     .amplitude = desc.amplitude,
-                                     .has_pan = true,
-                                     .pan = desc.pan})) {
-        return refuse(in, INAUDIBLE);
-    }
-    if (!well_shaped(&desc)) {
-        return refuse(in, MISSHAPEN);
+    const char *problem = ludo_voice_problem(&desc);
+    if (problem != NULL) {
+        return refuse(in, problem);
     }
     *out = (ludo_value){.kind = LUDO_VALUE_HANDLE,
                         .type = type,
@@ -1499,8 +1463,9 @@ static flow set_voice(ludo_interp *in, ludo_voice_id voice, const ludo_value *fi
     patch.has_frequency = present(fields, LUDO_FIELD_FREQUENCY, &patch.frequency);
     patch.has_amplitude = present(fields, LUDO_FIELD_AMPLITUDE, &patch.amplitude);
     patch.has_pan = present(fields, LUDO_FIELD_PAN, &patch.pan);
-    if (!audible(&patch)) {
-        return refuse(in, INAUDIBLE);
+    const char *problem = ludo_patch_problem(&patch);
+    if (problem != NULL) {
+        return refuse(in, problem);
     }
     in->host->set_voice(in->host->context, voice, &patch);
     return FLOW_NORMAL;

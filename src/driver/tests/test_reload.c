@@ -1103,7 +1103,7 @@ static void check_old_code_goes(void) {
 
 /* ---- Slots -------------------------------------------------------------------------------- */
 
-/* The compiler takes no `extern` yet (#248), so this engine only looks at what it is given. */
+/* This engine only looks at what it is given. */
 static ludo_storage_id slots_seen[4];
 static size_t slots_seen_count;
 
@@ -1177,6 +1177,25 @@ static void check_slots_are_opened_once(void) {
     LUDO_CHECK(slots_seen_count == 3 && slots_seen[0] == 3);
     LUDO_CHECK(slots_seen[1] == 2 && slots_seen[2] == 1 && host.slots_opened == 3);
     LUDO_CHECK(finish(r) == 0);
+}
+
+/* The new code has the ids that its own version is bound to, wherever the declarations are now. */
+static void check_a_compiled_slot_after_a_reload(void) {
+#define TELL(slot) "if was := $.storage.read(" slot ") then\n  $.print(was)\nend\n"
+    save("main.ludo", "extern storage best\nextern storage save\n" FRAME(
+                          "  $.storage.write(best, \"B\") rescue return\n"
+                          "  $.storage.write(save, \"S\") rescue return\n"));
+    runner *r = play(&compiled);
+    ludo_arena kept = {0};
+    host.stub.memory = &kept;
+    frames(r, 2);
+    save("main.ludo", "extern storage third\nextern storage save\nextern storage best\n"
+                      "$.print(\"now\")\n" TELL("third") TELL("save") TELL("best") FRAME(""));
+    frames(r, NOTICED);
+    LUDO_CHECK(strcmp(host.printed, "now S B ") == 0);
+    LUDO_CHECK(finish(r) == 0);
+    ludo_arena_destroy(&kept);
+#undef TELL
 }
 
 /* The frame that has the press is still the old run's, as it is without a runner, and the slots
@@ -1308,6 +1327,7 @@ int main(int argc, char **argv) {
     check_text_of_earlier_builds();
     check_old_code_goes();
     check_slots_are_opened_once();
+    check_a_compiled_slot_after_a_reload();
     check_f5_is_the_programs_key_too();
     check_structures();
     if (ludo_test_failures != 0) {

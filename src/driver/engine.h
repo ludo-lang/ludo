@@ -47,6 +47,10 @@ typedef struct engine {
 
 extern const engine interpreter;
 
+/* What a run of the interpreter's has executed so far (ludo_interp_executed), or NULL before it
+   is started. */
+const bool *interpreter_executed(void *run);
+
 /* In a file of its own, so that a build without the compiler leaves it out: the web's. */
 extern const engine compiled;
 
