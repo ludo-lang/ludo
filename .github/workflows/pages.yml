@@ -17,6 +17,7 @@ on:
       - "tools/build-sdl3.sh"
       - "tools/emscripten.sh"
       - "tools/package-web.py"
+      - ".github/actions/web-tools/**"
       - ".github/workflows/pages.yml"
 
 permissions:
@@ -26,31 +27,12 @@ permissions:
 concurrency:
   group: pages
 
-env:
-  ZIG_VERSION: "0.15.1"
-
 jobs:
   site:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # For the CLI that says which files a game needs (#228).
-      - uses: mlugg/setup-zig@v2
-        with:
-          version: ${{ env.ZIG_VERSION }}
-      # The same caches as build.yml's web job.
-      - uses: actions/cache@v4
-        with:
-          path: .deps/emsdk
-          key: emsdk-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/emscripten.sh') }}
-      - uses: actions/cache@v4
-        with:
-          path: .deps/sdl3-web
-          key: sdl3-web-${{ hashFiles('tools/build-sdl3.sh', 'tools/emscripten.sh') }}
-      - name: Install the pinned Emscripten, or accept the cached one
-        run: |
-          tools/emscripten.sh install .deps/emsdk
-          echo "$PWD/.deps/emsdk/upstream/emscripten" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/web-tools
       - name: Build the site
         run: make site
       - uses: actions/upload-pages-artifact@v5
