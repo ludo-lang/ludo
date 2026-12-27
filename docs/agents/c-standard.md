@@ -58,7 +58,7 @@ Nothing to remember: these fail the build.
 - **File-scope mutable globals** — no globals, no shared state, two sessions on two threads
   never interact (#130). A file-scope `const` or `static const` is fine.
 - **`threads.h`, `<stdatomic.h>`, `_Thread_local`, `thread_local`** — ADR-0020's *no assumed
-  threads*, which is a shape the deferred `wasm32` target still requires.
+  threads*, which is a shape the web build requires.
 - **`_Generic`** — type-directed dispatch a reader cannot follow, in a codebase whose whole
   argument is that an agent's mistakes should be visible.
 - **`default:` in a switch over a tag enum** — this ban **is** ADR-0020's "canonical switch
@@ -108,11 +108,12 @@ checker (ADR-0051 §6).
 `build.yml`, on every PR, merge-queue entry and push to `main`, `ubuntu-latest`: `make check`
 (UBSan over the suite, `-fno-sanitize-recover=all`, with the token dump), `make asan` (the same
 suite under the runner's own `cc`, because `zig cc` drops ASan silently), `make format-check`, `make standard`, `make cross` for the macOS and Windows compile-only checks,
-`make wasm-check` (the C test programs as 32-bit WebAssembly under Node), and
+`make wasm-check` (the C test programs as 32-bit WebAssembly under Node), `make web-check` (the
+web build, played in headless Chromium, over an Emscripten and an SDL3 the job caches), and
 `make platform-check` under Xvfb and on lavapipe, a Vulkan driver that needs no GPU, over the pinned SDL3 that `tools/build-sdl3.sh` builds and
 the job caches (#150). `make play-windows` cross-compiles `ludo.exe`, and a `windows-latest` job runs `tools/check-play.py` with it. They run only when `src/`, `docs/spec/reference/`, `examples/`, `libs/`, the `Makefile`,
 `.clang-format`, `tools/check-c-standard.py`, `tools/check-reject-corpus.py`,
-`tools/build-sdl3.sh`, `tools/check-asan.sh`, `tools/check-play.py`, `tools/run-wasm.mjs` or `build.yml` changed. The filter is a `changes` job, not a trigger
+`tools/build-sdl3.sh`, `tools/emscripten.sh`, `tools/package-web.py`, `tools/check-web.mjs`, `tools/check-asan.sh`, `tools/check-play.py`, `tools/run-wasm.mjs` or `build.yml` changed. The filter is a `changes` job, not a trigger
 filter, so `build-ok` always reports and a docs-only PR is not left waiting on it.
 
 `checks.yml`, on the same events: the docs checkers, as `docs-conventions`.

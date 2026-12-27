@@ -57,8 +57,9 @@ whatever happens to the browser. Separately, *"the browser is a shaping
 constraint on the toolchain, exactly as
 [ADR-0001](../docs/adr/0001-own-the-platform-layer.md) makes it one on the
 platform-layer API: no ambient I/O and no assumed threads in the compiler, with
-the `wasm32` target itself deferred."* Deferring the target does not defer the
-shape it requires.
+the `wasm32` target itself deferred."* That target is no longer deferred
+([ADR-0069](../docs/adr/0069-the-web-build-is-a-second-compiler-and-one-shared-engine.md)), and
+the shape is what let it be built without a change to either library.
 
 One reading is authored here rather than quoted: ADR-0020's *"one consumer among
 several"* is what forbids a privileged path from `driver/` into `frontend/`, on
@@ -200,7 +201,7 @@ is not designed, because no second consumer exists yet to shape it.
 
 **No globals, no thread-local state, no internal synchronization, and two sessions on
 two threads never interact** — ADR-0020's *no assumed threads* made checkable, and the
-`wasm32` shape it keeps while deferring the target. The public surface is one umbrella
+shape the web build needs. The public surface is one umbrella
 header per library, beside `ludo_arena.h`, which the frontend, the interpreter and the
 driver all allocate from, a `ludo_` prefix on everything exported, no varargs and no `errno`.
 The C11 subset, the coding standard and the sanitizer CI are
@@ -644,6 +645,38 @@ source. It is one file: SDL3 is linked in, and the rest is Windows' own. CI buil
 
 `src/platform/tests/` runs on Linux only, so on Windows the host is tested through the CLI.
 
+## A game in a browser tab
+
+`make play-web GAME=examples/invaders/invaders.ludo` writes `build/web/invaders/`, a folder of static
+files. Any plain static server plays it, such as `python3 -m http.server -d build/web/invaders`.
+Opening `index.html` as a file does not work, because a browser lets no page fetch files from disk.
+[ADR-0069](../docs/adr/0069-the-web-build-is-a-second-compiler-and-one-shared-engine.md) has the
+reasons and the costs.
+
+- **Emscripten compiles it**, and only this target needs it. `tools/emscripten.sh` is the pin:
+
+  ```sh
+  tools/emscripten.sh install .deps/emsdk   # once
+  . .deps/emsdk/emsdk_env.sh                # in each shell
+  ```
+
+- **The engine is built once**, into `build/web-engine/`: this runner over the same pinned SDL3.
+  `driver/web.c` is `main.c`'s place in it, and calls `run_turn` each time the screen is drawn.
+- **`web/index.html` is the page**, the same for every game. `web/files.js` is linked into the engine
+  and fetches the game's files before the program starts.
+- **`tools/package-web.py` writes the folder** from the engine, an entry file and a list of files.
+  `make play-web` gives it everything in the entry file's folder.
+- **What stops a program is in the console**: `$.print` is there too, and the page shows nothing of
+  either. After a fault the last picture stays.
+- **The browser keeps F1 to F12 and every key held with Ctrl, Alt or Cmd.** The program sees them
+  too. All other keys are the game's, so the arrows and space do not scroll.
+- **Saves last until the page is reloaded.**
+
+`make web-check` plays games in headless Chromium, with `tools/check-web.mjs`. It needs Node 22 and
+Playwright, found through `NODE_PATH` if it is not in a `node_modules` above the repository:
+`npm install --prefix .deps/playwright playwright`, then
+`.deps/playwright/node_modules/.bin/playwright install chromium`.
+
 ## Building it
 
 ```sh
@@ -662,6 +695,8 @@ make fuzz       # libFuzzer over the lexer (FUZZ_CC=clang, FUZZ_TIME=60)
 make sdl3       # download, verify and build the pinned SDL3 (Linux; once)
 make play       # build/play/ludo, the CLI that runs a program in a window; builds SDL3 if needed
 make play-windows     # build/windows/ludo.exe, the same for x86-64 Windows (zig cc only)
+make play-web GAME=F.ludo   # build/web/F/, a folder that plays the game in a browser (Emscripten)
+make web-check        # build that for Invaders and play it in headless Chromium
 make platform-check   # test the SDL3 host and that CLI in a window, under UBSan
 ```
 

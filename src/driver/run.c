@@ -346,6 +346,8 @@ bool run_turn(runner *r) {
     return true;
 }
 
+ludo_platform *run_platform(const runner *r) { return r != NULL ? r->platform : NULL; }
+
 int run_close(runner *r) {
     if (r == NULL) {
         return HOST_FAILED;
