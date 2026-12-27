@@ -17,6 +17,7 @@
    address of its own, and runs wherever it is put. */
 typedef struct machine_context {
     void *entry_stack;        /* where to go back to when the run ends in the middle */
+    const void *stack_low;    /* where the system lets the stack grow to, or NULL */
     void *stack_end;          /* a function whose frame would reach below it does not start */
     uint8_t *const *persists; /* the memory behind each ir_base that is not of a frame: this */
     uint8_t *globals;         /* is the address of each `persist` */
@@ -65,6 +66,7 @@ typedef struct build {
 struct ludo_compiled {
     machine_context machine; /* first: the reserved register points here */
     ludo_arena arena;        /* this struct */
+    const void *stack_low;   /* for the machine context of each build */
     build *build;            /* the one that plays */
     build *failed;           /* the last reload's, if that failed: its report, and no code */
     literals *texts;         /* the last one first */

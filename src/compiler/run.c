@@ -161,7 +161,8 @@ static void use(ludo_compiled *run, build *it) {
                                      .globals = it->globals,
                                      .literals = it->text->bytes,
                                      .support = ludo_support,
-                                     .stopped = stopped};
+                                     .stopped = stopped,
+                                     .stack_low = run->stack_low};
 }
 
 static ludo_interp_status enter(ludo_compiled *run, size_t function) {
@@ -198,7 +199,7 @@ ludo_interp_status ludo_compiled_open(const ludo_checked_program *program, ludo_
     if (run == NULL) {
         return LUDO_INTERP_OUT_OF_MEMORY;
     }
-    *run = (ludo_compiled){.arena = arena};
+    *run = (ludo_compiled){.arena = arena, .stack_low = ludo_stack_low()};
     run->text.arena = &run->text_memory;
     ludo_interp_status status = compile(program, &run->build);
     if (status == LUDO_INTERP_OK &&

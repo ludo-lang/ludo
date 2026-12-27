@@ -2,8 +2,8 @@
    what a system with another C calling convention changes. */
 #include "run.h"
 
-/* What a program may use of the stack below where it is entered. It leaves the support code and
-   the host the rest of the 8 MiB that Linux gives. */
+/* The most that a program uses of the stack below where it is entered. It never uses more than
+   half of what the system gives there: the support code and the host have the rest. */
 enum { STACK = 4 * 1024 * 1024 };
 
 static x64_operand context(size_t offset) { return ludo_x64_at(X64_R15, (uint32_t)offset); }
@@ -110,8 +110,14 @@ void ludo_x64_entry(x64_generator *g, x64_program *out) {
     ludo_x64_byte(g, 8);
     ludo_x64_op(g, X64_WIDE, 0x89, X64_RDI, ludo_x64_reg(X64_R15)); /* mov r15, rdi */
     ludo_x64_op(g, X64_WIDE, 0x89, X64_RSP, entry_stack);
-    /* lea rax, [rsp - STACK]: here, as C cannot say where its stack is. */
-    ludo_x64_op(g, X64_WIDE, 0x8D, X64_RAX, ludo_x64_at(X64_RSP, 0u - (uint32_t)STACK));
+    /* Here, as C cannot say where its stack is: half way to the low end, or STACK down. */
+    ludo_x64_op(g, X64_WIDE, 0x8B, X64_RAX, context(offsetof(machine_context, stack_low)));
+    ludo_x64_op(g, X64_WIDE, 0x03, X64_RAX, ludo_x64_reg(X64_RSP)); /* add rax, rsp */
+    ludo_x64_op(g, X64_WIDE, 0xD1, 5, ludo_x64_reg(X64_RAX));       /* shr rax, 1 */
+    ludo_x64_op(g, X64_WIDE, 0x8D, X64_RCX,                         /* lea rcx, [rsp - STACK] */
+                ludo_x64_at(X64_RSP, 0u - (uint32_t)STACK));
+    ludo_x64_op(g, X64_WIDE, 0x3B, X64_RAX, ludo_x64_reg(X64_RCX));   /* cmp rax, rcx */
+    ludo_x64_op(g, X64_WIDE, 0x0F42, X64_RAX, ludo_x64_reg(X64_RCX)); /* cmovb rax, rcx */
     ludo_x64_op(g, X64_WIDE, 0x89, X64_RAX, context(offsetof(machine_context, stack_end)));
     ludo_x64_op(g, 0, 0x31, X64_RBP, ludo_x64_reg(X64_RBP)); /* xor ebp, ebp */
     ludo_x64_op(g, 0, 0xFF, 2, ludo_x64_reg(X64_RSI));       /* call rsi */

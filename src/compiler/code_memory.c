@@ -1,10 +1,11 @@
-/* mmap's flags are not C11's or POSIX 2001's. */
-#define _DEFAULT_SOURCE
+/* mmap's flags are not C11's or POSIX 2001's, and where a stack ends is Linux's own to tell. */
+#define _GNU_SOURCE
 
 #include "code_memory.h"
 
 #if defined(__linux__) && defined(__x86_64__)
 
+#include <pthread.h>
 #include <string.h>
 #include <sys/mman.h>
 
@@ -32,6 +33,18 @@ void ludo_code_memory_free(code_memory *memory) {
     *memory = (code_memory){0};
 }
 
+const void *ludo_stack_low(void) {
+    pthread_attr_t of;
+    void *low = NULL;
+    size_t size = 0;
+    if (pthread_getattr_np(pthread_self(), &of) != 0) {
+        return NULL;
+    }
+    const bool told = pthread_attr_getstack(&of, &low, &size) == 0;
+    (void)pthread_attr_destroy(&of);
+    return told ? low : NULL;
+}
+
 #else
 
 bool ludo_code_memory_supported(void) { return false; }
@@ -44,5 +57,7 @@ bool ludo_code_memory_make(const uint8_t *bytes, size_t size, code_memory *out) 
 }
 
 void ludo_code_memory_free(code_memory *memory) { *memory = (code_memory){0}; }
+
+const void *ludo_stack_low(void) { return NULL; }
 
 #endif

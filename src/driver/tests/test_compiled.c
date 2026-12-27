@@ -8,6 +8,7 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 
 typedef struct made_up {
@@ -897,6 +898,21 @@ static void check_endless_recursion(const char *source) {
     subject_close(&program);
 }
 
+/* However little stack the system gives. What the stack once grew to stays, so this comes before
+   anything that goes deeper. */
+static void check_endless_recursion_on_a_small_stack(void) {
+    struct rlimit whole;
+    LUDO_CHECK(getrlimit(RLIMIT_STACK, &whole) == 0);
+    static const rlim_t sizes[] = {512 * 1024, 4 * 1024 * 1024};
+    for (size_t i = 0; i < sizeof sizes / sizeof sizes[0]; i++) {
+        struct rlimit small = whole;
+        small.rlim_cur = sizes[i] < whole.rlim_max ? sizes[i] : whole.rlim_max;
+        LUDO_CHECK(setrlimit(RLIMIT_STACK, &small) == 0);
+        check_endless_recursion("fn on(n: u64) -> u64\n  on(n) + 1\nend\n" FRAME("  _ = on(0)\n"));
+        LUDO_CHECK(setrlimit(RLIMIT_STACK, &whole) == 0);
+    }
+}
+
 static ludo_fault_report turn_that_faults(const engine *with, void *run, const made_up *on) {
     ludo_diagnostic found = {0};
     LUDO_CHECK(with->frame(run, ludo_stub_frame(&on->state)) == LUDO_INTERP_FAULT);
@@ -1023,6 +1039,7 @@ static void check_what_plays(const char *folder) {
 }
 
 int main(int argc, char **argv) {
+    check_endless_recursion_on_a_small_stack();
     for (size_t i = 0; i < sizeof refusals / sizeof refusals[0]; i++) {
         check_refusal(&refusals[i]);
     }
