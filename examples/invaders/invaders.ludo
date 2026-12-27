@@ -1,7 +1,7 @@
 -- Invaders: hold a line against a swarm that speeds up as you shoot it.
 --
 -- Play it with `make play && build/play/ludo examples/invaders/invaders.ludo`.
--- The arrow keys, A and D, or a stick move the cannon. Z or a pad's south button
+-- The arrow keys, A and D, or a stick move the cannon. Space or a pad's south button
 -- shoots for as long as it is held, and starts a game.
 --
 -- This file is the rules and the drawing. What each part of the game knows about
@@ -472,7 +472,7 @@ fn draw_title(screen: !Target, tick: u64)
           $.vec2(0.0, 0.5), 24.0, white)
   end
   write(screen!, "MOVE WITH THE ARROWS OR A STICK", $.vec2(640.0, 520.0), middle, 20.0, white)
-  write(screen!, "PRESS Z OR THE SOUTH BUTTON TO SHOOT", $.vec2(640.0, 560.0), middle, 20.0,
+  write(screen!, "PRESS SPACE OR THE SOUTH BUTTON TO SHOOT", $.vec2(640.0, 560.0), middle, 20.0,
         white) if tick / 30 % 2 == 0
 end
 

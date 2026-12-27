@@ -12,23 +12,26 @@
 
 typedef struct binding {
     ludo_button button;
-    SDL_Scancode key;
+    SDL_Scancode keys[3];  /* any of them; UNKNOWN, which is 0, fills the rest */
     SDL_GamepadButton pad; /* INVALID: a trigger, which SDL reports as an axis */
 } binding;
 
+/* In ludo_button's order, so a button is its own index. */
 static const binding bindings[] = {
-    {LUDO_BUTTON_ONE, SDL_SCANCODE_Z, SDL_GAMEPAD_BUTTON_SOUTH},
-    {LUDO_BUTTON_TWO, SDL_SCANCODE_X, SDL_GAMEPAD_BUTTON_EAST},
-    {LUDO_BUTTON_THREE, SDL_SCANCODE_C, SDL_GAMEPAD_BUTTON_WEST},
-    {LUDO_BUTTON_FOUR, SDL_SCANCODE_V, SDL_GAMEPAD_BUTTON_NORTH},
-    {LUDO_BUTTON_FIVE, SDL_SCANCODE_Q, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER},
-    {LUDO_BUTTON_SIX, SDL_SCANCODE_E, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER},
-    {LUDO_BUTTON_SEVEN, SDL_SCANCODE_1, SDL_GAMEPAD_BUTTON_INVALID},
-    {LUDO_BUTTON_EIGHT, SDL_SCANCODE_3, SDL_GAMEPAD_BUTTON_INVALID},
-    {LUDO_BUTTON_NINE, SDL_SCANCODE_RETURN, SDL_GAMEPAD_BUTTON_START},
-    {LUDO_BUTTON_TEN, SDL_SCANCODE_TAB, SDL_GAMEPAD_BUTTON_BACK},
-    {LUDO_BUTTON_ELEVEN, SDL_SCANCODE_LSHIFT, SDL_GAMEPAD_BUTTON_LEFT_STICK},
-    {LUDO_BUTTON_TWELVE, SDL_SCANCODE_RSHIFT, SDL_GAMEPAD_BUTTON_RIGHT_STICK},
+    {LUDO_BUTTON_ONE,
+     {SDL_SCANCODE_SPACE, SDL_SCANCODE_K, SDL_SCANCODE_Z},
+     SDL_GAMEPAD_BUTTON_SOUTH},
+    {LUDO_BUTTON_TWO, {SDL_SCANCODE_L, SDL_SCANCODE_X}, SDL_GAMEPAD_BUTTON_EAST},
+    {LUDO_BUTTON_THREE, {SDL_SCANCODE_J, SDL_SCANCODE_C}, SDL_GAMEPAD_BUTTON_WEST},
+    {LUDO_BUTTON_FOUR, {SDL_SCANCODE_I, SDL_SCANCODE_V}, SDL_GAMEPAD_BUTTON_NORTH},
+    {LUDO_BUTTON_FIVE, {SDL_SCANCODE_Q}, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER},
+    {LUDO_BUTTON_SIX, {SDL_SCANCODE_E}, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER},
+    {LUDO_BUTTON_SEVEN, {SDL_SCANCODE_1}, SDL_GAMEPAD_BUTTON_INVALID},
+    {LUDO_BUTTON_EIGHT, {SDL_SCANCODE_3}, SDL_GAMEPAD_BUTTON_INVALID},
+    {LUDO_BUTTON_NINE, {SDL_SCANCODE_RETURN}, SDL_GAMEPAD_BUTTON_START},
+    {LUDO_BUTTON_TEN, {SDL_SCANCODE_TAB}, SDL_GAMEPAD_BUTTON_BACK},
+    {LUDO_BUTTON_ELEVEN, {SDL_SCANCODE_LSHIFT}, SDL_GAMEPAD_BUTTON_LEFT_STICK},
+    {LUDO_BUTTON_TWELVE, {SDL_SCANCODE_RSHIFT}, SDL_GAMEPAD_BUTTON_RIGHT_STICK},
 };
 
 /* ---- Naming a key (ch6 6.5.1) ---------------------------------------------------- */
@@ -251,11 +254,20 @@ static ludo_vec2 from_stick(const ludo_platform *p, size_t slot, SDL_GamepadAxis
 
 static bool still(ludo_vec2 v) { return v.x == 0.0f && v.y == 0.0f; }
 
+static bool bound_key(const ludo_platform *p, const binding *it) {
+    for (size_t i = 0; i < SDL_arraysize(it->keys); i++) {
+        if (it->keys[i] != SDL_SCANCODE_UNKNOWN && key(p, it->keys[i])) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static uint16_t buttons(const ludo_platform *p, size_t slot) {
     unsigned down = 0;
     for (size_t i = 0; i < SDL_arraysize(bindings); i++) {
         const binding *it = &bindings[i];
-        if ((slot == 0 && key(p, it->key)) || pad_button(p, slot, it->pad)) {
+        if ((slot == 0 && bound_key(p, it)) || pad_button(p, slot, it->pad)) {
             down |= 1u << (unsigned)it->button;
         }
     }
@@ -287,17 +299,16 @@ static ludo_vec2 left_direction(const ludo_platform *p, size_t slot) {
 
 /* ch6 6.3.6: the face buttons stand in where there is no right stick, which the
    keyboard never has. */
-static ludo_vec2 right_direction(const ludo_platform *p, size_t slot) {
-    bool keyboard = slot == 0;
+static bool face_direction(const ludo_platform *p, size_t slot, ludo_button face) {
+    const binding *it = &bindings[face];
     bool pad = p->pads[slot] != NULL && !SDL_GamepadHasAxis(p->pads[slot], SDL_GAMEPAD_AXIS_RIGHTX);
-    ludo_vec2 pressed = from_keys((keyboard && key(p, SDL_SCANCODE_C)) ||
-                                      (pad && pad_button(p, slot, SDL_GAMEPAD_BUTTON_WEST)),
-                                  (keyboard && key(p, SDL_SCANCODE_X)) ||
-                                      (pad && pad_button(p, slot, SDL_GAMEPAD_BUTTON_EAST)),
-                                  (keyboard && key(p, SDL_SCANCODE_V)) ||
-                                      (pad && pad_button(p, slot, SDL_GAMEPAD_BUTTON_NORTH)),
-                                  (keyboard && key(p, SDL_SCANCODE_Z)) ||
-                                      (pad && pad_button(p, slot, SDL_GAMEPAD_BUTTON_SOUTH)));
+    return (slot == 0 && bound_key(p, it)) || (pad && pad_button(p, slot, it->pad));
+}
+
+static ludo_vec2 right_direction(const ludo_platform *p, size_t slot) {
+    ludo_vec2 pressed = from_keys(
+        face_direction(p, slot, LUDO_BUTTON_THREE), face_direction(p, slot, LUDO_BUTTON_TWO),
+        face_direction(p, slot, LUDO_BUTTON_FOUR), face_direction(p, slot, LUDO_BUTTON_ONE));
     return still(pressed) ? from_stick(p, slot, SDL_GAMEPAD_AXIS_RIGHTX, SDL_GAMEPAD_AXIS_RIGHTY)
                           : pressed;
 }

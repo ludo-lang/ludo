@@ -19,6 +19,9 @@ status: accepted
 > records it; the header stamp is added retroactively while transcribing spec chapter 6,
 > per #72.
 
+> **Amended by [ADR-0070](0070-every-face-button-has-a-key-under-each-hand.md):** `one` … `four`
+> have a second set of keys, for the hand that `WASD` leaves free.
+>
 > **Absorbed by [spec ch6 §6](../spec/06-stdlib.md):** the chapter is normative; this ADR
 > keeps the argument.
 
