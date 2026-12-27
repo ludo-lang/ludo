@@ -43,6 +43,9 @@ extern const compiled_programs programs_lists;
 extern const compiled_programs programs_text;
 extern const compiled_programs programs_host;
 
+/* A program that must end in a fault of this kind, in one of its first frames. */
+#define ENDS_IN(what, kind, text) {.name = what, .source = text, .frames = 9, .fault = kind}
+
 /* A frame around some statements. */
 #define FRAME(body) "frame(screen: !Target, scratch: !Scratch)\n" body "end\n"
 

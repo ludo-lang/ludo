@@ -10,8 +10,6 @@
     "fn outer(n: i32)\n  _ = middle(n)\nend\n" FRAME(SHOW("at.x", "at.y") "  n! -= 1\n"            \
                                                                           "  outer(n)\n")
 
-#define ENDS_IN(what, kind, text) {.name = what, .source = text, .frames = 3, .fault = kind}
-
 static const compiled_program items[] = {
     ENDS_IN("an assert a few calls deep", "assert",
             DEEP("  $.assert(n * 2 > 0 and true, \"n is more than nothing\")\n  n\n")),

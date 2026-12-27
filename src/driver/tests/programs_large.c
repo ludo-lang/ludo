@@ -1,8 +1,6 @@
 /* Values too large for the stack, which has 4 MiB for all of a program's calls. */
 #include "compiled.h"
 
-#define ENDS_IN(what, kind, text) {.name = what, .source = text, .frames = 3, .fault = kind}
-
 static const compiled_program items[] = {
     {.name = "an array of 4.8 MB in a frame, copied, passed and returned",
      .source = "type Big = struct\n  at: [600000]f64\n  n: u8 = 7\nend\n"

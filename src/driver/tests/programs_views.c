@@ -1,8 +1,6 @@
 /* Views (ch3 6): what they lend, slices, and a slice or an index out of their bounds. */
 #include "compiled.h"
 
-#define ENDS_IN(what, kind, text) {.name = what, .source = text, .frames = 9, .fault = kind}
-
 /* As the reference program has them. */
 #define FIELD                                                                                      \
     "type Field = struct\n  pos: [8]$.vec2 = { [_] = $.vec2(1.0, 2.0) }\n"                         \

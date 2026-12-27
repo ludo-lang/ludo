@@ -2,8 +2,6 @@
    12.3). */
 #include "compiled.h"
 
-#define ENDS_IN(what, kind, text) {.name = what, .source = text, .frames = 9, .fault = kind}
-
 static const compiled_program items[] = {
     {.name = "two values from one call, as the reference program takes them",
      .source =

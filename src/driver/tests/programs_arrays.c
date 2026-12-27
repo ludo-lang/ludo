@@ -12,8 +12,6 @@
     "  last := f.live - 1\n  f!.pos[i] = f.pos[last]\n  f!.vel[i] = f.vel[last]\n"                 \
     "  f!.live -= 1\nend\n"
 
-#define ENDS_IN(what, kind, text) {.name = what, .source = text, .frames = 9, .fault = kind}
-
 static const compiled_program items[] = {
     {.name = "an array's items, read and written",
      .source = FRAME(
