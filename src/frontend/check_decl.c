@@ -244,6 +244,7 @@ static void check_align(checker *c, ludo_node_id decl) {
                                    words_of(c, decl));
             continue;
         }
+        c->facts[decl].index = n.bits < UINT32_MAX ? (uint32_t)n.bits : UINT32_MAX;
         alignment natural = align_of(c, c->facts[decl].type);
         if (n.bits < natural.low) {
             ludo_check_report_text(c, it, "bootstrap:check-align",

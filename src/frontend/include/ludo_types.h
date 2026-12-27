@@ -294,7 +294,8 @@ typedef enum ludo_list_method {
 typedef enum ludo_text_method { LUDO_TEXT_APPEND, LUDO_TEXT_CLEAR } ludo_text_method;
 
 /* One record per node. Absent fields are 0. A `for` whose binding is the
-   element itself, because its subject is marked (ch3 12.2), has index 1. */
+   element itself, because its subject is marked (ch3 12.2), has index 1. A type declaration's
+   index is the n of its `#align(n)`, or UINT32_MAX for one that is larger. */
 typedef struct ludo_node_fact {
     ludo_type_id type; /* of an expression, a type expression or a declaration */
     ludo_ref_kind ref;

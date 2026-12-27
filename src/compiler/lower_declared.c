@@ -1,7 +1,6 @@
 /* How the types that are made of others lie in memory: structs, enums, arrays, the group that
    several return values make, `?T`, `T rescue E` and TextBuf. All by C's rules (ch3 8.2), and a sum
    type is its tag and then its payload (ch3 8.5). */
-#include "constant.h"
 #include "lower.h"
 
 /* The most that one value may take. An offset has 31 bits in an instruction, and a frame or an
@@ -38,13 +37,9 @@ static ludo_node_id first_part(const lowering *l, ludo_type_id type) {
 
 /* ch3 8.3: only up, which the checker saw to. */
 static making raised(lowering *l, making of, ludo_type_id type) {
-    const ludo_node_id decl = ludo_lower_base(l, type)->decl;
-    uint64_t align = 0;
-    if (!ludo_declared_align(l->program, decl, &align)) {
-        (void)ludo_lower_refuse(l, decl, "an `#align` whose value is not known");
-    }
+    const uint32_t align = l->facts[ludo_lower_base(l, type)->decl].index;
     if (align > of.align) {
-        of.align = align > VALUE_MAX ? UINT32_MAX : (uint32_t)align;
+        of.align = align;
     }
     return of;
 }

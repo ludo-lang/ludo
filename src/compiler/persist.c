@@ -1,4 +1,3 @@
-#include "constant.h"
 #include "run.h"
 
 #include <string.h>
@@ -59,10 +58,7 @@ static bool same_declaration(sides of, ludo_node_id x, ludo_node_id y, const pai
     const pair here = {x, y, outer};
     ludo_node_id i = of.a->ast.nodes[x].last_child;
     ludo_node_id k = of.b->ast.nodes[y].last_child;
-    uint64_t align = 0;
-    uint64_t against = 0;
-    if (!ludo_declared_align(of.a, x, &align) || !ludo_declared_align(of.b, y, &against) ||
-        align != against) {
+    if (of.a->facts[x].index != of.b->facts[y].index) {
         return false;
     }
     if (i == 0 || k == 0 || of.a->ast.nodes[i].kind != of.b->ast.nodes[k].kind ||
