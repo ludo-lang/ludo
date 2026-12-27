@@ -37,7 +37,7 @@ ludo_overlay overlay_of(const shown_text *shown);
 
 void show_nothing(shown_text *shown);
 
-/* A file, or NULL, and a message. */
+/* A file, or NULL, and a message, which is NULL when there was no memory. */
 void show_text(shown_text *shown, const char *entry, const char *path, const char *message);
 
 /* Where it is and what it says. */

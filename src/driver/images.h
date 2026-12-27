@@ -1,6 +1,6 @@
 /* The files of the images that a program declares, for as long as the runner lives (ch5 8.8): each
    is opened once, keeps its handle, and is watched for a save. Which saves to act on, and how, is
-   run.c's. */
+   run_reload.c's. */
 #ifndef LUDO_DRIVER_IMAGES_H
 #define LUDO_DRIVER_IMAGES_H
 

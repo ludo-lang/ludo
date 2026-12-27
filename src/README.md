@@ -648,7 +648,8 @@ the declared images and slots, and turn the loop.
 
 ## `ludo FILE.ludo` plays the program
 
-Settled by [#175](https://github.com/ludo-lang/ludo/issues/175), in `driver/run.c`. One turn is
+Settled by [#175](https://github.com/ludo-lang/ludo/issues/175), in `driver/run.c` and the files
+that `driver/runner.h` lists. One turn is
 latch, one call of the frame entry, present.
 
 - **What runs the program is behind one interface** (`driver/engine.h`,

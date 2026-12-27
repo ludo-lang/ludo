@@ -1,5 +1,5 @@
-/* `ludo FILE.ludo`. run.c is the runner, and needs the SDL3 host; run_headless.c
-   takes its place in the CLI that is built without SDL3, and says so. */
+/* `ludo FILE.ludo`. run.c and what runner.h lists are the runner, and need the SDL3 host;
+   run_headless.c takes its place in the CLI that is built without SDL3, and says so. */
 #ifndef LUDO_DRIVER_RUN_H
 #define LUDO_DRIVER_RUN_H
 
