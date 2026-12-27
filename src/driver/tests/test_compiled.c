@@ -40,8 +40,8 @@ typedef struct refusal {
 
 static const refusal refusals[] = {
     {FRAME("  while true do\n    return\n  end\n"), "a `while` loop", "while true", "frame"},
-    {"fn half(n: i32) -> i32\n  n / 2\nend\n" FRAME("  _ = half(4)\n"), "the integer operator `/`",
-     "n / 2", "half"},
+    {"fn count(n: i32)\n  for i in 0..<n do\n    _ = i\n  end\nend\n" FRAME("  count(4)\n"),
+     "a `for` loop", "for i", "count"},
     {"fn first(xs: []i32) -> i32\n  xs[0]\nend\n" FRAME("  _ = first({ 1, 2 })\n"),
      "a value of type `[]i32`", "{ 1, 2 }", "frame"},
     {"persist xs: ![2]f32 = { 1.0, 2.0 }\n" FRAME(""), "a value of type `[2]f32`", "persist xs",
@@ -178,17 +178,55 @@ static void check_endless_recursion(void) {
     subject_close(&program);
 }
 
+static ludo_fault_report turn_that_faults(const engine *with, void *run, const made_up *on) {
+    ludo_diagnostic found = {0};
+    LUDO_CHECK(with->frame(run, ludo_stub_frame(&on->state)) == LUDO_INTERP_FAULT);
+    const bool told = with->report(run, &found) && found.fault != NULL;
+    LUDO_CHECK(told);
+    return told ? *found.fault : (ludo_fault_report){.kind = ""};
+}
+
+/* ch5 6.2.3: `persist` is as the broken frame left it, half way through its work. No engine is
+   asked for a turn after a fault but here, where the next one says what it finds. */
+static void check_persist_after_a_fault(const engine *with) {
+    static const char source[] =
+        "persist n: !i32 = 0\npersist at: !$.vec2 = $.vec2(0.0, 0.0)\n"
+        "fn spoil(n: !i32, by: i32) -> i32\n  n! = 41\n  n! += 1\n  n / by\nend\n" FRAME(
+            "  $.panic(\"kept\") if n == 42 and at.x == 0.0 and at.y == 2.0\n"
+            "  at!.y = 2.0\n  at!.x = spoil(n!, 0) as f32\n");
+    subject program;
+    void *run = NULL;
+    made_up on;
+    make_up(&on);
+    LUDO_CHECK(subject_from_source(&program, "kept.ludo", source));
+    LUDO_CHECK(with->open(program.checked, &run) == LUDO_INTERP_OK);
+    LUDO_CHECK(with->start(run, &on.host, &on.constants) == LUDO_INTERP_OK);
+    const ludo_fault_report first = turn_that_faults(with, run, &on);
+    LUDO_CHECK(strcmp(first.kind, "divide-by-zero") == 0 && first.frame == 1);
+    LUDO_CHECK(first.call_count == 1);
+    const ludo_fault_report next = turn_that_faults(with, run, &on);
+    LUDO_CHECK(strcmp(next.kind, "panic") == 0 && strcmp(next.text, "kept") == 0);
+    LUDO_CHECK(next.frame == 2 && next.call_count == 0);
+    with->stop(run);
+    subject_close(&program);
+}
+
 static void check_what_plays(void) {
     if (!ludo_compiler_runs_here()) {
         (void)puts("skipped: compiled code runs on Linux on x86-64 only");
         return;
     }
     check_programs(&programs_numbers);
+    check_programs(&programs_integers);
+    check_programs(&programs_casts);
+    check_programs(&programs_faults);
     check_programs(&programs_functions);
     check_programs(&programs_globals);
     check_the_rectangle();
     check_no_memory_is_open_to_both();
     check_endless_recursion();
+    check_persist_after_a_fault(&interpreter);
+    check_persist_after_a_fault(&compiled);
 }
 
 LUDO_TEST_MAIN({

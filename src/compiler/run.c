@@ -99,15 +99,31 @@ ludo_interp_status ludo_compiled_frame(ludo_compiled *run, const ludo_frame_inpu
 
 /* ---- Faults ----------------------------------------------------------------------------- */
 
+/* A text that the program worked out, copied for the report. NULL when there is no memory. */
+static const char *kept(ludo_compiled *run, const support_view *text) {
+    char *made = ludo_arena_alloc(&run->arena, (size_t)text->count + 1);
+    if (made != NULL) {
+        if (text->count != 0) {
+            memcpy(made, text->items, (size_t)text->count);
+        }
+        made[text->count] = '\0';
+    }
+    return made;
+}
+
 bool ludo_support_fault(ludo_compiled *run, uint64_t *cells) {
     const ir_fault *of = &run->build.list.faults[cells[0]];
     run->status = LUDO_INTERP_FAULT;
     run->fault = (fault_state){.kind = of->kind,
                                .node = of->node,
                                .operation = of->operation,
+                               .message = of->message,
                                .value_count = of->value_count};
     for (size_t i = 0; i < of->value_count; i++) {
         run->fault.values[i] = (ludo_fault_value){of->names[i], cells[1 + i], of->is_signed[i]};
+    }
+    if (of->has_text) {
+        run->fault.reason = kept(run, ludo_cell_address(cells[1 + of->value_count]));
     }
     return false;
 }

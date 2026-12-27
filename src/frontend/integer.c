@@ -41,9 +41,11 @@ ludo_integer_status ludo_integer_op(ludo_type_kind kind, ludo_token_kind op, uin
             overflow = __builtin_sub_overflow(x, y, &r);
         } else if (op == LUDO_TOK_STAR) {
             overflow = __builtin_mul_overflow(x, y, &r);
-        } else if (op == LUDO_TOK_SLASH || op == LUDO_TOK_PERCENT) {
+        } else if (op == LUDO_TOK_SLASH) {
             overflow = x == INT64_MIN && y == -1;
-            r = overflow ? 0 : (op == LUDO_TOK_SLASH ? x / y : x % y);
+            r = overflow ? 0 : x / y;
+        } else if (op == LUDO_TOK_PERCENT) {
+            r = y == -1 ? 0 : x % y; /* ch2 8.3: 0 fits, and C has no INT64_MIN % -1 */
         } else if (op == LUDO_TOK_AMP) {
             r = x & y;
         } else if (op == LUDO_TOK_PIPE) {

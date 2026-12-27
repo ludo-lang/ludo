@@ -64,6 +64,10 @@ ir_address ludo_lower_slot(lowering *l, layout of) {
 
 /* ---- Faults ----------------------------------------------------------------------------- */
 
+static size_t argument_count(const ir_fault *fault) {
+    return fault->value_count + (fault->has_text ? 1 : 0);
+}
+
 ir_label ludo_lower_fault(lowering *l, const ir_fault *fault, const ir_temp *values) {
     ir_program *out = l->out;
     lowered_function *fn = l->fn;
@@ -77,7 +81,7 @@ ir_label ludo_lower_fault(lowering *l, const ir_fault *fault, const ir_temp *val
     fn->faults = cold;
     cold_fault *made = &cold[fn->fault_count++];
     *made = (cold_fault){.label = ludo_lower_label(l), .fault = (uint32_t)out->fault_count};
-    for (size_t i = 0; i < fault->value_count; i++) {
+    for (size_t i = 0; i < argument_count(fault); i++) {
         made->values[i] = values[i];
     }
     faults[out->fault_count++] = *fault;
@@ -93,7 +97,7 @@ static void emit_faults(lowering *l) {
         ludo_lower_place_label(l, it->label);
         args[0] = ludo_lower_const(l, IR_U32, it->fault);
         memcpy(&args[1], it->values, sizeof it->values);
-        (void)ludo_lower_support(l, SUPPORT_FAULT, IR_NONE, args, 1 + fault->value_count);
+        (void)ludo_lower_support(l, SUPPORT_FAULT, IR_NONE, args, 1 + argument_count(fault));
     }
 }
 

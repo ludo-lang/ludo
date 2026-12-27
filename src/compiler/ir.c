@@ -23,7 +23,14 @@ static ir_type result_type(const ir_instruction *it) {
     case IR_SUBTRACT:
     case IR_MULTIPLY:
     case IR_DIVIDE:
+    case IR_REMAINDER:
+    case IR_AND:
+    case IR_OR:
+    case IR_XOR:
+    case IR_SHIFT_LEFT:
+    case IR_SHIFT_RIGHT:
     case IR_NEGATE:
+    case IR_CAST:
     case IR_CALL:
     case IR_SUPPORT:
         return it->type;

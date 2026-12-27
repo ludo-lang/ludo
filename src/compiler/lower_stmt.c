@@ -56,6 +56,12 @@ static void lower_assign(lowering *l, ludo_node_id id) {
     }
 }
 
+/* ch6 12.2.6: the one call that never comes back, so it stands where a value of any type does. */
+static bool panics(const lowering *l, ludo_node_id value) {
+    return ludo_lower_kind(l, value) == LUDO_AST_CALL &&
+           l->facts[ludo_lower_first(l, value)].ref == LUDO_REF_PANIC;
+}
+
 /* A `return` or a tail. */
 static void lower_return(lowering *l, ludo_node_id id) {
     const ludo_node_id value = ludo_lower_first(l, id);
@@ -63,7 +69,7 @@ static void lower_return(lowering *l, ludo_node_id id) {
     ir_temp temp = 0;
     if (value != 0 && ludo_lower_next(l, value) != 0) {
         (void)ludo_lower_refuse(l, id, "several return values");
-    } else if (value != 0 && result.size == 0) {
+    } else if (value != 0 && (result.size == 0 || panics(l, value))) {
         ludo_lower_effect(l, value);
     } else if (value != 0) {
         temp = ludo_lower_as(l, value, l->fn->result,

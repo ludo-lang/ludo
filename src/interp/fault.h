@@ -18,7 +18,7 @@ typedef struct fault_state {
     ludo_fault kind;
     ludo_node_id node;
     ludo_node_id message;      /* the literal an assert's or a panic's came from, or 0 */
-    const char *reason;        /* what the evaluator asserted itself, or NULL */
+    const char *reason;        /* where message is 0: a text that is no literal's, or NULL */
     ludo_token_kind operation; /* of the arithmetic kinds */
     ludo_fault_value values[FAULT_VALUE_MAX];
     size_t value_count;

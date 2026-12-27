@@ -1,4 +1,5 @@
-/* Numbers, bools and vec2: arithmetic (ch2 2.5, 8.3, 16), comparison and the word operators. */
+/* Numbers, bools and vec2: arithmetic (ch2 2.5, 8.3, 16), casts, comparison and the word
+   operators. */
 #include "lower.h"
 
 enum { COMPONENT = 4, COMPONENTS = 2 }; /* a vec2 is two f32 (ch6 3.2) */
@@ -13,11 +14,26 @@ static void store(lowering *l, ir_type type, ir_address at, ir_temp value) {
 
 /* ---- One operation on two scalars ------------------------------------------------------- */
 
-static ir_op op_for(ludo_token_kind token) {
-    return token == LUDO_TOK_PLUS    ? IR_ADD
-           : token == LUDO_TOK_MINUS ? IR_SUBTRACT
-           : token == LUDO_TOK_STAR  ? IR_MULTIPLY
-                                     : IR_DIVIDE;
+typedef struct operator_row {
+    ludo_token_kind token;
+    ir_op op;
+    bool faults; /* on integers, with "overflow" */
+} operator_row;
+
+static const operator_row operators[] = {
+    {LUDO_TOK_PLUS, IR_ADD, true},           {LUDO_TOK_MINUS, IR_SUBTRACT, true},
+    {LUDO_TOK_STAR, IR_MULTIPLY, true},      {LUDO_TOK_SLASH, IR_DIVIDE, true},
+    {LUDO_TOK_PERCENT, IR_REMAINDER, false}, {LUDO_TOK_AMP, IR_AND, false},
+    {LUDO_TOK_PIPE, IR_OR, false},           {LUDO_TOK_TILDE, IR_XOR, false},
+    {LUDO_TOK_SHL, IR_SHIFT_LEFT, true},     {LUDO_TOK_SHR, IR_SHIFT_RIGHT, true}};
+
+static const operator_row *row_for(ludo_token_kind token) {
+    for (size_t i = 0; i < sizeof operators / sizeof operators[0]; i++) {
+        if (operators[i].token == token) {
+            return &operators[i];
+        }
+    }
+    return NULL;
 }
 
 static ir_temp float_arithmetic(lowering *l, ludo_token_kind token, ir_type type, ir_temp a,
@@ -27,32 +43,63 @@ static ir_temp float_arithmetic(lowering *l, ludo_token_kind token, ir_type type
         return ludo_lower_support(l, type == IR_F32 ? SUPPORT_FMOD_32 : SUPPORT_FMOD_64, type, args,
                                   2);
     }
-    return ludo_lower_emit(l, (ir_instruction){.op = op_for(token), .type = type, .a = a, .b = b});
+    return ludo_lower_emit(
+        l, (ir_instruction){.op = row_for(token)->op, .type = type, .a = a, .b = b});
 }
 
-/* node is what a fault is blamed on: the operation, or the compound assignment. */
+/* An operation on two integers of a type. node is what a fault is blamed on: the operation, or
+   the compound assignment. */
+typedef struct integer_operation {
+    ludo_node_id node;
+    ludo_token_kind token;
+    ir_type type;
+    ir_temp a;
+    ir_temp b;
+} integer_operation;
+
+static ir_label operation_fault(lowering *l, const integer_operation *of, ludo_fault kind) {
+    const bool is_signed = ludo_ir_is_signed(of->type);
+    const ir_fault fault = {.kind = kind,
+                            .node = of->node,
+                            .operation = of->token,
+                            .value_count = 2,
+                            .names = {"left", "right"},
+                            .is_signed = {is_signed, is_signed}};
+    const ir_temp values[] = {of->a, of->b};
+    return ludo_lower_fault(l, &fault, values);
+}
+
+static ir_temp integer_arithmetic(lowering *l, const integer_operation *of) {
+    const operator_row *row = row_for(of->token);
+    if (row == NULL) {
+        return ludo_lower_refuse_node(l, of->node);
+    }
+    if (row->op == IR_DIVIDE || row->op == IR_REMAINDER) {
+        const ir_temp zero = ludo_lower_const(l, of->type, 0);
+        const ir_temp by_zero = ludo_lower_emit(
+            l,
+            (ir_instruction){
+                .op = IR_COMPARE, .type = of->type, .comparison = IR_EQUAL, .a = of->b, .b = zero});
+        ludo_lower_jump(l, IR_JUMP_IF, by_zero,
+                        operation_fault(l, of, LUDO_FAULT_DIVISION_BY_ZERO));
+    }
+    const bool faults =
+        row->faults && (row->op != IR_DIVIDE || ludo_ir_is_signed(of->type)); /* by -1 only */
+    return ludo_lower_emit(
+        l, (ir_instruction){.op = row->op,
+                            .type = of->type,
+                            .a = of->a,
+                            .b = of->b,
+                            .label = faults ? operation_fault(l, of, LUDO_FAULT_OVERFLOW) : 0});
+}
+
 static ir_temp arithmetic(lowering *l, ludo_node_id node, ludo_token_kind token, ir_type type,
                           ir_temp a, ir_temp b) {
     if (ludo_ir_is_float(type)) {
         return float_arithmetic(l, token, type, a, b);
     }
-    if (token != LUDO_TOK_PLUS && token != LUDO_TOK_MINUS && token != LUDO_TOK_STAR) {
-        const char *name = ludo_token_kind_name(token);
-        return ludo_lower_refuse_named(l, node, "the integer operator ", name, strlen(name));
-    }
-    const bool is_signed = ludo_ir_is_signed(type);
-    const ir_fault overflow = {.kind = LUDO_FAULT_OVERFLOW,
-                               .node = node,
-                               .operation = token,
-                               .value_count = 2,
-                               .names = {"left", "right"},
-                               .is_signed = {is_signed, is_signed}};
-    const ir_temp values[] = {a, b};
-    return ludo_lower_emit(l, (ir_instruction){.op = op_for(token),
-                                               .type = type,
-                                               .a = a,
-                                               .b = b,
-                                               .label = ludo_lower_fault(l, &overflow, values)});
+    const integer_operation of = {node, token, type, a, b};
+    return integer_arithmetic(l, &of);
 }
 
 /* ---- vec2 (ch2 16.1): + and - by component, and * by an f32 on the right ---------------- */
@@ -71,10 +118,9 @@ static void vec2_arithmetic(lowering *l, ludo_token_kind token, ir_address left,
 
 void ludo_lower_compound(lowering *l, ludo_node_id id, ir_address at, ludo_type_id type,
                          ir_temp right, ir_address right_at) {
-    static const ludo_token_kind operators[] = {LUDO_TOK_PLUS, LUDO_TOK_MINUS, LUDO_TOK_STAR,
-                                                LUDO_TOK_SLASH, LUDO_TOK_PERCENT};
-    const ludo_token_kind token =
-        operators[(size_t)ludo_lower_token(l, id) - (size_t)LUDO_TOK_PLUS_EQ];
+    static const ludo_token_kind plain[] = {LUDO_TOK_PLUS, LUDO_TOK_MINUS, LUDO_TOK_STAR,
+                                            LUDO_TOK_SLASH, LUDO_TOK_PERCENT};
+    const ludo_token_kind token = plain[(size_t)ludo_lower_token(l, id) - (size_t)LUDO_TOK_PLUS_EQ];
     const layout of = ludo_lower_layout(l, type, id);
     if (of.scalar == IR_NONE) {
         vec2_arithmetic(l, token, at, right, right_at, at);
@@ -188,6 +234,13 @@ static ir_temp negate_integer(lowering *l, ludo_node_id id, ludo_node_id operand
                                                .label = ludo_lower_fault(l, &overflow, &value)});
 }
 
+/* ~x is x with every bit of the type the other way. */
+static ir_temp complement(lowering *l, ir_type type, ir_temp value) {
+    const uint64_t bits = UINT64_MAX >> (64 - 8 * ludo_ir_size(type));
+    const ir_temp all = ludo_lower_const(l, type, ludo_ir_is_signed(type) ? UINT64_MAX : bits);
+    return ludo_lower_emit(l, (ir_instruction){.op = IR_XOR, .type = type, .a = value, .b = all});
+}
+
 ir_temp ludo_lower_unary(lowering *l, ludo_node_id id, ir_address to) {
     const ludo_node_id operand = ludo_lower_first(l, id);
     const ludo_token_kind token = ludo_lower_token(l, id);
@@ -195,6 +248,9 @@ ir_temp ludo_lower_unary(lowering *l, ludo_node_id id, ir_address to) {
     if (token == LUDO_TOK_KW_NOT) {
         return ludo_lower_emit(
             l, (ir_instruction){.op = IR_NOT, .type = IR_BOOL, .a = ludo_lower_scalar(l, operand)});
+    }
+    if (token == LUDO_TOK_TILDE) {
+        return complement(l, of.scalar, ludo_lower_scalar(l, operand));
     }
     if (token != LUDO_TOK_MINUS) {
         return ludo_lower_refuse_node(l, id);
@@ -210,4 +266,28 @@ ir_temp ludo_lower_unary(lowering *l, ludo_node_id id, ir_address to) {
     }
     return ludo_ir_is_float(of.scalar) ? negate(l, of.scalar, ludo_lower_scalar(l, operand))
                                        : negate_integer(l, id, operand, of.scalar);
+}
+
+/* ch2 2.9. The checker has let through only pairs that have a cast, and where the two hold a value
+   alike (a distinct type and its base, a char and a u32) it changes nothing. */
+ir_temp ludo_lower_cast(lowering *l, ludo_node_id id, ir_address to) {
+    const ludo_node_id operand = ludo_lower_first(l, id);
+    const ludo_type_id type = ludo_lower_type_of(l, operand);
+    const ludo_type_kind from = ludo_lower_base(l, type)->kind;
+    const ludo_type_kind into = ludo_lower_base(l, ludo_lower_type_of(l, id))->kind;
+    const ir_type held = ludo_lower_layout(l, type, operand).scalar;
+    const ir_type wanted = ludo_lower_layout(l, ludo_lower_type_of(l, id), id).scalar;
+    const ir_temp value = ludo_lower_expr(l, operand, to);
+    if (held == wanted || l->refused != NULL) {
+        return value;
+    }
+    if (ludo_ir_is_float(held) ? !ludo_ir_is_float(wanted)
+                               : held == IR_U64 && ludo_ir_is_float(wanted)) {
+        ir_temp args[3];
+        args[0] = ludo_lower_const(l, IR_U32, from);
+        args[1] = ludo_lower_const(l, IR_U32, into);
+        args[2] = value;
+        return ludo_lower_support(l, SUPPORT_CAST, wanted, args, 3);
+    }
+    return ludo_lower_emit(l, (ir_instruction){.op = IR_CAST, .type = wanted, .a = value});
 }
