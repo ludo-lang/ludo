@@ -267,7 +267,7 @@ WEB_OPT = -O2
 WEB_SRC = src/driver/web.c src/driver/load.c src/driver/report.c $(RUNNER_SRC)
 WEB_CFLAGS = $(STD) $(WARNINGS) $(WEB_OPT) $(INCLUDES) -Isrc/platform/include -isystem $(WEB_SDL3_PREFIX)/include
 # The stack is the 8 MiB of `wasm-check`, for the same reason.
-WEB_LDFLAGS = -sENVIRONMENT=web -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=$(WASM_STACK) --pre-js src/web/files.js
+WEB_LDFLAGS = -sENVIRONMENT=web -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=$(WASM_STACK) -lidbfs.js --pre-js src/web/files.js
 WEB_ENGINE = $(BUILD)/web-engine
 
 .PHONY: play-web web-check

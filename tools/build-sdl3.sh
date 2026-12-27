@@ -55,9 +55,11 @@ WINDOWS_FLAGS="
 -DSDL_DIRECTX=ON -DSDL_WASAPI=ON -DSDL_XINPUT=ON
 "
 # SDL_GPU does not reach a browser (ADR-0057 §3): SDL's 2D renderer draws on OpenGL ES,
-# which is WebGL there. Threads would need server headers (ADR-0069).
+# which is WebGL there. Threads would need server headers (ADR-0069). SDL keeps what is
+# written below the persistent path in the browser's storage, and has it back before main.
 WEB_FLAGS="
 -DSDL_VULKAN=OFF -DSDL_GPU=OFF -DSDL_RENDER_GPU=OFF -DSDL_OPENGLES=ON -DSDL_PTHREADS=OFF
+-DSDL_EMSCRIPTEN_PERSISTENT_PATH=/save
 "
 # Read back from SDL's generated config, because a missing audio header is only
 # a warning to its CMake.

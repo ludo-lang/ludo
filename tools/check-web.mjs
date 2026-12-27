@@ -14,7 +14,7 @@
 import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -32,6 +32,7 @@ const BLACK = [0, 0, 0];
 const SPACE = [8, 8, 20]; // the game's background, which is not the bars' black
 const TITLE = { at: [350, 175], colour: [150, 255, 130] };
 const SHIELD = { at: [210, 580], colour: [90, 230, 120] };
+const BEST = { from: [540, 14], to: [740, 44], colour: [255, 255, 255] }; // "BEST 0"
 
 let failures = 0;
 
@@ -80,8 +81,8 @@ async function serve(folder) {
 // ---- One visit ---------------------------------------------------------------------
 
 class Site {
-  constructor(browser, origin, scratch) {
-    Object.assign(this, { browser, origin, scratch });
+  constructor(browser, origin, folder, scratch) {
+    Object.assign(this, { browser, origin, folder, scratch });
   }
 
   // `make play-web`, as an author runs it. Returns the game's address below the origin.
@@ -158,6 +159,20 @@ class Visit {
     const end = Date.now() + WAIT;
     while (!this.lines.includes(line) && Date.now() < end) await sleep(20);
     return this.lines.includes(line);
+  }
+
+  // The errors that hold this text, once there is one.
+  async reported(text) {
+    const end = Date.now() + WAIT;
+    const found = () => this.errors.filter((error) => error.includes(text));
+    while (found().length === 0 && Date.now() < end) await sleep(20);
+    return found();
+  }
+
+  // The page again, or another of the site, in the same browser with what it has stored.
+  async again(address = new URL(this.page.url()).pathname) {
+    this.lines.length = this.errors.length = 0;
+    await this.page.goto(new URL(address, this.page.url()).href);
   }
 
   noError(what) {
@@ -309,6 +324,114 @@ async function printingReachesTheConsole(site) {
   await visit.close();
 }
 
+// The pixels of the best score, in its own colour: two that are equal are the same number.
+function bestShown(picture) {
+  const { from, to, colour } = BEST;
+  let shown = "";
+  for (let y = from[1]; y < to[1]; y++) {
+    for (let x = from[0]; x < to[0]; x++) shown += same(picture.at(x, y), colour) ? "#" : ".";
+    shown += "\n";
+  }
+  return shown;
+}
+
+async function theBestScoreIsThereAfterAReload(site) {
+  const visit = await site.visit(site.build(INVADERS));
+  const none = bestShown(await visit.until((picture) => shows(picture, TITLE)));
+  check(none.includes("#"), "the best score is not on the screen");
+  await visit.page.keyboard.press("z");
+  const scored = await visit.until((picture) => {
+    void visit.page.keyboard.press("z"); // another shot
+    return bestShown(picture) !== none;
+  });
+  check(bestShown(scored) !== none, "no shot hit anything, so this shows nothing");
+  await sleep(2000); // the shots still in the air
+  const best = bestShown(await visit.picture());
+  await visit.again();
+  const title = await visit.until((picture) => shows(picture, TITLE));
+  check(bestShown(title) === best, "the best score is gone after a reload", bestShown(title));
+  visit.noError("a reload");
+  await visit.close();
+}
+
+// One entry file name and one slot name, at two addresses of one site. The program has no
+// frame, and reads and writes at its top level.
+async function twoAddressesKeepTheirSavesApart(site) {
+  const address = site.build(await site.program("visits",
+    "extern storage save\n" +
+    "match $.storage.read(save) do\n" +
+    '  none then\n    $.print("new here")\n  end\n' +
+    '  some(was) then\n    $.print("back again")\n  end\nend\n' +
+    '_ = $.storage.write(save, "x")\n'));
+  const other = "/elsewhere/";
+  await cp(path.join(site.folder, address), path.join(site.folder, other), { recursive: true });
+  const visit = await site.visit(address);
+  check(await visit.heard("new here"), "a first visit found a save", visit.lines.join("\n"));
+  await sleep(500); // the browser writes a save after the turn it was made in
+  await visit.again(other);
+  check(await visit.heard("new here"), "a game sees the saves of another", visit.lines.join("\n"));
+  await sleep(500);
+  for (const back of [address, `${address}index.html`, other]) {
+    await visit.again(back);
+    check(await visit.heard("back again"), `the save is gone at ${back}`, visit.lines.join("\n"));
+  }
+  visit.noError("two addresses");
+  await visit.close();
+}
+
+// Written in the very frame that faults, and by a program whose top level reads it.
+async function aFaultKeepsTheSave(site) {
+  const address = site.build(await site.program("fault",
+    "extern storage save\nfn pick(xs: []i32, i: usize) -> i32\n  xs[i]\nend\n" +
+    "was: ?[]u8 = $.storage.read(save)\n" +
+    'match was do\n  none then\n    $.print("nothing yet")\n  end\n' +
+    "  some(bytes) then\n    $.print(bytes)\n  end\nend\n" +
+    "frame(screen: !Target, scratch: !Scratch)\n" +
+    '  $.storage.write(save, "kept") rescue return\n' +
+    "  one: [1]i32 = { 1 }\n  _ = pick(one, 1)\nend\n"));
+  const visit = await site.visit(address);
+  check(await visit.heard("nothing yet"), "a first visit found a save", visit.errors.join("\n"));
+  await visit.reported("out-of-bounds");
+  await sleep(500);
+  await visit.again();
+  check(await visit.heard("kept"), "the fault lost the save", [...visit.lines, ...visit.errors].join("\n"));
+  await visit.close();
+}
+
+// Refused before the program starts, as a browser that blocks a site's data does, or only
+// once it saves, as a full disk does.
+async function refusedStorageIsOneWarning(site) {
+  const address = site.build(await site.program("refused",
+    "extern storage save\npersist turns: !u8 = 0\n" +
+    'match $.storage.read(save) do\n  none then\n    $.print("nothing yet")\n  end\n' +
+    "  some(was) then\n    _ = was\n  end\nend\n" +
+    "frame(screen: !Target, scratch: !Scratch)\n" +
+    "  turns! = (turns + 1) % 200\n  bytes: [1]u8 = { turns }\n" +
+    '  $.storage.write(save, bytes) rescue return\n  $.print("played") if turns == 60\nend\n'));
+  const refusals = {
+    "at the start": () => {
+      IDBFactory.prototype.open = () => {
+        throw new DOMException("made up: not allowed", "SecurityError");
+      };
+    },
+    "at a save": () => {
+      IDBObjectStore.prototype.put = () => {
+        throw new DOMException("made up: not allowed", "QuotaExceededError");
+      };
+    },
+  };
+  for (const [when, refuse] of Object.entries(refusals)) {
+    const visit = await site.visit(address, {}, refuse);
+    check(await visit.heard("nothing yet"), `storage refused ${when}: the program did not start`);
+    check(await visit.heard("played"), `storage refused ${when}: the program does not go on`);
+    await visit.reported("run-storage");
+    check(visit.errors.length === 1 && visit.errors[0].includes('"severity":"warning"') &&
+          visit.errors[0].includes("made up: not allowed"),
+          `storage refused ${when}: not one warning`, visit.errors.join("\n"));
+    await visit.close();
+  }
+}
+
 const CASES = [
   invadersPlays,
   aPadStartsTheGame,
@@ -316,6 +439,10 @@ const CASES = [
   keysDoNotScrollThePage,
   theProgramReadsTheKeyboard,
   printingReachesTheConsole,
+  theBestScoreIsThereAfterAReload,
+  twoAddressesKeepTheirSavesApart,
+  aFaultKeepsTheSave,
+  refusedStorageIsOneWarning,
 ];
 
 // ---- The run ------------------------------------------------------------------------
@@ -330,7 +457,7 @@ async function main() {
   const server = await serve(web);
   const browser = await chromium.launch();
   try {
-    const site = new Site(browser, server.origin, scratch);
+    const site = new Site(browser, server.origin, web, scratch);
     for (const run of CASES) {
       console.log(`run ${run.name}`);
       await run(site);

@@ -276,6 +276,7 @@ static void check_endings(void) {
     host.now += SECOND;
     LUDO_CHECK(!run_turn(r));
     LUDO_CHECK(host.entered == 2 && host.shown == 1);
+    LUDO_CHECK(host.flushed == 1); /* already: a browser never closes the run */
     LUDO_CHECK(finish(r) == 1);
 
     r = start();

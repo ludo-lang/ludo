@@ -36,6 +36,16 @@ Compiling ludo code itself to WebAssembly belongs to the keeper compiler, which 
   set.
 - **It draws with SDL's 2D renderer on WebGL**, on an opaque surface (ch6 §4.1.5). There is no
   renderer to fall back to: without WebGL the program does not start.
+- **Saves are SDL's persistent storage** ([#230](https://github.com/ludo-lang/ludo/issues/230)),
+  which is Emscripten's IDBFS: a folder in memory, loaded from IndexedDB before the program and
+  stored again after each change. `src/web/files.js` changes two things in IDBFS, because SDL's
+  option has no setting for either:
+  - **Each address has a database of its own.** IDBFS names the database after the folder, which is
+    fixed when SDL is built, and every sync deletes what its page does not have. Two games in one
+    database would delete each other's saves, in folders of their own too.
+  - **A failure is kept for the host to report** (ch6 §8.11). SDL writes a line of its own to the
+    console when the load fails, and IDBFS drops the error of every later sync. After a failed load
+    the page stores nothing, so it cannot delete saves it did not see.
 
 **The specification does not begin to require a web backend.** An implementation without one conforms
 as before.
@@ -43,8 +53,11 @@ as before.
 ## 4. What it costs
 
 - **A second toolchain** to pin and upgrade. It is 1.6 GB on disk.
-- **`#ifdef __EMSCRIPTEN__` in two places of the host**, for the renderer's name and for the kind of
-  window it needs. They are details of SDL and not of the platform API, which stays one shape (R3).
+- **`#ifdef __EMSCRIPTEN__` in three places of the host**, for the renderer's name, for the kind of
+  window it needs and for a save the browser refused later. They are details of SDL and not of the
+  platform API, which stays one shape (R3). The runner has one, for the name of the folder of saves.
+- **Two functions of IDBFS replaced**, which are not a documented interface. The browser check covers
+  both when Emscripten is upgraded.
 - **Size.** Every game's folder carries the whole engine: 1.25 MB of WebAssembly and 160 kB of
   JavaScript, or 385 kB and 39 kB compressed.
 - **The game is interpreted, and its source is public.** Whoever can play it can read it.

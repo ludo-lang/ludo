@@ -670,7 +670,13 @@ reasons and the costs.
   either. After a fault the last picture stays.
 - **The browser keeps F1 to F12 and every key held with Ctrl, Alt or Cmd.** The program sees them
   too. All other keys are the game's, so the arrows and space do not scroll.
-- **Saves last until the page is reloaded.**
+- **Saves are in the player's browser**, and are there before the program starts. They belong to the
+  page's address and the entry file's name: **a game moved to a new address, or with its entry file
+  renamed, starts its saves over**. An update at the same address keeps them.
+- **A save made just before the tab closes may be lost**, because the browser stores it a moment
+  after the turn it was made in. If a game is open in two tabs, the last one to save wins.
+- **Where the browser refuses storage, the game plays without saves**, and the console has the usual
+  warning.
 
 `make web-check` plays games in headless Chromium, with `tools/check-web.mjs`. It needs Node 22 and
 Playwright, found through `NODE_PATH` if it is not in a `node_modules` above the repository:
