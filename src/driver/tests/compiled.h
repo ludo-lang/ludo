@@ -24,6 +24,13 @@ extern const compiled_programs programs_casts;
 extern const compiled_programs programs_faults;
 extern const compiled_programs programs_functions;
 extern const compiled_programs programs_globals;
+extern const compiled_programs programs_loops;
+extern const compiled_programs programs_structs;
+extern const compiled_programs programs_enums;
+extern const compiled_programs programs_arrays;
+extern const compiled_programs programs_views;
+extern const compiled_programs programs_values;
+extern const compiled_programs programs_large;
 
 /* A frame around some statements. */
 #define FRAME(body) "frame(screen: !Target, scratch: !Scratch)\n" body "end\n"

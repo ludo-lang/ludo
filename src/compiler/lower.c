@@ -21,6 +21,10 @@ ir_temp ludo_lower_const(lowering *l, ir_type type, uint64_t bits) {
     return ludo_lower_emit(l, (ir_instruction){.op = IR_CONST, .type = type, .bits = bits});
 }
 
+ir_temp ludo_lower_address_of(lowering *l, ir_address at) {
+    return ludo_lower_emit(l, (ir_instruction){.op = IR_ADDRESS_OF, .at = at});
+}
+
 ir_label ludo_lower_label(lowering *l) { return ++l->fn->ir->label_count; }
 
 void ludo_lower_place_label(lowering *l, ir_label label) {
@@ -231,6 +235,9 @@ static void lower_function(lowering *l, const wanted_function *it) {
 
 /* ---- What outlives a call --------------------------------------------------------------- */
 
+/* An offset has 31 bits in an instruction, and what aligns a value may add as much as its size. */
+enum { AREA_MAX = 1 << 30 };
+
 static ir_address place_global(lowering *l, ir_base base, ludo_node_id node, ludo_type_id type) {
     ir_program *out = l->out;
     ir_area *area = &out->build;
@@ -245,6 +252,11 @@ static ir_address place_global(lowering *l, ir_base base, ludo_node_id node, lud
     if (base == IR_AT_PERSIST) {
         at.which = (uint32_t)out->persist_count++;
     } else {
+        if (of.size > AREA_MAX - area->size) {
+            (void)ludo_lower_refuse(l, node,
+                                    "this much memory for constants and top-level bindings");
+            return (ir_address){0};
+        }
         area->align = of.align > area->align ? of.align : area->align;
         area->size = (area->size + of.align - 1) / of.align * of.align;
         at.offset = area->size;
@@ -410,9 +422,11 @@ ludo_interp_status ludo_lower(const ludo_checked_program *program, ludo_arena *a
                   .out = out};
     *out = (ir_program){.checked = program, .build = {0, 1}};
     l.places = ludo_arena_alloc(arena, program->ast.count * sizeof *l.places);
-    if (l.places == NULL) {
+    l.layouts = ludo_arena_alloc(arena, program->type_count * sizeof *l.layouts);
+    if (l.places == NULL || l.layouts == NULL) {
         return LUDO_INTERP_OUT_OF_MEMORY;
     }
+    memset(l.layouts, 0, program->type_count * sizeof *l.layouts);
     memset(l.places, 0, program->ast.count * sizeof *l.places);
     refuse_externs(&l);
     lower_top_level(&l);

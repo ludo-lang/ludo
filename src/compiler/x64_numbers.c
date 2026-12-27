@@ -27,6 +27,9 @@ enum { JO = 0x0F80, JC = 0x0F82, JAE = 0x0F83, JNE = 0x0F85 };
    or is right if it is the same once cut to the type. No product, sum or difference of two
    narrower integers goes wrong in 64 bits. */
 static void check_fits(x64_generator *g, const ir_instruction *it) {
+    if (it->label == 0) {
+        return;
+    }
     if (ludo_ir_size(it->type) == 8) {
         ludo_x64_jump(g, ludo_ir_is_signed(it->type) ? JO : JC, it->label);
         return;

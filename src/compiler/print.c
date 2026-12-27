@@ -21,6 +21,7 @@ static const char *op_name(ir_op op) {
                                         [IR_LOAD] = "load",
                                         [IR_STORE] = "store",
                                         [IR_ADDRESS_OF] = "address of",
+                                        [IR_ELEMENT] = "element of",
                                         [IR_COPY_BYTES] = "copy bytes",
                                         [IR_ADD] = "add",
                                         [IR_SUBTRACT] = "subtract",
@@ -131,6 +132,9 @@ static void put_instruction(text_out *out, const ir_program *program, const ir_i
     } else if (it->op == IR_PARAMETER) {
         ludo_put(out, " ");
         ludo_put_number(out, it->bits);
+    } else if (it->op == IR_ELEMENT) {
+        ludo_put(out, " * ");
+        ludo_put_number(out, it->bits);
     } else if (it->op == IR_COPY_BYTES) {
         ludo_put(out, " =");
         put_address(out, it->from);
@@ -204,6 +208,10 @@ static void put_global(text_out *out, const ir_program *program, const ir_global
     ludo_put(out, ": ");
     length = ludo_type_name(program->checked, it->type, type, sizeof type);
     ludo_put_bytes(out, type, length < sizeof type ? length : sizeof type - 1);
+    ludo_put(out, ", ");
+    ludo_put_number(out, it->size);
+    ludo_put(out, " bytes, aligned to ");
+    ludo_put_number(out, it->align);
     ludo_put(out, "\n");
 }
 

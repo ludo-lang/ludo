@@ -35,6 +35,7 @@ static ir_type result_type(const ir_instruction *it) {
     case IR_SUPPORT:
         return it->type;
     case IR_ADDRESS_OF:
+    case IR_ELEMENT:
         return IR_ADDRESS;
     case IR_NOT:
     case IR_COMPARE:

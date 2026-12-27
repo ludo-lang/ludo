@@ -342,6 +342,36 @@ static void check_each_declaration_by_name_and_type(void) {
     LUDO_CHECK(finish(r) == 0);
 }
 
+/* #245: what is made of other types, down to an item of an array in a struct, is the same memory.
+   One whose array has another length is fresh, and the one beside it is not. */
+static void check_values_of_declared_types(void) {
+#define GAME_TYPES(size)                                                                           \
+    "type Phase = enum\n  title\n  dying(u32, $.vec2)\nend\n"                                      \
+    "type Rock = struct\n  at: $.vec2\n  phase: Phase = Phase.title\nend\n"                        \
+    "persist rocks: ![3]Rock = { [_] = { at = $.vec2(1.0, 2.0) } }\n"                              \
+    "persist flags: ![" size "]bool = { [_] = false }\n"                                           \
+    "fn left(r: Rock) -> u32\n  match r.phase do\n    title then\n      return 0\n    end\n"       \
+    "    dying(n, at) then\n      return n + at.y as u32\n    end\n  end\nend\n"
+    save("main.ludo",
+         GAME_TYPES("4") FRAME("  rocks![2] = { at = $.vec2(7.0, 8.0), "
+                               "phase = Phase.dying(40, $.vec2(0.0, 2.0)) }\n  flags![1] = true\n"
+                               "  x: f32 = 0.0\n" DRAW("$.rgb8(1, 0, 0)")));
+    runner *r = play(&compiled);
+    frames(r, 2);
+    save("main.ludo", GAME_TYPES("4") "$.print(\"kept\") if left(rocks[2]) == 42 and flags[1]\n"
+                                      "$.print(\"all\") if rocks[0].at.x == 1.0 and "
+                                      "rocks[2].at.y == 8.0 and left(rocks[1]) == 0\n" FRAME(
+                                          "  x: f32 = 0.0\n" DRAW("$.rgb8(2, 0, 0)")));
+    until_red(r, 2);
+    LUDO_CHECK(strcmp(host.printed, "kept all ") == 0);
+    save("main.ludo",
+         GAME_TYPES("5") "$.print(\"one\") if left(rocks[2]) == 42 and not flags[1]\n" FRAME(
+             "  x: f32 = 0.0\n" DRAW("$.rgb8(3, 0, 0)")));
+    until_red(r, 3);
+    LUDO_CHECK(strcmp(host.printed, "kept all one ") == 0);
+    LUDO_CHECK(finish(r) == 0);
+}
+
 static void check_text_of_earlier_builds(void) {
     static const char *const sources[] = {
         "persist first: !string = \"one\"\npersist last: !string = \"\"\nlast! = \"uno\"\n",
@@ -531,6 +561,14 @@ static void check_structures(void) {
     LUDO_CHECK(!same(rock, "#align(16)\n" ROCK("  at: $.vec2\n  hp: i32 = 3\n") ROCKS));
     LUDO_CHECK(!same(
         rock, ROCK("  at: $.vec2\n  hp: i32 = 3\n") "persist rocks: ![3]?Rock = { [_] = none }\n"));
+    /* An #align by what it is worth, not by how it is written: here the second moves q, and
+       leaves the whole struct's size and alignment as they were. */
+#define PACKED(name, n)                                                                            \
+    "const " name ": usize = " n "\n#align(" name ")\ntype In = struct\n  n: u8\nend\n"            \
+    "type Out = struct\n  p: u64\n  own: In\n  q: u8\nend\npersist o: ![2]Out = { [_] = "          \
+    "{ p = 1, own = { n = 2 }, q = 3 } }\n"
+    LUDO_CHECK(!same(PACKED("N", "1"), PACKED("N", "4")));
+    LUDO_CHECK(same(PACKED("N", "4"), PACKED("M", "2 * 2")));
     /* A struct inside a struct. */
     LUDO_CHECK(!same("type In = struct\n  n: u8\nend\n" ROCK("  inner: In\n") ROCKS,
                      "type In = struct\n  m: u8\nend\n" ROCK("  inner: In\n") ROCKS));
@@ -561,6 +599,7 @@ int main(int argc, char **argv) {
     check_a_fault_after_a_reload_is_in_the_new_source();
     check_what_a_fault_keeps_after_a_reload();
     check_each_declaration_by_name_and_type();
+    check_values_of_declared_types();
     check_text_of_earlier_builds();
     check_old_code_goes();
     check_slots_are_opened_once();

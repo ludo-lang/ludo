@@ -14,6 +14,10 @@ void ludo_x64_store_temp(x64_generator *g, ir_temp temp, x64_register from) {
 }
 
 x64_operand ludo_x64_address(x64_generator *g, ir_address at, x64_register scratch) {
+    if (at.base == IR_AT_SLOT && g->is_away[at.which]) {
+        ludo_x64_op(g, X64_WIDE, 0x8B, scratch, ludo_x64_at(X64_RSP, g->slots[at.which]));
+        return ludo_x64_at(scratch, at.offset);
+    }
     if (at.base == IR_AT_SLOT) {
         return ludo_x64_at(X64_RSP, g->slots[at.which] + at.offset);
     }
@@ -77,6 +81,15 @@ void ludo_x64_store(x64_generator *g, const ir_instruction *it) {
 void ludo_x64_address_of(x64_generator *g, const ir_instruction *it) {
     const x64_operand at = ludo_x64_address(g, it->at, X64_RDX);
     ludo_x64_op(g, X64_WIDE, 0x8D, X64_RAX, at); /* lea */
+    ludo_x64_store_temp(g, it->to, X64_RAX);
+}
+
+void ludo_x64_element(x64_generator *g, const ir_instruction *it) {
+    const x64_operand at = ludo_x64_address(g, it->at, X64_RDX);
+    ludo_x64_op(g, X64_WIDE, 0x69, X64_RAX, ludo_x64_temp(g, it->b)); /* imul rax, [b], bits */
+    ludo_x64_u32(g, (uint32_t)it->bits);
+    ludo_x64_op(g, X64_WIDE, 0x8D, X64_RCX, at);                    /* lea */
+    ludo_x64_op(g, X64_WIDE, 0x01, X64_RCX, ludo_x64_reg(X64_RAX)); /* add rax, rcx */
     ludo_x64_store_temp(g, it->to, X64_RAX);
 }
 

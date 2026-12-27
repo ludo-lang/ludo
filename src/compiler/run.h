@@ -7,6 +7,7 @@
 #include "interp/fault.h"
 #include "ludo_compiler.h"
 #include "persist.h"
+#include "rooms.h"
 #include "support.h"
 #include "x64.h"
 
@@ -57,6 +58,7 @@ struct ludo_compiled {
     build *build;            /* the one that plays */
     build *failed;           /* the last reload's, if that failed: its report, and no code */
     literals *texts;         /* the last one first */
+    rooms rooms;             /* what the running calls have that the stack has no space for */
     const ludo_host *host;
     const ludo_host_constants *constants; /* the build's */
     const ludo_frame_input *input;        /* this turn's latch (ch6 6.8.1); NULL outside a frame */

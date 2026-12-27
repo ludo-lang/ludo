@@ -4,15 +4,11 @@
 
 #include "frontend/facades.h"
 
-static ir_temp address_of(lowering *l, ir_address at) {
-    return ludo_lower_emit(l, (ir_instruction){.op = IR_ADDRESS_OF, .at = at});
-}
-
 /* Evaluated into memory, and its address. */
 static ir_temp in_memory(lowering *l, ludo_node_id it) {
     const ir_address at = ludo_lower_slot(l, ludo_lower_layout(l, ludo_lower_type_of(l, it), it));
     (void)ludo_lower_expr(l, it, at);
-    return address_of(l, at);
+    return ludo_lower_address_of(l, at);
 }
 
 /* A Color is its four channels, r lowest: written as bytes, and read as one u32. */
@@ -34,7 +30,9 @@ ir_temp ludo_lower_facade_call(lowering *l, ludo_node_id id, ir_address to) {
     const ludo_node_id first = ludo_lower_first_argument(l, id);
     (void)to;
     if (which == LUDO_FACADE_PRINT) {
-        const ir_temp text = in_memory(l, first);
+        const ir_address view = ludo_lower_slot(l, ludo_lower_view_layout());
+        ludo_lower_view(l, first, view);
+        const ir_temp text = ludo_lower_address_of(l, view);
         return ludo_lower_support(l, SUPPORT_PRINT, IR_NONE, &text, 1);
     }
     if (which == LUDO_FACADE_SET_CANVAS) {
@@ -62,7 +60,7 @@ ir_temp ludo_lower_facade_value(lowering *l, ludo_node_id id, ir_address to) {
     if (l->facts[id].index != LUDO_VALUE_CANVAS_SIZE) {
         return ludo_lower_refuse_node(l, id);
     }
-    const ir_temp where = address_of(l, to);
+    const ir_temp where = ludo_lower_address_of(l, to);
     return ludo_lower_support(l, SUPPORT_CANVAS_SIZE, IR_NONE, &where, 1);
 }
 

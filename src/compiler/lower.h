@@ -4,10 +4,15 @@
 
      lower.c            the program: what is reached, functions, top level, constants, `persist`
      lower_layout.c     how types lie in memory (ch3 8), and which are one scalar
+     lower_declared.c   the same for structs, enums, arrays and groups
      lower_stmt.c       statements
-     lower_expr.c       the dispatch over expressions, places, literals, conversions
+     lower_loops.c      `while`, `for`, `break` and `continue`
+     lower_enums.c      an enum's variants, and `match`
+     lower_expr.c       the dispatch over expressions, literals, conversions
+     lower_places.c     what names memory: bindings, fields, items; and views
      lower_numbers.c    arithmetic, casts, comparison, `and`/`or`/`not`, vec2
      lower_calls.c      calls of the program's functions, and the constructors
+     lower_aggregate.c  `{...}`: structs and arrays
      lower_facade.c     calls, constants and struct literals under `$.`
      lower_refuse.c     what a refusal says
 
@@ -26,6 +31,12 @@ typedef struct cold_fault {
     ir_temp values[FAULT_VALUE_MAX];
 } cold_fault;
 
+/* Where a `break` and a `continue` go. */
+typedef struct lowered_loop {
+    ir_label done;
+    ir_label again;
+} lowered_loop;
+
 /* The function being lowered. */
 typedef struct lowered_function {
     ir_function *ir;
@@ -33,6 +44,7 @@ typedef struct lowered_function {
     const ludo_type_id *type_args;
     ludo_type_id result;
     ir_temp result_at; /* where an aggregate result goes, or 0 */
+    lowered_loop loop; /* the innermost one */
     bool is_top_level; /* its bindings are globals, which the frame entry reads (ch5 2.6) */
     cold_fault *faults;
     size_t fault_count;
@@ -47,6 +59,13 @@ typedef struct wanted_function {
     size_t index;
 } wanted_function;
 
+/* How a value of a type is held. A scalar is computed with in a temp; UNIT is neither. */
+typedef struct layout {
+    uint32_t size;
+    uint32_t align;
+    ir_type scalar; /* NONE for what lives in memory only */
+} layout;
+
 typedef struct lowering {
     const ludo_checked_program *program;
     const ludo_ast_node *nodes;
@@ -56,6 +75,7 @@ typedef struct lowering {
     lowered_function *fn;
     ludo_node_id node;  /* what is being lowered, which each instruction is said to be for */
     ir_address *places; /* by the node that declares it: a binding's, a global's */
+    layout *layouts;    /* by type id: a declared type's, once it is known. align is 0 before */
     wanted_function *wanted;
     size_t wanted_count;
     size_t wanted_capacity;
@@ -67,13 +87,6 @@ typedef struct lowering {
     ludo_node_id refused_at;
 } lowering;
 
-/* How a value of a type is held. A scalar is computed with in a temp; UNIT is neither. */
-typedef struct layout {
-    uint32_t size;
-    uint32_t align;
-    ir_type scalar; /* NONE for what lives in memory only */
-} layout;
-
 /* ---- lower.c ---------------------------------------------------------------------------- */
 
 /* UNCHECKED fills in *refusal. What *out has is the arena's. */
@@ -83,6 +96,7 @@ ludo_interp_status ludo_lower(const ludo_checked_program *program, ludo_arena *a
 /* Adds an instruction. Its temp, or 0 when it has none. */
 ir_temp ludo_lower_emit(lowering *l, ir_instruction it);
 ir_temp ludo_lower_const(lowering *l, ir_type type, uint64_t bits);
+ir_temp ludo_lower_address_of(lowering *l, ir_address at);
 ir_label ludo_lower_label(lowering *l);
 void ludo_lower_place_label(lowering *l, ir_label label);
 void ludo_lower_jump(lowering *l, ir_op op, ir_temp condition, ir_label label);
@@ -115,14 +129,40 @@ ludo_type_id ludo_lower_type_of(const lowering *l, ludo_node_id node);
 const ludo_type *ludo_lower_base(const lowering *l, ludo_type_id type);
 /* Refuses at node what cannot be laid out yet, and is then empty. */
 layout ludo_lower_layout(lowering *l, ludo_type_id type, ludo_node_id node);
+layout ludo_lower_view_layout(void);
 /* A field of a facade's struct: where it is in it. */
 uint32_t ludo_lower_facade_offset(lowering *l, ludo_facade_type type, ludo_facade_field field,
                                   ludo_node_id node);
+
+/* ---- lower_declared.c ------------------------------------------------------------------- */
+
+/* A struct's, an enum's, an array's or a group's. */
+layout ludo_lower_made_layout(lowering *l, ludo_type_id type, ludo_node_id node);
+/* Where a field of a declared struct is in it. */
+uint32_t ludo_lower_field_offset(lowering *l, ludo_type_id type, ludo_node_id field);
+/* Where a value of several that a function returns is. */
+uint32_t ludo_lower_member_offset(lowering *l, ludo_type_id group, size_t index, ludo_node_id node);
+/* The type of an enum's tag, which is at its start. */
+ir_type ludo_lower_tag(const lowering *l, ludo_type_id type);
+/* Where a part of what a variant holds is in the enum. */
+uint32_t ludo_lower_payload_offset(lowering *l, ludo_type_id type, ludo_node_id variant,
+                                   ludo_node_id part);
+/* An array's or a view's element. */
+ludo_type_id ludo_lower_element(const lowering *l, ludo_type_id type);
 
 /* ---- lower_stmt.c, lower_expr.c --------------------------------------------------------- */
 
 void ludo_lower_block(lowering *l, ludo_node_id block);
 void ludo_lower_statement(lowering *l, ludo_node_id id);
+
+/* lower_loops.c */
+void ludo_lower_while(lowering *l, ludo_node_id id);
+void ludo_lower_for(lowering *l, ludo_node_id id);
+void ludo_lower_leave_turn(lowering *l, ludo_node_id id);
+/* lower_enums.c */
+void ludo_lower_match(lowering *l, ludo_node_id id);
+/* What an `if`, a modifier or a `while` asks. */
+ir_temp ludo_lower_condition(lowering *l, ludo_node_id id);
 
 /* An expression. A scalar is the temp that is returned. Anything else is written at `to`, which
    must be memory that the expression cannot read, and 0 is returned. */
@@ -134,8 +174,32 @@ ir_temp ludo_lower_as(lowering *l, ludo_node_id id, ludo_type_id want, ir_addres
 void ludo_lower_into(lowering *l, ludo_node_id id, ludo_type_id want, ir_address to);
 /* For what it does only. */
 void ludo_lower_effect(lowering *l, ludo_node_id id);
+
+/* ---- lower_places.c --------------------------------------------------------------------- */
+
 /* The memory that an expression names. One that names none is evaluated into memory of its own. */
 ir_address ludo_lower_place(lowering *l, ludo_node_id id);
+bool ludo_lower_names_a_place(const lowering *l, ludo_node_id id);
+/* What the place that id names holds, copied out of it; as ludo_lower_expr. */
+ir_temp ludo_lower_read(lowering *l, ludo_node_id id, layout of, ir_address to);
+/* A value of the type, copied from one place to another. */
+void ludo_lower_copy(lowering *l, ludo_type_id type, ir_address to, ir_address from,
+                     ludo_node_id node);
+
+/* What an index, a slice, a `for` and `.len` read: the items of an array, or behind a view. */
+typedef struct lowered_items {
+    ir_address first;
+    ir_temp count; /* a u64 */
+} lowered_items;
+/* at is where the value of the type is. A type that has none is refused at node. */
+lowered_items ludo_lower_items(lowering *l, ludo_type_id type, ir_address at, ludo_node_id node);
+/* An item, of size bytes. The index was checked. */
+ir_address ludo_lower_item(lowering *l, lowered_items of, uint32_t size, ir_temp index);
+
+/* An array, a string or a view as a view, written at `to`. */
+void ludo_lower_view(lowering *l, ludo_node_id id, ir_address to);
+ir_temp ludo_lower_slice(lowering *l, ludo_node_id id, ir_address to);
+ir_temp ludo_lower_len(lowering *l, ludo_node_id id);
 
 /* ---- One handler for each kind of expression; as ludo_lower_expr ------------------------ */
 
@@ -149,6 +213,8 @@ ir_temp ludo_lower_call(lowering *l, ludo_node_id id, ir_address to);
 ir_temp ludo_lower_facade_call(lowering *l, ludo_node_id id, ir_address to);
 ir_temp ludo_lower_facade_value(lowering *l, ludo_node_id id, ir_address to);
 ir_temp ludo_lower_facade_struct(lowering *l, ludo_node_id id, ir_address to);
+ir_temp ludo_lower_aggregate(lowering *l, ludo_node_id id, ir_address to);
+ir_temp ludo_lower_variant(lowering *l, ludo_node_id id, ir_address to);
 
 /* ---- lower_refuse.c --------------------------------------------------------------------- */
 

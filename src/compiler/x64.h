@@ -2,7 +2,8 @@
    optimising. It is plain C over a buffer, so it works on every host; code_memory.c is what
    makes the bytes run.
 
-     x64.c          the program: functions, frames, labels, entering and leaving, the dispatch
+     x64.c          the program: functions, labels, the dispatch
+     x64_frames.c   entering and leaving a function, and where its temps and slots are
      x64_encode.c   how an x86-64 instruction is written as bytes
      x64_memory.c   constants, loads, stores and copies
      x64_numbers.c  arithmetic, casts and comparison
@@ -20,7 +21,9 @@
 
      [rbp+16+8*i]   the function's argument i
      [rsp+8*i]      argument i of a call it makes, and then a support function's result
-     above those    its temps, a cell of 8 bytes each, and then its slots
+     above those    its temps, a cell of 8 bytes each, and then its slots. In a function that
+                    has too much for the stack a large slot is in a room of the run's (rooms.h),
+                    and has a cell here with its address
 
    A cell holds an integer extended to 64 bits as its type's sign says, a bool as 0 or 1, and
    an f32 in its low half, with anything above. A result comes back in rax as a cell, a float
@@ -101,6 +104,8 @@ typedef struct x64_generator {
     const ir_function *function;
     uint32_t temps; /* where in the frame they begin */
     uint32_t *slots;
+    bool *is_away;  /* by slot: it is not in the frame, but a cell with its address is */
+    bool has_room;  /* the function took one, so that it gives one back */
     size_t *labels; /* by label: its offset */
     x64_patch *jumps;
     size_t jump_count;
@@ -144,6 +149,11 @@ static inline x64_operand ludo_x64_reg(uint32_t reg) {
     return (x64_operand){.base = (x64_register)reg};
 }
 
+/* x64_frames.c */
+void ludo_x64_begin(x64_generator *g);
+/* An IR_RETURN. */
+void ludo_x64_end(x64_generator *g, const ir_instruction *it);
+
 /* x64_memory.c */
 x64_operand ludo_x64_temp(const x64_generator *g, ir_temp temp);
 void ludo_x64_load_temp(x64_generator *g, x64_register to, ir_temp temp);
@@ -154,6 +164,7 @@ void ludo_x64_const(x64_generator *g, const ir_instruction *it);
 void ludo_x64_load(x64_generator *g, const ir_instruction *it);
 void ludo_x64_store(x64_generator *g, const ir_instruction *it);
 void ludo_x64_address_of(x64_generator *g, const ir_instruction *it);
+void ludo_x64_element(x64_generator *g, const ir_instruction *it);
 void ludo_x64_copy_bytes(x64_generator *g, const ir_instruction *it);
 /* A value of the type from memory to rax, as a cell. */
 void ludo_x64_read(x64_generator *g, ir_type type, x64_operand from);
@@ -171,6 +182,8 @@ void ludo_x64_compare(x64_generator *g, const ir_instruction *it);
 /* x64_calls.c */
 void ludo_x64_call(x64_generator *g, const ir_instruction *it);
 void ludo_x64_support(x64_generator *g, const ir_instruction *it);
+/* The call itself: the arguments are in place, and the result will be. */
+void ludo_x64_call_support(x64_generator *g, size_t which);
 void ludo_x64_parameter(x64_generator *g, const ir_instruction *it);
 /* The code that C enters through, and the code that ends a run. */
 void ludo_x64_entry(x64_generator *g, x64_program *out);

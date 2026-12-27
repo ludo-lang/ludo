@@ -7,6 +7,8 @@ static const layout NOWHERE = {.size = 0, .align = 1, .scalar = IR_NONE};
 static const layout TWO_WORDS = {.size = 16, .align = 8, .scalar = IR_NONE};
 static const layout TWO_HALVES = {.size = 8, .align = 4, .scalar = IR_NONE};
 
+layout ludo_lower_view_layout(void) { return TWO_WORDS; }
+
 static layout scalar(ir_type type) {
     return (layout){.size = ludo_ir_size(type), .align = ludo_ir_size(type), .scalar = type};
 }
@@ -137,9 +139,21 @@ layout ludo_lower_layout(lowering *l, ludo_type_id type, ludo_node_id node) {
     case LUDO_TYPE_F64:
         return scalar(IR_F64);
     case LUDO_TYPE_VEC2:
+    case LUDO_TYPE_IVEC2:
         return TWO_HALVES;
     case LUDO_TYPE_STRING:
+    case LUDO_TYPE_VIEW:
         return TWO_WORDS; /* support_view */
+    case LUDO_TYPE_STRUCT:
+    case LUDO_TYPE_ENUM:
+    case LUDO_TYPE_ARRAY:
+    case LUDO_TYPE_GROUP:
+        return ludo_lower_made_layout(l, type, node);
+    case LUDO_TYPE_RANGE:
+    case LUDO_TYPE_REV_RANGE: { /* its bounds, as they are written */
+        const layout bound = ludo_lower_layout(l, t->inner, node);
+        return (layout){.size = 2 * bound.size, .align = bound.align, .scalar = IR_NONE};
+    }
     case LUDO_TYPE_FACADE:
         return facade_layout(l, t->facade, node);
     case LUDO_TYPE_PENDING:
@@ -147,18 +161,10 @@ layout ludo_lower_layout(lowering *l, ludo_type_id type, ludo_node_id node) {
         return NOWHERE;
     case LUDO_TYPE_NONE:
     case LUDO_TYPE_INVALID:
-    case LUDO_TYPE_IVEC2:
-    case LUDO_TYPE_STRUCT:
-    case LUDO_TYPE_ENUM:
     case LUDO_TYPE_DISTINCT:
     case LUDO_TYPE_PARAM:
-    case LUDO_TYPE_VIEW:
-    case LUDO_TYPE_ARRAY:
     case LUDO_TYPE_LIST:
     case LUDO_TYPE_HANDLE:
-    case LUDO_TYPE_RANGE:
-    case LUDO_TYPE_REV_RANGE:
-    case LUDO_TYPE_GROUP:
     case LUDO_TYPE_OPTIONAL:
     case LUDO_TYPE_FN:
     case LUDO_TYPE_FALLIBLE:

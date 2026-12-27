@@ -1,3 +1,4 @@
+#include "constant.h"
 #include "run.h"
 
 #include <string.h>
@@ -26,19 +27,6 @@ static bool same_text(sides of, ludo_node_id x, ludo_node_id y) {
     return length == other && memcmp(text, against, length) == 0;
 }
 
-static bool same_tree(sides of, ludo_node_id x, ludo_node_id y) {
-    if (of.a->ast.nodes[x].kind != of.b->ast.nodes[y].kind || !same_text(of, x, y)) {
-        return false;
-    }
-    ludo_node_id i = of.a->ast.nodes[x].first_child;
-    ludo_node_id k = of.b->ast.nodes[y].first_child;
-    while (i != 0 && k != 0 && same_tree(of, i, k)) {
-        i = of.a->ast.nodes[i].next_sibling;
-        k = of.b->ast.nodes[k].next_sibling;
-    }
-    return i == 0 && k == 0;
-}
-
 /* A field and its type, or a variant and the types of its payload. */
 static bool same_member(sides of, ludo_node_id x, ludo_node_id y, const pair *outer) {
     if (!same_text(of, x, y)) {
@@ -60,7 +48,8 @@ static bool same_member(sides of, ludo_node_id x, ludo_node_id y, const pair *ou
     return i == 0 && k == 0;
 }
 
-/* A struct's or an enum's declaration: its attributes, then its body. */
+/* A struct's or an enum's declaration: its `#align`, which is the one attribute that a type has,
+   by what it is worth, and its body. */
 static bool same_declaration(sides of, ludo_node_id x, ludo_node_id y, const pair *outer) {
     for (const pair *it = outer; it != NULL; it = it->outer) {
         if (it->x == x || it->y == y) {
@@ -68,12 +57,13 @@ static bool same_declaration(sides of, ludo_node_id x, ludo_node_id y, const pai
         }
     }
     const pair here = {x, y, outer};
-    ludo_node_id i = of.a->ast.nodes[x].first_child;
-    ludo_node_id k = of.b->ast.nodes[y].first_child;
-    while (i != 0 && k != 0 && of.a->ast.nodes[i].kind == LUDO_AST_ATTRIBUTE &&
-           same_tree(of, i, k)) {
-        i = of.a->ast.nodes[i].next_sibling;
-        k = of.b->ast.nodes[k].next_sibling;
+    ludo_node_id i = of.a->ast.nodes[x].last_child;
+    ludo_node_id k = of.b->ast.nodes[y].last_child;
+    uint64_t align = 0;
+    uint64_t against = 0;
+    if (!ludo_declared_align(of.a, x, &align) || !ludo_declared_align(of.b, y, &against) ||
+        align != against) {
+        return false;
     }
     if (i == 0 || k == 0 || of.a->ast.nodes[i].kind != of.b->ast.nodes[k].kind ||
         (of.a->ast.nodes[i].kind != LUDO_AST_STRUCT && of.a->ast.nodes[i].kind != LUDO_AST_ENUM)) {
