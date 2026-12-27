@@ -119,7 +119,7 @@ ludo_type_id ludo_check_facade_type(checker *c, ludo_facade_type id) {
                        .facade = id});
 }
 
-ludo_type_id ludo_check_signature_type_of(checker *c, signature_type type) {
+ludo_type_id ludo_check_signature_type_of(checker *c, ludo_signature_type type) {
     if (type.kind == LUDO_TYPE_FACADE || type.kind == LUDO_TYPE_DISTINCT) {
         return ludo_check_facade_type(c, (ludo_facade_type)type.of);
     }
@@ -192,8 +192,8 @@ static ludo_type_id resolve_facade_type(checker *c, ludo_node_id id, ludo_node_i
     if (named(c, module, "graphics") && (named(c, name, "Image") || named(c, name, "Font"))) {
         /* What an extern item of the class is (ch5 8.1), or a facade's own. */
         return ludo_check_signature_type_of(
-            c, (signature_type){LUDO_TYPE_EXTERN,
-                                named(c, name, "Image") ? LUDO_EXTERN_IMAGE : LUDO_EXTERN_FONT});
+            c, (ludo_signature_type){LUDO_TYPE_EXTERN, named(c, name, "Image") ? LUDO_EXTERN_IMAGE
+                                                                               : LUDO_EXTERN_FONT});
     }
     ludo_type_id type = ludo_check_find_facade_type(c, NULL, module, name);
     return type != 0 ? type : ludo_check_pending_path(c, id, "", id);

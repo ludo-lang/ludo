@@ -2,8 +2,6 @@
    reached through the support code. */
 #include "lower.h"
 
-#include "frontend/facades.h"
-
 /* An argument as the support code takes it: text as a view's address, any other value that is no
    scalar as its own. */
 static ir_temp host_argument(lowering *l, ludo_node_id it) {

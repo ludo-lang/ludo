@@ -1,8 +1,6 @@
 /* How types lie in memory: ch3 8 for what it covers, and C's rules for the rest. */
 #include "lower.h"
 
-#include "frontend/facades.h"
-
 static const layout NOWHERE = {.size = 0, .align = 1, .scalar = IR_NONE};
 static const layout TWO_WORDS = {.size = 16, .align = 8, .scalar = IR_NONE};
 static const layout FOUR_WORDS = {.size = 32, .align = 8, .scalar = IR_NONE};
@@ -50,9 +48,9 @@ static layout facade_layout(ludo_facade_type type) {
 }
 
 /* A type as the facades' own tables write it: only what a field of a struct has. */
-static layout signature_layout(signature_type of) {
+static layout signature_layout(ludo_signature_type of) {
     if (of.kind == LUDO_TYPE_DISTINCT) {
-        of = (signature_type){ludo_facade_types[of.of].base, 0};
+        of = (ludo_signature_type){ludo_facade_types[of.of].base, 0};
     }
     return of.kind == LUDO_TYPE_FACADE   ? facade_layout((ludo_facade_type)of.of)
            : of.kind == LUDO_TYPE_VEC2   ? TWO_HALVES
@@ -64,7 +62,7 @@ static layout signature_layout(signature_type of) {
 
 /* The fields before `until`, and with COUNT the whole struct: C's rules (ch3 8.2). */
 static layout struct_layout(ludo_facade_type type, ludo_facade_field until) {
-    const facade_type_row *row = &ludo_facade_types[type];
+    const ludo_facade_type_row *row = &ludo_facade_types[type];
     layout made = NOWHERE;
     for (uint32_t i = 0; i < LUDO_FIELD_COUNT; i++) {
         const bool has = ((row->required | row->defaulted) >> i & 1u) != 0;

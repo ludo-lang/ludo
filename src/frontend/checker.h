@@ -568,7 +568,7 @@ ludo_type_id ludo_check_stored(checker *c, ludo_node_id id, ludo_node_id subject
                                ludo_type_id type);
 /* `$.`, whose tables are facades.c. */
 ludo_type_id ludo_check_facade_type(checker *c, ludo_facade_type id);
-ludo_type_id ludo_check_signature_type_of(checker *c, signature_type type);
+ludo_type_id ludo_check_signature_type_of(checker *c, ludo_signature_type type);
 ludo_type_id ludo_check_find_facade_type(checker *c, const char *module, ludo_node_id module_node,
                                          ludo_node_id name);
 bool ludo_check_find_facade_field(checker *c, ludo_facade_type owner, ludo_node_id name,

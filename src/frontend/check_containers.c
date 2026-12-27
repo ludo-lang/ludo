@@ -36,7 +36,7 @@ static ludo_type_id method_part_type(checker *c, part which, ludo_type_id receiv
     }
     if (which == PART_FAILURE) {
         return ludo_check_signature_type_of(
-            c, (signature_type){LUDO_TYPE_FALLIBLE, LUDO_FACADE_OUT_OF_MEMORY});
+            c, (ludo_signature_type){LUDO_TYPE_FALLIBLE, LUDO_FACADE_OUT_OF_MEMORY});
     }
     return which == PART_BYTES   ? ludo_check_wrap(c, LUDO_TYPE_VIEW, simple(LUDO_TYPE_U8))
            : which == PART_COUNT ? simple(LUDO_TYPE_USIZE)

@@ -385,6 +385,37 @@ ludo_frontend_status ludo_check_program(ludo_session *session, const ludo_parsed
 ludo_node_id ludo_checked_lookup(const ludo_checked_program *checked, const char *name,
                                  size_t name_length);
 
+/* ---- The types under `$.` (ch6) ---------------------------------------------- */
+
+/* A type a facade's signature names: a fixed kind, a FACADE or DISTINCT whose
+   `of` is a ludo_facade_type, an EXTERN whose `of` is its class, a FALLIBLE
+   that yields nothing or the error set `of`, an OPTIONAL view of the fixed
+   `of`, or another kind over it. */
+typedef struct ludo_signature_type {
+    ludo_type_kind kind;
+    uint32_t of;
+} ludo_signature_type;
+
+typedef struct ludo_facade_type_row {
+    const char *module; /* NULL in the prelude, "" in the root itself */
+    const char *name;
+    const char *const *variants; /* or NULL; in the order of the host's enum (ludo_interp.h) */
+    uint32_t required;           /* a struct's fields: those a literal writes, */
+    uint32_t defaulted;          /* and those it may leave out */
+    ludo_type_kind base;         /* a quantity's (ch6 3.7.1) */
+    bool open;                   /* the spec gives it more fields than are built */
+} ludo_facade_type_row;
+extern const ludo_facade_type_row ludo_facade_types[LUDO_FACADE_TYPE_COUNT];
+
+/* A VoicePatch's fields are these, each made optional (ch6 5.2.5). */
+typedef struct ludo_facade_field_row {
+    const char *name;
+    ludo_signature_type type;
+} ludo_facade_field_row;
+extern const ludo_facade_field_row ludo_facade_fields[LUDO_FIELD_COUNT];
+
+/* ---- The nodes of a program --------------------------------------------------- */
+
 /* The module a program node is in, and the node's token, or NULL. */
 const ludo_module *ludo_program_module(const ludo_checked_program *program, ludo_node_id id);
 /* The declaration at the top of its file that a node is in, which a message is said to be about

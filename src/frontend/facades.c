@@ -113,7 +113,7 @@ static const char *const keys[] = {"a",
                                    "intl_yen",
                                    NULL};
 
-const facade_type_row ludo_facade_types[LUDO_FACADE_TYPE_COUNT] = {
+const ludo_facade_type_row ludo_facade_types[LUDO_FACADE_TYPE_COUNT] = {
     /* ch6 4.2.2 */
     [LUDO_FACADE_STYLE] = {.module = "graphics",
                            .name = "Style",
@@ -210,7 +210,7 @@ const facade_type_row ludo_facade_types[LUDO_FACADE_TYPE_COUNT] = {
     [LUDO_FACADE_SAMPLE_FRAMES] = {.module = "", .name = "SampleFrames", .base = LUDO_TYPE_U64},
 };
 
-const facade_field_row ludo_facade_fields[LUDO_FIELD_COUNT] = {
+const ludo_facade_field_row ludo_facade_fields[LUDO_FIELD_COUNT] = {
     [LUDO_FIELD_POSITION] = {"position", {LUDO_TYPE_VEC2, 0}},
     [LUDO_FIELD_SIZE] = {"size", {LUDO_TYPE_VEC2, 0}},
     [LUDO_FIELD_POINT_A] = {"point_a", {LUDO_TYPE_VEC2, 0}},
