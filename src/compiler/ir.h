@@ -55,6 +55,7 @@ typedef enum ir_op {
     IR_LOAD,      /* to = what is at `at` */
     IR_STORE,     /* at `at`, a */
     IR_ADDRESS_OF,
+    IR_FUNCTION,   /* to = the address of the function at index bits, which is good for one build */
     IR_ELEMENT,    /* to = the address `at` + b * bits, b a u64 and bits below 2^31 */
     IR_COPY_BYTES, /* bits bytes, from `from` to `at`; the same place, or two that do not overlap */
     /* On an integer, ADD to DIVIDE and the shifts go to label when the result does not fit the
@@ -84,6 +85,7 @@ typedef enum ir_op {
     /* Every argument is one scalar. An aggregate is passed as the address of a copy that the
        caller made, and returned at an address that the caller passes first. */
     IR_CALL,    /* the function at index bits */
+    IR_CALL_AT, /* the function whose address is a */
     IR_SUPPORT, /* bits: a support_which. It may end the run, and then does not come back */
     IR_RETURN   /* a, or nothing */
 } ir_op;
@@ -99,7 +101,7 @@ typedef enum ir_comparison {
 
 typedef struct ir_instruction {
     ir_op op;
-    ir_type type; /* of the operands; a CALL's and a SUPPORT's is the result's, or NONE */
+    ir_type type; /* of the operands; a call's and a SUPPORT's is the result's, or NONE */
     ir_comparison comparison;
     ir_temp to;
     ir_temp a;
@@ -108,9 +110,9 @@ typedef struct ir_instruction {
     ir_address at;
     ir_address from;
     uint64_t bits;
-    const ir_temp *args; /* CALL and SUPPORT */
+    const ir_temp *args; /* CALL, CALL_AT and SUPPORT */
     size_t arg_count;
-    ludo_node_id node; /* what it was made for; a CALL's is the call a fault report names */
+    ludo_node_id node; /* what it was made for; a call's is the call a fault report names */
 } ir_instruction;
 
 typedef struct ir_slot {

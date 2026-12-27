@@ -1,6 +1,6 @@
-/* How the types that are made of others lie in memory: structs, enums, arrays, and the group that
-   several return values make. All by C's rules (ch3 8.2), and an enum is its tag and then its
-   payload (ch3 8.5). */
+/* How the types that are made of others lie in memory: structs, enums, arrays, the group that
+   several return values make, `?T` and `T rescue E`. All by C's rules (ch3 8.2), and a sum type is
+   its tag and then its payload (ch3 8.5). */
 #include "constant.h"
 #include "lower.h"
 
@@ -91,7 +91,7 @@ static making members(lowering *l, const ludo_type *group, size_t count, ludo_no
 uint32_t ludo_lower_member_offset(lowering *l, ludo_type_id group, size_t index,
                                   ludo_node_id node) {
     uint32_t offset = 0;
-    (void)members(l, &l->program->types[group], index + 1, node, &offset);
+    (void)members(l, ludo_lower_shape(l, group), index + 1, node, &offset);
     return offset;
 }
 
@@ -154,9 +154,30 @@ static layout enum_layout(lowering *l, ludo_type_id type, ludo_node_id node) {
     return of;
 }
 
+/* ---- `?T` and `T rescue E` (ch3 8.5.2) -------------------------------------------------- */
+
+/* The tag has two values, and either payload begins at one offset, as an enum's do. */
+static making held(lowering *l, ludo_type_id type, ludo_node_id node, uint32_t *offset) {
+    const ludo_type *t = ludo_lower_shape(l, type);
+    const bool may_fail = t->kind == LUDO_TYPE_FALLIBLE;
+    const layout value = ludo_lower_layout(l, ludo_lower_concrete(l, t->inner), node);
+    const layout error = may_fail ? ludo_lower_layout(l, t->error, node) : (layout){.align = 1};
+    const layout widest = {.size = value.size > error.size ? value.size : error.size,
+                           .align = value.align > error.align ? value.align : error.align};
+    making made = {.size = ludo_ir_size(IR_BOOL), .align = 1};
+    *offset = add_member(&made, widest);
+    return made;
+}
+
+uint32_t ludo_lower_held_offset(lowering *l, ludo_type_id type, ludo_node_id node) {
+    uint32_t offset = 0;
+    (void)held(l, type, node, &offset);
+    return offset;
+}
+
 /* ---- Arrays ----------------------------------------------------------------------------- */
 
-ludo_type_id ludo_lower_element(const lowering *l, ludo_type_id type) {
+ludo_type_id ludo_lower_element(lowering *l, ludo_type_id type) {
     return ludo_lower_concrete(l, ludo_lower_base(l, type)->inner);
 }
 
@@ -178,6 +199,9 @@ layout ludo_lower_made_layout(lowering *l, ludo_type_id type, ludo_node_id node)
     uint32_t ignored = 0;
     if (t->kind == LUDO_TYPE_GROUP) {
         return finished(l, members(l, t, t->param_count, node, &ignored), base, node);
+    }
+    if (t->kind == LUDO_TYPE_OPTIONAL || t->kind == LUDO_TYPE_FALLIBLE) {
+        return finished(l, held(l, base, node, &ignored), base, node);
     }
     layout *known = &l->layouts[base]; /* a declared type names no generic parameter */
     if (known->align == 0) {

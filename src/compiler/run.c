@@ -370,6 +370,27 @@ static const x64_site *site_at(const ludo_compiled *run, const void *address) {
     return low < code->site_count && code->sites[low].offset == offset ? &code->sites[low] : NULL;
 }
 
+/* The function whose code begins at the address. */
+static ludo_node_id function_at(const build *of, const void *address) {
+    const size_t offset = (size_t)((uintptr_t)address - (uintptr_t)of->memory.bytes);
+    size_t i = 0;
+    while (i < of->list.function_count && of->code.functions[i] != offset) {
+        i++;
+    }
+    return i < of->list.function_count ? of->list.functions[i]->decl : 0;
+}
+
+/* What a call called. frame is the callee's: past its two words is the caller's rsp. */
+static ludo_node_id callee_of(const build *of, const x64_site *site, const void *frame) {
+    if (site->callee != 0 || site->callee_cell == 0) {
+        return site->callee;
+    }
+    const void *address = NULL;
+    memcpy(&address, (const uint8_t *)frame + 2 * sizeof address + site->callee_cell,
+           sizeof address);
+    return function_at(of, address);
+}
+
 /* The chain of calls, read off the frames while they are still there. frame is the innermost
    function's rbp, or NULL when a function found no stack to start on. */
 static void stopped(ludo_compiled *run, const void *frame) {
@@ -388,7 +409,7 @@ static void stopped(ludo_compiled *run, const void *frame) {
         }
         if (calls != NULL) { /* with no memory the chain is cut, as the interpreter's is */
             of->calls = calls;
-            calls[of->call_count++] = (fault_call){site->call, site->callee};
+            calls[of->call_count++] = (fault_call){site->call, callee_of(run->build, site, frame)};
         }
         frame = words[0];
     }

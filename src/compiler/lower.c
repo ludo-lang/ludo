@@ -222,7 +222,7 @@ static void lower_function(lowering *l, const wanted_function *it) {
                            .generics = ludo_lower_child(l, it->decl, LUDO_AST_GENERIC_PARAMS),
                            .type_args = it->type_args};
     const suspended before = begin(l, &fn, it->decl);
-    fn.result = ludo_lower_concrete(l, l->program->types[l->facts[it->decl].type].inner);
+    fn.result = ludo_lower_concrete(l, ludo_lower_shape(l, l->facts[it->decl].type)->inner);
     size_t first = 0;
     const layout result = ludo_lower_layout(l, fn.result, it->decl);
     if (result.scalar == IR_NONE && result.size != 0) {
@@ -415,15 +415,13 @@ static void lower_constants(lowering *l) {
 
 ludo_interp_status ludo_lower(const ludo_checked_program *program, ludo_arena *arena,
                               ir_program *out, ludo_diagnostic *refusal) {
-    lowering l = {.program = program,
-                  .nodes = program->ast.nodes,
-                  .facts = program->facts,
-                  .arena = arena,
-                  .out = out};
+    lowering l = {.nodes = program->ast.nodes, .facts = program->facts, .arena = arena, .out = out};
     *out = (ir_program){.checked = program, .build = {0, 1}};
+    l.program = &l.instances.program;
     l.places = ludo_arena_alloc(arena, program->ast.count * sizeof *l.places);
     l.layouts = ludo_arena_alloc(arena, program->type_count * sizeof *l.layouts);
-    if (l.places == NULL || l.layouts == NULL) {
+    if (!ludo_instance_types_open(&l.instances, program, arena) || l.places == NULL ||
+        l.layouts == NULL) {
         return LUDO_INTERP_OUT_OF_MEMORY;
     }
     memset(l.layouts, 0, program->type_count * sizeof *l.layouts);

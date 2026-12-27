@@ -13,28 +13,21 @@ static layout scalar(ir_type type) {
     return (layout){.size = ludo_ir_size(type), .align = ludo_ir_size(type), .scalar = type};
 }
 
-ludo_type_id ludo_lower_concrete(const lowering *l, ludo_type_id type) {
-    const ludo_type *t = &l->program->types[type];
-    if (t->kind == LUDO_TYPE_PARAM && l->fn->type_args != NULL) {
-        size_t index = 0;
-        for (ludo_node_id it = ludo_lower_first(l, l->fn->generics); it != 0;
-             it = ludo_lower_next(l, it), index++) {
-            if (it == t->decl) {
-                return l->fn->type_args[index];
-            }
-        }
-    }
-    return type;
+ludo_type_id ludo_lower_concrete(lowering *l, ludo_type_id type) {
+    const ludo_type_id made =
+        ludo_instance_type(&l->instances, type, l->fn->generics, l->fn->type_args);
+    l->no_memory = l->no_memory || l->instances.failed;
+    return made;
 }
 
-ludo_type_id ludo_lower_type_of(const lowering *l, ludo_node_id node) {
+ludo_type_id ludo_lower_type_of(lowering *l, ludo_node_id node) {
     return ludo_lower_concrete(l, l->facts[node].type);
 }
 
 const ludo_type *ludo_lower_base(const lowering *l, ludo_type_id type) {
-    const ludo_type *t = &l->program->types[type];
+    const ludo_type *t = ludo_lower_shape(l, type);
     while (t->kind == LUDO_TYPE_DISTINCT) {
-        t = &l->program->types[t->inner];
+        t = ludo_lower_shape(l, t->inner);
     }
     return t;
 }
@@ -133,11 +126,14 @@ layout ludo_lower_layout(lowering *l, ludo_type_id type, ludo_node_id node) {
         return scalar(IR_U32);
     case LUDO_TYPE_U64:
     case LUDO_TYPE_USIZE:
+    case LUDO_TYPE_HANDLE: /* opaque (ch3 10.3), and nothing makes one yet */
         return scalar(IR_U64);
     case LUDO_TYPE_F32:
         return scalar(IR_F32);
     case LUDO_TYPE_F64:
         return scalar(IR_F64);
+    case LUDO_TYPE_FN:
+        return scalar(IR_ADDRESS);
     case LUDO_TYPE_VEC2:
     case LUDO_TYPE_IVEC2:
         return TWO_HALVES;
@@ -148,6 +144,8 @@ layout ludo_lower_layout(lowering *l, ludo_type_id type, ludo_node_id node) {
     case LUDO_TYPE_ENUM:
     case LUDO_TYPE_ARRAY:
     case LUDO_TYPE_GROUP:
+    case LUDO_TYPE_OPTIONAL:
+    case LUDO_TYPE_FALLIBLE:
         return ludo_lower_made_layout(l, type, node);
     case LUDO_TYPE_RANGE:
     case LUDO_TYPE_REV_RANGE: { /* its bounds, as they are written */
@@ -164,10 +162,6 @@ layout ludo_lower_layout(lowering *l, ludo_type_id type, ludo_node_id node) {
     case LUDO_TYPE_DISTINCT:
     case LUDO_TYPE_PARAM:
     case LUDO_TYPE_LIST:
-    case LUDO_TYPE_HANDLE:
-    case LUDO_TYPE_OPTIONAL:
-    case LUDO_TYPE_FN:
-    case LUDO_TYPE_FALLIBLE:
     case LUDO_TYPE_INTERFACE:
     case LUDO_TYPE_TEXTBUF:
     case LUDO_TYPE_CHARS:

@@ -4,10 +4,11 @@
 
      lower.c            the program: what is reached, functions, top level, constants, `persist`
      lower_layout.c     how types lie in memory (ch3 8), and which are one scalar
-     lower_declared.c   the same for structs, enums, arrays and groups
+     lower_declared.c   the same for structs, enums, arrays, groups, `?T` and `T rescue E`
      lower_stmt.c       statements
      lower_loops.c      `while`, `for`, `break` and `continue`
      lower_enums.c      an enum's variants, and `match`
+     lower_absence.c    `?T` and `T rescue E`: made, `or`, `?.`, `rescue`, a condition that binds
      lower_expr.c       the dispatch over expressions, literals, conversions
      lower_places.c     what names memory: bindings, fields, items; and views
      lower_numbers.c    arithmetic, casts, comparison, `and`/`or`/`not`, vec2
@@ -67,7 +68,8 @@ typedef struct layout {
 } layout;
 
 typedef struct lowering {
-    const ludo_checked_program *program;
+    ludo_instance_types instances;
+    const ludo_checked_program *program; /* its, with the types that instances of generics added */
     const ludo_ast_node *nodes;
     const ludo_node_fact *facts;
     ludo_arena *arena;
@@ -123,8 +125,13 @@ size_t ludo_lower_want(lowering *l, ludo_node_id decl, const ludo_type_id *type_
 
 /* A type as this function's instance has it: a generic parameter is its argument. Every type
    that is read off a node goes through here. */
-ludo_type_id ludo_lower_concrete(const lowering *l, ludo_type_id type);
-ludo_type_id ludo_lower_type_of(const lowering *l, ludo_node_id node);
+ludo_type_id ludo_lower_concrete(lowering *l, ludo_type_id type);
+ludo_type_id ludo_lower_type_of(lowering *l, ludo_node_id node);
+/* What a type is. A call, and not an index, because the id may be of a type that was made just now
+   and moved the table. */
+static inline const ludo_type *ludo_lower_shape(const lowering *l, ludo_type_id type) {
+    return &l->program->types[type];
+}
 /* The same, with a `distinct` type as its base. */
 const ludo_type *ludo_lower_base(const lowering *l, ludo_type_id type);
 /* Refuses at node what cannot be laid out yet, and is then empty. */
@@ -136,7 +143,7 @@ uint32_t ludo_lower_facade_offset(lowering *l, ludo_facade_type type, ludo_facad
 
 /* ---- lower_declared.c ------------------------------------------------------------------- */
 
-/* A struct's, an enum's, an array's or a group's. */
+/* A struct's, an enum's, an array's, a group's, a `?T`'s or a `T rescue E`'s. */
 layout ludo_lower_made_layout(lowering *l, ludo_type_id type, ludo_node_id node);
 /* Where a field of a declared struct is in it. */
 uint32_t ludo_lower_field_offset(lowering *l, ludo_type_id type, ludo_node_id field);
@@ -147,8 +154,11 @@ ir_type ludo_lower_tag(const lowering *l, ludo_type_id type);
 /* Where a part of what a variant holds is in the enum. */
 uint32_t ludo_lower_payload_offset(lowering *l, ludo_type_id type, ludo_node_id variant,
                                    ludo_node_id part);
+/* Where what a `?T` or a `T rescue E` holds is in it, whichever it is. The tag, at its start, is
+   an IR_BOOL: whether the T is there, or whether it failed (ch3 8.5). */
+uint32_t ludo_lower_held_offset(lowering *l, ludo_type_id type, ludo_node_id node);
 /* An array's or a view's element. */
-ludo_type_id ludo_lower_element(const lowering *l, ludo_type_id type);
+ludo_type_id ludo_lower_element(lowering *l, ludo_type_id type);
 
 /* ---- lower_stmt.c, lower_expr.c --------------------------------------------------------- */
 
@@ -161,8 +171,6 @@ void ludo_lower_for(lowering *l, ludo_node_id id);
 void ludo_lower_leave_turn(lowering *l, ludo_node_id id);
 /* lower_enums.c */
 void ludo_lower_match(lowering *l, ludo_node_id id);
-/* What an `if`, a modifier or a `while` asks. */
-ir_temp ludo_lower_condition(lowering *l, ludo_node_id id);
 
 /* An expression. A scalar is the temp that is returned. Anything else is written at `to`, which
    must be memory that the expression cannot read, and 0 is returned. */
@@ -175,11 +183,29 @@ void ludo_lower_into(lowering *l, ludo_node_id id, ludo_type_id want, ir_address
 /* For what it does only. */
 void ludo_lower_effect(lowering *l, ludo_node_id id);
 
+/* ---- lower_absence.c ------------------------------------------------------------------- */
+
+/* What an `if`, a modifier or a `while` asks: goes on where it holds, with the name that it may
+   bind, and to otherwise where it does not. */
+void ludo_lower_condition(lowering *l, ludo_node_id id, ir_label otherwise);
+/* The expression where a `?T` or a `T rescue E`, which it is not itself, is wanted (ch2 9.11,
+   10.6.1). */
+void ludo_lower_wrapped(lowering *l, ludo_node_id id, ludo_type_id want, ir_address to);
+/* `none` and `some(x)`. */
+void ludo_lower_optional(lowering *l, ludo_node_id id, ir_address to);
+/* `a or b` on a `?T`, and `f() rescue ...`. */
+ir_temp ludo_lower_fallback(lowering *l, ludo_node_id id, ir_address to);
+/* A link of a `?.` chain. */
+bool ludo_lower_is_chained(const lowering *l, ludo_node_id id);
+void ludo_lower_chain(lowering *l, ludo_node_id id, ir_address to);
+
 /* ---- lower_places.c --------------------------------------------------------------------- */
 
 /* The memory that an expression names. One that names none is evaluated into memory of its own. */
 ir_address ludo_lower_place(lowering *l, ludo_node_id id);
 bool ludo_lower_names_a_place(const lowering *l, ludo_node_id id);
+/* The member that a node names, of a value of the type at `at`. */
+ir_address ludo_lower_member(lowering *l, ludo_node_id id, ludo_type_id type, ir_address at);
 /* What the place that id names holds, copied out of it; as ludo_lower_expr. */
 ir_temp ludo_lower_read(lowering *l, ludo_node_id id, layout of, ir_address to);
 /* A value of the type, copied from one place to another. */

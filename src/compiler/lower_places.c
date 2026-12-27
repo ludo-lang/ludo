@@ -11,7 +11,7 @@ static bool is_index(const lowering *l, ludo_node_id id) {
     if (ludo_lower_kind(l, id) != LUDO_AST_BRACKET) {
         return false;
     }
-    const ludo_type_kind by = l->program->types[l->facts[bracketed(l, id)].type].kind;
+    const ludo_type_kind by = ludo_lower_shape(l, l->facts[bracketed(l, id)].type)->kind;
     return by != LUDO_TYPE_RANGE && by != LUDO_TYPE_REV_RANGE;
 }
 
@@ -96,7 +96,7 @@ ir_temp ludo_lower_slice(lowering *l, ludo_node_id id, ir_address to) {
     const ludo_type_id type = ludo_lower_type_of(l, receiver);
     const ir_address at = ludo_lower_place(l, receiver);
     const ir_address bounds = ludo_lower_place(l, range);
-    const ludo_type_id bound = l->program->types[ludo_lower_type_of(l, range)].inner;
+    const ludo_type_id bound = ludo_lower_shape(l, ludo_lower_type_of(l, range))->inner;
     const ir_type of = ludo_lower_layout(l, bound, range).scalar;
     const ir_temp from =
         ludo_lower_emit(l, (ir_instruction){.op = IR_LOAD, .type = of, .at = bounds});
@@ -134,18 +134,21 @@ ir_temp ludo_lower_len(lowering *l, ludo_node_id id) {
 /* Whether an expression names memory. The rest have to be evaluated first. */
 bool ludo_lower_names_a_place(const lowering *l, ludo_node_id id) {
     const ludo_node_fact *fact = &l->facts[id];
+    if (ludo_lower_is_chained(l, id)) {
+        return false;
+    }
     return fact->ref == LUDO_REF_LOCAL || fact->ref == LUDO_REF_COMPONENT ||
            (fact->ref == LUDO_REF_FIELD && ludo_lower_kind(l, id) == LUDO_AST_MEMBER) ||
            is_index(l, id) ||
            (fact->ref == LUDO_REF_DECL && ludo_lower_kind(l, fact->target) != LUDO_AST_FN);
 }
 
-static ir_address field_place(lowering *l, ludo_node_id id) {
+ir_address ludo_lower_member(lowering *l, ludo_node_id id, ludo_type_id type, ir_address at) {
     const ludo_node_fact *fact = &l->facts[id];
-    const ludo_node_id receiver = ludo_lower_first(l, id);
-    const ludo_type_id type = ludo_lower_type_of(l, receiver);
     const ludo_type *base = ludo_lower_base(l, type);
-    const ir_address at = ludo_lower_place(l, receiver);
+    if (fact->ref == LUDO_REF_COMPONENT) { /* of two, and both take four bytes */
+        return ludo_ir_offset(at, fact->index * 4);
+    }
     return ludo_ir_offset(
         at, base->kind == LUDO_TYPE_FACADE
                 ? ludo_lower_facade_offset(l, base->facade, (ludo_facade_field)fact->index, id)
@@ -167,12 +170,10 @@ ir_address ludo_lower_place(lowering *l, ludo_node_id id) {
     if (kind == LUDO_AST_BRACKET) {
         return indexed_place(l, id);
     }
-    if (fact->ref == LUDO_REF_COMPONENT) {
-        const layout of = ludo_lower_layout(l, ludo_lower_type_of(l, id), id);
-        return ludo_ir_offset(ludo_lower_place(l, ludo_lower_first(l, id)), fact->index * of.size);
-    }
-    if (fact->ref == LUDO_REF_FIELD) {
-        return field_place(l, id);
+    if (fact->ref == LUDO_REF_COMPONENT || fact->ref == LUDO_REF_FIELD) {
+        const ludo_node_id receiver = ludo_lower_first(l, id);
+        const ludo_type_id type = ludo_lower_type_of(l, receiver);
+        return ludo_lower_member(l, id, type, ludo_lower_place(l, receiver));
     }
     if (ludo_lower_kind(l, fact->target) == LUDO_AST_CONST) {
         return ludo_lower_constant(l, fact->target);
@@ -194,8 +195,10 @@ void ludo_lower_copy(lowering *l, ludo_type_id type, ir_address to, ir_address f
             l, (ir_instruction){.op = IR_STORE, .type = of.scalar, .at = to, .a = value});
         return;
     }
-    (void)ludo_lower_emit(
-        l, (ir_instruction){.op = IR_COPY_BYTES, .at = to, .from = from, .bits = of.size});
+    if (of.size != 0) { /* the success of a call that yields nothing */
+        (void)ludo_lower_emit(
+            l, (ir_instruction){.op = IR_COPY_BYTES, .at = to, .from = from, .bits = of.size});
+    }
 }
 
 /* What a place holds, copied out of it. */

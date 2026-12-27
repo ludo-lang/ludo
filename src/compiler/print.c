@@ -21,6 +21,7 @@ static const char *op_name(ir_op op) {
                                         [IR_LOAD] = "load",
                                         [IR_STORE] = "store",
                                         [IR_ADDRESS_OF] = "address of",
+                                        [IR_FUNCTION] = "function",
                                         [IR_ELEMENT] = "element of",
                                         [IR_COPY_BYTES] = "copy bytes",
                                         [IR_ADD] = "add",
@@ -42,6 +43,7 @@ static const char *op_name(ir_op op) {
                                         [IR_JUMP_IF] = "jump if",
                                         [IR_JUMP_UNLESS] = "jump unless",
                                         [IR_CALL] = "call",
+                                        [IR_CALL_AT] = "call at",
                                         [IR_SUPPORT] = "support",
                                         [IR_RETURN] = "return"};
     return names[op];
@@ -140,6 +142,11 @@ static void put_instruction(text_out *out, const ir_program *program, const ir_i
         put_address(out, it->from);
         ludo_put(out, ", ");
         ludo_put_number(out, it->bits);
+    } else if (it->op == IR_FUNCTION) {
+        ludo_put(out, " ");
+        ludo_put(out, program->functions[it->bits]->name);
+    } else if (it->op == IR_CALL_AT) {
+        put_arguments(out, it);
     } else if (it->op == IR_CALL || it->op == IR_SUPPORT) {
         ludo_put(out, " ");
         ludo_put(out, it->op == IR_CALL ? program->functions[it->bits]->name

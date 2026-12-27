@@ -58,7 +58,8 @@ typedef struct x64_operand {
 typedef struct x64_site {
     size_t offset; /* in the code */
     ludo_node_id call;
-    ludo_node_id callee;
+    ludo_node_id callee;  /* or 0, when the caller's frame has the callee's address in a cell: */
+    uint32_t callee_cell; /* where, from its rsp */
 } x64_site;
 
 /* Where an instruction's code begins, for the printed form. */
@@ -181,6 +182,8 @@ void ludo_x64_compare(x64_generator *g, const ir_instruction *it);
 
 /* x64_calls.c */
 void ludo_x64_call(x64_generator *g, const ir_instruction *it);
+void ludo_x64_call_at(x64_generator *g, const ir_instruction *it);
+void ludo_x64_function(x64_generator *g, const ir_instruction *it);
 void ludo_x64_support(x64_generator *g, const ir_instruction *it);
 /* The call itself: the arguments are in place, and the result will be. */
 void ludo_x64_call_support(x64_generator *g, size_t which);

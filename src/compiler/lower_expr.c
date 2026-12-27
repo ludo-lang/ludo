@@ -91,6 +91,13 @@ static ir_temp dispatch(lowering *l, ludo_node_id id, layout of, ir_address to) 
         ludo_lower_names_a_place(l, id)) {
         return ludo_lower_read(l, id, of, to);
     }
+    if (ludo_lower_is_chained(l, id)) {
+        ludo_lower_chain(l, id, to);
+        return 0;
+    }
+    if (kind == LUDO_AST_RESCUE) {
+        return ludo_lower_fallback(l, id, to);
+    }
     if (kind == LUDO_AST_LITERAL) {
         return lower_literal(l, id, of.scalar, to);
     }
@@ -106,6 +113,10 @@ static ir_temp dispatch(lowering *l, ludo_node_id id, layout of, ir_address to) 
     if (kind == LUDO_AST_CALL) {
         return ludo_lower_call(l, id, to);
     }
+    if (l->facts[id].ref == LUDO_REF_DECL) { /* a function: what holds a value was read above */
+        const size_t function = ludo_lower_want(l, l->facts[id].target, NULL, 0);
+        return ludo_lower_emit(l, (ir_instruction){.op = IR_FUNCTION, .bits = function});
+    }
     if (kind == LUDO_AST_MEMBER) {
         return lower_member(l, id, of, to);
     }
@@ -115,8 +126,8 @@ static ir_temp dispatch(lowering *l, ludo_node_id id, layout of, ir_address to) 
     if (kind == LUDO_AST_AGGREGATE) {
         return ludo_lower_aggregate(l, id, to);
     }
-    if (kind == LUDO_AST_IDENT && l->facts[id].ref == LUDO_REF_DECL) {
-        return ludo_lower_refuse(l, id, "a function as a value");
+    if (kind == LUDO_AST_IDENT && l->facts[id].ref == LUDO_REF_VARIANT) {
+        return ludo_lower_variant(l, id, to);
     }
     return ludo_lower_refuse_node(l, id);
 }
@@ -157,11 +168,15 @@ ir_temp ludo_lower_as(lowering *l, ludo_node_id id, ludo_type_id want, ir_addres
     if (from == want) {
         return ludo_lower_expr(l, id, to);
     }
-    const ludo_type *a = &l->program->types[from];
-    const ludo_type *b = &l->program->types[want];
+    const ludo_type *a = ludo_lower_shape(l, from);
+    const ludo_type *b = ludo_lower_shape(l, want);
     if (a->kind == LUDO_TYPE_FACADE && a->facade == LUDO_FACADE_COLOR &&
         b->kind == LUDO_TYPE_FACADE && b->facade == LUDO_FACADE_PAINT) {
         colour_as_paint(l, id, to);
+        return 0;
+    }
+    if (b->kind == LUDO_TYPE_OPTIONAL || b->kind == LUDO_TYPE_FALLIBLE) {
+        ludo_lower_wrapped(l, id, want, to);
         return 0;
     }
     if (ludo_lower_base(l, want)->kind == LUDO_TYPE_VIEW &&
