@@ -233,45 +233,80 @@ static const char calls[] =
     "  $.print(format(told!, \"total {} {}\", total(few[0..<2]) rescue 7,\n"
     "    total(many[0..<65]) rescue 7))\n";
 
+static void make_folders(const char *folder, const char *const *names, size_t count) {
+    char path[512];
+    for (size_t i = 0; i < count; i++) {
+        (void)snprintf(path, sizeof path, "%s%s", folder, names[i]);
+        (void)mkdir(path, 0777); /* there already, unless the build is new */
+    }
+}
+
+/* Copies a file, with more text after the first place that says `after`, or as it is for NULL. */
+static bool copy_file(const char *from, const char *to, const char *after, const char *more) {
+    ludo_arena arena = {0};
+    size_t length = 0;
+    size_t head = 0;
+    const char *text = read_file(&arena, from, &length);
+    FILE *file = text != NULL ? fopen(to, "wb") : NULL;
+    bool written = file != NULL;
+    if (written && after != NULL) {
+        const size_t size = strlen(after);
+        while (head + size <= length && memcmp(text + head, after, size) != 0) {
+            head++;
+        }
+        written = head + size <= length;
+        head += written ? size : 0;
+        written = written && fwrite(text, 1, head, file) == head && fputs(more, file) >= 0;
+    }
+    if (file != NULL) {
+        written = written && fwrite(text + head, 1, length - head, file) == length - head;
+        written = fclose(file) == 0 && written;
+    }
+    ludo_arena_destroy(&arena);
+    return written;
+}
+
 /* The program's own text but for those calls, in files of the test's. */
 static bool with_the_calls(const char *folder, char *entry, size_t capacity) {
     static const char *const files[] = {
         "reference.ludo", "hud.ludo", "libs/vec-utils/vec-utils.ludo", "libs/vec-utils/scale.ludo"};
     static const char *const folders[] = {"", "/libs", "/libs/vec-utils"};
-    static const char before[] = "  tick! += 1\n";
-    ludo_arena arena = {0};
-    char path[512];
+    char from[512];
+    char to[512];
     bool written = true;
-    for (size_t i = 0; i < sizeof folders / sizeof folders[0]; i++) {
-        (void)snprintf(path, sizeof path, "%s%s", folder, folders[i]);
-        (void)mkdir(path, 0777); /* there already, unless the build is new */
-    }
-    for (size_t i = 0; i < sizeof files / sizeof files[0]; i++) {
-        size_t length = 0;
-        (void)snprintf(path, sizeof path, "docs/spec/reference/%s", files[i]);
-        const char *text = read_file(&arena, path, &length);
-        (void)snprintf(path, sizeof path, "%s/%s", folder, files[i]);
-        FILE *file = text != NULL ? fopen(path, "wb") : NULL;
-        if (file == NULL) {
-            written = false;
-            break;
-        }
-        size_t head = 0;
-        if (i == 0) {
-            while (head < length && (length - head < sizeof before - 1 ||
-                                     memcmp(text + head, before, sizeof before - 1) != 0)) {
-                head++;
-            }
-            written = head != length;
-            head += written ? sizeof before - 1 : 0;
-            written = fwrite(text, 1, head, file) == head && fputs(calls, file) >= 0 && written;
-        }
-        written = fwrite(text + head, 1, length - head, file) == length - head && written;
-        written = fclose(file) == 0 && written;
+    make_folders(folder, folders, sizeof folders / sizeof folders[0]);
+    for (size_t i = 0; written && i < sizeof files / sizeof files[0]; i++) {
+        (void)snprintf(from, sizeof from, "docs/spec/reference/%s", files[i]);
+        (void)snprintf(to, sizeof to, "%s/%s", folder, files[i]);
+        written = copy_file(from, to, i == 0 ? "  tick! += 1\n" : NULL, calls);
     }
     (void)snprintf(entry, capacity, "%s/%s", folder, files[0]);
-    ludo_arena_destroy(&arena);
     return written;
+}
+
+/* How many functions a program has, a failed check for each that never ran. A game calls only a
+   part of a library, so own_only leaves out what is under `libs/`. */
+static size_t functions_that_ran(const subject *program, const bool *executed, bool own_only) {
+    const ludo_ast *ast = &program->checked->ast;
+    size_t functions = 0;
+    for (ludo_node_id i = 1; i < ast->count; i++) {
+        const ludo_node_id body = ast->nodes[i].last_child;
+        if (ast->nodes[i].kind != LUDO_AST_FN || ast->nodes[body].kind != LUDO_AST_BLOCK) {
+            continue; /* no function, or an interface's */
+        }
+        const ludo_module *module = ludo_program_module(program->checked, i);
+        if (own_only && strstr(module->file->name, "libs/") != NULL) {
+            continue;
+        }
+        functions++;
+        if (!executed[ast->nodes[body].first_child]) {
+            size_t length = 0;
+            const char *name = ludo_node_text(module->file, i - module->base, &length);
+            (void)fprintf(stderr, "never ran: %.*s\n", (int)length, name);
+            LUDO_CHECK(false);
+        }
+    }
+    return functions;
 }
 
 /* The interpreter's marks say what ran, and the comparison that the compiled run did the same. */
@@ -296,24 +331,109 @@ static void check_every_function_of_the_reference_program(const char *folder) {
                           .executed = executed};
         LUDO_CHECK(plays_the_same(&program, &interpreter, &compiled, &how));
     }
-    size_t functions = 0;
-    for (ludo_node_id i = 1; executed != NULL && i < ast->count; i++) {
-        const ludo_node_id body = ast->nodes[i].last_child;
-        if (ast->nodes[i].kind != LUDO_AST_FN || ast->nodes[body].kind != LUDO_AST_BLOCK) {
-            continue; /* no function, or an interface's */
-        }
-        functions++;
-        if (!executed[ast->nodes[body].first_child]) {
-            const ludo_module *module = ludo_program_module(program.checked, i);
-            size_t length = 0;
-            const char *name = ludo_node_text(module->file, i - module->base, &length);
-            (void)fprintf(stderr, "never ran: %.*s\n", (int)length, name);
-            LUDO_CHECK(false);
-        }
-    }
-    LUDO_CHECK(functions == 37);
+    LUDO_CHECK(executed == NULL || functions_that_ran(&program, executed, false) == 37);
     free(executed); /* ludo-allow-malloc */
     subject_close(&program);
+}
+
+#define INVADERS "examples/invaders/invaders.ludo"
+
+/* Two games, on the quiet table: button one is held and the cannon goes from side to side. That
+   ends the first wave, hits a saucer and meets three bombs. After the end, a press starts again. */
+static void check_the_invaders(void) {
+    enum { SWEEPS = 31, FIXED = 5 };
+    static const char *const shows[] = {"text='SCORE 1170'", "text='WAVE 2'", "text='GAME OVER'",
+                                        "frequency=1292",               /* the bonus */
+                                        "play\twaveform=2",             /* the saucer is heard */
+                                        "stop\tvoice=",                 /* and no more */
+                                        "bytes='\\x92\\x04\\x00\\x00'", /* 1170 */
+                                        /* The second game. The best score is of the first. */
+                                        "frame 3933, fill_text\ttarget=3\ttext='SCORE 0'",
+                                        "frame 3933, fill_text\ttarget=3\ttext='BEST 1170'"};
+    held script[SWEEPS + FIXED] = {
+        {.frames = 35}, {.frames = 25, .buttons = 1u << LUDO_BUTTON_ONE, .direction = {0.625f, 0}}};
+    size_t count = 2;
+    for (int i = 0; i < SWEEPS; i++) {
+        script[count++] = (held){.frames = 122,
+                                 .buttons = 1u << LUDO_BUTTON_ONE,
+                                 .direction = {i % 2 == 0 ? -0.625f : 0.625f, 0}};
+    }
+    script[count++] = (held){.frames = 30};
+    script[count++] = (held){.frames = 1, .buttons = 1u << LUDO_BUTTON_ONE};
+    script[count++] = (held){.frames = 60};
+    subject invaders;
+    LUDO_CHECK(subject_open(&invaders, INVADERS));
+    const ludo_ast *ast = invaders.checked != NULL ? &invaders.checked->ast : NULL;
+    bool *executed =
+        ast != NULL ? calloc(ast->count, sizeof *executed) : NULL; /* ludo-allow-malloc */
+    LUDO_CHECK(executed != NULL);
+    if (executed != NULL) {
+        const play how = {.frames = 3933,
+                          .script = script,
+                          .script_count = count,
+                          .shows = shows,
+                          .show_count = sizeof shows / sizeof shows[0],
+                          .executed = executed};
+        LUDO_CHECK(plays_the_same(&invaders, &interpreter, &compiled, &how));
+        LUDO_CHECK(functions_that_ran(&invaders, executed, true) == 55);
+    }
+    free(executed); /* ludo-allow-malloc */
+    subject_close(&invaders);
+}
+
+/* The best score that either engine saved is the title's in the next run. A slot that is not this
+   game's, and one that refuses the score, are the other two tables'. */
+static void check_the_best_score_of_the_invaders(void) {
+    static const held script[] = {{.frames = 1}, {.frames = 200, .buttons = 1u << LUDO_BUTTON_ONE}};
+    static const char *const kept[] = {"frame 1, fill_text\ttarget=3\ttext='BEST 80'"};
+    static const char *const theirs[] = {"frame 1, fill_text\ttarget=3\ttext='BEST 67305985'"};
+    static const engine *const engines[] = {&interpreter, &compiled};
+    subject invaders;
+    LUDO_CHECK(subject_open(&invaders, INVADERS));
+    for (size_t i = 0; invaders.checked != NULL && i < 2; i++) {
+        const play how = {.frames = 201,
+                          .script = script,
+                          .script_count = 2,
+                          .stored_by = engines[i],
+                          .shows = kept,
+                          .show_count = 1};
+        LUDO_CHECK(plays_the_same(&invaders, &interpreter, &compiled, &how));
+    }
+    for (size_t t = 1; invaders.checked != NULL && t < LUDO_STUB_TABLE_COUNT; t++) {
+        const play how = {.frames = 201,
+                          .answers = ludo_stub_tables[t],
+                          .script = script,
+                          .script_count = 2,
+                          .shows = theirs,
+                          .show_count = 1};
+        LUDO_CHECK(plays_the_same(&invaders, &interpreter, &compiled, &how));
+    }
+    subject_close(&invaders);
+}
+
+/* Each project library's own test program asserts what it promises: the numbers of a seed are
+   Python's. A game plays them from its own copy of the library. */
+static void check_the_libraries_of_the_invaders(const char *folder) {
+    static const char *const names[] = {"math", "random"};
+    static const char *const folders[] = {"", "/libs", "/libs/math", "/libs/random"};
+    make_folders(folder, folders, sizeof folders / sizeof folders[0]);
+    for (size_t i = 0; i < 2; i++) {
+        char from[512];
+        char to[512];
+        const play how = {0};
+        subject program;
+        (void)snprintf(from, sizeof from, "examples/invaders/libs/%s/%s.ludo", names[i], names[i]);
+        (void)snprintf(to, sizeof to, "%s/libs/%s/%s.ludo", folder, names[i], names[i]);
+        LUDO_CHECK(copy_file(from, to, NULL, NULL));
+        (void)snprintf(from, sizeof from, "src/interp/tests/libraries/%s.ludo", names[i]);
+        (void)snprintf(to, sizeof to, "%s/plays_%s.ludo", folder, names[i]);
+        LUDO_CHECK(copy_file(from, to, NULL, NULL));
+        LUDO_CHECK(subject_open(&program, to));
+        if (program.checked != NULL) {
+            LUDO_CHECK(plays_the_same(&program, &interpreter, &compiled, &how));
+        }
+        subject_close(&program);
+    }
 }
 
 /* ch5 8.4: whether or not anything draws it, and before top level says a word. */
@@ -789,6 +909,9 @@ static void check_what_plays(const char *folder) {
     check_the_rectangle();
     check_the_reference_program();
     check_every_function_of_the_reference_program(folder);
+    check_the_invaders();
+    check_the_best_score_of_the_invaders();
+    check_the_libraries_of_the_invaders(folder);
     check_a_missing_image();
     check_no_memory_is_open_to_both();
     check_endless_recursion("fn on(n: u64) -> u64\n  on(n) + 1\nend\n" FRAME("  _ = on(0)\n"));
