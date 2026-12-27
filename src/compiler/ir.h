@@ -56,13 +56,23 @@ typedef enum ir_op {
     IR_STORE,     /* at `at`, a */
     IR_ADDRESS_OF,
     IR_COPY_BYTES, /* bits bytes, from `from` to `at`; the same place, or two that do not overlap */
-    /* On an integer these three go to label when the result does not fit the type, and to has
-       then no meaning. On a float label is 0. */
+    /* On an integer, ADD to DIVIDE and the shifts go to label when the result does not fit the
+       type, and to has then no meaning. On a float label is 0. */
     IR_ADD,
     IR_SUBTRACT,
     IR_MULTIPLY,
-    IR_DIVIDE, /* floats only so far */
+    IR_DIVIDE,    /* an integer b is not 0: a jump before it saw to that */
+    IR_REMAINDER, /* the same. It always fits. It and all to SHIFT_RIGHT are on integers only */
+    IR_AND,
+    IR_OR,
+    IR_XOR,
+    /* To label too when b is below 0, or not below the type's width. A shift to the left that
+       loses bits goes there from 32 bits and fewer, and not from 64 (#213 is open). */
+    IR_SHIFT_LEFT,
+    IR_SHIFT_RIGHT,
     IR_NEGATE, /* floats: the sign bit, a NaN's too */
+    IR_CAST, /* to, of the type, = a, of its temp's type (ch2 2.9). Not from a float to an integer,
+                nor from a u64 to a float: SUPPORT_CAST does those */
     IR_NOT,
     IR_COMPARE, /* to: bool = a compared with b, both of the type; any order with a NaN is false */
     IR_LABEL,
@@ -121,11 +131,14 @@ typedef struct ir_function {
     ir_label label_count;
 } ir_function;
 
-/* What a fault's report has that is known ahead (ch5 6.5.1). The values come as arguments. */
+/* What a fault's report has that is known ahead (ch5 6.5.1). What is not comes as arguments: the
+   values, one for each name, and then the message where has_text says so. */
 typedef struct ir_fault {
     ludo_fault kind;
     ludo_node_id node;
     ludo_token_kind operation;
+    ludo_node_id message; /* the literal that an assert or a panic says, or 0 */
+    bool has_text;        /* its message is worked out: the address of a support_view */
     size_t value_count;
     const char *names[FAULT_VALUE_MAX];
     bool is_signed[FAULT_VALUE_MAX];

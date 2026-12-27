@@ -92,11 +92,38 @@ static ir_temp make_vec2(lowering *l, ludo_node_id id, ir_address to) {
     return 0;
 }
 
+/* ch6 12.2. Both arguments are evaluated before the condition is looked at. The report reads
+   a literal message off the program, so that a check that holds costs a jump. */
+static ir_temp declare_bug(lowering *l, ludo_node_id id) {
+    const bool asserts = l->facts[ludo_lower_first(l, id)].ref == LUDO_REF_ASSERT;
+    const ludo_node_id first = ludo_lower_first_argument(l, id);
+    const ludo_node_id message = asserts ? ludo_lower_next_argument(l, id, first) : first;
+    ir_fault fault = {.kind = asserts ? LUDO_FAULT_ASSERT : LUDO_FAULT_PANIC,
+                      .node = asserts ? first : id};
+    const ir_temp holds = asserts ? ludo_lower_scalar(l, first) : 0;
+    ir_temp text = 0;
+    if (ludo_lower_kind(l, message) == LUDO_AST_LITERAL) {
+        fault.message = message;
+    } else {
+        const ludo_type_id type = ludo_lower_type_of(l, message);
+        const ir_address at = ludo_lower_slot(l, ludo_lower_layout(l, type, message));
+        (void)ludo_lower_expr(l, message, at);
+        text = address_of(l, at);
+        fault.has_text = true;
+    }
+    ludo_lower_jump(l, asserts ? IR_JUMP_UNLESS : IR_JUMP, holds,
+                    ludo_lower_fault(l, &fault, &text));
+    return 0;
+}
+
 ir_temp ludo_lower_call(lowering *l, ludo_node_id id, ir_address to) {
     const ludo_node_id callee = ludo_lower_first(l, id);
     const ludo_node_fact *fact = &l->facts[callee];
     if (fact->ref == LUDO_REF_FACADE) {
         return ludo_lower_facade_call(l, id, to);
+    }
+    if (fact->ref == LUDO_REF_ASSERT || fact->ref == LUDO_REF_PANIC) {
+        return declare_bug(l, id);
     }
     if (fact->ref == LUDO_REF_VEC2_NEW) {
         return make_vec2(l, id, to);

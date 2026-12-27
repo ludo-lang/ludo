@@ -142,6 +142,11 @@ interpreter does, as before. Try it with
   and its memory is writable first and executable after, never both.
 - **`compiler/support*.c` is the support code**: C functions for what is no instruction, the host's
   calls included.
+- **A fault reports what the interpreter's does**
+  ([#242](https://github.com/ludo-lang/ludo/issues/242)): both fill the same record, and
+  `interp/fault.c` writes the report. A check that holds costs a compare and a jump. One that fails
+  jumps to code at the function's end, which hands over the values. The chain of calls is then read
+  off the stack, by a table of the addresses that calls return to.
 
 ## Not yet decided
 

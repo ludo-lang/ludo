@@ -569,6 +569,19 @@ static const behaviour behaviours[] = {
                           "  low: i64 = -9223372036854775808\n"
                           "  0 == -low\n"
                           "end\n"},
+    /* ch2 8.3: the remainder of a type's least value by -1 is 0, which every width holds. The
+       quotient is what overflows. */
+    {LUDO_FAULT_NONE, "const LAST: i64 = -9223372036854775808 % -1\n"
+                      "fn t() -> bool\n"
+                      "  a: i8 = -128\n"
+                      "  b: i32 = -2147483648\n"
+                      "  c: i64 = -9223372036854775808\n"
+                      "  a % -1 == 0 and b % -1 == 0 and c % -1 == 0 and LAST == 0\n"
+                      "end\n"},
+    {LUDO_FAULT_OVERFLOW, "fn t() -> bool\n"
+                          "  low: i64 = -9223372036854775808\n"
+                          "  low / -1 == 0\n"
+                          "end\n"},
     /* ch2 17.2.1: a string as bytes where a value is handed over. */
     {LUDO_FAULT_NONE, "fn name(p: []u8) -> []u8, ?[]u8\n"
                       "  return \"ab\", \"cd\"\n"

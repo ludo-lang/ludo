@@ -6,7 +6,7 @@
      lower_layout.c     how types lie in memory (ch3 8), and which are one scalar
      lower_stmt.c       statements
      lower_expr.c       the dispatch over expressions, places, literals, conversions
-     lower_numbers.c    arithmetic, comparison, `and`/`or`/`not`, vec2
+     lower_numbers.c    arithmetic, casts, comparison, `and`/`or`/`not`, vec2
      lower_calls.c      calls of the program's functions, and the constructors
      lower_facade.c     calls, constants and struct literals under `$.`
      lower_refuse.c     what a refusal says
@@ -92,7 +92,8 @@ ir_temp ludo_lower_support(lowering *l, support_which which, ir_type result, con
 /* Fresh memory of this frame. */
 ir_address ludo_lower_slot(lowering *l, layout of);
 
-/* The label a check jumps to when it fails. values are the report's, one for each name. */
+/* The label a check jumps to when it fails. values are the report's, one for each name, and then
+   the message's address where the fault has_text. */
 ir_label ludo_lower_fault(lowering *l, const ir_fault *fault, const ir_temp *values);
 
 /* Gives a binding its memory, once for each place it is declared in. */
@@ -140,6 +141,7 @@ ir_address ludo_lower_place(lowering *l, ludo_node_id id);
 
 ir_temp ludo_lower_binary(lowering *l, ludo_node_id id, ir_address to);
 ir_temp ludo_lower_unary(lowering *l, ludo_node_id id, ir_address to);
+ir_temp ludo_lower_cast(lowering *l, ludo_node_id id, ir_address to);
 /* `at = at op right`, for a compound assignment. */
 void ludo_lower_compound(lowering *l, ludo_node_id id, ir_address at, ludo_type_id type,
                          ir_temp right, ir_address right_at);

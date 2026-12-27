@@ -5,7 +5,7 @@
      x64.c          the program: functions, frames, labels, entering and leaving, the dispatch
      x64_encode.c   how an x86-64 instruction is written as bytes
      x64_memory.c   constants, loads, stores and copies
-     x64_numbers.c  arithmetic and comparison
+     x64_numbers.c  arithmetic, casts and comparison
      x64_calls.c    calls of functions and of the support code
 
    How the code uses the machine:
@@ -160,7 +160,11 @@ void ludo_x64_read(x64_generator *g, ir_type type, x64_operand from);
 
 /* x64_numbers.c */
 void ludo_x64_arithmetic(x64_generator *g, const ir_instruction *it);
+void ludo_x64_divide(x64_generator *g, const ir_instruction *it);
+void ludo_x64_bits(x64_generator *g, const ir_instruction *it);
+void ludo_x64_shift(x64_generator *g, const ir_instruction *it);
 void ludo_x64_negate(x64_generator *g, const ir_instruction *it);
+void ludo_x64_cast(x64_generator *g, const ir_instruction *it);
 void ludo_x64_not(x64_generator *g, const ir_instruction *it);
 void ludo_x64_compare(x64_generator *g, const ir_instruction *it);
 

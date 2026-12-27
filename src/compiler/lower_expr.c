@@ -138,6 +138,9 @@ static ir_temp dispatch(lowering *l, ludo_node_id id, layout of, ir_address to) 
     if (kind == LUDO_AST_UNARY) {
         return ludo_lower_unary(l, id, to);
     }
+    if (kind == LUDO_AST_CAST) {
+        return ludo_lower_cast(l, id, to);
+    }
     if (kind == LUDO_AST_CALL) {
         return ludo_lower_call(l, id, to);
     }

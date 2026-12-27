@@ -16,9 +16,10 @@
 #include <string.h>
 
 typedef enum support_which {
-    SUPPORT_FAULT,   /* the ir_fault's index, then its values. Never true */
+    SUPPORT_FAULT,   /* the ir_fault's index, then what it takes. Never true */
     SUPPORT_FMOD_32, /* a % b, both f32 */
     SUPPORT_FMOD_64,
+    SUPPORT_CAST,        /* the ludo_type_kind it is of, the one it becomes, the value */
     SUPPORT_SCREEN,      /* the target the frame entry draws to */
     SUPPORT_CANVAS_SIZE, /* where to write the vec2 */
     SUPPORT_PRINT,       /* the address of a support_view */
@@ -38,6 +39,7 @@ extern const support_row ludo_support[SUPPORT_COUNT];
 bool ludo_support_fault(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_fmod_32(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_fmod_64(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_cast(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_screen(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_canvas_size(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_print(ludo_compiled *run, uint64_t *cells);

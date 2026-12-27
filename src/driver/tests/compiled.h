@@ -19,6 +19,9 @@ typedef struct compiled_programs {
 } compiled_programs;
 
 extern const compiled_programs programs_numbers;
+extern const compiled_programs programs_integers;
+extern const compiled_programs programs_casts;
+extern const compiled_programs programs_faults;
 extern const compiled_programs programs_functions;
 extern const compiled_programs programs_globals;
 
@@ -32,5 +35,8 @@ extern const compiled_programs programs_globals;
 
 /* Prints a word for a condition, which is how an integer or a bool is seen. */
 #define SAY(condition, word) "  $.print(\"" word "\") if " condition "\n"
+
+/* The same as said here: comparing two engines finds no mistake that both make. */
+#define IS(value, expected) "  $.assert(" value " == " expected ", \"wrong\")\n"
 
 #endif

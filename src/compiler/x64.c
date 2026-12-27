@@ -106,11 +106,26 @@ static void translate(x64_generator *g, const ir_instruction *it) {
     case IR_ADD:
     case IR_SUBTRACT:
     case IR_MULTIPLY:
-    case IR_DIVIDE:
         ludo_x64_arithmetic(g, it);
+        return;
+    case IR_DIVIDE:
+    case IR_REMAINDER:
+        ludo_x64_divide(g, it);
+        return;
+    case IR_AND:
+    case IR_OR:
+    case IR_XOR:
+        ludo_x64_bits(g, it);
+        return;
+    case IR_SHIFT_LEFT:
+    case IR_SHIFT_RIGHT:
+        ludo_x64_shift(g, it);
         return;
     case IR_NEGATE:
         ludo_x64_negate(g, it);
+        return;
+    case IR_CAST:
+        ludo_x64_cast(g, it);
         return;
     case IR_NOT:
         ludo_x64_not(g, it);

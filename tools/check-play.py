@@ -290,6 +290,26 @@ def the_rectangle_plays_compiled(r):
           "an unsupported program was not refused", result.stdout + result.stderr)
 
 
+def a_fault_reports_the_same_compiled(r):
+    """#242. The exit status and the line on stderr, as a person or an agent gets them."""
+    if not GENERATOR:
+        return
+    source = ("persist left: !i32 = 2\nfn share(n: i32) -> i32\n  12 / n\nend\n" + FRAME
+              + "  left! -= 1\n  _ = share(left)\nend\n")
+    top = "fn check(n: u8)\n  $.assert(n + 1 < 9, \"too many\")\nend\n$.print(\"up\")\ncheck(8)\n"
+    for name, text, kind in (("divides", source, "divide-by-zero"),
+                             ("asserts", top + FRAME + "end\n", "assert")):
+        path = r.program(name, text)
+        plain = r.run(path)
+        compiled = r.run(path, "--compiled")
+        got = messages(compiled)
+        check(plain.returncode == 1 and len(got) == 1 and got[0]["fault"]["kind"] == kind,
+              f"the program that {name} did not fault so", plain.stderr + compiled.stderr)
+        check((compiled.returncode, compiled.stdout, compiled.stderr)
+              == (plain.returncode, plain.stdout, plain.stderr),
+              f"the program that {name} ends otherwise compiled", plain.stderr + compiled.stderr)
+
+
 def windows_paths_are_one_file(r):
     """`\\`, `/` and a relative path name one program, with one place for its files."""
     folder = REFERENCE.parent
@@ -326,6 +346,7 @@ def main():
         a_folder_may_have_any_name(r)
         printing_is_not_held_back(r)
         the_rectangle_plays_compiled(r)
+        a_fault_reports_the_same_compiled(r)
         if WINDOWS:
             windows_paths_are_one_file(r)
         r.clean_up()
