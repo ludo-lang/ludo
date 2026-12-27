@@ -228,9 +228,15 @@ void ludo_lower_chain(lowering *l, ludo_node_id id, ir_address to);
 
 /* The memory that an expression names. One that names none is evaluated into memory of its own. */
 ir_address ludo_lower_place(lowering *l, ludo_node_id id);
+/* A value in memory: what it is, and where. */
+typedef struct typed_place {
+    ludo_type_id type;
+    ir_address at;
+} typed_place;
+typed_place ludo_lower_typed_place(lowering *l, ludo_node_id id);
 bool ludo_lower_names_a_place(const lowering *l, ludo_node_id id);
-/* The member that a node names, of a value of the type at `at`. */
-ir_address ludo_lower_member(lowering *l, ludo_node_id id, ludo_type_id type, ir_address at);
+/* The member that a node names, of a value. */
+ir_address ludo_lower_member(lowering *l, ludo_node_id id, typed_place of);
 /* What the place that id names holds, copied out of it; as ludo_lower_expr. */
 ir_temp ludo_lower_read(lowering *l, ludo_node_id id, layout of, ir_address to);
 /* A value of the type, copied from one place to another. */
@@ -243,15 +249,15 @@ typedef struct lowered_items {
     ir_address first;
     ir_temp count; /* a u64 */
 } lowered_items;
-/* at is where the value of the type is. A type that has none is refused at node. */
-lowered_items ludo_lower_items(lowering *l, ludo_type_id type, ir_address at, ludo_node_id node);
-/* The fault of node unless the index is of one of count items. */
-void ludo_lower_check_index(lowering *l, ludo_node_id node, ir_temp index, ir_temp count);
+/* A type that has none is refused at node. */
+lowered_items ludo_lower_items(lowering *l, typed_place of, ludo_node_id node);
 /* The same of what begins as a view does: a view, a string or a List. */
 lowered_items ludo_lower_view_items(lowering *l, ir_address at);
 void ludo_lower_store_view(lowering *l, ir_address to, lowered_items of);
-/* `.len` of the value at `at`. */
-ir_temp ludo_lower_count(lowering *l, ludo_type_id type, ir_address at, ludo_node_id node);
+/* `.len` of a value. */
+ir_temp ludo_lower_count(lowering *l, typed_place of, ludo_node_id node);
+/* The fault of node unless the index is of one of count items. */
+void ludo_lower_check_index(lowering *l, ludo_node_id node, ir_temp index, ir_temp count);
 /* An item, of size bytes. The index was checked. */
 ir_address ludo_lower_item(lowering *l, lowered_items of, uint32_t size, ir_temp index);
 
@@ -284,7 +290,7 @@ void ludo_lower_format(lowering *l, ludo_node_id id, ir_address to);
 ir_temp ludo_lower_text_method(lowering *l, ludo_node_id id);
 void ludo_lower_empty_text(lowering *l, ludo_node_id id, ir_address to);
 void ludo_lower_chars(lowering *l, ludo_node_id id, ir_address to);
-ir_address ludo_lower_text_length(lowering *l, ludo_type_id type, ir_address at);
+ir_address ludo_lower_text_length(lowering *l, typed_place of);
 
 /* ---- lower_refuse.c --------------------------------------------------------------------- */
 

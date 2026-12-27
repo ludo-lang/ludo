@@ -42,7 +42,7 @@ static void add_hole(lowering *l, ludo_node_id id) {
 void ludo_lower_format(lowering *l, ludo_node_id id, ir_address to) {
     const ludo_node_id written_to = ludo_lower_next(l, ludo_lower_first(l, id));
     const ludo_node_id literal = ludo_lower_next(l, written_to);
-    const ir_address place = ludo_lower_place(l, written_to);
+    const typed_place place = ludo_lower_typed_place(l, written_to);
     size_t count = 0;
     const ir_address text = ludo_lower_literal_bytes(l, literal, &count);
     if (l->no_memory) {
@@ -60,8 +60,7 @@ void ludo_lower_format(lowering *l, ludo_node_id id, ir_address to) {
     }
     add_piece(l, text, from, count);
     const ir_address view = ludo_lower_slot(l, ludo_lower_view_layout());
-    ludo_lower_store_view(
-        l, view, ludo_lower_items(l, ludo_lower_type_of(l, written_to), place, written_to));
+    ludo_lower_store_view(l, view, ludo_lower_items(l, place, written_to));
     args[1] = ludo_lower_address_of(l, view);
     args[2] = ludo_lower_address_of(l, to);
     (void)ludo_lower_support(l, SUPPORT_TEXT_END, IR_NONE, args, 3);
@@ -69,8 +68,8 @@ void ludo_lower_format(lowering *l, ludo_node_id id, ir_address to) {
 
 /* ---- TextBuf (ch2 17.6) ----------------------------------------------------------------- */
 
-ir_address ludo_lower_text_length(lowering *l, ludo_type_id type, ir_address at) {
-    return ludo_ir_offset(at, ludo_lower_text_offset(l, type));
+ir_address ludo_lower_text_length(lowering *l, typed_place of) {
+    return ludo_ir_offset(of.at, ludo_lower_text_offset(l, of.type));
 }
 
 /* `{}`: no bytes yet, and each of them 0. */
@@ -83,18 +82,16 @@ void ludo_lower_empty_text(lowering *l, ludo_node_id id, ir_address to) {
 
 ir_temp ludo_lower_text_method(lowering *l, ludo_node_id id) {
     const ludo_node_id callee = ludo_lower_first(l, id);
-    const ludo_node_id receiver = ludo_lower_first(l, callee);
-    const ludo_type_id type = ludo_lower_type_of(l, receiver);
-    const ir_address buffer = ludo_lower_place(l, receiver);
-    const ir_address length = ludo_lower_text_length(l, type, buffer);
+    const typed_place buffer = ludo_lower_typed_place(l, ludo_lower_first(l, callee));
+    const ir_address length = ludo_lower_text_length(l, buffer);
     if (l->facts[callee].index == LUDO_TEXT_CLEAR) {
         ludo_lower_store(l, IR_U64, length, count_const(l, 0));
         return 0;
     }
     ir_temp args[4];
     args[3] = text_view(l, ludo_lower_first_argument(l, id));
-    args[0] = ludo_lower_address_of(l, buffer);
-    args[1] = count_const(l, ludo_lower_base(l, type)->length);
+    args[0] = ludo_lower_address_of(l, buffer.at);
+    args[1] = count_const(l, ludo_lower_base(l, buffer.type)->length);
     args[2] = ludo_lower_address_of(l, length);
     return ludo_lower_support(l, SUPPORT_TEXT_APPEND, IR_NONE, args, 4);
 }

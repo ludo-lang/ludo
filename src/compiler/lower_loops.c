@@ -83,13 +83,12 @@ static void lower_range(lowering *l, ludo_node_id name, ludo_node_id subject, lu
 /* ch3 12.2. The items are found once, and each turn has its own: a copy, or where the subject is
    marked the item itself. */
 static void lower_items(lowering *l, ludo_node_id id, ludo_node_id name, ludo_node_id subject) {
-    const ludo_type_id type = ludo_lower_type_of(l, subject);
-    const ir_address at = ludo_lower_place(l, subject);
-    const lowered_items items = ludo_lower_items(l, type, at, id);
+    const typed_place whole = ludo_lower_typed_place(l, subject);
+    const lowered_items items = ludo_lower_items(l, whole, id);
     if (l->refused != NULL) {
         return;
     }
-    const ludo_type_id element = ludo_lower_element(l, type);
+    const ludo_type_id element = ludo_lower_element(l, whole.type);
     const uint32_t size = ludo_lower_layout(l, element, subject).size;
     const lowered_loop loop = {.done = ludo_lower_label(l), .again = ludo_lower_label(l)};
     const ir_label top = ludo_lower_label(l);

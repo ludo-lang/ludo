@@ -32,10 +32,9 @@ ir_temp ludo_lower_variant(lowering *l, ludo_node_id id, ir_address to) {
 
 /* ---- `match` ---------------------------------------------------------------------------- */
 
-/* Goes on when the value at `at` is of the pattern, whose names then hold copies, and to
+/* Goes on when the value is of the pattern, whose names then hold copies, and to
    otherwise when it is not. */
-static void lower_pattern(lowering *l, ludo_node_id id, ludo_type_id type, ir_address at,
-                          ir_label otherwise) {
+static void lower_pattern(lowering *l, ludo_node_id id, typed_place of, ir_label otherwise) {
     const ludo_ast_kind kind = ludo_lower_kind(l, id);
     const ludo_node_fact *fact = &l->facts[id];
     l->node = id;
@@ -43,17 +42,17 @@ static void lower_pattern(lowering *l, ludo_node_id id, ludo_type_id type, ir_ad
         return;
     }
     if (fact->ref == LUDO_REF_BINDS) {
-        ludo_lower_copy(l, type, ludo_lower_bind(l, id, type), at, id);
+        ludo_lower_copy(l, of.type, ludo_lower_bind(l, id, of.type), of.at, id);
         return;
     }
-    const bool optional = ludo_lower_shape(l, type)->kind == LUDO_TYPE_OPTIONAL;
+    const bool optional = ludo_lower_shape(l, of.type)->kind == LUDO_TYPE_OPTIONAL;
     if (fact->ref != LUDO_REF_VARIANT ||
-        (!optional && ludo_lower_base(l, type)->kind != LUDO_TYPE_ENUM)) {
-        (void)ludo_lower_refuse_type(l, id, "a pattern for a value of type ", type);
+        (!optional && ludo_lower_base(l, of.type)->kind != LUDO_TYPE_ENUM)) {
+        (void)ludo_lower_refuse_type(l, id, "a pattern for a value of type ", of.type);
         return;
     }
-    const ir_type tag = optional ? IR_BOOL : ludo_lower_tag(l, type);
-    const ir_temp found = ludo_lower_load(l, tag, at);
+    const ir_type tag = optional ? IR_BOOL : ludo_lower_tag(l, of.type);
+    const ir_temp found = ludo_lower_load(l, tag, of.at);
     const ir_temp wanted = ludo_lower_const(l, tag, fact->index);
     const ir_temp same = ludo_lower_emit(
         l, (ir_instruction){
@@ -64,18 +63,19 @@ static void lower_pattern(lowering *l, ludo_node_id id, ludo_type_id type, ir_ad
     }
     if (optional) { /* `some(x)`, or `none()`, which holds nothing */
         const ludo_node_id some = ludo_lower_first(l, id);
-        const ludo_type_id inner = ludo_lower_shape(l, type)->inner;
-        const uint32_t offset = ludo_lower_held_offset(l, type, id);
+        const ludo_type_id inner = ludo_lower_shape(l, of.type)->inner;
+        const uint32_t offset = ludo_lower_held_offset(l, of.type, id);
         if (some != 0) {
-            lower_pattern(l, some, inner, ludo_ir_offset(at, offset), otherwise);
+            lower_pattern(l, some, (typed_place){inner, ludo_ir_offset(of.at, offset)}, otherwise);
         }
         return;
     }
     ludo_node_id part = ludo_lower_first(l, fact->target);
     for (ludo_node_id it = ludo_lower_first(l, id); it != 0;
          it = ludo_lower_next(l, it), part = ludo_lower_next(l, part)) {
-        const uint32_t offset = ludo_lower_payload_offset(l, type, fact->target, part);
-        lower_pattern(l, it, l->facts[part].type, ludo_ir_offset(at, offset), otherwise);
+        const uint32_t offset = ludo_lower_payload_offset(l, of.type, fact->target, part);
+        lower_pattern(l, it, (typed_place){l->facts[part].type, ludo_ir_offset(of.at, offset)},
+                      otherwise);
     }
 }
 
@@ -83,13 +83,12 @@ static void lower_pattern(lowering *l, ludo_node_id id, ludo_type_id type, ir_ad
    checker saw that some arm is taken (ch2 4.3). */
 void ludo_lower_match(lowering *l, ludo_node_id id) {
     const ludo_node_id subject = ludo_lower_first(l, id);
-    const ludo_type_id type = ludo_lower_type_of(l, subject);
-    const ir_address at = ludo_lower_place(l, subject);
+    const typed_place value = ludo_lower_typed_place(l, subject);
     const ir_label done = ludo_lower_label(l);
     for (ludo_node_id arm = ludo_lower_next(l, subject); arm != 0; arm = ludo_lower_next(l, arm)) {
         const ludo_node_id pattern = ludo_lower_first(l, arm);
         const ir_label otherwise = ludo_lower_label(l);
-        lower_pattern(l, pattern, type, at, otherwise);
+        lower_pattern(l, pattern, value, otherwise);
         ludo_lower_block(l, ludo_lower_next(l, pattern));
         ludo_lower_jump(l, IR_JUMP, 0, done);
         ludo_lower_place_label(l, otherwise);

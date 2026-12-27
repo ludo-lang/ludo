@@ -17,16 +17,16 @@ static bool is_index(const lowering *l, ludo_node_id id) {
 
 /* ---- Items (ch3 6.11) ------------------------------------------------------------------- */
 
-lowered_items ludo_lower_items(lowering *l, ludo_type_id type, ir_address at, ludo_node_id node) {
-    const ludo_type *t = ludo_lower_base(l, type);
+lowered_items ludo_lower_items(lowering *l, typed_place of, ludo_node_id node) {
+    const ludo_type *t = ludo_lower_base(l, of.type);
     if (t->kind == LUDO_TYPE_ARRAY) {
-        return (lowered_items){.first = at, .count = ludo_lower_const(l, IR_U64, t->length)};
+        return (lowered_items){.first = of.at, .count = ludo_lower_const(l, IR_U64, t->length)};
     }
     if (t->kind != LUDO_TYPE_VIEW && t->kind != LUDO_TYPE_STRING && t->kind != LUDO_TYPE_LIST) {
         (void)ludo_lower_refuse_node(l, node);
         return (lowered_items){0};
     }
-    return ludo_lower_view_items(l, at);
+    return ludo_lower_view_items(l, of.at);
 }
 
 lowered_items ludo_lower_view_items(lowering *l, ir_address at) {
@@ -61,16 +61,14 @@ void ludo_lower_check_index(lowering *l, ludo_node_id node, ir_temp index, ir_te
 
 /* The base, then the index, then the check. */
 static ir_address indexed_place(lowering *l, ludo_node_id id) {
-    const ludo_node_id receiver = ludo_lower_first(l, id);
-    const ludo_type_id type = ludo_lower_type_of(l, receiver);
-    const ir_address at = ludo_lower_place(l, receiver);
+    const typed_place of = ludo_lower_typed_place(l, ludo_lower_first(l, id));
     const ir_temp index = ludo_lower_scalar(l, bracketed(l, id));
-    const lowered_items items = ludo_lower_items(l, type, at, id);
+    const lowered_items items = ludo_lower_items(l, of, id);
     if (l->refused != NULL) {
         return (ir_address){0};
     }
     ludo_lower_check_index(l, id, index, items.count);
-    return ludo_lower_item(l, items, ludo_lower_layout(l, ludo_lower_element(l, type), id).size,
+    return ludo_lower_item(l, items, ludo_lower_layout(l, ludo_lower_element(l, of.type), id).size,
                            index);
 }
 
@@ -85,27 +83,24 @@ void ludo_lower_store_view(lowering *l, ir_address to, lowered_items of) {
 /* A string is a view of its bytes already (ch2 17.2), and an array or a List is lent where it is.
  */
 void ludo_lower_view(lowering *l, ludo_node_id id, ir_address to) {
-    const ludo_type_id type = ludo_lower_type_of(l, id);
-    const ludo_type_kind kind = ludo_lower_base(l, type)->kind;
+    const ludo_type_kind kind = ludo_lower_base(l, ludo_lower_type_of(l, id))->kind;
     if (kind != LUDO_TYPE_ARRAY && kind != LUDO_TYPE_LIST) {
         (void)ludo_lower_expr(l, id, to);
         return;
     }
-    ludo_lower_store_view(l, to, ludo_lower_items(l, type, ludo_lower_place(l, id), id));
+    ludo_lower_store_view(l, to, ludo_lower_items(l, ludo_lower_typed_place(l, id), id));
 }
 
 /* xs[a..<b], which shares the items of xs. Both checks are of one fault. */
 ir_temp ludo_lower_slice(lowering *l, ludo_node_id id, ir_address to) {
-    const ludo_node_id receiver = ludo_lower_first(l, id);
     const ludo_node_id range = bracketed(l, id);
-    const ludo_type_id type = ludo_lower_type_of(l, receiver);
-    const ir_address at = ludo_lower_place(l, receiver);
+    const typed_place whole = ludo_lower_typed_place(l, ludo_lower_first(l, id));
     const ir_address bounds = ludo_lower_place(l, range);
     const ludo_type_id bound = ludo_lower_shape(l, ludo_lower_type_of(l, range))->inner;
     const ir_type of = ludo_lower_layout(l, bound, range).scalar;
     const ir_temp from = ludo_lower_load(l, of, bounds);
     const ir_temp until = ludo_lower_load(l, of, ludo_ir_offset(bounds, ludo_ir_size(of)));
-    const lowered_items items = ludo_lower_items(l, type, at, id);
+    const lowered_items items = ludo_lower_items(l, whole, id);
     if (l->refused != NULL) {
         return 0;
     }
@@ -117,7 +112,7 @@ ir_temp ludo_lower_slice(lowering *l, ludo_node_id id, ir_address to) {
     const ir_label fault = ludo_lower_fault(l, &outside, values);
     ludo_lower_jump(l, IR_JUMP_UNLESS, at_most(l, IR_LESS_EQUAL, from, until), fault);
     ludo_lower_jump(l, IR_JUMP_UNLESS, at_most(l, IR_LESS_EQUAL, until, items.count), fault);
-    const uint32_t size = ludo_lower_layout(l, ludo_lower_element(l, type), id).size;
+    const uint32_t size = ludo_lower_layout(l, ludo_lower_element(l, whole.type), id).size;
     const ir_temp count = ludo_lower_emit(
         l, (ir_instruction){.op = IR_SUBTRACT, .type = IR_U64, .a = until, .b = from});
     ludo_lower_store_view(
@@ -126,17 +121,15 @@ ir_temp ludo_lower_slice(lowering *l, ludo_node_id id, ir_address to) {
 }
 
 /* The receiver is evaluated for an array too, though its length is known: it may fault. */
-ir_temp ludo_lower_count(lowering *l, ludo_type_id type, ir_address at, ludo_node_id node) {
-    if (ludo_lower_base(l, type)->kind == LUDO_TYPE_TEXTBUF) {
-        return ludo_lower_load(l, IR_U64, ludo_lower_text_length(l, type, at));
+ir_temp ludo_lower_count(lowering *l, typed_place of, ludo_node_id node) {
+    if (ludo_lower_base(l, of.type)->kind == LUDO_TYPE_TEXTBUF) {
+        return ludo_lower_load(l, IR_U64, ludo_lower_text_length(l, of));
     }
-    return ludo_lower_items(l, type, at, node).count;
+    return ludo_lower_items(l, of, node).count;
 }
 
 ir_temp ludo_lower_len(lowering *l, ludo_node_id id) {
-    const ludo_node_id receiver = ludo_lower_first(l, id);
-    const ir_address at = ludo_lower_place(l, receiver);
-    return ludo_lower_count(l, ludo_lower_type_of(l, receiver), at, id);
+    return ludo_lower_count(l, ludo_lower_typed_place(l, ludo_lower_first(l, id)), id);
 }
 
 /* ---- Places ----------------------------------------------------------------------------- */
@@ -153,16 +146,16 @@ bool ludo_lower_names_a_place(const lowering *l, ludo_node_id id) {
            (fact->ref == LUDO_REF_DECL && ludo_lower_kind(l, fact->target) != LUDO_AST_FN);
 }
 
-ir_address ludo_lower_member(lowering *l, ludo_node_id id, ludo_type_id type, ir_address at) {
+ir_address ludo_lower_member(lowering *l, ludo_node_id id, typed_place of) {
     const ludo_node_fact *fact = &l->facts[id];
-    const ludo_type *base = ludo_lower_base(l, type);
+    const ludo_type *base = ludo_lower_base(l, of.type);
     if (fact->ref == LUDO_REF_COMPONENT) { /* of two, and both take four bytes */
-        return ludo_ir_offset(at, fact->index * 4);
+        return ludo_ir_offset(of.at, fact->index * 4);
     }
     return ludo_ir_offset(
-        at, base->kind == LUDO_TYPE_FACADE
-                ? ludo_lower_facade_offset(base->facade, (ludo_facade_field)fact->index)
-                : ludo_lower_field_offset(l, type, fact->target));
+        of.at, base->kind == LUDO_TYPE_FACADE
+                   ? ludo_lower_facade_offset(base->facade, (ludo_facade_field)fact->index)
+                   : ludo_lower_field_offset(l, of.type, fact->target));
 }
 
 ir_address ludo_lower_place(lowering *l, ludo_node_id id) {
@@ -181,9 +174,7 @@ ir_address ludo_lower_place(lowering *l, ludo_node_id id) {
         return indexed_place(l, id);
     }
     if (fact->ref == LUDO_REF_COMPONENT || fact->ref == LUDO_REF_FIELD) {
-        const ludo_node_id receiver = ludo_lower_first(l, id);
-        const ludo_type_id type = ludo_lower_type_of(l, receiver);
-        return ludo_lower_member(l, id, type, ludo_lower_place(l, receiver));
+        return ludo_lower_member(l, id, ludo_lower_typed_place(l, ludo_lower_first(l, id)));
     }
     if (ludo_lower_kind(l, fact->target) == LUDO_AST_CONST) {
         return ludo_lower_constant(l, fact->target);
@@ -192,6 +183,11 @@ ir_address ludo_lower_place(lowering *l, ludo_node_id id) {
         (void)ludo_lower_refuse_node(l, id);
     }
     return l->places[fact->target];
+}
+
+typed_place ludo_lower_typed_place(lowering *l, ludo_node_id id) {
+    const ludo_type_id type = ludo_lower_type_of(l, id);
+    return (typed_place){.type = type, .at = ludo_lower_place(l, id)};
 }
 
 /* A value of the type, from one place to another. */
