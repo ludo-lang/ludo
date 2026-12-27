@@ -24,7 +24,7 @@ fixes.
 
 ---
 
-**Absorbed here:** ADR-0013, ADR-0015, ADR-0024, ADR-0025, ADR-0030, ADR-0031, ADR-0032, ADR-0035, ADR-0036, ADR-0039, ADR-0040, ADR-0041.
+**Absorbed here:** ADR-0013, ADR-0015, ADR-0024, ADR-0025, ADR-0030, ADR-0031, ADR-0032, ADR-0035, ADR-0036, ADR-0039, ADR-0040, ADR-0041, ADR-0072.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -142,7 +142,7 @@ here because the target is a *sentence about the corpus* rather than a rule.
 
 | Source clause | Where it landed |
 |---|---|
-| §1 dylib in dev, one static binary in release | §5.1, §1.6 |
+| §1 dylib in dev, one static binary in release | §5.1, §1.6 — the dylib is one way to carry a build, not the only one ([ADR-0072](../../adr/0072-how-a-new-build-reaches-the-runner-is-the-implementations-choice.md)) |
 | §1 `persist` memory belongs to the runner's process | **Corrected by ADR-0041 §5** and transcribed as §5.2 |
 | §1 rejected: two execution tiers; unspecified mechanism | **Dropped** — rejected alternatives. §16 |
 | §2 the reload set is `persist`; `persist` is entry-file only; multiple declarations are fine | §4.1.2, §4.2.1, §4.2.2 |

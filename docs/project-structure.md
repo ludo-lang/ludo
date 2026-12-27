@@ -100,8 +100,9 @@ is implemented in `src/` like every other normative surface.
   #95 put it here. ADR-0020 keeps one host language so the prototype's frontend
   carries forward, and the frontend reads `docs/spec/grammar.ebnf` by **relative
   path** — one working tree, one path, no vendoring. Both break at a repository
-  boundary. *What* carries forward from the prototype is a separate and still-open
-  question.
+  boundary. The checker and the interpreter
+  both carry forward from the prototype
+  ([ADR-0071](adr/0071-the-keeper-compiler-generates-its-own-code-from-a-simple-instruction-list.md)).
 - **The platform layer and the renderer.** SDL3 and a facade over it (ADR-0056,
   ADR-0057). Third-party code is a dependency, not a repository of ours.
 - **The stdlib.** ADR-0014 makes `$.` an ordinary library directory claiming the
