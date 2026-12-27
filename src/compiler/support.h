@@ -1,0 +1,97 @@
+/* The support code: C that compiled code calls (ADR-0071). What the interpreter has already is
+   shared with it wherever that takes none of the interpreter's own values.
+
+   Every support function has one signature, so a target needs no rule for passing floats or
+   structs to C. Each argument is a cell of 64 bits, as a temp holds it, and so is the result,
+   which goes to cells[0]. An aggregate is passed as an address. False ends the run: the function
+   has said why, in the run's status and fault.
+
+   A new one is a name here, a row in support.c, and its body in the support_*.c of its subject.
+   Private to src/compiler/. */
+#ifndef LUDO_SUPPORT_H
+#define LUDO_SUPPORT_H
+
+#include "ludo_compiler.h"
+
+#include <string.h>
+
+typedef enum support_which {
+    SUPPORT_FAULT,   /* the ir_fault's index, then its values. Never true */
+    SUPPORT_FMOD_32, /* a % b, both f32 */
+    SUPPORT_FMOD_64,
+    SUPPORT_SCREEN,      /* the target the frame entry draws to */
+    SUPPORT_CANVAS_SIZE, /* where to write the vec2 */
+    SUPPORT_PRINT,       /* the address of a support_view */
+    SUPPORT_FILL_RECT    /* the target, the address of a support_rect_desc */
+} support_which;
+
+enum { SUPPORT_COUNT = SUPPORT_FILL_RECT + 1 };
+
+typedef bool support_function(ludo_compiled *run, uint64_t *cells);
+
+typedef struct support_row {
+    const char *name; /* in the printed list */
+    support_function *function;
+} support_row;
+extern const support_row ludo_support[SUPPORT_COUNT];
+
+bool ludo_support_fault(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_fmod_32(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_fmod_64(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_screen(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_canvas_size(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_print(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_fill_rect(ludo_compiled *run, uint64_t *cells);
+
+/* ---- Values as compiled code lays them out (lower_layout.c) --------------------------------
+   The facades' structs are their fields in the order of ludo_facade_field, with C's padding. */
+
+/* A `string` and a view. */
+typedef struct support_view {
+    const void *items;
+    uint64_t count;
+} support_view;
+
+/* kind is a ludo_paint_kind, and value a Color, r lowest, or an image's id. */
+typedef struct support_paint {
+    uint32_t kind;
+    uint32_t value;
+} support_paint;
+
+typedef struct support_rect_desc {
+    ludo_vec2 position;
+    ludo_vec2 size;
+    support_paint paint;
+    uint8_t blend;
+} support_rect_desc;
+
+/* ---- Cells ------------------------------------------------------------------------------ */
+
+static inline void *ludo_cell_address(uint64_t cell) { return (void *)(uintptr_t)cell; }
+
+static inline float ludo_cell_f32(uint64_t cell) {
+    const uint32_t bits = (uint32_t)cell;
+    float value;
+    memcpy(&value, &bits, sizeof value);
+    return value;
+}
+
+static inline double ludo_cell_f64(uint64_t cell) {
+    double value;
+    memcpy(&value, &cell, sizeof value);
+    return value;
+}
+
+static inline uint64_t ludo_f32_cell(float value) {
+    uint32_t bits;
+    memcpy(&bits, &value, sizeof bits);
+    return bits;
+}
+
+static inline uint64_t ludo_f64_cell(double value) {
+    uint64_t bits;
+    memcpy(&bits, &value, sizeof bits);
+    return bits;
+}
+
+#endif

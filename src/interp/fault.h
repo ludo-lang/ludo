@@ -1,5 +1,5 @@
 /* What a fault leaves behind, and the report made of it (ch5 6.5.1). Private to
-   src/interp/. */
+   src/interp/ and src/compiler/, whose runs report alike. */
 #ifndef LUDO_FAULT_H
 #define LUDO_FAULT_H
 

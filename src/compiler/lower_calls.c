@@ -1,0 +1,108 @@
+/* Calls. Arguments are evaluated left to right, a method's receiver first (ch2 13.1). */
+#include "lower.h"
+
+/* The most a call passes, an aggregate result's address included. */
+enum { ARGUMENTS = 64 };
+
+static ir_temp address_of(lowering *l, ir_address at) {
+    return ludo_lower_emit(l, (ir_instruction){.op = IR_ADDRESS_OF, .at = at});
+}
+
+/* An argument is a copy, and a `!` one is the caller's place (ch1 7.10). */
+static ir_temp argument(lowering *l, ludo_node_id it, ludo_node_id param, ludo_type_id want) {
+    if (ludo_lower_kind(l, ludo_lower_first(l, param)) == LUDO_AST_MUTABLE_TYPE) {
+        (void)ludo_lower_layout(l, want, it);
+        return address_of(l, ludo_lower_place(l, it));
+    }
+    const layout of = ludo_lower_layout(l, want, it);
+    if (of.scalar != IR_NONE) {
+        return ludo_lower_as(l, it, want, (ir_address){0});
+    }
+    const ir_address copy = ludo_lower_slot(l, of);
+    ludo_lower_into(l, it, want, copy);
+    return address_of(l, copy);
+}
+
+/* A generic call's type arguments, as this function's own instance has them. */
+static const ludo_type_id *type_arguments(lowering *l, ludo_node_id call, size_t *count) {
+    *count = 0;
+    if (l->facts[call].instance == 0) {
+        return NULL;
+    }
+    const ludo_instance *instance = &l->program->instances[l->facts[call].instance - 1];
+    ludo_type_id *made = ludo_arena_alloc(l->arena, (instance->arg_count + 1) * sizeof *made);
+    if (made == NULL) {
+        l->no_memory = true;
+        return NULL;
+    }
+    for (size_t i = 0; i < instance->arg_count; i++) {
+        made[i] = ludo_lower_concrete(l, instance->args[i]);
+    }
+    *count = instance->arg_count;
+    return made;
+}
+
+static ir_temp call_function(lowering *l, ludo_node_id id, ludo_node_id decl, ir_address to) {
+    size_t type_count = 0;
+    const ludo_type_id *types = type_arguments(l, id, &type_count);
+    const layout result = ludo_lower_layout(l, ludo_lower_type_of(l, id), id);
+    /* A parameter's type is in terms of the callee's generics. */
+    lowered_function callee = {.generics = ludo_lower_child(l, decl, LUDO_AST_GENERIC_PARAMS),
+                               .type_args = types};
+    ir_temp *args = ludo_arena_alloc(l->arena, ARGUMENTS * sizeof *args);
+    size_t count = 0;
+    if (args == NULL) {
+        l->no_memory = true;
+        return 0;
+    }
+    if (result.scalar == IR_NONE && result.size != 0) {
+        args[count++] = address_of(l, to);
+    }
+    ludo_node_id param = ludo_lower_first(l, ludo_lower_child(l, decl, LUDO_AST_PARAMS));
+    for (ludo_node_id it = ludo_lower_first_argument(l, id); it != 0 && param != 0;
+         it = ludo_lower_next_argument(l, id, it), param = ludo_lower_next(l, param)) {
+        lowered_function *const caller = l->fn;
+        l->fn = &callee;
+        const ludo_type_id want = ludo_lower_type_of(l, param);
+        l->fn = caller;
+        if (count == ARGUMENTS) {
+            return ludo_lower_refuse(l, id, "a call with this many arguments");
+        }
+        args[count++] = argument(l, it, param, want);
+    }
+    return ludo_lower_emit(l, (ir_instruction){.op = IR_CALL,
+                                               .type = result.scalar,
+                                               .bits = ludo_lower_want(l, decl, types, type_count),
+                                               .args = args,
+                                               .arg_count = count});
+}
+
+/* $.vec2(x, y) (ch6 3.5). */
+static ir_temp make_vec2(lowering *l, ludo_node_id id, ir_address to) {
+    const ludo_node_id x = ludo_lower_first_argument(l, id);
+    const ludo_node_id y = ludo_lower_next_argument(l, id, x);
+    ir_temp parts[2];
+    parts[0] = ludo_lower_scalar(l, x);
+    parts[1] = ludo_lower_scalar(l, y);
+    for (uint32_t i = 0; i < 2; i++) {
+        (void)ludo_lower_emit(
+            l, (ir_instruction){
+                   .op = IR_STORE, .type = IR_F32, .at = ludo_ir_offset(to, 4 * i), .a = parts[i]});
+    }
+    return 0;
+}
+
+ir_temp ludo_lower_call(lowering *l, ludo_node_id id, ir_address to) {
+    const ludo_node_id callee = ludo_lower_first(l, id);
+    const ludo_node_fact *fact = &l->facts[callee];
+    if (fact->ref == LUDO_REF_FACADE) {
+        return ludo_lower_facade_call(l, id, to);
+    }
+    if (fact->ref == LUDO_REF_VEC2_NEW) {
+        return make_vec2(l, id, to);
+    }
+    if (fact->ref == LUDO_REF_DECL && ludo_lower_kind(l, fact->target) == LUDO_AST_FN) {
+        return call_function(l, id, fact->target, to);
+    }
+    return ludo_lower_refuse_node(l, id);
+}

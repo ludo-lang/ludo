@@ -3,6 +3,7 @@
 #include "../engine.h"
 #include "../run.h"
 #include "../turn.h"
+#include "ludo_compiler.h"
 #include "ludo_platform.h"
 #include "test.h"
 
@@ -345,21 +346,29 @@ static void check_endings(void) {
 
 /* An engine that is told what to answer: the runner knows no more of one than this. */
 static struct {
+    int opened;
     int started;
     int frames;
-    int faults_read;
+    int reports_read;
     int stopped;
     bool open_when_stopped;
     uint16_t pressed;
+    bool refuses;
     int faults_on; /* the frame, or 0 for top level */
 } told;
 
-static ludo_interp_status told_start(const ludo_checked_program *program, const ludo_host *to,
-                                     const ludo_host_constants *constants, void **out) {
-    LUDO_CHECK(program != NULL && ludo_host_check(to) == LUDO_HOST_OK);
+static ludo_interp_status told_open(const ludo_checked_program *program, void **out) {
+    LUDO_CHECK(program != NULL && host.open == 0);
+    told.opened++;
+    *out = &told;
+    return told.refuses ? LUDO_INTERP_UNCHECKED : LUDO_INTERP_OK;
+}
+
+static ludo_interp_status told_start(void *state, const ludo_host *to,
+                                     const ludo_host_constants *constants) {
+    LUDO_CHECK(state == &told && ludo_host_check(to) == LUDO_HOST_OK);
     LUDO_CHECK(ludo_constants_check(constants) == LUDO_HOST_OK);
     told.started++;
-    *out = &told;
     return told.faults_on == 0 ? LUDO_INTERP_FAULT : LUDO_INTERP_OK;
 }
 
@@ -370,9 +379,9 @@ static ludo_interp_status told_frame(void *state, const ludo_frame_input *input)
     return told.frames == told.faults_on ? LUDO_INTERP_FAULT : LUDO_INTERP_OK;
 }
 
-static bool told_fault(void *state, ludo_diagnostic *out) {
+static bool told_report(void *state, ludo_diagnostic *out) {
     LUDO_CHECK(state == &told);
-    told.faults_read++;
+    told.reports_read++;
     *out = (ludo_diagnostic){.code = "bootstrap:fault-panic", .message = "told to", .entity = "t"};
     return true;
 }
@@ -384,21 +393,22 @@ static void told_stop(void *state) {
 }
 
 static const engine told_engine = {.name = "told",
+                                   .open = told_open,
                                    .start = told_start,
                                    .frame = told_frame,
-                                   .fault = told_fault,
+                                   .report = told_report,
                                    .stop = told_stop};
 
 static void check_the_runner_drives_the_engine_it_is_given(void) {
     host = (ludo_platform){.now = SECOND, .shortest = UINT64_MAX};
     told.faults_on = 2;
     runner *r = run_open(PROGRAM, 0, RUN_FILES_BY_PATH, &told_engine);
-    LUDO_CHECK(told.started == 1 && told.frames == 0);
+    LUDO_CHECK(told.opened == 1 && told.started == 1 && told.frames == 0);
     host.held = 1u << LUDO_BUTTON_THREE;
-    LUDO_CHECK(run_turn(r) && told.frames == 1 && told.faults_read == 0);
+    LUDO_CHECK(run_turn(r) && told.frames == 1 && told.reports_read == 0);
     LUDO_CHECK(told.pressed == 1u << LUDO_BUTTON_THREE);
     host.now += SECOND;
-    LUDO_CHECK(!run_turn(r) && told.frames == 2 && told.faults_read == 1);
+    LUDO_CHECK(!run_turn(r) && told.frames == 2 && told.reports_read == 1);
     LUDO_CHECK(told.pressed == 0 && host.shown == 1 && told.stopped == 0);
     LUDO_CHECK(finish(r) == 1);
     LUDO_CHECK(told.stopped == 1 && told.open_when_stopped);
@@ -407,8 +417,30 @@ static void check_the_runner_drives_the_engine_it_is_given(void) {
     memset(&told, 0, sizeof told);
     host = (ludo_platform){.now = SECOND};
     r = run_open(PROGRAM, 0, RUN_FILES_BY_PATH, &told_engine);
-    LUDO_CHECK(!run_turn(r) && told.frames == 0 && told.faults_read == 1);
+    LUDO_CHECK(!run_turn(r) && told.frames == 0 && told.reports_read == 1);
     LUDO_CHECK(finish(r) == 1 && told.stopped == 1);
+
+    /* A program it cannot run is told of before there is a window. */
+    memset(&told, 0, sizeof told);
+    told.refuses = true;
+    host = (ludo_platform){
+        .now = SECOND,
+    };
+    r = run_open(PROGRAM, 0, RUN_FILES_BY_PATH, &told_engine);
+    LUDO_CHECK(!run_turn(r) && told.started == 0 && told.reports_read == 1);
+    LUDO_CHECK(host.entered == 0 && host.flushed == 0 && host.open == 0);
+    LUDO_CHECK(run_close(r) == 2 && told.stopped == 1);
+}
+
+/* The rectangle (#241), as machine code and as `ludo --compiled` runs it. */
+static void check_a_compiled_run(void) {
+    if (!ludo_compiler_runs_here()) {
+        (void)fprintf(stderr, "skipped: a compiled run, there is no generator for this machine\n");
+        return;
+    }
+    host = (ludo_platform){.now = 5 * SECOND, .shortest = UINT64_MAX};
+    LUDO_CHECK(run("examples/rectangle/rectangle.ludo", 600, &compiled) == 0);
+    LUDO_CHECK(host.entered == 600 && host.shown == 600 && host.open == 0);
 }
 
 LUDO_TEST_MAIN({
@@ -425,4 +457,5 @@ LUDO_TEST_MAIN({
     check_input_between_turns();
     check_endings();
     check_the_runner_drives_the_engine_it_is_given();
+    check_a_compiled_run();
 })

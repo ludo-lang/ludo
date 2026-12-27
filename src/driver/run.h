@@ -10,7 +10,7 @@
 
 /* Runs the program on the engine until it ends, or its window is closed, or after so many frames
    if that is not 0. The process's status: 0, or 1 when the program has diagnostics or
-   stopped on a fault, or 2 on a host failure. */
+   stopped on a fault, or 2 on a host failure or a program that the engine cannot run. */
 int run(const char *path, uint64_t frames, const engine *on);
 
 /* The same run in pieces, for a host that calls the program and cannot be waited in, as

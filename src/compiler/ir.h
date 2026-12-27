@@ -1,0 +1,182 @@
+/* The instruction list (ADR-0071): what lies between the checked program and a generator.
+   Its values are typed, its generics are expanded, and every check and jump is an
+   instruction. The rules of the language are all in it, so that a target only translates.
+   It is not SSA: IR_COPY may give a temp another value.
+
+   A function computes in temps, each one scalar, and keeps what has a place in memory: the
+   program's bindings and every aggregate are in slots of the frame, or behind an address.
+   lower*.c makes the list, print.c prints it, and x64*.c translates it.
+   Private to src/compiler/. */
+#ifndef LUDO_IR_H
+#define LUDO_IR_H
+
+#include "interp/fault.h"
+#include "ludo_arena.h"
+#include "ludo_frontend.h"
+
+typedef enum ir_type {
+    IR_NONE,
+    IR_BOOL, /* one byte in memory, 0 or 1 */
+    IR_I8,
+    IR_I16,
+    IR_I32,
+    IR_I64,
+    IR_U8,
+    IR_U16,
+    IR_U32,
+    IR_U64,
+    IR_F32,
+    IR_F64,
+    IR_ADDRESS
+} ir_type;
+
+typedef uint32_t ir_temp;  /* from 1; 0 is none */
+typedef uint32_t ir_label; /* from 1, a function's own; 0 is none */
+
+typedef enum ir_base {
+    IR_AT_NOTHING,
+    IR_AT_SLOT,    /* which: a slot of this frame */
+    IR_AT_TEMP,    /* which: a temp that holds an address */
+    IR_AT_PERSIST, /* the run's `persist` values, which outlive the build (ch5 5.2) */
+    IR_AT_GLOBAL,  /* the build's constants and top-level bindings */
+    IR_AT_LITERAL  /* the build's bytes of text, which nothing writes (ch5 4.5.9) */
+} ir_base;
+
+typedef struct ir_address {
+    ir_base base;
+    uint32_t which;
+    uint32_t offset;
+} ir_address;
+
+typedef enum ir_op {
+    IR_CONST,     /* to = bits, extended to 64 as the type's sign says; a float's own bits */
+    IR_COPY,      /* to = a */
+    IR_PARAMETER, /* to = the argument at index bits */
+    IR_LOAD,      /* to = what is at `at` */
+    IR_STORE,     /* at `at`, a */
+    IR_ADDRESS_OF,
+    IR_COPY_BYTES, /* bits bytes, from `from` to `at`; the same place, or two that do not overlap */
+    /* On an integer these three go to label when the result does not fit the type, and to has
+       then no meaning. On a float label is 0. */
+    IR_ADD,
+    IR_SUBTRACT,
+    IR_MULTIPLY,
+    IR_DIVIDE, /* floats only so far */
+    IR_NEGATE, /* floats: the sign bit, a NaN's too */
+    IR_NOT,
+    IR_COMPARE, /* to: bool = a compared with b, both of the type; any order with a NaN is false */
+    IR_LABEL,
+    IR_JUMP,
+    IR_JUMP_IF, /* to label, when a is true */
+    IR_JUMP_UNLESS,
+    /* Every argument is one scalar. An aggregate is passed as the address of a copy that the
+       caller made, and returned at an address that the caller passes first. */
+    IR_CALL,    /* the function at index bits */
+    IR_SUPPORT, /* bits: a support_which. It may end the run, and then does not come back */
+    IR_RETURN   /* a, or nothing */
+} ir_op;
+
+typedef enum ir_comparison {
+    IR_EQUAL,
+    IR_NOT_EQUAL,
+    IR_LESS,
+    IR_LESS_EQUAL,
+    IR_GREATER,
+    IR_GREATER_EQUAL
+} ir_comparison;
+
+typedef struct ir_instruction {
+    ir_op op;
+    ir_type type; /* of the operands; a CALL's and a SUPPORT's is the result's, or NONE */
+    ir_comparison comparison;
+    ir_temp to;
+    ir_temp a;
+    ir_temp b;
+    ir_label label;
+    ir_address at;
+    ir_address from;
+    uint64_t bits;
+    const ir_temp *args; /* CALL and SUPPORT */
+    size_t arg_count;
+    ludo_node_id node; /* what it was made for; a CALL's is the call a fault report names */
+} ir_instruction;
+
+typedef struct ir_slot {
+    uint32_t size;
+    uint32_t align;
+} ir_slot;
+
+typedef struct ir_function {
+    const char *name;  /* as the printed list has it: `fn turn` */
+    ludo_node_id decl; /* the function's declaration, or 0 */
+    ir_type *temps;    /* temp_count of them, the absent temp 0 included */
+    size_t temp_count;
+    size_t temp_capacity;
+    ir_slot *slots;
+    size_t slot_count;
+    size_t slot_capacity;
+    ir_instruction *instructions;
+    size_t instruction_count;
+    size_t instruction_capacity;
+    ir_label label_count;
+} ir_function;
+
+/* What a fault's report has that is known ahead (ch5 6.5.1). The values come as arguments. */
+typedef struct ir_fault {
+    ludo_fault kind;
+    ludo_node_id node;
+    ludo_token_kind operation;
+    size_t value_count;
+    const char *names[FAULT_VALUE_MAX];
+    bool is_signed[FAULT_VALUE_MAX];
+} ir_fault;
+
+/* A `persist`, a constant or a top-level binding, and where it is in its area. */
+typedef struct ir_global {
+    ludo_node_id node;
+    ludo_type_id type;
+    ir_address at;
+} ir_global;
+
+typedef struct ir_area {
+    uint32_t size;
+    uint32_t align;
+} ir_area;
+
+typedef struct ir_program {
+    const ludo_checked_program *checked;
+    ir_function **functions;
+    size_t function_count;
+    size_t function_capacity;
+    size_t constants; /* the functions that begin a run, by index: this one gives every */
+    size_t top_level; /* constant its value, and then top level runs */
+    size_t frame;
+    bool has_frame;
+    ir_global *globals;
+    size_t global_count;
+    size_t global_capacity;
+    ir_area persists;
+    ir_area build; /* IR_AT_GLOBAL */
+    uint8_t *literals;
+    size_t literal_size;
+    size_t literal_capacity;
+    ir_fault *faults;
+    size_t fault_count;
+    size_t fault_capacity;
+} ir_program;
+
+/* Adds an instruction, and a temp for its result when it has one and `to` names none. False
+   when there is no memory. */
+bool ludo_ir_emit(ludo_arena *arena, ir_function *function, ir_instruction it, ir_temp *result);
+
+/* How many bytes a scalar of the type takes in memory. */
+uint32_t ludo_ir_size(ir_type type);
+bool ludo_ir_is_signed(ir_type type);
+bool ludo_ir_is_float(ir_type type);
+
+static inline ir_address ludo_ir_offset(ir_address at, uint32_t offset) {
+    at.offset += offset;
+    return at;
+}
+
+#endif

@@ -206,15 +206,19 @@ static int report_unsupported(runner *r, const char *what) {
 }
 
 static int report_stop(runner *r, ludo_interp_status status) {
-    ludo_diagnostic fault;
+    ludo_diagnostic found;
     switch (status) {
     case LUDO_INTERP_OK:
         return RAN;
     case LUDO_INTERP_FAULT:
-        return r->engine->fault(r->running, &fault) ? print_one(r, &fault) : exhausted();
+        return r->engine->report(r->running, &found) ? print_one(r, &found) : exhausted();
     case LUDO_INTERP_OUT_OF_MEMORY:
         return exhausted();
     case LUDO_INTERP_UNCHECKED:
+        if (r->engine->report(r->running, &found)) {
+            (void)print_one(r, &found);
+            return HOST_FAILED;
+        }
         return host_failed("this build cannot run all of the program yet; `ludo check` lists "
                            "the declarations it leaves out",
                            NULL);
@@ -236,8 +240,7 @@ static int start_program(runner *r) {
     if (unsupported != NULL && r->frame != 0) {
         return report_unsupported(r, unsupported);
     }
-    ludo_interp_status status = r->engine->start(r->checked, &r->host, &r->constants, &r->running);
-    return report_stop(r, status);
+    return report_stop(r, r->engine->start(r->running, &r->host, &r->constants));
 }
 
 static int open_host(runner *r, run_files files) {
@@ -283,7 +286,8 @@ static int open_program(runner *r, const char *path, run_files files) {
     }
     (void)setvbuf(stdout, NULL, BY_LINE, BUFSIZ); /* $.print is read as it happens */
     r->frame = find_frame(r->checked);
-    return open_host(r, files);
+    const int ready = report_stop(r, r->engine->open(r->checked, &r->running));
+    return ready == RAN ? open_host(r, files) : ready; /* refused before there is a window */
 }
 
 runner *run_open(const char *path, uint64_t frames, run_files files, const engine *on) {
@@ -356,9 +360,11 @@ int run_close(runner *r) {
         if (!r->over) {
             settle_storage(r);
         }
-        if (r->running != NULL) {
-            r->engine->stop(r->running);
-        }
+    }
+    if (r->running != NULL) {
+        r->engine->stop(r->running);
+    }
+    if (r->platform != NULL) {
         ludo_platform_close(r->platform);
     }
     unload_program(&r->program);
