@@ -288,6 +288,13 @@ play-web: $(WEB_ENGINE)/ludo.js
 	@find "$$(dirname -- '$(GAME)')" -type f -print0 | python3 tools/package-web.py \
 	  $(WEB_ENGINE) '$(GAME)' "$(BUILD)/web/$$(basename -- '$(GAME)' .ludo)"
 
+# What pages.yml publishes at https://ludo-lang.github.io/ludo/ (#231): the folder play-web
+# writes, and a root page that links to it.
+.PHONY: site
+site:
+	$(MAKE) play-web GAME=examples/invaders/invaders.ludo WEB_OUT=$(BUILD)/site/invaders
+	cp src/web/site.html $(BUILD)/site/index.html
+
 # Builds the games it plays with play-web, so $(MAKE) and its variables go along.
 web-check: $(WEB_ENGINE)/ludo.js
 	MAKE='$(MAKE)' $(NODE) tools/check-web.mjs $(BUILD)/web

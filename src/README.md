@@ -677,6 +677,10 @@ reasons and the costs.
   too. All other keys are the game's, so the arrows and space do not scroll.
 - **Saves last until the page is reloaded.**
 
+**`pages.yml` publishes Invaders** at <https://ludo-lang.github.io/ludo/invaders/> after each push to
+`main` that changes the engine or the game. `make site` writes what it publishes, `build/site/`: the
+folder `make play-web` makes, and `web/site.html`, a root page with only a link to it.
+
 `make web-check` plays games in headless Chromium, with `tools/check-web.mjs`. It needs Node 22 and
 Playwright, found through `NODE_PATH` if it is not in a `node_modules` above the repository:
 `npm install --prefix .deps/playwright playwright`, then
@@ -701,6 +705,7 @@ make sdl3       # download, verify and build the pinned SDL3 (Linux; once)
 make play       # build/play/ludo, the CLI that runs a program in a window; builds SDL3 if needed
 make play-windows     # build/windows/ludo.exe, the same for x86-64 Windows (zig cc only)
 make play-web GAME=F.ludo   # build/web/F/, a folder that plays the game in a browser (Emscripten)
+make site             # build/site/, what is published on GitHub Pages: Invaders and a link to it
 make web-check        # build that for Invaders and play it in headless Chromium
 make platform-check   # test the SDL3 host and that CLI in a window, under UBSan
 ```
