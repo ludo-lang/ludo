@@ -152,38 +152,47 @@ def the_invaders_libraries_are_the_projects(r):
 
 
 def the_invaders_play(r):
-    """The game itself, then a copy that skips the title, where nothing presses a button."""
-    result = r.run(INVADERS / "invaders.ludo", "--frames", "60")
-    check(result.returncode == 0 and result.stderr == "", "the invaders' title stopped",
-          result.stderr)
+    """The game itself, then a copy that skips the title, where nothing presses a button.
+    Interpreted, and compiled where there is a generator (#249)."""
     shutil.copytree(INVADERS, r.directory / "invaders")
     source = (INVADERS / "invaders.ludo").read_text(encoding="utf-8")
     title = "persist game: !Game = new_game(Phase.title)"
     check(source.count(title) == 1, "the invaders no longer start at a title")
     path = r.program("invaders/invaders", source.replace(title, title.replace("title", "playing")))
-    result = r.run(path, "--frames", "300")
-    check(result.returncode == 0 and result.stderr == "", "the invaders' game stopped",
-          result.stderr)
+    for options in ((), ("--compiled",))[:1 + GENERATOR]:
+        how = " ".join(("the invaders", *options))
+        result = r.run(INVADERS / "invaders.ludo", *options, "--frames", "60")
+        check(result.returncode == 0 and result.stderr == "", f"{how}: the title stopped",
+              result.stderr)
+        result = r.run(path, *options, "--frames", "300")
+        check(result.returncode == 0 and result.stderr == "", f"{how}: the game stopped",
+              result.stderr)
 
 
 def the_invaders_keep_their_best_score(r):
     """A game that starts with points, then the game as it is, which shows them again. The
-    copies share a path, so they share a slot."""
+    copies share a path, so they share a slot. Each engine shows what the other one kept."""
     shutil.copytree(INVADERS, r.directory / "best")
     source = (INVADERS / "invaders.ludo").read_text(encoding="utf-8")
     score = "score:       u32 = 0"
     check(source.count(score) == 1, "the invaders no longer start at 0 points")
-    path = r.program("best/invaders", source.replace(score, "score:       u32 = 70000"))
-    result = r.run(path, "--frames", "5")
-    files = r.files(path)
-    check(result.returncode == 0 and result.stderr == "" and files is not None
-          and (files / "best_score.slot").read_bytes() == (70000).to_bytes(4, "little"),
-          "the invaders did not save their best score", result.stderr)
     shown = 'told: ![16]u8 = { [_] = 0 }\n$.print(format(told!, "best {}", best))\n'
-    r.program("best/invaders", source.replace("\nframe(", "\n" + shown + "\nframe("))
-    result = r.run(path, "--frames", "5")
-    check(result.returncode == 0 and result.stderr == "" and result.stdout == "best 70000\n",
-          "the invaders forgot their best score", result.stdout + result.stderr)
+    engines = ((), ("--compiled",))[:1 + GENERATOR]
+    for options, points in zip(engines, (70000, 80000)):
+        how = " ".join(("the invaders", *options))
+        path = r.program("best/invaders", source.replace(score, f"score:       u32 = {points}"))
+        result = r.run(path, *options, "--frames", "5")
+        files = r.files(path)
+        check(result.returncode == 0 and result.stderr == "" and files is not None
+              and (files / "best_score.slot").read_bytes() == points.to_bytes(4, "little"),
+              f"{how} did not save their best score", result.stderr)
+        r.program("best/invaders", source.replace("\nframe(", "\n" + shown + "\nframe("))
+        for reader in engines:
+            result = r.run(path, *reader, "--frames", "5")
+            check(result.returncode == 0 and result.stderr == ""
+                  and result.stdout == f"best {points}\n",
+                  f"{how} saved a best score that was forgotten {' '.join(reader)}",
+                  result.stdout + result.stderr)
 
 
 def a_slot_of_a_mebibyte_reads_back(r):
