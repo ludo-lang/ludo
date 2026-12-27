@@ -141,7 +141,7 @@ jobs:
           npm install --no-save --prefix .deps/playwright "playwright@$PLAYWRIGHT_VERSION"
           .deps/playwright/node_modules/.bin/playwright install --with-deps --only-shell chromium
           echo "NODE_PATH=$PWD/.deps/playwright/node_modules" >> "$GITHUB_ENV"
-      - name: Build the web engine, and play Invaders in a browser
+      - name: Build the web engine, and play games in a browser
         run: make web-check
 
   # The SDL3 host, on a real X server (#150). A job of its own, because no other

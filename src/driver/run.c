@@ -72,10 +72,17 @@ static ludo_node_id find_frame(const ludo_checked_program *checked) {
 }
 
 /* One directory name per entry file: its stem for a person to read, and a hash of its
-   path, because most of them are called main.ludo. FNV-1a. */
+   path, because most of them are called main.ludo. FNV-1a. In a browser the page's address
+   tells them apart (web/files.js), and the path does not count: it changes with the files
+   that are packaged beside the entry. */
 static bool name_directory(ludo_arena *arena, const char *path, char *out, size_t capacity) {
+#ifdef __EMSCRIPTEN__
+    const char *hashed = "";
+#else
+    const char *hashed = path;
+#endif
     uint64_t hash = 14695981039346656037u;
-    for (const char *it = path; *it != '\0'; it++) {
+    for (const char *it = hashed; *it != '\0'; it++) {
         hash = (hash ^ (unsigned char)*it) * 1099511628211u;
     }
     const char *stem = stem_of(arena, path);
@@ -182,6 +189,15 @@ static void report_storage(runner *r) {
                                           .severity = LUDO_SEVERITY_WARNING});
 }
 
+/* For a run that is over: a fault keeps what was saved before it (ch6 8.16). Not left to
+   run_close, which never comes in a browser. */
+static void settle_storage(runner *r) {
+    if (r->platform != NULL) {
+        ludo_platform_flush(r->platform);
+        report_storage(r);
+    }
+}
+
 /* What the host was asked for and does not do yet stops the run (#171): a picture with
    something missing is not one to judge the program by. The host does not know which
    call it was, so the place is the frame entry. */
@@ -286,6 +302,9 @@ runner *run_open(const char *path, uint64_t frames) {
     *r = (runner){.arena = arena, .frames = frames};
     r->status = open_program(r, path);
     r->over = r->status != RAN || r->frame == 0;
+    if (r->over) {
+        settle_storage(r);
+    }
     return r;
 }
 
@@ -294,6 +313,7 @@ runner *run_open(const char *path, uint64_t frames) {
 static bool end(runner *r, int status) {
     r->over = true;
     r->status = status;
+    settle_storage(r);
     return false;
 }
 
@@ -339,8 +359,9 @@ int run_close(runner *r) {
         return status;
     }
     if (r->platform != NULL) {
-        ludo_platform_flush(r->platform); /* a fault keeps what was saved before it (ch6 8.16) */
-        report_storage(r);
+        if (!r->over) {
+            settle_storage(r);
+        }
         ludo_interp_destroy(r->in);
         ludo_platform_close(r->platform);
     }
