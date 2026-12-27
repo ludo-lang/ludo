@@ -125,19 +125,10 @@ static bool name_directory(ludo_arena *arena, const char *path, run_files files,
 
 /* ---- What the program declares (ch5 8.3) ------------------------------------------- */
 
-static const char *copied(ludo_arena *arena, const char *text, size_t length) {
-    char *made = ludo_arena_alloc(arena, length + 1);
-    if (made != NULL) {
-        memcpy(made, text, length);
-        made[length] = '\0';
-    }
-    return made;
-}
-
 static const char *text_at(version *v, ludo_node_id node) {
     size_t length = 0;
     const char *text = ludo_program_text(v->checked, node, &length);
-    return copied(&v->arena, text, length);
+    return ludo_arena_text(&v->arena, text, length);
 }
 
 static uint32_t opened_before(const opened_list *list, const char *name) {
@@ -152,7 +143,7 @@ static uint32_t opened_before(const opened_list *list, const char *name) {
 static bool remember(runner *r, opened_list *list, const char *name, uint32_t id) {
     opened *items =
         ludo_arena_grow(&r->arena, list->items, list->count, &list->capacity, sizeof *items);
-    const char *kept = copied(&r->arena, name, strlen(name));
+    const char *kept = ludo_arena_text(&r->arena, name, strlen(name));
     if (items == NULL || kept == NULL) {
         return false;
     }
@@ -483,7 +474,7 @@ static int open_host(runner *r, run_files files) {
         return host_failed("no directory for the program's files", ludo_platform_error());
     }
     /* The host keeps what it is given, and a reload does not open it again. */
-    const char *kept = copied(&r->arena, directory, strlen(directory));
+    const char *kept = ludo_arena_text(&r->arena, directory, strlen(directory));
     const char *window_file = join_path(&r->arena, directory, "window", 6);
     const char *title = stem_of(&r->arena, entry);
     if (kept == NULL || window_file == NULL || title == NULL) {
@@ -526,7 +517,7 @@ runner *run_open(const char *path, uint64_t frames, run_files files, const engin
     }
     *r = (runner){.arena = arena, .engine = on, .frames = frames};
     r->images.watches = on->reload != NULL;
-    r->path = copied(&r->arena, path, strlen(path));
+    r->path = ludo_arena_text(&r->arena, path, strlen(path));
     r->status = r->path != NULL ? open_program(r, files) : exhausted();
     r->over = r->status != RAN || r->now->frame == 0;
     if (r->over) {

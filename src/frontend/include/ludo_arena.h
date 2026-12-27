@@ -15,6 +15,10 @@ void *ludo_arena_alloc(ludo_arena *arena, size_t size);
 /* Room for one more item after the count there are: items itself while they are
    under *capacity, else a copy with twice the room. NULL when there is none. */
 void *ludo_arena_grow(ludo_arena *arena, void *items, size_t count, size_t *capacity, size_t size);
+/* The same for bytes: room for so many more of them after the count there are. */
+void *ludo_arena_widen(ludo_arena *arena, void *bytes, size_t count, size_t more, size_t *capacity);
+/* A copy of the text, with a NUL after it. NULL when there is no room. */
+char *ludo_arena_text(ludo_arena *arena, const char *text, size_t length);
 void ludo_arena_destroy(ludo_arena *arena);
 /* Gives an arena back and leaves it empty. Where LUDO_ARENA_POISON is defined,
    as `make check` does, its bytes are overwritten and held in retired until

@@ -49,12 +49,12 @@ static ludo_interp_status compile(const ludo_checked_program *program, build **o
 
 /* ---- What the run holds for a build ------------------------------------------------------- */
 
-static bool find_text(const ludo_compiled *run, build *it) {
+static bool find_literals(const ludo_compiled *run, build *it) {
     const ir_program *list = &it->list;
-    for (literals *text = run->texts; text != NULL; text = text->earlier) {
-        if (text->size == list->literal_size &&
-            (text->size == 0 || memcmp(text->bytes, list->literals, text->size) == 0)) {
-            it->text = text;
+    for (literals *held = run->literals; held != NULL; held = held->earlier) {
+        if (held->size == list->literal_size &&
+            (held->size == 0 || memcmp(held->bytes, list->literals, held->size) == 0)) {
+            it->literals = held;
             return true;
         }
     }
@@ -69,12 +69,12 @@ static bool find_text(const ludo_compiled *run, build *it) {
         memcpy(bytes, list->literals, list->literal_size);
     }
     *made = (literals){.arena = arena, .bytes = bytes, .size = list->literal_size};
-    it->text = made;
-    it->text_is_new = true;
+    it->literals = made;
+    it->literals_are_new = true;
     return true;
 }
 
-static void free_text(literals *it) {
+static void free_literals(literals *it) {
     ludo_arena arena = it->arena;
     ludo_arena_destroy(&arena);
 }
@@ -127,9 +127,9 @@ static void let_go(build *it) {
         }
     }
     it->persists = NULL;
-    if (it->text_is_new) {
-        free_text(it->text);
-        it->text_is_new = false;
+    if (it->literals_are_new) {
+        free_literals(it->literals);
+        it->literals_are_new = false;
     }
     ludo_code_memory_free(&it->memory);
 }
@@ -159,7 +159,7 @@ static void use(ludo_compiled *run, build *it) {
     run->constants = it->constants;
     run->machine = (machine_context){.persists = it->places,
                                      .globals = it->globals,
-                                     .literals = it->text->bytes,
+                                     .literals = it->literals->bytes,
                                      .support = ludo_support,
                                      .stopped = stopped,
                                      .stack_low = run->stack_low};
@@ -183,12 +183,12 @@ static ludo_interp_status begin(ludo_compiled *run) {
     return status == LUDO_INTERP_OK ? enter(run, run->build->list.top_level) : status;
 }
 
-static void hold_text(ludo_compiled *run) {
+static void hold_literals(ludo_compiled *run) {
     build *it = run->build;
-    if (it->text_is_new) {
-        it->text->earlier = run->texts;
-        run->texts = it->text;
-        it->text_is_new = false;
+    if (it->literals_are_new) {
+        it->literals->earlier = run->literals;
+        run->literals = it->literals;
+        it->literals_are_new = false;
     }
 }
 
@@ -203,11 +203,11 @@ ludo_interp_status ludo_compiled_open(const ludo_checked_program *program, ludo_
     run->text.arena = &run->text_memory;
     ludo_interp_status status = compile(program, &run->build);
     if (status == LUDO_INTERP_OK &&
-        (!find_text(run, run->build) || !find_persists(run->build, NULL))) {
+        (!find_literals(run, run->build) || !find_persists(run->build, NULL))) {
         status = LUDO_INTERP_OUT_OF_MEMORY;
     }
     if (status == LUDO_INTERP_OK) {
-        hold_text(run);
+        hold_literals(run);
         use(run, run->build);
     } else if (run->build != NULL) {
         let_go(run->build);
@@ -225,9 +225,9 @@ void ludo_compiled_close(ludo_compiled *run) {
         free_build(run->build);
     }
     free_build(run->failed);
-    for (literals *it = run->texts; it != NULL;) {
+    for (literals *it = run->literals; it != NULL;) {
         literals *earlier = it->earlier;
-        free_text(it);
+        free_literals(it);
         it = earlier;
     }
     ludo_rooms_free(&run->rooms);
@@ -272,7 +272,7 @@ size_t ludo_compiled_memory(const ludo_compiled *run) {
             held += ludo_arena_size(&run->build->persists[i]->arena);
         }
     }
-    for (const literals *it = run->texts; it != NULL; it = it->earlier) {
+    for (const literals *it = run->literals; it != NULL; it = it->earlier) {
         held += ludo_arena_size(&it->arena);
     }
     return held;
@@ -334,8 +334,8 @@ static void put_back(const saving *from) {
 static ludo_interp_status swap(ludo_compiled *run, build *made) {
     build *old = run->build;
     ludo_arena copies = {0};
-    saving kept = {.arena = &copies};
-    if (!find_text(run, made) || !find_persists(made, old) || !save_kept(made, old, &kept)) {
+    saving saved = {.arena = &copies};
+    if (!find_literals(run, made) || !find_persists(made, old) || !save_kept(made, old, &saved)) {
         ludo_arena_destroy(&copies);
         return LUDO_INTERP_OUT_OF_MEMORY;
     }
@@ -343,10 +343,10 @@ static ludo_interp_status swap(ludo_compiled *run, build *made) {
     const ludo_interp_status status = begin(run);
     made->before = NULL;
     if (status == LUDO_INTERP_OK) {
-        hold_text(run);
+        hold_literals(run);
         retire(old, made);
     } else {
-        put_back(&kept);
+        put_back(&saved);
         use(run, old);
     }
     ludo_arena_destroy(&copies);
@@ -384,18 +384,6 @@ ludo_interp_status ludo_compiled_reload(ludo_compiled *run, const ludo_checked_p
 
 /* ---- Faults ----------------------------------------------------------------------------- */
 
-/* A text that the program worked out, copied for the report. NULL when there is no memory. */
-static const char *kept(build *it, const support_view *text) {
-    char *made = ludo_arena_alloc(&it->arena, (size_t)text->count + 1);
-    if (made != NULL) {
-        if (text->count != 0) {
-            memcpy(made, text->items, (size_t)text->count);
-        }
-        made[text->count] = '\0';
-    }
-    return made;
-}
-
 void ludo_run_fault(ludo_compiled *run, const fault_state *of) {
     run->status = LUDO_INTERP_FAULT;
     run->build->reported = false; /* a report of an earlier fault is not this one's */
@@ -419,7 +407,9 @@ bool ludo_support_fault(ludo_compiled *run, uint64_t *cells) {
         found.values[i] = (ludo_fault_value){of->names[i], cells[1 + i], of->is_signed[i]};
     }
     if (of->has_text) {
-        found.reason = kept(run->build, ludo_cell_address(cells[1 + of->value_count]));
+        const support_view *text = ludo_cell_address(cells[1 + of->value_count]);
+        found.reason =
+            ludo_arena_text(&run->build->arena, (const char *)text->items, (size_t)text->count);
     }
     ludo_run_fault(run, &found);
     return false;

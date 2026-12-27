@@ -25,22 +25,11 @@ static void say_value(sentence *out, const ludo_fault_value *value) {
     say(out, (const char *)digits);
 }
 
-static const char *kept(ludo_arena *arena, const char *text, size_t length) {
-    char *made = ludo_arena_alloc(arena, length + 1);
-    if (made != NULL) {
-        if (length != 0) {
-            memcpy(made, text, length);
-        }
-        made[length] = '\0';
-    }
-    return made;
-}
-
 static const char *name_of(const ludo_checked_program *program, ludo_arena *arena,
                            ludo_node_id decl) {
     size_t length = 0;
     const char *text = ludo_program_text(program, decl, &length);
-    return kept(arena, text, length);
+    return ludo_arena_text(arena, text, length);
 }
 
 static const char *type_of(const ludo_checked_program *program, ludo_arena *arena,
@@ -57,7 +46,8 @@ static const char *type_of(const ludo_checked_program *program, ludo_arena *aren
 static const char *source_of(const ludo_checked_program *program, ludo_arena *arena,
                              ludo_node_id node) {
     ludo_span span = program->ast.nodes[node].span;
-    return kept(arena, ludo_program_module(program, node)->file->source + span.offset, span.length);
+    return ludo_arena_text(arena, ludo_program_module(program, node)->file->source + span.offset,
+                           span.length);
 }
 
 static const char *literal_of(const ludo_checked_program *program, ludo_arena *arena,
@@ -237,7 +227,7 @@ bool ludo_fault_diagnose(const ludo_checked_program *program, const ludo_host_co
                       : frame != 0            ? "frame"
                                    : ludo_program_module(program, fault->node)->file->name;
     }
-    out->message = kept(arena, message.text, message.length);
+    out->message = ludo_arena_text(arena, message.text, message.length);
     return out->message != NULL;
 }
 

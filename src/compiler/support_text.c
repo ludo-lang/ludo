@@ -28,9 +28,7 @@ bool ludo_support_text_add_text(ludo_compiled *run, uint64_t *cells) {
 
 bool ludo_support_text_add_value(ludo_compiled *run, uint64_t *cells) {
     const ludo_type_kind kind = (ludo_type_kind)cells[0];
-    const double number = kind == LUDO_TYPE_F32   ? (double)ludo_cell_f32(cells[1])
-                          : kind == LUDO_TYPE_F64 ? ludo_cell_f64(cells[1])
-                                                  : 0.0;
+    const double number = ludo_cell_number(kind, cells[1]);
     return added(run, ludo_text_add_value(&run->text, kind, cells[1], number));
 }
 

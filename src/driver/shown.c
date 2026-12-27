@@ -24,11 +24,7 @@ static void add(shown_text *to, const char *text, ludo_overlay_fit fit, bool hea
     if (to->count == SHOWN_LINES) {
         return;
     }
-    const size_t size = text != NULL ? strlen(text) + 1 : 0;
-    char *kept = text != NULL ? ludo_arena_alloc(&to->arena, size) : NULL;
-    if (kept != NULL) {
-        memcpy(kept, text, size);
-    }
+    const char *kept = text != NULL ? ludo_arena_text(&to->arena, text, strlen(text)) : NULL;
     to->lines[to->count++] = (ludo_overlay_line){
         .text = kept != NULL ? kept : NO_MEMORY, .fit = fit, .heading = heading};
 }

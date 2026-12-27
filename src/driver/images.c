@@ -2,15 +2,6 @@
 
 #include <string.h>
 
-static const char *kept(ludo_arena *arena, const char *text) {
-    const size_t size = strlen(text) + 1;
-    char *made = ludo_arena_alloc(arena, size);
-    if (made != NULL) {
-        memcpy(made, text, size);
-    }
-    return made;
-}
-
 image_file *image_at(image_files *files, const char *path) {
     for (size_t i = 0; i < files->count; i++) {
         if (strcmp(files->items[i].path, path) == 0) {
@@ -19,7 +10,7 @@ image_file *image_at(image_files *files, const char *path) {
     }
     image_file *items =
         ludo_arena_grow(&files->arena, files->items, files->count, &files->capacity, sizeof *items);
-    const char *name = kept(&files->arena, path);
+    const char *name = ludo_arena_text(&files->arena, path, strlen(path));
     if (items == NULL || name == NULL) {
         return NULL;
     }
@@ -43,7 +34,8 @@ bool image_read(image_files *files, image_file *file, ludo_platform *platform) {
     file->behind = !read;
     file->problem = NULL;
     if (!read) {
-        file->problem = kept(&files->arena, ludo_platform_error());
+        const char *why = ludo_platform_error();
+        file->problem = ludo_arena_text(&files->arena, why, strlen(why));
         file->problem = file->problem != NULL ? file->problem : "out of memory";
     }
     return read;

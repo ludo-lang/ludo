@@ -1,7 +1,5 @@
 #include "bindings.h"
 
-#include <string.h>
-
 bool bind_stubbed(const ludo_checked_program *checked, ludo_arena *arena,
                   ludo_host_constants *constants) {
     const ludo_ast *ast = &checked->ast;
@@ -23,12 +21,10 @@ bool bind_stubbed(const ludo_checked_program *checked, ludo_arena *arena,
         }
         size_t length = 0;
         const char *text = ludo_program_text(checked, it, &length);
-        char *name = ludo_arena_alloc(arena, length + 1);
+        const char *name = ludo_arena_text(arena, text, length);
         if (name == NULL) {
             return false;
         }
-        memcpy(name, text, length);
-        name[length] = '\0';
         /* A font or a shader gets no binding, and the evaluator refuses to load
            one: the reference program declares neither. */
         const ludo_extern_class class_id = checked->types[fact->type].extern_class;

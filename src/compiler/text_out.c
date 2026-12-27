@@ -4,17 +4,11 @@
 #include <string.h>
 
 void ludo_put_bytes(text_out *out, const char *bytes, size_t length) {
-    if (!out->failed && length + 1 > out->capacity - out->length) {
-        const size_t capacity = (out->length + length + 64) * 2;
-        char *wider = ludo_arena_alloc(out->arena, capacity);
-        out->failed = wider == NULL;
-        if (wider != NULL) {
-            if (out->length != 0) {
-                memcpy(wider, out->text, out->length);
-            }
-            out->text = wider;
-            out->capacity = capacity;
-        }
+    if (!out->failed) {
+        char *text =
+            ludo_arena_widen(out->arena, out->text, out->length, length + 1, &out->capacity);
+        out->failed = text == NULL;
+        out->text = text != NULL ? text : out->text;
     }
     if (out->failed) {
         return;

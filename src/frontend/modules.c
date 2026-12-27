@@ -13,13 +13,11 @@ static ludo_span span_of(const library *claim) { return claim->root->ast.nodes[c
 /* ch7 6.3: both claims are locations, and neither is in the message. */
 static bool refuse(ludo_session *session, ludo_diagnostic *out, const char *code,
                    const char *message, const library *earlier, const library *later) {
-    char *name = ludo_arena_alloc(&session->check_arena, later->length + 1);
+    const char *name = ludo_arena_text(&session->check_arena, later->name, later->length);
     ludo_secondary *other = ludo_arena_alloc(&session->check_arena, sizeof *other);
     if (name == NULL || other == NULL) {
         return false;
     }
-    memcpy(name, later->name, later->length);
-    name[later->length] = '\0';
     *other = (ludo_secondary){span_of(earlier), "the other claim"};
     *out = (ludo_diagnostic){.code = code,
                              .message = message,

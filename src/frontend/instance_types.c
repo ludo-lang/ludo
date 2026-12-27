@@ -1,17 +1,9 @@
 /* Types as one instance of a generic has them. The checker reads a generic body once, in terms of
    its parameters (ch2 5.2), so an instance may need a type that the checker never made: the `?T`
    of a T that is an i32. */
-#include "ludo_frontend.h"
+#include "session.h"
 
 #include <string.h>
-
-static bool same_type(const ludo_type *a, const ludo_type *b) {
-    return a->kind == b->kind && a->decl == b->decl && a->inner == b->inner &&
-           a->error == b->error && a->param_count == b->param_count && a->marks == b->marks &&
-           a->length == b->length && a->facade == b->facade && a->extern_class == b->extern_class &&
-           (a->param_count == 0 ||
-            memcmp(a->params, b->params, a->param_count * sizeof *a->params) == 0);
-}
 
 bool ludo_instance_types_open(ludo_instance_types *of, const ludo_checked_program *program,
                               ludo_arena *arena) {
@@ -30,7 +22,7 @@ bool ludo_instance_types_open(ludo_instance_types *of, const ludo_checked_progra
 static ludo_type_id intern(ludo_instance_types *of, ludo_type type) {
     const size_t count = of->program.type_count;
     for (size_t i = 1; i < count; i++) {
-        if (same_type(&of->types[i], &type)) {
+        if (ludo_same_type(&of->types[i], &type)) {
             return (ludo_type_id)i;
         }
     }

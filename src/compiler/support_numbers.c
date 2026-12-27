@@ -18,9 +18,7 @@ bool ludo_support_fmod_64(ludo_compiled *run, uint64_t *cells) {
 bool ludo_support_cast(ludo_compiled *run, uint64_t *cells) {
     const ludo_type_kind from = (ludo_type_kind)cells[0];
     const ludo_type_kind to = (ludo_type_kind)cells[1];
-    const double number = from == LUDO_TYPE_F32   ? (double)ludo_cell_f32(cells[2])
-                          : from == LUDO_TYPE_F64 ? ludo_cell_f64(cells[2])
-                                                  : 0.0;
+    const double number = ludo_cell_number(from, cells[2]);
     uint64_t bits = 0;
     double converted = 0.0;
     (void)run;

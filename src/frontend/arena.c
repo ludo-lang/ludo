@@ -58,6 +58,37 @@ void *ludo_arena_grow(ludo_arena *arena, void *items, size_t count, size_t *capa
     return fresh;
 }
 
+void *ludo_arena_widen(ludo_arena *arena, void *bytes, size_t count, size_t more,
+                       size_t *capacity) {
+    if (more <= *capacity - count) {
+        return bytes;
+    }
+    if (more > SIZE_MAX / 2 - count) {
+        return NULL;
+    }
+    const size_t wider = (count + more) * 2;
+    void *fresh = ludo_arena_alloc(arena, wider);
+    if (fresh == NULL) {
+        return NULL;
+    }
+    if (count != 0) {
+        memcpy(fresh, bytes, count);
+    }
+    *capacity = wider;
+    return fresh;
+}
+
+char *ludo_arena_text(ludo_arena *arena, const char *text, size_t length) {
+    char *made = ludo_arena_alloc(arena, length + 1);
+    if (made != NULL) {
+        if (length != 0) {
+            memcpy(made, text, length);
+        }
+        made[length] = '\0';
+    }
+    return made;
+}
+
 void ludo_arena_destroy(ludo_arena *arena) {
     ludo_arena_block *block = arena->head;
     while (block != NULL) {

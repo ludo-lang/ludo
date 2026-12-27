@@ -35,13 +35,11 @@ void watch_nothing(watch *w) {
 }
 
 static void add(watch *w, const char *path, bool folder) {
-    const size_t size = strlen(path) + 1;
-    char *kept = ludo_arena_alloc(&w->arena, size);
+    const char *kept = ludo_arena_text(&w->arena, path, strlen(path));
     watched *files = ludo_arena_grow(&w->arena, w->files, w->count, &w->capacity, sizeof *files);
     if (kept == NULL || files == NULL) {
         return;
     }
-    memcpy(kept, path, size);
     w->files = files;
     files[w->count] = (watched){.path = kept, .folder = folder};
     (void)changed(&files[w->count++]);

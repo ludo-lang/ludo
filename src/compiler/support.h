@@ -260,6 +260,14 @@ static inline double ludo_cell_f64(uint64_t cell) {
     return value;
 }
 
+/* An f32's or an f64's value, and 0 for a cell of any other kind. */
+static inline double ludo_cell_number(ludo_type_kind kind, uint64_t cell) {
+    if (kind == LUDO_TYPE_F32) {
+        return (double)ludo_cell_f32(cell);
+    }
+    return kind == LUDO_TYPE_F64 ? ludo_cell_f64(cell) : 0.0;
+}
+
 static inline uint64_t ludo_f32_cell(float value) {
     uint32_t bits;
     memcpy(&bits, &value, sizeof bits);

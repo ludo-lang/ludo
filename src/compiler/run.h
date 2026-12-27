@@ -51,8 +51,8 @@ typedef struct build {
     code_memory memory;
     uint8_t *globals;
     const ludo_host_constants *constants;
-    literals *text;
-    bool text_is_new; /* not among the run's yet */
+    literals *literals;
+    bool literals_are_new; /* not among the run's yet */
     persist **persists;
     uint8_t **places;           /* where the value of each is, for the code */
     bool *kept;                 /* whether it is the value of the build before */
@@ -69,7 +69,7 @@ struct ludo_compiled {
     const void *stack_low;   /* for the machine context of each build */
     build *build;            /* the one that plays */
     build *failed;           /* the last reload's, if that failed: its report, and no code */
-    literals *texts;         /* the last one first */
+    literals *literals;      /* the last one first */
     rooms rooms;             /* what the running calls have that the stack has no space for */
     heap heap;               /* what Lists hold */
     ludo_arena text_memory;

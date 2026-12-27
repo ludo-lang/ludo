@@ -1,7 +1,7 @@
 /* The type table: making a type, spelling it, and what one type is or fits. */
 #include "checker.h"
 
-static bool same_type(const ludo_type *a, const ludo_type *b) {
+bool ludo_same_type(const ludo_type *a, const ludo_type *b) {
     if (a->kind != b->kind || a->decl != b->decl || a->inner != b->inner || a->error != b->error ||
         a->param_count != b->param_count || a->length != b->length || a->facade != b->facade ||
         a->extern_class != b->extern_class || a->marks != b->marks) {
@@ -15,7 +15,7 @@ static bool same_type(const ludo_type *a, const ludo_type *b) {
     return true;
 }
 
-/* Equal for two types that same_type holds for. */
+/* Equal for two types that ludo_same_type holds for. */
 static uint64_t hash_type(const ludo_type *type) {
     uint64_t hash = hash_with(HASH_START, (uint64_t)type->kind);
     hash = hash_with(hash, type->decl);
@@ -35,7 +35,7 @@ ludo_type_id ludo_check_intern(checker *c, ludo_type type) {
     size_t probe = 0;
     for (size_t i = ludo_check_table_next(&c->type_index, hash, &probe); i != SIZE_MAX;
          i = ludo_check_table_next(&c->type_index, hash, &probe)) {
-        if (same_type(&c->types[i], &type)) {
+        if (ludo_same_type(&c->types[i], &type)) {
             return (ludo_type_id)i;
         }
     }

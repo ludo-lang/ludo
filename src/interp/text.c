@@ -171,18 +171,11 @@ size_t ludo_text_float(double value, bool single, uint8_t *out) {
 }
 
 bool ludo_text_add(ludo_text_builder *to, const uint8_t *bytes, size_t count) {
-    if (count > to->capacity - to->count) {
-        const size_t capacity = (to->count + count) * 2;
-        uint8_t *grown = ludo_arena_alloc(to->arena, capacity);
-        if (grown == NULL) {
-            return false;
-        }
-        if (to->count != 0) {
-            memcpy(grown, to->bytes, to->count);
-        }
-        to->bytes = grown;
-        to->capacity = capacity;
+    uint8_t *grown = ludo_arena_widen(to->arena, to->bytes, to->count, count, &to->capacity);
+    if (grown == NULL && count != 0) {
+        return false;
     }
+    to->bytes = grown;
     if (count != 0) {
         memcpy(to->bytes + to->count, bytes, count);
     }

@@ -24,19 +24,13 @@ ir_address ludo_lower_literal_bytes(lowering *l, ludo_node_id id, size_t *count)
     size_t length = 0;
     const char *text = ludo_program_text(l->program, id, &length);
     ir_program *out = l->out;
-    if (length > out->literal_capacity - out->literal_size) {
-        const size_t capacity = (out->literal_size + length) * 2;
-        uint8_t *wider = ludo_arena_alloc(l->arena, capacity);
-        if (wider == NULL) {
-            l->no_memory = true;
-            return (ir_address){0};
-        }
-        if (out->literal_size != 0) {
-            memcpy(wider, out->literals, out->literal_size);
-        }
-        out->literals = wider;
-        out->literal_capacity = capacity;
+    uint8_t *literals = ludo_arena_widen(l->arena, out->literals, out->literal_size, length,
+                                         &out->literal_capacity);
+    if (literals == NULL && length != 0) {
+        l->no_memory = true;
+        return (ir_address){0};
     }
+    out->literals = literals;
     const ir_address at = {.base = IR_AT_LITERAL, .offset = (uint32_t)out->literal_size};
     *count = ludo_literal_string(text, length, out->literals + out->literal_size);
     out->literal_size += *count;

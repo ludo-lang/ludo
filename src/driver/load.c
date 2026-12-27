@@ -132,12 +132,7 @@ const char *stem_of(ludo_arena *arena, const char *path) {
     const char *name = slash != NULL ? slash + 1 : path;
     const char *dot = strrchr(name, '.');
     size_t length = dot != NULL ? (size_t)(dot - name) : strlen(name);
-    char *out = ludo_arena_alloc(arena, length + 1);
-    if (out != NULL) {
-        memcpy(out, name, length);
-        out[length] = '\0';
-    }
-    return out;
+    return ludo_arena_text(arena, name, length);
 }
 
 const char *parent_of(ludo_arena *arena, const char *path) {
