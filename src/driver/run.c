@@ -2,7 +2,6 @@
    which is latch, one call of the frame entry, one image. */
 #include "run.h"
 
-#include "ludo_interp.h"
 #include "ludo_platform.h"
 #include "report.h"
 #include "turn.h"
@@ -31,7 +30,8 @@ struct runner {
     ludo_node_id *slots; /* by storage id - 1: its declaration */
     size_t slot_count;
     bool storage_reported;
-    ludo_interp *in;
+    const engine *engine;
+    void *running; /* the engine's, or NULL */
     levels down;
     pace pace;
     uint64_t frames; /* 0: no limit */
@@ -211,7 +211,7 @@ static int report_stop(runner *r, ludo_interp_status status) {
     case LUDO_INTERP_OK:
         return RAN;
     case LUDO_INTERP_FAULT:
-        return ludo_interp_fault_report(r->in, &fault) ? print_one(r, &fault) : exhausted();
+        return r->engine->fault(r->running, &fault) ? print_one(r, &fault) : exhausted();
     case LUDO_INTERP_OUT_OF_MEMORY:
         return exhausted();
     case LUDO_INTERP_UNCHECKED:
@@ -236,7 +236,7 @@ static int start_program(runner *r) {
     if (unsupported != NULL && r->frame != 0) {
         return report_unsupported(r, unsupported);
     }
-    ludo_interp_status status = ludo_interp_create(r->checked, &r->host, &r->constants, &r->in);
+    ludo_interp_status status = r->engine->start(r->checked, &r->host, &r->constants, &r->running);
     return report_stop(r, status);
 }
 
@@ -286,14 +286,14 @@ static int open_program(runner *r, const char *path, run_files files) {
     return open_host(r, files);
 }
 
-runner *run_open(const char *path, uint64_t frames, run_files files) {
+runner *run_open(const char *path, uint64_t frames, run_files files, const engine *on) {
     ludo_arena arena = {0};
     runner *r = ludo_arena_alloc(&arena, sizeof *r);
     if (r == NULL) {
         (void)exhausted();
         return NULL;
     }
-    *r = (runner){.arena = arena, .frames = frames};
+    *r = (runner){.arena = arena, .engine = on, .frames = frames};
     r->status = open_program(r, path, files);
     r->over = r->status != RAN || r->frame == 0;
     if (r->over) {
@@ -328,7 +328,7 @@ bool run_turn(runner *r) {
         return end(r, RAN);
     }
     find_edges(&r->down, &input);
-    ludo_interp_status status = ludo_interp_frame(r->in, &input);
+    ludo_interp_status status = r->engine->frame(r->running, &input);
     if (status != LUDO_INTERP_OK) {
         return end(r, report_stop(r, status));
     }
@@ -356,7 +356,9 @@ int run_close(runner *r) {
         if (!r->over) {
             settle_storage(r);
         }
-        ludo_interp_destroy(r->in);
+        if (r->running != NULL) {
+            r->engine->stop(r->running);
+        }
         ludo_platform_close(r->platform);
     }
     unload_program(&r->program);
@@ -366,8 +368,8 @@ int run_close(runner *r) {
     return status;
 }
 
-int run(const char *path, uint64_t frames) {
-    runner *r = run_open(path, frames, RUN_FILES_BY_PATH);
+int run(const char *path, uint64_t frames, const engine *on) {
+    runner *r = run_open(path, frames, RUN_FILES_BY_PATH, on);
     while (run_turn(r)) {
         ludo_platform_wait_until(next_turn(&r->pace));
     }

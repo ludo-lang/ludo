@@ -1,5 +1,6 @@
 /* The CLI. Owns the filesystem, the terminal and the process; one consumer of
    frontend/ among several (ADR-0020). */
+#include "bindings.h"
 #include "load.h"
 #include "ludo_frontend.h"
 #include "ludo_interp.h"
@@ -255,73 +256,6 @@ static const char *interp_status_name(ludo_interp_status status) {
     return "unknown";
 }
 
-/* ch5 8.3 has driver/ resolve every declared asset before top level runs. A
-   headless run opens no file -- the stub host draws and decodes nothing -- so
-   resolving a name is minting it an id. What a declared asset is on disk is
-   the runner's question, not this one's. */
-typedef struct bindings {
-    ludo_image_binding *images;
-    size_t image_count;
-    ludo_storage_binding *slots;
-    size_t slot_count;
-    char **names;
-    size_t name_count;
-} bindings;
-
-static void bindings_free(bindings *b) {
-    for (size_t i = 0; i < b->name_count; i++) {
-        free(b->names[i]); /* ludo-allow-malloc */
-    }
-    free(b->names);  /* ludo-allow-malloc */
-    free(b->images); /* ludo-allow-malloc */
-    free(b->slots);  /* ludo-allow-malloc */
-}
-
-static bool bindings_resolve(const ludo_checked_program *checked, bindings *b) {
-    const ludo_ast *ast = &checked->ast;
-    size_t externs = 0;
-    for (ludo_node_id it = 1; it < ast->count; it++) {
-        externs += ast->nodes[it].kind == LUDO_AST_EXTERN_ITEM ? 1u : 0u;
-    }
-    *b = (bindings){0};
-    size_t room = externs != 0 ? externs : 1u;
-    b->images = malloc(room * sizeof *b->images); /* ludo-allow-malloc */
-    b->slots = malloc(room * sizeof *b->slots);   /* ludo-allow-malloc */
-    b->names = calloc(room, sizeof *b->names);    /* ludo-allow-malloc */
-    if (b->images == NULL || b->slots == NULL || b->names == NULL) {
-        return false;
-    }
-    /* Every module's: any of them may declare an asset (ch5 8.2). */
-    for (ludo_node_id it = 1; it < ast->count; it++) {
-        const ludo_node_fact *fact = &checked->facts[it];
-        if (ast->nodes[it].kind != LUDO_AST_EXTERN_ITEM || fact->state != LUDO_CHECK_CHECKED) {
-            continue;
-        }
-        size_t length = 0;
-        const char *text = ludo_program_text(checked, it, &length);
-        char *name = malloc(length + 1); /* ludo-allow-malloc */
-        if (name == NULL) {
-            return false;
-        }
-        memcpy(name, text, length);
-        name[length] = '\0';
-        b->names[b->name_count++] = name;
-        ludo_extern_class class_id = checked->types[fact->type].extern_class;
-        if (class_id == LUDO_EXTERN_IMAGE) {
-            b->images[b->image_count] =
-                (ludo_image_binding){.name = name, .id = (uint32_t)b->image_count + 1u, .decl = it};
-            b->image_count++;
-        } else if (class_id == LUDO_EXTERN_STORAGE) {
-            b->slots[b->slot_count] =
-                (ludo_storage_binding){name, (uint32_t)b->slot_count + 1u, it};
-            b->slot_count++;
-        }
-        /* A font or a shader gets no binding, and the evaluator refuses to load
-           one: the reference program declares neither. */
-    }
-    return true;
-}
-
 typedef struct report {
     const ludo_parsed_file *file; /* the module whose tree is being walked */
     size_t regions;
@@ -361,8 +295,7 @@ static void print_region(void *context, ludo_node_id id, size_t unreached) {
 enum { COVERAGE_TURNS = 121 };
 
 /* Runs the program against every stub table and unions what it executed. */
-static bool run_tables(const ludo_checked_program *checked, const bindings *b, bool *executed,
-                       ludo_arena *arena) {
+static bool run_tables(const ludo_checked_program *checked, bool *executed, ludo_arena *arena) {
     size_t nodes = checked->ast.count;
     for (size_t t = 0; t < LUDO_STUB_TABLE_COUNT; t++) {
         ludo_stub_state state;
@@ -373,10 +306,9 @@ static bool run_tables(const ludo_checked_program *checked, const bindings *b, b
         state.memory = arena;
         ludo_stub_constants(&constants);
         constants.style = ludo_program_style(checked);
-        constants.images = b->images;
-        constants.image_count = b->image_count;
-        constants.storage_slots = b->slots;
-        constants.storage_slot_count = b->slot_count;
+        if (!bind_stubbed(checked, arena, &constants)) {
+            return false;
+        }
         ludo_interp_status status = ludo_interp_create(checked, &host, &constants, &in);
         (void)printf("run %s: top level %s", ludo_stub_tables[t]->name, interp_status_name(status));
         if (in == NULL) {
@@ -425,7 +357,6 @@ static int coverage(const char *path, const char *exempt_path) {
     }
     loaded_program program;
     const ludo_checked_program *checked = NULL;
-    bindings b = {0};
     bool *executed = NULL;
     ludo_node_id *stack = NULL;
     int status = load_and_check(path, &program, &checked);
@@ -441,8 +372,7 @@ static int coverage(const char *path, const char *exempt_path) {
     status = 2;
     executed = calloc(checked->ast.count, sizeof *executed); /* ludo-allow-malloc */
     stack = malloc(checked->ast.count * sizeof *stack);      /* ludo-allow-malloc */
-    if (executed == NULL || stack == NULL || !bindings_resolve(checked, &b) ||
-        !run_tables(checked, &b, executed, &arena)) {
+    if (executed == NULL || stack == NULL || !run_tables(checked, executed, &arena)) {
         (void)fputs("ludo: interpreter resource exhausted\n", stderr);
         goto done;
     }
@@ -458,7 +388,6 @@ static int coverage(const char *path, const char *exempt_path) {
                  r.regions == 1 ? "" : "s");
     status = ferror(stdout) ? 2 : 0;
 done:
-    bindings_free(&b);
     free(stack);    /* ludo-allow-malloc */
     free(executed); /* ludo-allow-malloc */
     unload_program(&program);
@@ -485,7 +414,7 @@ static bool run_command(int argc, char **argv, int *status) {
     if (length < 5 || strcmp(path + length - 5, ".ludo") != 0) {
         return false;
     }
-    *status = run(path, frames);
+    *status = run(path, frames, &interpreter);
     return true;
 }
 

@@ -33,7 +33,8 @@ FRONTEND_SRC = src/frontend/frontend.c src/frontend/lexer.c src/frontend/arena.c
                src/frontend/modules.c src/frontend/integer.c
 INTERP_SRC = src/interp/interp.c src/interp/stub_host.c src/interp/eval.c src/interp/text.c \
              src/interp/coverage.c src/interp/fault.c
-DRIVER_SRC = src/driver/main.c src/driver/load.c src/driver/report.c
+DRIVER_SRC = src/driver/main.c src/driver/bindings.c src/driver/engine.c src/driver/load.c \
+             src/driver/report.c
 # `ludo FILE.ludo` needs the SDL3 host. The CLI most targets build has this in the
 # runner's place, and `make play` builds the one that plays.
 HEADLESS_SRC = src/driver/run_headless.c
@@ -49,7 +50,7 @@ LIB_SRC = $(FRONTEND_SRC) $(INTERP_SRC)
 MIXER_SRC = src/platform/mixer.c
 
 TESTS = $(BUILD)/test_frontend $(BUILD)/test_parser $(BUILD)/test_check $(BUILD)/test_interp $(BUILD)/test_mixer \
-        $(BUILD)/test_turn
+        $(BUILD)/test_turn $(BUILD)/test_compare
 
 # The lexer's committed token dump (#141). Committed rather than generated so a
 # change to what the lexer reads is a diff someone reviews. After an edit to
@@ -95,9 +96,15 @@ $(BUILD)/test_mixer: src/platform/tests/test_mixer.c $(MIXER_SRC) src/platform/m
 	$(CC) $(ALL_CFLAGS) -o $@ src/platform/tests/test_mixer.c $(MIXER_SRC) src/frontend/arena.c $(LDLIBS)
 
 # The runner over a made-up host, so it needs platform/'s header and none of SDL's.
-TURN_SRC = $(RUNNER_SRC) src/driver/load.c src/driver/report.c
+TURN_SRC = $(RUNNER_SRC) src/driver/engine.c src/driver/load.c src/driver/report.c
 $(BUILD)/test_turn: src/driver/tests/test_turn.c $(TURN_SRC) $(DRIVER_HEADERS) src/platform/include/ludo_platform.h $(LIB_SRC) $(HEADERS) | $(BUILD)
 	$(CC) $(ALL_CFLAGS) -Isrc/platform/include -o $@ src/driver/tests/test_turn.c $(TURN_SRC) $(LIB_SRC) $(LDLIBS)
+
+# Whole programs, played twice over the stub host and compared (#240).
+COMPARE_SRC = src/driver/tests/compare.c src/driver/bindings.c src/driver/engine.c src/driver/load.c \
+              src/driver/report.c src/driver/turn.c
+$(BUILD)/test_compare: src/driver/tests/test_compare.c $(COMPARE_SRC) src/driver/tests/compare.h $(DRIVER_HEADERS) $(LIB_SRC) $(HEADERS) | $(BUILD)
+	$(CC) $(ALL_CFLAGS) -o $@ src/driver/tests/test_compare.c $(COMPARE_SRC) $(LIB_SRC) $(LDLIBS)
 
 $(BUILD)/fuzz_replay: src/frontend/tests/fuzz_replay.c $(FUZZ_SRC) $(FRONTEND_SRC) $(FRONTEND_HEADERS) src/test.h src/test_program.h | $(BUILD)
 	$(CC) $(ALL_CFLAGS) -o $@ src/frontend/tests/fuzz_replay.c $(FUZZ_SRC) $(FRONTEND_SRC) $(LDLIBS)
@@ -274,7 +281,7 @@ $(BUILD)/windows/ludo.exe: $(DRIVER_SRC) $(RUNNER_SRC) $(DRIVER_HEADERS) $(PLATF
 WEB_SDL3_PREFIX ?= .deps/sdl3-web
 WEB_SDL3_STAMP = $(WEB_SDL3_PREFIX)/ludo-sdl3.stamp
 WEB_OPT = -O2
-WEB_SRC = src/driver/web.c src/driver/load.c src/driver/report.c $(RUNNER_SRC)
+WEB_SRC = src/driver/web.c src/driver/engine.c src/driver/load.c src/driver/report.c $(RUNNER_SRC)
 WEB_CFLAGS = $(STD) $(WARNINGS) $(WEB_OPT) $(INCLUDES) -Isrc/platform/include -isystem $(WEB_SDL3_PREFIX)/include
 # The stack is the 8 MiB of `wasm-check`, for the same reason.
 WEB_LDFLAGS = -sENVIRONMENT=web -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=$(WASM_STACK) -lidbfs.js --pre-js src/web/files.js
