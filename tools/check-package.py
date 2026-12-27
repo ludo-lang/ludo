@@ -113,6 +113,37 @@ def paths_lead_where_they_do_on_disk(a):
             "a game over several folders")
 
 
+def a_path_may_leave_a_folder_and_come_back(a):
+    """By the folder's name, so the package has that name, and none that no path says."""
+    a.write({
+        "private/shelf/mygame/main.ludo": 'use "../mygame/hud.ludo"\n' + FRAME,
+        "private/shelf/mygame/hud.ludo": 'extern image rock = "../mygame/rock.png"\n',
+        "private/shelf/mygame/rock.png": PICTURE,
+        "private/shelf/mygame/far.ludo": 'extern image rock = "../../shelf/mygame/rock.png"\n'
+                                         + FRAME,
+    })
+    a.holds(a.package("private/shelf/mygame/main.ludo"), "mygame/main.ludo",
+            {"mygame/main.ludo", "mygame/hud.ludo", "mygame/rock.png"}, "a path back by name")
+    a.holds(a.package("private/shelf/mygame/far.ludo"), "shelf/mygame/far.ludo",
+            {"shelf/mygame/far.ludo", "shelf/mygame/rock.png"}, "a path back by two names")
+
+
+def a_path_from_the_disk_s_root_is_refused(a):
+    """The browser has no such place, though the file is there now. So is one that climbs past
+    the root, which a disk forgives."""
+    rock = a.directory / "art/rock.png"
+    climb = "../" * 40 + str(rock).lstrip("/")
+    a.write({"art/rock.png": PICTURE})
+    for path in (str(rock), climb):
+        a.write({"main.ludo": FRAME})
+        a.holds(a.package("main.ludo"), "main.ludo", {"main.ludo"}, "a game before its image")
+        a.write({"main.ludo": f'extern image rock = "{path}"\n' + FRAME})
+        result = a.package("main.ludo")
+        check(result.returncode == 1 and "relative" in result.stderr and "main.ludo" in result.stderr,
+              f"{path} was not refused with a reason", result.stderr)
+        check(list(a.out.parent.iterdir()) == [], f"{path}: something was left behind")
+
+
 def a_program_with_diagnostics_is_refused(a):
     a.write({"main.ludo": 'use "./hud.ludo"\n' + FRAME, "hud.ludo": "const N: i32 = true\n"})
     got = a.refused(a.package("main.ludo"), "bootstrap:check-mismatch", "a wrong type")
@@ -153,6 +184,8 @@ def a_folder_that_is_not_a_game_stays(a):
 CASES = [
     only_what_the_program_uses_is_there,
     paths_lead_where_they_do_on_disk,
+    a_path_may_leave_a_folder_and_come_back,
+    a_path_from_the_disk_s_root_is_refused,
     a_program_with_diagnostics_is_refused,
     a_missing_image_is_refused,
     what_this_build_cannot_run_is_refused,

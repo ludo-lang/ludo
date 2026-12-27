@@ -585,6 +585,20 @@ async function aGameMayBeInAnyFolder(site) {
   await other.close();
 }
 
+// An image that does not load is a fault before the first frame (ch5 8.4).
+async function aPathMayLeaveAFolderAndComeBack(site) {
+  const entry = await site.program("mygame",
+    'use "../mygame/hud.ludo"\nhud.greet()\nframe(screen: !Target, scratch: !Scratch)\nend\n');
+  await copyFile(ROCK, path.join(path.dirname(entry), "rock.png"));
+  await writeFile(path.join(path.dirname(entry), "hud.ludo"),
+    'extern image rock = "../mygame/rock.png"\npub fn greet()\n  $.print("back")\nend\n');
+  const visit = await site.play(site.build(entry));
+  check(await visit.heard("back"), "a path back into its own folder does not play", visit.errors.join("\n"));
+  await sleep(300);
+  visit.noError("a path back into its own folder");
+  await visit.close();
+}
+
 // The pixels of the best score, in its own colour: two that are equal are the same number.
 function bestShown(picture) {
   const { from, to, colour } = BEST;
@@ -708,6 +722,7 @@ const CASES = [
   printingReachesTheConsole,
   theReferenceProgramPlays,
   aGameMayBeInAnyFolder,
+  aPathMayLeaveAFolderAndComeBack,
   theFirstFrameIsHeard,
   aHiddenTabStopsTheGame,
   aFaultIsShownOverTheGame,

@@ -675,9 +675,11 @@ What is in the folder, and what is refused:
   included, and each image one of those declares. Notes and drafts beside them stay with you.
   `ludo files FILE` lists what is copied, each path ended by a NUL.
 - **Folder names can show.** Files keep their places relative to each other, so a game that reaches
-  outside its own folder shows the names of the folders in between.
+  outside its own folder shows the names of the folders in between. A path that leaves a folder and
+  comes back by its name, as `../mygame/rock.png` does, shows that name too. No other folder shows.
 - **A program that would not play is refused**, with the messages `ludo` gives: one with
-  diagnostics, one whose image is missing, and one this build cannot run yet. No folder is left,
+  diagnostics, one whose image is missing, one that names a file from the disk's root, which a browser
+  does not have, and one this build cannot run yet. No folder is left,
   not even an older one of the same game. That an image is a sound PNG is not checked.
 - **The folder is named after the entry file.** `WEB_OUT=site/mine` writes another one, which two
   games called `main.ludo` need. A folder that is not a packaged game is never replaced.
