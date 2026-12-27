@@ -656,6 +656,34 @@ async function twoAddressesKeepTheirSavesApart(site) {
   await visit.close();
 }
 
+// A save is loaded file by file, and the folder comes first. A sync that starts between the two
+// does not see the save yet and deletes it from the browser, and the next one stores it again: a
+// page that is left in between loses it. So each read is made slow here, by others before it.
+async function loadingASaveDeletesNothing(site) {
+  const address = site.build(await site.program("loaded",
+    'extern storage save\nmatch $.storage.read(save) do\n  none then\n    $.print("new here")\n  end\n' +
+    '  some(was) then\n    $.print("back again")\n  end\nend\n_ = $.storage.write(save, "x")\n'));
+  const visit = await site.play(address, {}, () => {
+    const { get, delete: remove } = IDBObjectStore.prototype;
+    IDBObjectStore.prototype.get = function (key) {
+      for (let i = 0; i < 500; i++) get.call(this, key);
+      return get.call(this, key);
+    };
+    IDBObjectStore.prototype.delete = function (key) {
+      if (key.endsWith(".slot")) console.log(`deleted ${key}`);
+      return remove.call(this, key);
+    };
+  });
+  check(await visit.heard("new here"), "a first visit found a save", visit.lines.join("\n"));
+  await sleep(500);
+  await visit.again();
+  check(await visit.heard("back again"), "the save is gone", visit.lines.join("\n"));
+  await sleep(500);
+  check(!visit.lines.some((line) => line.startsWith("deleted")), "loading the save deleted it",
+        visit.lines.join("\n"));
+  await visit.close();
+}
+
 // Written in the very frame that faults, or by a top level that faults, and read by the top
 // level of the next visit. The fault leaves the web runner by an exception, after the save.
 async function aFaultKeepsTheSave(site) {
@@ -733,6 +761,7 @@ const CASES = [
   aMissingFileSaysSo,
   theBestScoreIsThereAfterAReload,
   twoAddressesKeepTheirSavesApart,
+  loadingASaveDeletesNothing,
   aFaultKeepsTheSave,
   refusedStorageIsOneWarning,
 ];
