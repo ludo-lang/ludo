@@ -2,6 +2,7 @@
    frontend/ among several (ADR-0020). */
 #include "bindings.h"
 #include "load.h"
+#include "ludo_compiler.h"
 #include "ludo_frontend.h"
 #include "ludo_interp.h"
 #include "report.h"
@@ -395,26 +396,73 @@ done:
     return status;
 }
 
+/* What the keeper compiler makes of a program, for whoever is debugging it (src/README.md).
+   Exits as `check` does, and 2 for a program it does not compile yet. */
+static int print_compiled(const char *path, ludo_compiled_form form) {
+    loaded_program program;
+    const ludo_checked_program *checked = NULL;
+    int status = load_and_check(path, &program, &checked);
+    if (status == 0 && checked->diagnostic_count != 0) {
+        status = print_diagnostics(program.session, checked->diagnostics, checked->diagnostic_count)
+                     ? 1
+                     : 2;
+    } else if (status == 0) {
+        const char *text = NULL;
+        size_t length = 0;
+        ludo_diagnostic refusal;
+        const ludo_interp_status made =
+            ludo_compiled_print(checked, form, &program.arena, &text, &length, &refusal);
+        if (made == LUDO_INTERP_OK) {
+            status = fwrite(text, 1, length, stdout) == length ? 0 : 2;
+        } else if (made == LUDO_INTERP_UNCHECKED) {
+            (void)print_diagnostics(program.session, &refusal, 1);
+            status = 2;
+        } else {
+            (void)fputs("ludo: out of memory\n", stderr);
+            status = 2;
+        }
+    }
+    unload_program(&program);
+    return status;
+}
+
 /* `ludo main.ludo` runs it: the bare command is the runner (ch5 1.2). What is
    before the file is the runner's; `--frames N` stops it after N of them, which is
-   how a run with nobody at it ends. False when this is no such command. */
+   how a run with nobody at it ends, and `--compiled` turns it into machine code first.
+   False when this is no such command. */
 static bool run_command(int argc, char **argv, int *status) {
     unsigned long long frames = 0;
-    if (argc == 4 && strcmp(argv[1], "--frames") == 0) {
-        char *end = argv[2];
-        frames = argv[2][0] >= '1' && argv[2][0] <= '9' ? strtoull(argv[2], &end, 10) : 0;
-        if (frames == 0 || *end != '\0') {
+    const engine *on = &interpreter;
+    int at = 1;
+    for (; at + 1 < argc; at++) {
+        if (strcmp(argv[at], "--compiled") == 0 && on != &compiled) {
+            on = &compiled;
+        } else if (strcmp(argv[at], "--frames") == 0 && frames == 0 && at + 2 < argc) {
+            char *end = argv[++at];
+            frames = *end >= '1' && *end <= '9' ? strtoull(argv[at], &end, 10) : 0;
+            if (frames == 0 || *end != '\0') {
+                return false;
+            }
+        } else {
             return false;
         }
-    } else if (argc != 2) {
+    }
+    if (at + 1 != argc) {
         return false;
     }
-    const char *path = argv[argc - 1];
+    const char *path = argv[at];
     size_t length = strlen(path);
     if (length < 5 || strcmp(path + length - 5, ".ludo") != 0) {
         return false;
     }
-    *status = run(path, frames, &interpreter);
+    if (on == &compiled && !ludo_compiler_runs_here()) {
+        (void)fputs("ludo: --compiled works on Linux on x86-64 only so far; "
+                    "without it, the program is interpreted\n",
+                    stderr);
+        *status = 2;
+        return true;
+    }
+    *status = run(path, frames, on);
     return true;
 }
 
@@ -431,6 +479,12 @@ int main(int argc, char **argv) {
     if (argc == 3 && strcmp(argv[1], "files") == 0) {
         return list_files(argv[2]);
     }
+    if (argc == 3 && strcmp(argv[1], "list") == 0) {
+        return print_compiled(argv[2], LUDO_COMPILED_LIST);
+    }
+    if (argc == 3 && strcmp(argv[1], "code") == 0) {
+        return print_compiled(argv[2], LUDO_COMPILED_CODE);
+    }
     if (argc == 4 && strcmp(argv[1], "coverage") == 0) {
         return coverage(argv[2], argv[3]);
     }
@@ -439,8 +493,9 @@ int main(int argc, char **argv) {
         return status;
     }
     if (argc != 1) {
-        (void)fputs("usage: ludo [--frames N] FILE.ludo\n"
+        (void)fputs("usage: ludo [--compiled] [--frames N] FILE.ludo\n"
                     "       ludo tokens FILE | ast FILE | check FILE | files FILE\n"
+                    "       ludo list FILE | code FILE\n"
                     "       ludo coverage FILE EXEMPT\n",
                     stderr);
         return 2;

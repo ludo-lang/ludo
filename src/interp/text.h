@@ -1,5 +1,5 @@
 /* Text as bytes: what `format` writes (ch2 17). Private to
-   src/interp/. Nothing here allocates. */
+   src/interp/ and src/compiler/. Nothing here allocates. */
 #ifndef LUDO_TEXT_H
 #define LUDO_TEXT_H
 

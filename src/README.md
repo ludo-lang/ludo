@@ -47,6 +47,7 @@ second consumer appears.
 |---|---|
 | `frontend/` | Lexer, parser, typechecker, diagnostics. A library. **No ambient I/O** — no reading files, no writing to stdout, no assumed threads. Sources arrive as buffers the caller owns; diagnostics leave as values the caller renders. Parsing is error-tolerant and spans stay stable. |
 | `interp/` | The tree-walking interpreter. A library, on the **same no-ambient-I/O rule** as `frontend/`; it never links SDL3. It reaches the five facades through a **host interface the caller injects**, and it declares that interface itself. |
+| `compiler/` | The keeper compiler's back end ([ADR-0071](../docs/adr/0071-the-keeper-compiler-generates-its-own-code-from-a-simple-instruction-list.md)): from a checked program to an instruction list, to x86-64 machine code, and its run. A library on the same no-ambient-I/O rule, over the same host interface; the memory that holds code is the one thing it asks of the system. |
 | `platform/` | The SDL3 host — the platform layer ([ADR-0057](../docs/adr/0057-the-delegated-platform-layer-is-sdl3.md)). Implements `interp/`'s header; nothing depends on it but the wiring. `native.c` or `web.c` is what differs by target, and the build takes one of them. |
 | `driver/` | The CLI. Owns the filesystem, the terminal and the process; one consumer of `frontend/` among several, and the thing that wires the three together. `main.c` is its entry, and `web.c` is the entry of the web build. |
 | `web/` | The page a web game plays in, and the JavaScript that is linked into the web runner ([ADR-0069](../docs/adr/0069-the-web-build-is-a-second-compiler-and-one-shared-web-runner.md)). No C. |
@@ -118,9 +119,29 @@ to WebAssembly.
 
 **The comparison** (`driver/tests/compare.h`, [#240](https://github.com/ludo-lang/ludo/issues/240))
 plays a whole program twice over the stub host with the same input, and names the first thing the two
-runs did differently: a call to the host, a printed line or the fault report, floats to the bit. Until
-there is a second engine it runs the interpreter against itself. `make check` and `make asan` run it as
-`test_compare`, which also shows that it looks at every value of every call.
+runs did differently: a call to the host, a printed line or the fault report, floats to the bit.
+`test_compare` shows that it looks at every value of every call, and `test_compiled` plays programs
+interpreted and compiled. `make check` and `make asan` run both; where there is no generator for the
+machine, `test_compiled` says that it skips.
+
+## `--compiled` runs a program as machine code
+
+Built by [#241](https://github.com/ludo-lang/ludo/issues/241), on Linux on x86-64 only so far.
+`ludo --compiled FILE.ludo` compiles the program in memory and plays it; without the option the
+interpreter does, as before. Try it with
+`make play && build/play/ludo --compiled examples/rectangle/rectangle.ludo`.
+
+- **What it cannot do yet is refused before the window opens**, with the construct and its place, as
+  the diagnostic `bootstrap:compile-unsupported`. Only what the program can reach counts. It never
+  falls back to the interpreter.
+- **`compiler/lower*.c` turns the program into the instruction list** (`compiler/ir.h`), where values
+  have simple types, each generic is written out for the types it is used with, and checks and jumps
+  are instructions. `ludo list FILE` prints it.
+- **`compiler/x64*.c` turns the list into machine code.** `ludo code FILE` prints the bytes under each
+  instruction, and `tools/disassemble.py build/ludo FILE` what they are. The code holds no addresses,
+  and its memory is writable first and executable after, never both.
+- **`compiler/support*.c` is the support code**: C functions for what is no instruction, the host's
+  calls included.
 
 ## Not yet decided
 

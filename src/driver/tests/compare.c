@@ -355,7 +355,10 @@ static void record_run(recorder *out, side on, const play *how) {
     }
     void *run = NULL;
     levels down = {0};
-    out->status = on.engine->start(on.program->checked, &host, &constants, &run);
+    out->status = on.engine->open(on.program->checked, &run);
+    if (out->status == LUDO_INTERP_OK) {
+        out->status = on.engine->start(run, &host, &constants);
+    }
     while (out->status == LUDO_INTERP_OK && out->frame < how->frames) {
         out->frame++;
         const ludo_frame_input input = input_for(out, how, &down);
@@ -363,7 +366,7 @@ static void record_run(recorder *out, side on, const play *how) {
         ludo_stub_next_frame(&out->state);
     }
     ludo_diagnostic fault;
-    if (out->status == LUDO_INTERP_FAULT && on.engine->fault(run, &fault)) {
+    if (out->status == LUDO_INTERP_FAULT && on.engine->report(run, &fault)) {
         out->fault = fault.fault->kind;
         record_fault(out, on.program, &fault);
     }

@@ -1,0 +1,11 @@
+#include "support.h"
+
+const support_row ludo_support[SUPPORT_COUNT] = {
+    [SUPPORT_FAULT] = {"fault", ludo_support_fault},
+    [SUPPORT_FMOD_32] = {"fmod_32", ludo_support_fmod_32},
+    [SUPPORT_FMOD_64] = {"fmod_64", ludo_support_fmod_64},
+    [SUPPORT_SCREEN] = {"screen", ludo_support_screen},
+    [SUPPORT_CANVAS_SIZE] = {"canvas_size", ludo_support_canvas_size},
+    [SUPPORT_PRINT] = {"print", ludo_support_print},
+    [SUPPORT_FILL_RECT] = {"fill_rect", ludo_support_fill_rect},
+};

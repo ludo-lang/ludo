@@ -17,6 +17,7 @@ import json
 import ntpath
 import os
 from pathlib import Path
+import platform
 import shutil
 import subprocess
 import sys
@@ -26,8 +27,10 @@ import time
 ROOT = Path(__file__).resolve().parent.parent
 REFERENCE = ROOT / "docs/spec/reference/reference.ludo"
 INVADERS = ROOT / "examples/invaders"
+RECTANGLE = ROOT / "examples/rectangle/rectangle.ludo"
 LIBRARIES = ROOT / "libs"
 WINDOWS = os.name == "nt"
+GENERATOR = sys.platform == "linux" and platform.machine() == "x86_64"
 FRAME = "frame(screen: !Target, scratch: !Scratch)\n"
 
 failures = 0
@@ -265,6 +268,28 @@ def printing_is_not_held_back(r):
     running.wait(timeout=120)
 
 
+def the_rectangle_plays_compiled(r):
+    """#241. A program that the compiler cannot do yet is refused, and so is every program
+    where there is no generator: neither runs, and neither falls back to the interpreter."""
+    result = r.run(RECTANGLE, "--frames", "60")
+    check(result.returncode == 0 and result.stderr == "", "the rectangle stopped", result.stderr)
+    result = r.run(RECTANGLE, "--compiled", "--frames", "60")
+    if not GENERATOR:
+        check(result.returncode == 2 and result.stdout == ""
+              and "works on Linux on x86-64 only" in result.stderr,
+              "--compiled was not refused here", result.stdout + result.stderr)
+        return
+    check(result.returncode == 0 and result.stderr == "", "the compiled rectangle stopped",
+          result.stderr)
+    path = r.program("unsupported", '$.print("top")\n' + FRAME + "  defer $.print(\"\")\nend\n")
+    result = r.run(path, "--compiled", display=False)
+    got = messages(result)
+    check(result.returncode == 2 and result.stdout == "" and len(got) == 1
+          and got[0]["code"] == "bootstrap:compile-unsupported" and "defer" in got[0]["message"]
+          and got[0]["primary"]["name"] == path.as_posix(),
+          "an unsupported program was not refused", result.stdout + result.stderr)
+
+
 def windows_paths_are_one_file(r):
     """`\\`, `/` and a relative path name one program, with one place for its files."""
     folder = REFERENCE.parent
@@ -300,6 +325,7 @@ def main():
         a_failed_save_is_a_warning_and_the_game_goes_on(r)
         a_folder_may_have_any_name(r)
         printing_is_not_held_back(r)
+        the_rectangle_plays_compiled(r)
         if WINDOWS:
             windows_paths_are_one_file(r)
         r.clean_up()

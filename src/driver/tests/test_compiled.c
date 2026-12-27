@@ -1,0 +1,200 @@
+/* Programs played interpreted and compiled, which must do the same, and what the compiler
+   refuses. compiled.h says how to add one. */
+#include "compare.h"
+#include "compiled.h"
+#include "ludo_compiler.h"
+#include "test.h"
+
+#include <string.h>
+
+static void check_programs(const compiled_programs *programs) {
+    for (size_t i = 0; i < programs->count; i++) {
+        const compiled_program *it = &programs->items[i];
+        const play how = {.frames = it->frames, .fault = it->fault};
+        subject program;
+        LUDO_CHECK(subject_from_source(&program, it->name, it->source));
+        LUDO_CHECK(program.checked != NULL &&
+                   plays_the_same(&program, &interpreter, &compiled, &how));
+        subject_close(&program);
+    }
+}
+
+static void check_the_rectangle(void) {
+    subject rectangle;
+    LUDO_CHECK(subject_open(&rectangle, "examples/rectangle/rectangle.ludo"));
+    for (size_t t = 0; rectangle.checked != NULL && t < LUDO_STUB_TABLE_COUNT; t++) {
+        const play how = {.frames = 1000, .answers = ludo_stub_tables[t]};
+        LUDO_CHECK(plays_the_same(&rectangle, &interpreter, &compiled, &how));
+    }
+    subject_close(&rectangle);
+}
+
+/* ---- What is not built yet -------------------------------------------------------------- */
+
+typedef struct refusal {
+    const char *source;
+    const char *message; /* after "compiled code cannot do this yet: " */
+    const char *at;      /* what the place says in the source */
+    const char *entity;
+} refusal;
+
+static const refusal refusals[] = {
+    {FRAME("  while true do\n    return\n  end\n"), "a `while` loop", "while true", "frame"},
+    {"fn half(n: i32) -> i32\n  n / 2\nend\n" FRAME("  _ = half(4)\n"), "the integer operator `/`",
+     "n / 2", "half"},
+    {"fn first(xs: []i32) -> i32\n  xs[0]\nend\n" FRAME("  _ = first({ 1, 2 })\n"),
+     "a value of type `[]i32`", "{ 1, 2 }", "frame"},
+    {"persist xs: ![2]f32 = { 1.0, 2.0 }\n" FRAME(""), "a value of type `[2]f32`", "persist xs",
+     "xs"},
+    {FRAME("  screen!.fill_text({ text = \"a\", font = $.graphics.default_font,\n"
+           "    font_size = 9.0, position = $.vec2(0.0, 0.0), anchor = $.vec2(0.0, 0.0),\n"
+           "    paint = $.rgb8(0, 0, 0) })\n"),
+     "a call of `fill_text`", "screen!.fill_text", "frame"},
+    {"extern storage best\n" FRAME(""), "a declared asset or slot", "extern storage best", "best"},
+    /* What the checker leaves pending too. */
+    {"fn tidy()\n  defer $.print(\"bye\")\nend\n" FRAME("  tidy()\n"), "`defer`", "defer", "tidy"},
+};
+
+static void check_refusal(const refusal *it) {
+    subject program;
+    void *run = NULL;
+    ludo_diagnostic found = {0};
+    char expected[128];
+    LUDO_CHECK(subject_from_source(&program, "refused.ludo", it->source));
+    if (program.checked != NULL) {
+        LUDO_CHECK(compiled.open(program.checked, &run) == LUDO_INTERP_UNCHECKED);
+        const bool told = compiled.report(run, &found);
+        LUDO_CHECK(told);
+        (void)snprintf(expected, sizeof expected, "compiled code cannot do this yet: %s",
+                       it->message);
+        if (told) {
+            const char *place = it->source + found.primary.offset;
+            const bool right = strcmp(found.message, expected) == 0 &&
+                               strncmp(place, it->at, strlen(it->at)) == 0 &&
+                               strcmp(found.entity, it->entity) == 0;
+            LUDO_CHECK(right);
+            if (!right) {
+                (void)fprintf(stderr, "expected: %s\ngot:      %s, in %s, at %.30s\n", expected,
+                              found.message, found.entity, place);
+            }
+        }
+        compiled.stop(run);
+    }
+    subject_close(&program);
+}
+
+/* ---- The instruction list --------------------------------------------------------------- */
+
+static size_t times(const char *text, const char *part) {
+    size_t count = 0;
+    for (const char *it = strstr(text, part); it != NULL; it = strstr(it + 1, part)) {
+        count++;
+    }
+    return count;
+}
+
+/* One function for each set of types that a reached call uses, and none that is not reached. */
+static void check_the_list(void) {
+    static const char source[] =
+        "fn same[T](x: T) -> T\n  x\nend\nfn unused()\n  while true do\n  end\nend\n" FRAME(
+            "  a: f32 = 1.0\n  b: i64 = 2\n  _ = same(a)\n  _ = same(b)\n  _ = same(a)\n");
+    subject program;
+    ludo_arena arena = {0};
+    ludo_diagnostic none;
+    const char *text = "";
+    size_t length = 0;
+    LUDO_CHECK(subject_from_source(&program, "list.ludo", source));
+    if (program.checked != NULL) {
+        LUDO_CHECK(ludo_compiled_print(program.checked, LUDO_COMPILED_LIST, &arena, &text, &length,
+                                       &none) == LUDO_INTERP_OK);
+        LUDO_CHECK(strlen(text) == length);
+        LUDO_CHECK(times(text, "\nfn same[f32]\n") == 1);
+        LUDO_CHECK(times(text, "\nfn same[i64]\n") == 1);
+        LUDO_CHECK(times(text, "\nfn ") == 2);
+        LUDO_CHECK(ludo_compiled_print(program.checked, LUDO_COMPILED_CODE, &arena, &text, &length,
+                                       &none) == LUDO_INTERP_OK);
+        LUDO_CHECK(times(text, "\nfn ") == 2);
+    }
+    ludo_arena_destroy(&arena);
+    subject_close(&program);
+}
+
+/* ---- The memory it runs in -------------------------------------------------------------- */
+
+typedef struct made_up {
+    ludo_stub_state state;
+    ludo_host host;
+    ludo_host_constants constants;
+} made_up;
+
+static void make_up(made_up *out) {
+    ludo_stub_host(&out->state, &out->host, &ludo_stub_answers_quiet);
+    ludo_stub_constants(&out->constants);
+}
+
+/* No memory of this process may be written and run at once, before, during or after. */
+static void check_no_memory_is_open_to_both(void) {
+    subject program;
+    void *run = NULL;
+    made_up on;
+    char line[512];
+    size_t runnable = 0;
+    make_up(&on);
+    LUDO_CHECK(subject_from_source(&program, "memory.ludo", FRAME(SHOW("1.0", "2.0"))));
+    LUDO_CHECK(compiled.open(program.checked, &run) == LUDO_INTERP_OK);
+    LUDO_CHECK(compiled.start(run, &on.host, &on.constants) == LUDO_INTERP_OK);
+    LUDO_CHECK(compiled.frame(run, ludo_stub_frame(&on.state)) == LUDO_INTERP_OK);
+    FILE *maps = fopen("/proc/self/maps", "r");
+    LUDO_CHECK(maps != NULL);
+    while (maps != NULL && fgets(line, sizeof line, maps) != NULL) {
+        LUDO_CHECK(strstr(line, " rwx") == NULL);
+        /* Of no file, which is what the generator's is. */
+        runnable += strstr(line, " r-xp 00000000 00:00 0") != NULL && strchr(line, '[') == NULL;
+    }
+    LUDO_CHECK(runnable >= 1);
+    if (maps != NULL) {
+        (void)fclose(maps);
+    }
+    compiled.stop(run);
+    subject_close(&program);
+}
+
+/* No clause has a kind for it, so this is not compared: the interpreter overflows its own stack.
+   Compiled code stops without writing over anything. */
+static void check_endless_recursion(void) {
+    subject program;
+    void *run = NULL;
+    made_up on;
+    ludo_diagnostic none;
+    make_up(&on);
+    LUDO_CHECK(
+        subject_from_source(&program, "endless.ludo",
+                            "fn on(n: u64) -> u64\n  on(n) + 1\nend\n" FRAME("  _ = on(0)\n")));
+    LUDO_CHECK(compiled.open(program.checked, &run) == LUDO_INTERP_OK);
+    LUDO_CHECK(compiled.start(run, &on.host, &on.constants) == LUDO_INTERP_OK);
+    LUDO_CHECK(compiled.frame(run, ludo_stub_frame(&on.state)) == LUDO_INTERP_OUT_OF_MEMORY);
+    LUDO_CHECK(!compiled.report(run, &none));
+    compiled.stop(run);
+    subject_close(&program);
+}
+
+static void check_what_plays(void) {
+    if (!ludo_compiler_runs_here()) {
+        (void)puts("skipped: compiled code runs on Linux on x86-64 only");
+        return;
+    }
+    check_programs(&programs_numbers);
+    check_programs(&programs_functions);
+    check_programs(&programs_globals);
+    check_the_rectangle();
+    check_no_memory_is_open_to_both();
+    check_endless_recursion();
+}
+
+LUDO_TEST_MAIN({
+    for (size_t i = 0; i < sizeof refusals / sizeof refusals[0]; i++) {
+        check_refusal(&refusals[i]);
+    }
+    check_the_list();
+    check_what_plays();
+})

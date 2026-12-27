@@ -261,24 +261,29 @@ static void ask_for_the_rest(void) {
     host->print(host->context, (const uint8_t *)(turn_of() ? "a\nb" : "a\tb"), 3);
 }
 
-static ludo_interp_status asks_start(const ludo_checked_program *program, const ludo_host *host,
-                                     const ludo_host_constants *constants, void **out) {
+static ludo_interp_status asks_open(const ludo_checked_program *program, void **out) {
     (void)program;
+    *out = &asks;
+    return LUDO_INTERP_OK;
+}
+
+static ludo_interp_status asks_start(void *run, const ludo_host *host,
+                                     const ludo_host_constants *constants) {
+    (void)run;
     (void)constants;
     asks.host = *host;
     asks.values = 0;
-    *out = &asks;
     ask_for_shapes();
     ask_for_text_and_sprites();
     ask_for_the_rest();
     return LUDO_INTERP_OK;
 }
 
-static ludo_interp_status asks_unchanged(const ludo_checked_program *program, const ludo_host *host,
-                                         const ludo_host_constants *constants, void **out) {
+static ludo_interp_status asks_unchanged(void *run, const ludo_host *host,
+                                         const ludo_host_constants *constants) {
     const size_t changed = asks.changed;
     asks.changed = 0;
-    const ludo_interp_status status = asks_start(program, host, constants, out);
+    const ludo_interp_status status = asks_start(run, host, constants);
     asks.changed = changed;
     return status;
 }
@@ -289,7 +294,7 @@ static ludo_interp_status asks_frame(void *run, const ludo_frame_input *input) {
     return LUDO_INTERP_OK;
 }
 
-static bool asks_fault(void *run, ludo_diagnostic *out) {
+static bool asks_report(void *run, ludo_diagnostic *out) {
     (void)run;
     (void)out;
     return false;
@@ -298,8 +303,9 @@ static bool asks_fault(void *run, ludo_diagnostic *out) {
 static void asks_stop(void *run) { LUDO_CHECK(run == &asks); }
 
 static void check_every_value(void) {
-    const engine changed = {"changed", asks_start, asks_frame, asks_fault, asks_stop};
-    const engine unchanged = {"unchanged", asks_unchanged, asks_frame, asks_fault, asks_stop};
+    const engine changed = {"changed", asks_open, asks_start, asks_frame, asks_report, asks_stop};
+    const engine unchanged = {"unchanged", asks_open,   asks_unchanged,
+                              asks_frame,  asks_report, asks_stop};
     subject any;
     char why[WHY];
     LUDO_CHECK(subject_from_source(&any, "any.ludo", "$.print(\"\")\n"));

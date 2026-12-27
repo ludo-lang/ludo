@@ -1,0 +1,36 @@
+/* Whole programs that are played interpreted and compiled, and must do the same (compare.h).
+   Each subject has a programs_*.c with a list; test_compiled.c plays them all. */
+#ifndef LUDO_COMPILED_TESTS_H
+#define LUDO_COMPILED_TESTS_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+typedef struct compiled_program {
+    const char *name;
+    const char *source;
+    uint64_t frames;   /* 0 for one that is only top level */
+    const char *fault; /* the kind it must end in, or NULL */
+} compiled_program;
+
+typedef struct compiled_programs {
+    const compiled_program *items;
+    size_t count;
+} compiled_programs;
+
+extern const compiled_programs programs_numbers;
+extern const compiled_programs programs_functions;
+extern const compiled_programs programs_globals;
+
+/* A frame around some statements. */
+#define FRAME(body) "frame(screen: !Target, scratch: !Scratch)\n" body "end\n"
+
+/* Shows two f32 values to the bit: only what reaches the host is compared. */
+#define SHOW(x, y)                                                                                 \
+    "  screen!.fill_rect({ position = $.vec2(" x ", " y "), size = $.vec2(1.0, 1.0),\n"            \
+    "                      paint = $.rgb8(1, 2, 3) })\n"
+
+/* Prints a word for a condition, which is how an integer or a bool is seen. */
+#define SAY(condition, word) "  $.print(\"" word "\") if " condition "\n"
+
+#endif
