@@ -134,6 +134,11 @@ _Avoid_: shader asset, a second ludo syntax
 The dev-mode process launched by the bare `ludo` command: it owns the program's process, drives
 the frame entry, holds `persist` state across a rebuild, and pauses a faulted program.
 
+**Execution engine**:
+What runs a program for the runner, behind one interface: the interpreter, or the code that the
+keeper compiler makes (ADR-0071). The code says `engine`, in `src/driver/` only.
+_Avoid_: engine unqualified, which is the game engine above
+
 **Web runner**:
 The bootstrap compiler and its SDL3 host as one WebAssembly program, which plays a game from its
 source in a browser tab; built once, and copied beside every game (ADR-0069).

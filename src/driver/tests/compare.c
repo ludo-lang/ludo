@@ -1,0 +1,563 @@
+#include "compare.h"
+
+#include "../bindings.h"
+#include "../report.h"
+#include "../turn.h"
+
+#include <stdio.h>
+#include <string.h>
+
+/* What a run did, as text: a line for each thing, its fields set apart by tabs, and the
+   first of them saying when and what. Nothing in a field is a tab or a line end. */
+typedef struct recorder {
+    ludo_stub_state state;
+    ludo_host stub; /* which answers every call */
+    ludo_arena arena;
+    char *text;
+    size_t length;
+    size_t capacity;
+    uint64_t frame; /* 0 before the first */
+    bool out_of_memory;
+    ludo_interp_status status;
+    const char *fault; /* the kind of the one that ended it, or NULL */
+} recorder;
+
+/* ---- Writing it down --------------------------------------------------------------- */
+
+static void put(recorder *out, char byte) {
+    char *text =
+        ludo_arena_grow(&out->arena, out->text, out->length, &out->capacity, sizeof *out->text);
+    if (text == NULL) {
+        out->out_of_memory = true;
+        return;
+    }
+    out->text = text;
+    out->text[out->length++] = byte;
+}
+
+static void put_text(recorder *out, const char *text) {
+    while (*text != '\0') {
+        put(out, *text++);
+    }
+}
+
+static void begin(recorder *out, const char *what) {
+    char when[48] = "before the first frame, ";
+    if (out->frame != 0) {
+        (void)snprintf(when, sizeof when, "frame %llu, ", (unsigned long long)out->frame);
+    }
+    put_text(out, when);
+    put_text(out, what);
+}
+
+static void end(recorder *out) { put(out, '\n'); }
+
+static void key(recorder *out, const char *name) {
+    put(out, '\t');
+    put_text(out, name);
+    put(out, '=');
+}
+
+static void add_integer(recorder *out, const char *name, uint64_t value) {
+    char digits[24];
+    (void)snprintf(digits, sizeof digits, "%llu", (unsigned long long)value);
+    key(out, name);
+    put_text(out, digits);
+}
+
+/* The bits are what is compared: they tell 0 from -0, and one NaN from another. */
+static void add_float(recorder *out, const char *name, float value) {
+    char digits[48];
+    uint32_t bits = 0;
+    memcpy(&bits, &value, sizeof bits);
+    (void)snprintf(digits, sizeof digits, "%.9g (0x%08lx)", (double)value, (unsigned long)bits);
+    key(out, name);
+    put_text(out, digits);
+}
+
+static void add_vec2(recorder *out, const char *x, const char *y, ludo_vec2 value) {
+    add_float(out, x, value.x);
+    add_float(out, y, value.y);
+}
+
+static void add_bytes(recorder *out, const char *name, const uint8_t *bytes, size_t length) {
+    static const char hex[] = "0123456789abcdef";
+    key(out, name);
+    put(out, '\'');
+    for (size_t i = 0; i < length; i++) {
+        if (bytes[i] >= 0x20 && bytes[i] < 0x7F && bytes[i] != '\\') {
+            put(out, (char)bytes[i]);
+        } else {
+            put_text(out, "\\x");
+            put(out, hex[bytes[i] >> 4]);
+            put(out, hex[bytes[i] & 15]);
+        }
+    }
+    put(out, '\'');
+}
+
+/* Only what the kind makes live: the rest is nobody's to read. */
+static void add_paint(recorder *out, const ludo_paint *paint, ludo_blend blend) {
+    if (paint->kind == LUDO_PAINT_TEXTURE) {
+        add_integer(out, "paint.image", paint->texture.image);
+        add_integer(out, "paint.mapping", paint->texture.mapping);
+        add_vec2(out, "paint.offset.x", "paint.offset.y", paint->texture.offset);
+    } else {
+        add_integer(out, "paint.r", paint->color.r);
+        add_integer(out, "paint.g", paint->color.g);
+        add_integer(out, "paint.b", paint->color.b);
+        add_integer(out, "paint.a", paint->color.a);
+    }
+    add_integer(out, "blend", blend);
+}
+
+/* ---- The host ------------------------------------------------------------------------ */
+
+static void on_fill_rect(void *context, ludo_target_id target, const ludo_rect_desc *desc) {
+    recorder *out = context;
+    begin(out, "fill_rect");
+    add_integer(out, "target", target);
+    add_vec2(out, "position.x", "position.y", desc->position);
+    add_vec2(out, "size.x", "size.y", desc->size);
+    add_paint(out, &desc->paint, desc->blend);
+    end(out);
+}
+
+static void on_fill_ellipse(void *context, ludo_target_id target, const ludo_ellipse_desc *desc) {
+    recorder *out = context;
+    begin(out, "fill_ellipse");
+    add_integer(out, "target", target);
+    add_vec2(out, "position.x", "position.y", desc->position);
+    add_vec2(out, "size.x", "size.y", desc->size);
+    add_paint(out, &desc->paint, desc->blend);
+    end(out);
+}
+
+static void on_stroke_rect(void *context, ludo_target_id target,
+                           const ludo_rect_stroke_desc *desc) {
+    recorder *out = context;
+    begin(out, "stroke_rect");
+    add_integer(out, "target", target);
+    add_vec2(out, "position.x", "position.y", desc->position);
+    add_vec2(out, "size.x", "size.y", desc->size);
+    add_float(out, "thickness", desc->thickness);
+    add_paint(out, &desc->paint, desc->blend);
+    end(out);
+}
+
+static void on_stroke_line(void *context, ludo_target_id target, const ludo_line_desc *desc) {
+    recorder *out = context;
+    begin(out, "stroke_line");
+    add_integer(out, "target", target);
+    add_vec2(out, "point_a.x", "point_a.y", desc->point_a);
+    add_vec2(out, "point_b.x", "point_b.y", desc->point_b);
+    add_float(out, "thickness", desc->thickness);
+    add_paint(out, &desc->paint, desc->blend);
+    end(out);
+}
+
+static void add_text_desc(recorder *out, const ludo_text_desc *desc) {
+    add_bytes(out, "text", desc->text, desc->text_len);
+    add_integer(out, "font", desc->font);
+    add_float(out, "font_size", desc->font_size);
+    add_vec2(out, "position.x", "position.y", desc->position);
+    add_vec2(out, "anchor.x", "anchor.y", desc->anchor);
+    add_paint(out, &desc->paint, desc->blend);
+}
+
+static void on_fill_text(void *context, ludo_target_id target, const ludo_text_desc *desc) {
+    recorder *out = context;
+    begin(out, "fill_text");
+    add_integer(out, "target", target);
+    add_text_desc(out, desc);
+    end(out);
+}
+
+static ludo_text_metrics on_measure_text(void *context, const ludo_text_desc *desc) {
+    recorder *out = context;
+    begin(out, "measure_text");
+    add_text_desc(out, desc);
+    end(out);
+    return out->stub.measure_text(out->stub.context, desc);
+}
+
+static void on_fill_sprite(void *context, ludo_target_id target, const ludo_sprite_desc *desc) {
+    recorder *out = context;
+    begin(out, "fill_sprite");
+    add_integer(out, "target", target);
+    add_integer(out, "image", desc->image);
+    add_vec2(out, "position.x", "position.y", desc->position);
+    add_vec2(out, "size.x", "size.y", desc->size);
+    add_vec2(out, "anchor.x", "anchor.y", desc->anchor);
+    add_vec2(out, "rotation_anchor.x", "rotation_anchor.y", desc->rotation_anchor);
+    add_float(out, "angle", desc->angle);
+    add_integer(out, "flip_horizontal", desc->flip_horizontal);
+    add_integer(out, "flip_vertical", desc->flip_vertical);
+    add_paint(out, &desc->paint, desc->blend);
+    end(out);
+}
+
+static ludo_voice_id on_play(void *context, const ludo_voice_desc *desc) {
+    recorder *out = context;
+    begin(out, "play");
+    add_integer(out, "waveform", desc->waveform);
+    add_float(out, "frequency", desc->frequency);
+    add_float(out, "amplitude", desc->amplitude);
+    add_float(out, "pan", desc->pan);
+    add_float(out, "attack", desc->amplitude_envelope.attack);
+    add_float(out, "decay", desc->amplitude_envelope.decay);
+    add_float(out, "sustain", desc->amplitude_envelope.sustain);
+    add_float(out, "release", desc->amplitude_envelope.release);
+    add_float(out, "pitch.start_offset", desc->pitch_envelope.start_offset);
+    add_float(out, "pitch.time", desc->pitch_envelope.time);
+    add_integer(out, "looping", desc->looping);
+    end(out);
+    return out->stub.play(out->stub.context, desc);
+}
+
+static void on_stop(void *context, ludo_voice_id voice) {
+    recorder *out = context;
+    begin(out, "stop");
+    add_integer(out, "voice", voice);
+    end(out);
+}
+
+static void on_set_voice(void *context, ludo_voice_id voice, const ludo_voice_patch *patch) {
+    recorder *out = context;
+    begin(out, "set_voice");
+    add_integer(out, "voice", voice);
+    if (patch->has_frequency) {
+        add_float(out, "frequency", patch->frequency);
+    }
+    if (patch->has_amplitude) {
+        add_float(out, "amplitude", patch->amplitude);
+    }
+    if (patch->has_pan) {
+        add_float(out, "pan", patch->pan);
+    }
+    end(out);
+}
+
+static uint64_t on_audio_cursor(void *context) {
+    recorder *out = context;
+    begin(out, "audio_cursor");
+    end(out);
+    return out->stub.audio_cursor(out->stub.context);
+}
+
+static void on_set_render_scale(void *context, float scale) {
+    recorder *out = context;
+    begin(out, "set_render_scale");
+    add_float(out, "scale", scale);
+    end(out);
+    out->stub.set_render_scale(out->stub.context, scale);
+}
+
+static ludo_host_status on_storage_write(void *context, ludo_storage_id slot, const uint8_t *bytes,
+                                         size_t length) {
+    recorder *out = context;
+    begin(out, "storage_write");
+    add_integer(out, "slot", slot);
+    add_bytes(out, "bytes", bytes, length);
+    end(out);
+    return out->stub.storage_write(out->stub.context, slot, bytes, length);
+}
+
+static bool on_storage_read(void *context, ludo_storage_id slot, const uint8_t **bytes,
+                            size_t *length) {
+    recorder *out = context;
+    begin(out, "storage_read");
+    add_integer(out, "slot", slot);
+    end(out);
+    return out->stub.storage_read(out->stub.context, slot, bytes, length);
+}
+
+static void on_print(void *context, const uint8_t *bytes, size_t length) {
+    recorder *out = context;
+    begin(out, "print");
+    add_bytes(out, "line", bytes, length);
+    end(out);
+}
+
+/* ---- A run --------------------------------------------------------------------------- */
+
+/* The report as ludo_diagnostic_json writes it, whole, with a field for each comma. */
+static void record_fault(recorder *out, const subject *program, const ludo_diagnostic *fault) {
+    const size_t size = ludo_diagnostic_json(program->loaded.session, fault, NULL, 0);
+    char *json = ludo_arena_alloc(&out->arena, size);
+    if (json == NULL) {
+        out->out_of_memory = true;
+        return;
+    }
+    (void)ludo_diagnostic_json(program->loaded.session, fault, json, size);
+    begin(out, "fault");
+    put(out, '\t');
+    bool quoted = false;
+    for (size_t i = 0; i < size; i++) {
+        if (json[i] == '\\') { /* what it escapes is no quote */
+            put(out, json[i++]);
+        } else if (json[i] == '"') {
+            quoted = !quoted;
+        }
+        put(out, json[i] == ',' && !quoted ? '\t' : json[i]);
+    }
+    end(out);
+}
+
+static ludo_frame_input input_for(const recorder *out, const play *how, levels *down) {
+    ludo_frame_input input = *ludo_stub_frame(&out->state);
+    if (how->script == NULL) {
+        return input;
+    }
+    input.keys = (ludo_key_input){0};
+    memset(input.players, 0, sizeof input.players);
+    input.players[0].connected = true;
+    input.now_seconds += (double)out->frame / 60.0;
+    uint64_t before = out->frame - 1;
+    for (size_t i = 0; i < how->script_count; i++) {
+        if (before < how->script[i].frames) {
+            input.players[0].down = how->script[i].buttons;
+            input.players[0].direction_left = how->script[i].direction;
+            break;
+        }
+        before -= how->script[i].frames;
+    }
+    find_edges(down, &input);
+    return input;
+}
+
+static void record_run(recorder *out, side on, const play *how) {
+    *out = (recorder){0};
+    ludo_stub_host(&out->state, &out->stub, how->answers);
+    out->state.memory = &out->arena;
+    const ludo_host host = {.context = out,
+                            .fill_rect = on_fill_rect,
+                            .fill_ellipse = on_fill_ellipse,
+                            .stroke_rect = on_stroke_rect,
+                            .stroke_line = on_stroke_line,
+                            .fill_text = on_fill_text,
+                            .fill_sprite = on_fill_sprite,
+                            .measure_text = on_measure_text,
+                            .play = on_play,
+                            .stop = on_stop,
+                            .set_voice = on_set_voice,
+                            .audio_cursor = on_audio_cursor,
+                            .set_render_scale = on_set_render_scale,
+                            .storage_write = on_storage_write,
+                            .storage_read = on_storage_read,
+                            .print = on_print};
+    ludo_host_constants constants;
+    ludo_stub_constants(&constants);
+    constants.style = ludo_program_style(on.program->checked);
+    if (!bind_stubbed(on.program->checked, &out->arena, &constants)) {
+        out->out_of_memory = true;
+        return;
+    }
+    void *run = NULL;
+    levels down = {0};
+    out->status = on.engine->start(on.program->checked, &host, &constants, &run);
+    while (out->status == LUDO_INTERP_OK && out->frame < how->frames) {
+        out->frame++;
+        const ludo_frame_input input = input_for(out, how, &down);
+        out->status = on.engine->frame(run, &input);
+        ludo_stub_next_frame(&out->state);
+    }
+    ludo_diagnostic fault;
+    if (out->status == LUDO_INTERP_FAULT && on.engine->fault(run, &fault)) {
+        out->fault = fault.fault->kind;
+        record_fault(out, on.program, &fault);
+    }
+    if (run != NULL) {
+        on.engine->stop(run);
+    }
+}
+
+/* ---- The first difference --------------------------------------------------------------- */
+
+/* A piece of a run's text, up to a tab or a line end. */
+typedef struct piece {
+    const char *text;
+    size_t length;
+} piece;
+
+static piece cut(const char **at, const char *last, char separator) {
+    piece out = {.text = *at};
+    while (*at != last && **at != separator) {
+        (*at)++;
+    }
+    out.length = (size_t)(*at - out.text);
+    *at += *at != last ? 1 : 0;
+    return out;
+}
+
+static bool same(piece a, piece b) {
+    return a.length == b.length && (a.length == 0 || memcmp(a.text, b.text, a.length) == 0);
+}
+
+typedef struct sentence {
+    char *text;
+    size_t capacity;
+    size_t length;
+} sentence;
+
+static void say(sentence *out, const char *text, size_t length) {
+    for (size_t i = 0; i < length && out->length + 1 < out->capacity; i++) {
+        out->text[out->length++] = text[i] == '\t' ? ' ' : text[i];
+    }
+    out->text[out->length] = '\0';
+}
+
+static void say_words(sentence *out, const char *words) { say(out, words, strlen(words)); }
+
+/* What is far from the difference is left out. */
+static void say_piece(sentence *out, piece it, size_t difference) {
+    enum { START = 24, NEAR = 60 };
+    if (it.text == NULL) {
+        say_words(out, "nothing more");
+        return;
+    }
+    size_t from = 0;
+    if (difference > START + NEAR) {
+        from = difference - NEAR;
+        say(out, it.text, START);
+        say_words(out, "...");
+    }
+    const bool cut_short = it.length - from > (size_t)2 * NEAR;
+    say(out, it.text + from, cut_short ? (size_t)2 * NEAR : it.length - from);
+    say_words(out, cut_short ? "..." : "");
+}
+
+static void say_both(sentence *out, piece a, piece b) {
+    size_t at = 0;
+    while (at < a.length && at < b.length && a.text[at] == b.text[at]) {
+        at++;
+    }
+    say_piece(out, a, at);
+    say_words(out, " in the first run, ");
+    say_piece(out, b, at);
+    say_words(out, " in the second");
+}
+
+static piece next_line(const char **at, const char *last) {
+    return *at != last ? cut(at, last, '\n') : (piece){0};
+}
+
+static void explain(sentence *out, piece a, piece b) {
+    const char *in_a = a.text;
+    const char *in_b = b.text;
+    if (a.text == NULL || b.text == NULL) {
+        say_both(out, a, b);
+        return;
+    }
+    const char *const last_a = a.text + a.length;
+    const char *const last_b = b.text + b.length;
+    const piece what = cut(&in_a, last_a, '\t');
+    if (!same(what, cut(&in_b, last_b, '\t'))) {
+        say_both(out, a, b);
+        return;
+    }
+    piece field_a;
+    piece field_b;
+    do {
+        field_a = in_a != last_a ? cut(&in_a, last_a, '\t') : (piece){0};
+        field_b = in_b != last_b ? cut(&in_b, last_b, '\t') : (piece){0};
+    } while (same(field_a, field_b) && (in_a != last_a || in_b != last_b));
+    say(out, what.text, what.length);
+    say_words(out, ": ");
+    say_both(out, field_a, field_b);
+}
+
+static bool same_text(const recorder *a, const recorder *b, sentence *why) {
+    const char *in_a = a->length != 0 ? a->text : "";
+    const char *in_b = b->length != 0 ? b->text : "";
+    const char *const last_a = in_a + a->length;
+    const char *const last_b = in_b + b->length;
+    while (in_a != last_a || in_b != last_b) {
+        const piece line_a = next_line(&in_a, last_a);
+        const piece line_b = next_line(&in_b, last_b);
+        if (!same(line_a, line_b)) {
+            explain(why, line_a, line_b);
+            return false;
+        }
+    }
+    return true;
+}
+
+/* Whether a run ended as it was to. */
+static bool ended_well(const recorder *it, const play *how, const char *which, sentence *why) {
+    char words[160];
+    const char *how_it_ended = it->fault != NULL                         ? it->fault
+                               : it->status == LUDO_INTERP_OK            ? "no fault"
+                               : it->status == LUDO_INTERP_OUT_OF_MEMORY ? "no memory"
+                               : it->status == LUDO_INTERP_UNCHECKED     ? "something not built yet"
+                                                                         : "an incomplete host";
+    const char *wanted = how->fault != NULL ? how->fault : "no fault";
+    if (it->status == LUDO_INTERP_FAULT && it->fault == NULL) {
+        how_it_ended = "a fault without a report";
+    }
+    if (strcmp(how_it_ended, wanted) == 0) {
+        return true;
+    }
+    (void)snprintf(words, sizeof words, "the %s run ended in frame %llu with %s, and not with %s",
+                   which, (unsigned long long)it->frame, how_it_ended, wanted);
+    say_words(why, words);
+    return false;
+}
+
+bool compare_runs(side first, side second, const play *how, char *why, size_t capacity) {
+    recorder a;
+    recorder b;
+    sentence out = {.text = why, .capacity = capacity};
+    record_run(&a, first, how);
+    record_run(&b, second, how);
+    bool equal = !a.out_of_memory && !b.out_of_memory;
+    if (!equal) {
+        say_words(&out, "no memory to write a run down");
+    }
+    equal = equal && same_text(&a, &b, &out) && ended_well(&a, how, "first", &out) &&
+            ended_well(&b, how, "second", &out);
+    ludo_arena_destroy(&a.arena);
+    ludo_arena_destroy(&b.arena);
+    return equal;
+}
+
+bool plays_the_same(const subject *program, const engine *first, const engine *second,
+                    const play *how) {
+    char why[1024] = "";
+    if (compare_runs((side){first, program}, (side){second, program}, how, why, sizeof why)) {
+        return true;
+    }
+    (void)fprintf(stderr, "%s, %s host, first on the %s and then on the %s: %s\n", program->name,
+                  how->answers != NULL ? how->answers->name : "quiet", first->name, second->name,
+                  why);
+    return false;
+}
+
+/* ---- What is played ------------------------------------------------------------------- */
+
+static bool checks(subject *it) {
+    if (it->checked->diagnostic_count == 0) {
+        return true;
+    }
+    (void)print_diagnostics(it->loaded.session, it->checked->diagnostics,
+                            it->checked->diagnostic_count);
+    it->checked = NULL;
+    return false;
+}
+
+bool subject_open(subject *out, const char *path) {
+    *out = (subject){.name = path};
+    return load_and_check(path, &out->loaded, &out->checked) == 0 && checks(out);
+}
+
+bool subject_from_source(subject *out, const char *name, const char *source) {
+    *out = (subject){.name = name};
+    return ludo_session_create(&out->loaded.session) == LUDO_FRONTEND_OK &&
+           ludo_parse_file(out->loaded.session, name, source, strlen(source), &out->loaded.entry) ==
+               LUDO_FRONTEND_OK &&
+           ludo_check_program(out->loaded.session, out->loaded.entry, &out->checked) ==
+               LUDO_FRONTEND_OK &&
+           checks(out);
+}
+
+void subject_close(subject *it) { unload_program(&it->loaded); }

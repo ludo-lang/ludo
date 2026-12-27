@@ -1,5 +1,6 @@
 /* The edges, and the runner's turns over a made-up host: run.c is the one players have,
    and what it plays on here has a made-up clock, button and screen. */
+#include "../engine.h"
 #include "../run.h"
 #include "../turn.h"
 #include "ludo_platform.h"
@@ -112,7 +113,7 @@ const char *ludo_platform_storage_failure(const ludo_platform *p, ludo_storage_i
 
 static runner *start(void) {
     host = (ludo_platform){.now = 5 * SECOND, .shortest = UINT64_MAX};
-    return run_open(PROGRAM, 0, RUN_FILES_BY_PATH);
+    return run_open(PROGRAM, 0, RUN_FILES_BY_PATH, &interpreter);
 }
 
 static int finish(runner *r) {
@@ -187,7 +188,7 @@ static void check_edges(void) {
 static void check_a_native_run(void) {
     enum { FRAMES = 60 * 60 };
     host = (ludo_platform){.now = 5 * SECOND, .shortest = UINT64_MAX, .work = 5 * MS};
-    LUDO_CHECK(run(PROGRAM, FRAMES) == 0);
+    LUDO_CHECK(run(PROGRAM, FRAMES, &interpreter) == 0);
     LUDO_CHECK(host.entered == FRAMES && host.shown == FRAMES && host.open == 0);
     LUDO_CHECK(host.now == 65 * SECOND); /* a minute, to the nanosecond */
     LUDO_CHECK(host.shortest == SECOND / 60);
@@ -335,9 +336,79 @@ static void check_endings(void) {
     LUDO_CHECK(finish(r) == 2);
 
     host = (ludo_platform){0};
-    r = run_open("src/driver/tests/no-such-file.ludo", 0, RUN_FILES_BY_PATH);
+    r = run_open("src/driver/tests/no-such-file.ludo", 0, RUN_FILES_BY_PATH, &interpreter);
     LUDO_CHECK(!run_turn(r));
     LUDO_CHECK(run_close(r) == 2);
+}
+
+/* ---- What runs the program ------------------------------------------------------------- */
+
+/* An engine that is told what to answer: the runner knows no more of one than this. */
+static struct {
+    int started;
+    int frames;
+    int faults_read;
+    int stopped;
+    bool open_when_stopped;
+    uint16_t pressed;
+    int faults_on; /* the frame, or 0 for top level */
+} told;
+
+static ludo_interp_status told_start(const ludo_checked_program *program, const ludo_host *to,
+                                     const ludo_host_constants *constants, void **out) {
+    LUDO_CHECK(program != NULL && ludo_host_check(to) == LUDO_HOST_OK);
+    LUDO_CHECK(ludo_constants_check(constants) == LUDO_HOST_OK);
+    told.started++;
+    *out = &told;
+    return told.faults_on == 0 ? LUDO_INTERP_FAULT : LUDO_INTERP_OK;
+}
+
+static ludo_interp_status told_frame(void *state, const ludo_frame_input *input) {
+    LUDO_CHECK(state == &told);
+    told.frames++;
+    told.pressed = input->players[0].pressed;
+    return told.frames == told.faults_on ? LUDO_INTERP_FAULT : LUDO_INTERP_OK;
+}
+
+static bool told_fault(void *state, ludo_diagnostic *out) {
+    LUDO_CHECK(state == &told);
+    told.faults_read++;
+    *out = (ludo_diagnostic){.code = "bootstrap:fault-panic", .message = "told to", .entity = "t"};
+    return true;
+}
+
+static void told_stop(void *state) {
+    LUDO_CHECK(state == &told);
+    told.stopped++;
+    told.open_when_stopped = host.open == 1;
+}
+
+static const engine told_engine = {.name = "told",
+                                   .start = told_start,
+                                   .frame = told_frame,
+                                   .fault = told_fault,
+                                   .stop = told_stop};
+
+static void check_the_runner_drives_the_engine_it_is_given(void) {
+    host = (ludo_platform){.now = SECOND, .shortest = UINT64_MAX};
+    told.faults_on = 2;
+    runner *r = run_open(PROGRAM, 0, RUN_FILES_BY_PATH, &told_engine);
+    LUDO_CHECK(told.started == 1 && told.frames == 0);
+    host.held = 1u << LUDO_BUTTON_THREE;
+    LUDO_CHECK(run_turn(r) && told.frames == 1 && told.faults_read == 0);
+    LUDO_CHECK(told.pressed == 1u << LUDO_BUTTON_THREE);
+    host.now += SECOND;
+    LUDO_CHECK(!run_turn(r) && told.frames == 2 && told.faults_read == 1);
+    LUDO_CHECK(told.pressed == 0 && host.shown == 1 && told.stopped == 0);
+    LUDO_CHECK(finish(r) == 1);
+    LUDO_CHECK(told.stopped == 1 && told.open_when_stopped);
+
+    /* At top level: the frame entry never runs. */
+    memset(&told, 0, sizeof told);
+    host = (ludo_platform){.now = SECOND};
+    r = run_open(PROGRAM, 0, RUN_FILES_BY_PATH, &told_engine);
+    LUDO_CHECK(!run_turn(r) && told.frames == 0 && told.faults_read == 1);
+    LUDO_CHECK(finish(r) == 1 && told.stopped == 1);
 }
 
 LUDO_TEST_MAIN({
@@ -353,4 +424,5 @@ LUDO_TEST_MAIN({
     check_a_hidden_tab();
     check_input_between_turns();
     check_endings();
+    check_the_runner_drives_the_engine_it_is_given();
 })

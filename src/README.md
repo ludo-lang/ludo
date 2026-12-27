@@ -116,6 +116,12 @@ Settled by [ADR-0071](../docs/adr/0071-the-keeper-compiler-generates-its-own-cod
 It is what compiled programs are compared with in tests, and it runs the web build until ludo compiles
 to WebAssembly.
 
+**The comparison** (`driver/tests/compare.h`, [#240](https://github.com/ludo-lang/ludo/issues/240))
+plays a whole program twice over the stub host with the same input, and names the first thing the two
+runs did differently: a call to the host, a printed line or the fault report, floats to the bit. Until
+there is a second engine it runs the interpreter against itself. `make check` and `make asan` run it as
+`test_compare`, which also shows that it looks at every value of every call.
+
 ## Not yet decided
 
 - The **host interface's surface** — which entry points the header `interp/` declares
@@ -606,7 +612,12 @@ the declared images and slots, and turn the loop.
 ## `ludo FILE.ludo` plays the program
 
 Settled by [#175](https://github.com/ludo-lang/ludo/issues/175), in `driver/run.c`. One turn is
-latch, `ludo_interp_frame`, present.
+latch, one call of the frame entry, present.
+
+- **What runs the program is behind one interface** (`driver/engine.h`,
+  [#240](https://github.com/ludo-lang/ludo/issues/240)): start it, run a frame, read the fault,
+  stop it. The interpreter is the only engine so far, and compiled code is to be the next. The
+  runner is given one and knows nothing else of it.
 
 - **The turn is a function** (`run_turn`, [#226](https://github.com/ludo-lang/ludo/issues/226)).
   The CLI calls it and waits until the next is due. A host that is called at its screen's rate,
