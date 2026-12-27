@@ -474,7 +474,9 @@ async function theFirstFrameIsHeard(site) {
   const visit = await site.play(address, {}, listen);
   await sleep(1500);
   const heard = await visit.page.evaluate(() => window.chunks.reduce((a, b) => a + b, 0) / window.rate);
-  check(heard > 0.245 && heard < 0.255, `${heard} s of sound were heard of the first frame's 0.25`);
+  // The ear runs on the page's thread, and misses 128 frames (3 ms) each time that is busy as
+  // they pass. Sound that starts late loses more: SDL takes 2048 frames (46 ms) at once.
+  check(heard > 0.22 && heard < 0.255, `${heard} s of sound were heard of the first frame's 0.25`);
   visit.noError("the first sound");
   await visit.close();
 }
