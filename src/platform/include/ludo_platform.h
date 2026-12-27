@@ -5,7 +5,7 @@
  *
  *     ludo_platform_begin_frame, the frame entry, ludo_platform_present
  *
- * No SDL type is visible here, so what includes this header does not need SDL's.
+ * What includes this header does not need SDL's.
  */
 #ifndef LUDO_PLATFORM_H
 #define LUDO_PLATFORM_H
@@ -18,6 +18,7 @@
 #include <stdio.h>
 
 typedef struct ludo_platform ludo_platform;
+union SDL_Event;
 
 typedef struct ludo_platform_config {
     const char *title;
@@ -68,7 +69,7 @@ void ludo_platform_wait_until(uint64_t when);
 const char *ludo_platform_error(void);
 
 /* SDL's name for the renderer in use: "gpu", unless that could not start, which
-   a line on the log then said. */
+   a line on the log then said. In a browser it is "opengles2", which is WebGL. */
 const char *ludo_platform_renderer(const ludo_platform *platform);
 
 /* Fills in the vtable and every constant but the bindings, which come from the
@@ -88,6 +89,10 @@ ludo_storage_id ludo_platform_open_slot(ludo_platform *platform, const char *nam
    against the frame before (ch6 6.4.2). False once the player has asked to close
    the window; the input is filled in either way. */
 bool ludo_platform_begin_frame(ludo_platform *platform, ludo_frame_input *input);
+
+/* One event, for a caller SDL gives them to: with its main callbacks begin_frame finds
+   none. The next begin_frame latches what they came to. */
+void ludo_platform_event(ludo_platform *platform, const union SDL_Event *event);
 
 /* Queues the sound until the next turn, shows the frame, then writes changed storage
    slots to disk. False when the frame could not be shown, with the reason in

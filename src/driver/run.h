@@ -15,6 +15,7 @@ int run(const char *path, uint64_t frames);
    a browser is. run is these three with a wait between the turns. run_headless.c has
    only run. */
 typedef struct runner runner;
+struct ludo_platform;
 
 /* Runs the top level. Whatever goes wrong is reported here, and gives a run that is
    already over; NULL, when there is no memory, is one too. */
@@ -23,6 +24,9 @@ runner *run_open(const char *path, uint64_t frames);
 /* One turn, or nothing at all if the next one is not due: call it as often as the
    screen is drawn. False once the run is over, and from then on. */
 bool run_turn(runner *r);
+
+/* The host it plays on, or NULL if it did not come to have one. */
+struct ludo_platform *run_platform(const runner *r);
 
 /* Releases everything, whether or not the run is over, and gives run's status. */
 int run_close(runner *r);

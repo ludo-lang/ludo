@@ -1,0 +1,31 @@
+<!doctype html>
+<!-- The page a game plays in (#227). It is the same for every game: game.json, beside it,
+     says which one this is, and files.js in the engine reads that. -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>ludo</title>
+<link rel="icon" href="data:,"> <!-- or the browser asks for one, and logs that it is missing -->
+<style>
+  html, body { margin: 0; background: #000; overflow: hidden }
+  /* The tab is the window. SDL follows the size it finds here, and the bars that keep the
+     canvas at 16:9 are the host's own (ch5 9.6). */
+  canvas { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh }
+</style>
+<canvas id="canvas"></canvas>
+<script>
+  // SDL takes every key from the browser, which keeps the arrows and space from scrolling.
+  // These stay the browser's: F11, a reload, closing the tab. The game still sees them.
+  addEventListener("keydown", (event) => {
+    if (/^F\d+$/.test(event.code) || event.ctrlKey || event.metaKey || event.altKey) {
+      event.preventDefault = () => {};
+    }
+  }, true);
+
+  // Emscripten's own object: what the page and the engine know of each other.
+  var Module = {
+    canvas: document.getElementById("canvas"),
+    arguments: [], // files.js adds the entry file
+  };
+</script>
+<script src="ludo.js"></script>

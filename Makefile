@@ -256,6 +256,40 @@ $(BUILD)/windows/ludo.exe: $(DRIVER_SRC) $(RUNNER_SRC) $(DRIVER_HEADERS) $(PLATF
 	mkdir -p $(BUILD)/windows
 	$(WINDOWS_CC) -o $@ $(DRIVER_SRC) $(RUNNER_SRC) $(PLATFORM_SRC) $(LIB_SRC) src/driver/ludo.rc $(WINDOWS_LDLIBS)
 
+# The web build (#227, ADR-0069): the same host and runner, compiled by Emscripten, which
+# only these targets need. One engine serves every game, and a game's folder is that
+# engine, the page and the game's own files.
+#
+#   make play-web GAME=examples/invaders/invaders.ludo    writes build/web/invaders/
+WEB_SDL3_PREFIX ?= .deps/sdl3-web
+WEB_SDL3_STAMP = $(WEB_SDL3_PREFIX)/ludo-sdl3.stamp
+WEB_OPT = -O2
+WEB_SRC = src/driver/web.c src/driver/load.c src/driver/report.c $(RUNNER_SRC)
+WEB_CFLAGS = $(STD) $(WARNINGS) $(WEB_OPT) $(INCLUDES) -Isrc/platform/include -isystem $(WEB_SDL3_PREFIX)/include
+# The stack is the 8 MiB of `wasm-check`, for the same reason.
+WEB_LDFLAGS = -sENVIRONMENT=web -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=$(WASM_STACK) --pre-js src/web/files.js
+WEB_ENGINE = $(BUILD)/web-engine
+
+.PHONY: play-web web-check
+$(WEB_SDL3_STAMP): tools/build-sdl3.sh tools/emscripten.sh
+	tools/build-sdl3.sh $(WEB_SDL3_PREFIX) web
+
+# ludo.wasm is written beside it.
+$(WEB_ENGINE)/ludo.js: $(WEB_SRC) $(DRIVER_HEADERS) $(PLATFORM_SRC) $(PLATFORM_HEADERS) $(LIB_SRC) $(HEADERS) src/web/files.js $(WEB_SDL3_STAMP) | $(BUILD)
+	tools/emscripten.sh check
+	mkdir -p $(WEB_ENGINE)
+	emcc $(WEB_CFLAGS) $(WEB_LDFLAGS) -o $@ $(WEB_SRC) $(PLATFORM_SRC) $(LIB_SRC) $(WEB_SDL3_PREFIX)/lib/libSDL3.a $(LDLIBS)
+
+# The files are everything in the game's folder. tools/package-web.py takes any list.
+play-web: $(WEB_ENGINE)/ludo.js
+	@test -f '$(GAME)' || { echo "usage: make play-web GAME=path/to/game.ludo" >&2; exit 2; }
+	@find "$$(dirname -- '$(GAME)')" -type f -print0 | python3 tools/package-web.py \
+	  $(WEB_ENGINE) '$(GAME)' "$(BUILD)/web/$$(basename -- '$(GAME)' .ludo)"
+
+# Builds the games it plays with play-web, so $(MAKE) and its variables go along.
+web-check: $(WEB_ENGINE)/ludo.js
+	MAKE='$(MAKE)' $(NODE) tools/check-web.mjs $(BUILD)/web
+
 # The host by itself, and then the CLI over it, as a player would start it.
 platform-test: $(BUILD)/test_platform $(BUILD)/play/ludo
 	$(BUILD)/test_platform $(BUILD)/test_platform.files

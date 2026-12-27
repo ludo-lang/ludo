@@ -2,6 +2,10 @@
 status: accepted
 ---
 
+> **Amended by [ADR-0069](0069-the-web-build-is-a-second-compiler-and-one-shared-engine.md):**
+> the `wasm32` target is no longer deferred, and Emscripten builds it. `zig cc` stays the build
+> tool for everything else.
+
 # The bootstrap compiler is written in C, and ludo self-hosts after v1
 
 ADR-0001 recorded that the platform layer is written in ludo and therefore

@@ -32,6 +32,9 @@ status: accepted
 > repo-exists-when-it-has-a-first-commit rule it costs nothing until someone starts it.
 > The three sibling own-repo clauses (ADR-0001, ADR-0004, #49) did not survive.
 
+> **Amended by [ADR-0069](0069-the-web-build-is-a-second-compiler-and-one-shared-engine.md):**
+> the web backend is no longer deferred: it is built. The rules do not move.
+
 # The forbidden and required shapes of the platform-layer API
 
 ADR-0001 made the web a *shaping constraint* on the platform-layer API from day

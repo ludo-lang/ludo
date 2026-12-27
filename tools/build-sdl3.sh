@@ -6,10 +6,11 @@
 #
 #   tools/build-sdl3.sh PREFIX           build into PREFIX; no-op if it is up to date
 #   tools/build-sdl3.sh PREFIX windows   the same for x86-64 Windows, compiled by zig
+#   tools/build-sdl3.sh PREFIX web       the same for a browser, compiled by Emscripten
 #   tools/build-sdl3.sh --packages       print the Debian/Ubuntu packages it needs
 #
 # This file is the whole pin: the release, the checksum, the flags. The stamp in
-# PREFIX is this file's hash and so is CI's cache key, so any edit rebuilds.
+# PREFIX is this file's hash and so is CI's cache key, so any edit rebuilds. For the web, both take in tools/emscripten.sh.
 #
 # To upgrade, change VERSION and SHA256 together, in a commit of their own.
 # Take the digest from the release page's asset list, not from this script's
@@ -36,7 +37,10 @@ COMMON_FLAGS="
 -DCMAKE_INSTALL_LIBDIR=lib
 -DSDL_SHARED=OFF -DSDL_STATIC=ON
 -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF -DSDL_INSTALL_DOCS=OFF
--DSDL_VULKAN=ON -DSDL_GPU=ON -DSDL_OPENGL=OFF -DSDL_OPENGLES=OFF -DSDL_CAMERA=OFF
+-DSDL_OPENGL=OFF -DSDL_CAMERA=OFF
+"
+DESKTOP_FLAGS="
+-DSDL_VULKAN=ON -DSDL_GPU=ON -DSDL_OPENGLES=OFF
 "
 LINUX_FLAGS="
 -DSDL_X11=ON -DSDL_X11_XTEST=OFF
@@ -50,20 +54,29 @@ LINUX_FLAGS="
 WINDOWS_FLAGS="
 -DSDL_DIRECTX=ON -DSDL_WASAPI=ON -DSDL_XINPUT=ON
 "
+# SDL_GPU does not reach a browser (ADR-0057 §3): SDL's 2D renderer draws on OpenGL ES,
+# which is WebGL there. Threads would need server headers (ADR-0069).
+WEB_FLAGS="
+-DSDL_VULKAN=OFF -DSDL_GPU=OFF -DSDL_RENDER_GPU=OFF -DSDL_OPENGLES=ON -DSDL_PTHREADS=OFF
+"
 # Read back from SDL's generated config, because a missing audio header is only
 # a warning to its CMake.
 LINUX_REQUIRED="SDL_VIDEO_DRIVER_X11 SDL_VIDEO_VULKAN SDL_GPU_VULKAN SDL_AUDIO_DRIVER_ALSA
 SDL_AUDIO_DRIVER_PULSEAUDIO"
 WINDOWS_REQUIRED="SDL_VIDEO_DRIVER_WINDOWS SDL_GPU_D3D12 SDL_GPU_VULKAN SDL_AUDIO_DRIVER_WASAPI
 SDL_JOYSTICK_XINPUT SDL_JOYSTICK_HIDAPI"
+WEB_REQUIRED="SDL_VIDEO_DRIVER_EMSCRIPTEN SDL_VIDEO_RENDER_OGL_ES2 SDL_AUDIO_DRIVER_EMSCRIPTEN
+SDL_JOYSTICK_EMSCRIPTEN SDL_THREADS_DISABLED"
 
 die() {
     echo "build-sdl3: $*" >&2
     exit 1
 }
 
-[ $# -eq 1 ] || [ "$#:${2-}" = 2:windows ] ||
-    die "usage: tools/build-sdl3.sh PREFIX [windows] | --packages"
+case "$#:${2-}" in
+1: | 2:windows | 2:web) ;;
+*) die "usage: tools/build-sdl3.sh PREFIX [windows | web] | --packages" ;;
+esac
 if [ "$1" = --packages ]; then
     echo $PACKAGES
     exit 0
@@ -72,13 +85,21 @@ fi
 [ "$(uname -s)" = Linux ] || die "Linux is the only platform host so far (#150)"
 
 prefix=$1
-if [ $# -eq 2 ]; then
-    FLAGS="$COMMON_FLAGS $WINDOWS_FLAGS" REQUIRED=$WINDOWS_REQUIRED TOOLS="curl cmake zig"
-else
-    FLAGS="$COMMON_FLAGS $LINUX_FLAGS" REQUIRED=$LINUX_REQUIRED TOOLS="curl cmake pkg-config cc"
-fi
+target=${2:-linux}
+here=$(dirname "$0")
+pin=$0
+case $target in
+linux) FLAGS="$DESKTOP_FLAGS $LINUX_FLAGS" REQUIRED=$LINUX_REQUIRED TOOLS="curl cmake pkg-config cc" ;;
+windows) FLAGS="$DESKTOP_FLAGS $WINDOWS_FLAGS" REQUIRED=$WINDOWS_REQUIRED TOOLS="curl cmake zig" ;;
+web)
+    FLAGS=$WEB_FLAGS REQUIRED=$WEB_REQUIRED TOOLS="curl cmake make"
+    pin="$0 $here/emscripten.sh"
+    ;;
+esac
+FLAGS="$COMMON_FLAGS $FLAGS"
 stamp=$prefix/ludo-sdl3.stamp
-want=$(sha256sum <"$0" | cut -d' ' -f1)
+# shellcheck disable=SC2086 # pin is a list
+want=$(cat $pin | sha256sum | cut -d' ' -f1)
 if [ -f "$prefix/lib/libSDL3.a" ] && [ "$(cat "$stamp" 2>/dev/null)" = "$want" ]; then
     touch "$stamp" # so make, which compares times, also sees it as up to date
     echo "SDL $VERSION: $prefix is up to date"
@@ -94,6 +115,7 @@ for tool in $TOOLS; do
     command -v "$tool" >/dev/null || die "$tool not found; on Debian/Ubuntu:
   sudo apt-get install -y $(echo $PACKAGES)"
 done
+[ "$target" != web ] || "$here/emscripten.sh" check
 
 # SDL for Linux is built by the host's cc whatever CC this repository is being
 # built with, and make's own flags are not SDL's.
@@ -118,7 +140,10 @@ Nothing was unpacked."
 mkdir "$work/src"
 tar -xzf "$work/sdl3.tar.gz" -C "$work/src" --strip-components=1
 
-if [ $# -eq 2 ]; then
+configure=cmake
+if [ "$target" = web ]; then
+    configure="emcmake cmake"
+elif [ "$target" = windows ]; then
     # CMake wants each tool to be one program.
     mkdir "$work/zig"
     for tool in cc c++ ar ranlib rc; do
@@ -132,8 +157,8 @@ if [ $# -eq 2 ]; then
 fi
 
 echo "SDL $VERSION: configuring"
-# shellcheck disable=SC2086 # FLAGS is a list
-cmake -G "Unix Makefiles" -S "$work/src" -B "$work/build" -DCMAKE_INSTALL_PREFIX="$prefix" \
+# shellcheck disable=SC2086 # both are lists
+$configure -G "Unix Makefiles" -S "$work/src" -B "$work/build" -DCMAKE_INSTALL_PREFIX="$prefix" \
     $FLAGS >"$work/configure.log" 2>&1 || {
     cat "$work/configure.log" >&2
     die "configure failed; on Debian/Ubuntu it needs:

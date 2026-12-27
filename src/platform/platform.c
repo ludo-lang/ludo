@@ -7,13 +7,20 @@ void ludo_platform_log(ludo_platform *p, const char *what, const char *why) {
     }
 }
 
+#ifdef __EMSCRIPTEN__
+/* WebGL or nothing: SDL has no other renderer that works in a browser. With vsync off,
+   SDL's default, it would call the turns by a timer and not as the screen is drawn. */
+static bool open_window_renderer(ludo_platform *p) {
+    if (!SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 0)) { /* an opaque surface (ch6 4.1.5) */
+        return false;
+    }
+    p->renderer = SDL_CreateRenderer(p->window, "opengles2");
+    return p->renderer != NULL && SDL_SetRenderVSync(p->renderer, 1);
+}
+#else
 /* SDL's 2D API on SDL_GPU, by name: left to choose, SDL takes its older vulkan
    driver first (ADR-0061). */
-static bool open_renderer(ludo_platform *p) {
-    if (!p->config.windowed) {
-        p->renderer = SDL_CreateRenderer(p->window, SDL_SOFTWARE_RENDERER);
-        return p->renderer != NULL;
-    }
+static bool open_window_renderer(ludo_platform *p) {
     p->renderer = SDL_CreateRenderer(p->window, "gpu");
     if (p->renderer != NULL) {
         return true;
@@ -29,6 +36,15 @@ static bool open_renderer(ludo_platform *p) {
                        SDL_GetRendererName(p->renderer));
     ludo_platform_log(p, what, reason);
     return true;
+}
+#endif
+
+static bool open_renderer(ludo_platform *p) {
+    if (p->config.windowed) {
+        return open_window_renderer(p);
+    }
+    p->renderer = SDL_CreateRenderer(p->window, SDL_SOFTWARE_RENDERER);
+    return p->renderer != NULL;
 }
 
 /* Without a window, everything behind the vtable is still there, on SDL's own video
@@ -169,13 +185,17 @@ void ludo_platform_wire(ludo_platform *platform, ludo_host *host, ludo_host_cons
 
 /* ---- One turn of the loop -------------------------------------------------------- */
 
+void ludo_platform_event(ludo_platform *platform, const SDL_Event *event) {
+    if (event->type == SDL_EVENT_QUIT) {
+        platform->close_requested = true;
+    }
+    ludo_input_event(platform, event);
+}
+
 bool ludo_platform_begin_frame(ludo_platform *platform, ludo_frame_input *input) {
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
-        if (event.type == SDL_EVENT_QUIT) {
-            platform->close_requested = true;
-        }
-        ludo_input_event(platform, &event);
+        ludo_platform_event(platform, &event);
     }
     *input = (ludo_frame_input){0};
     ludo_input_latch(platform, input);
