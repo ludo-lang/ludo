@@ -269,7 +269,7 @@ def what_the_host_cannot_draw_stops_the_run(r):
               and got[0]["producer"] == "run" and got[0]["severity"] == "error"
               and named in got[0]["message"], f"{named} was not refused",
               result.stdout + result.stderr)
-    called = path.read_text(encoding="utf-8").index("screen!.fill_rect")
+    called = path.read_bytes().index(b"screen!.fill_rect")
     for options in ((), ("--compiled",))[:1 + GENERATOR]:
         got = messages(r.run(path, *options, "--frames", "60"))
         check(len(got) == 1 and got[0]["primary"]["offset"] == called,
