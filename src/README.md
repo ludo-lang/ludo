@@ -822,6 +822,8 @@ make site             # build/site/, what is published on GitHub Pages: Invaders
 make web-check        # build games that way and play them in headless Chromium
 make package-check    # what play-web copies and refuses; `make check` runs it too
 make platform-check   # test the SDL3 host and that CLI in a window, under UBSan
+make measure          # save-to-screen, cold start and check at three sizes, in a window (Linux x86-64)
+make measure-page     # the same, written to docs/save-to-screen.md with the machine it ran on
 ```
 
 **`zig` 0.15.1 or newer** on a development host, and CI pins that exact version — `zig cc` is
