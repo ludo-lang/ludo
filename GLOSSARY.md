@@ -176,7 +176,17 @@ binds through `extern` (ADR-0020).
 
 **Bootstrap compiler**:
 A ludo compiler written in a host language rather than in ludo, named for its role in the build
-chain rather than its quality or lifespan.
+chain rather than its quality or lifespan. The prototype and the keeper compiler are both one.
+
+**Prototype**:
+The bootstrap compiler that checks a program and interprets it; it exists to find holes in the
+specification (ADR-0020).
+_Avoid_: bootstrap (for this one alone), interpreter (for the whole compiler)
+
+**Keeper compiler**:
+The bootstrap compiler that turns a program into machine code, and the one people are meant to use
+(ADR-0020).
+_Avoid_: the new compiler, the real compiler
 
 **Self-hosting**:
 The state in which ludo's compiler is written in ludo and compiles itself; a property of the
