@@ -1,0 +1,17 @@
+-- What test_turn.c plays: it says which edges it saw, and button two is a fault.
+fn pick(xs: []i32, i: usize) -> i32
+  xs[i]
+end
+
+frame(screen: !Target, scratch: !Scratch)
+  if $.input.button_pressed($.input.Button.one) then
+    $.print("pressed")
+  end
+  if $.input.button_released($.input.Button.one) then
+    $.print("released")
+  end
+  if $.input.button_pressed($.input.Button.two) then
+    three: [3]i32 = { 1, 2, 3 }
+    _ = pick(three, 3)
+  end
+end

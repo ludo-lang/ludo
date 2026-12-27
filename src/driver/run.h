@@ -3,11 +3,28 @@
 #ifndef LUDO_DRIVER_RUN_H
 #define LUDO_DRIVER_RUN_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 /* Runs the program until it ends, or its window is closed, or after so many frames
    if that is not 0. The process's status: 0, or 1 when the program has diagnostics or
    stopped on a fault, or 2 on a host failure. */
 int run(const char *path, uint64_t frames);
+
+/* The same run in pieces, for a host that calls the program and cannot be waited in, as
+   a browser is. run is these three with a wait between the turns. run_headless.c has
+   only run. */
+typedef struct runner runner;
+
+/* Runs the top level. Whatever goes wrong is reported here, and gives a run that is
+   already over; NULL, when there is no memory, is one too. */
+runner *run_open(const char *path, uint64_t frames);
+
+/* One turn, or nothing at all if the next one is not due: call it as often as the
+   screen is drawn. False once the run is over, and from then on. */
+bool run_turn(runner *r);
+
+/* Releases everything, whether or not the run is over, and gives run's status. */
+int run_close(runner *r);
 
 #endif

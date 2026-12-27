@@ -1,5 +1,5 @@
-/* The runner (ch5): `ludo FILE.ludo`, over the SDL3 host. It owns the frame loop,
-   which is latch, one call of the frame entry, one image, wait. */
+/* The runner (ch5): `ludo FILE.ludo`, over the SDL3 host. It owns the turn of the loop,
+   which is latch, one call of the frame entry, one image. */
 #include "run.h"
 
 #include "ludo_interp.h"
@@ -20,10 +20,10 @@ enum { BY_LINE = _IOLBF };
 
 enum { RAN = 0, STOPPED = 1, HOST_FAILED = 2 };
 
-typedef struct runner {
+struct runner {
     loaded_program program;
     const ludo_checked_program *checked;
-    ludo_arena arena; /* the bindings, and the paths the host was given */
+    ludo_arena arena; /* this struct, the bindings, and the paths the host was given */
     ludo_node_id frame;
     ludo_platform *platform;
     ludo_host host;
@@ -31,7 +31,14 @@ typedef struct runner {
     ludo_node_id *slots; /* by storage id - 1: its declaration */
     size_t slot_count;
     bool storage_reported;
-} runner;
+    ludo_interp *in;
+    levels down;
+    pace pace;
+    uint64_t frames; /* 0: no limit */
+    uint64_t taken;
+    bool over;
+    int status; /* once over */
+};
 
 static int host_failed(const char *what, const char *why) {
     (void)fprintf(stderr, "ludo: %s%s%s\n", what, why != NULL ? ": " : "", why != NULL ? why : "");
@@ -205,13 +212,13 @@ static int report_unsupported(runner *r, const char *what) {
                                            .producer = LUDO_PRODUCER_RUN});
 }
 
-static int report_stop(runner *r, ludo_interp *in, ludo_interp_status status) {
+static int report_stop(runner *r, ludo_interp_status status) {
     ludo_diagnostic fault;
     switch (status) {
     case LUDO_INTERP_OK:
         return RAN;
     case LUDO_INTERP_FAULT:
-        return ludo_interp_fault_report(in, &fault) ? print_one(r, &fault) : exhausted();
+        return ludo_interp_fault_report(r->in, &fault) ? print_one(r, &fault) : exhausted();
     case LUDO_INTERP_OUT_OF_MEMORY:
         return exhausted();
     case LUDO_INTERP_UNCHECKED:
@@ -224,36 +231,9 @@ static int report_stop(runner *r, ludo_interp *in, ludo_interp_status status) {
     return host_failed("the host is incomplete", NULL);
 }
 
-/* ---- The loop ---------------------------------------------------------------------- */
+/* ---- Opening ------------------------------------------------------------------------ */
 
-/* A frame that stopped is not shown: one image is one *returned* frame (ch5 10.3). */
-static int play(runner *r, ludo_interp *in, uint64_t frames) {
-    levels down = {0};
-    ludo_frame_input input;
-    pace turns = {.start = ludo_platform_now()};
-    for (uint64_t turn = 0; frames == 0 || turn < frames; turn++) {
-        if (!ludo_platform_begin_frame(r->platform, &input)) {
-            break;
-        }
-        find_edges(&down, &input);
-        ludo_interp_status status = ludo_interp_frame(in, &input);
-        if (status != LUDO_INTERP_OK) {
-            return report_stop(r, in, status);
-        }
-        if (!ludo_platform_present(r->platform)) {
-            return host_failed("cannot show the frame", ludo_platform_error());
-        }
-        report_storage(r);
-        const char *unsupported = ludo_platform_unsupported(r->platform);
-        if (unsupported != NULL) {
-            return report_unsupported(r, unsupported);
-        }
-        ludo_platform_wait_until(next_turn(&turns, ludo_platform_now()));
-    }
-    return RAN;
-}
-
-static int run_open(runner *r, uint64_t frames) {
+static int start_program(runner *r) {
     ludo_platform_wire(r->platform, &r->host, &r->constants);
     if (!bind_declared(r)) {
         return exhausted();
@@ -263,17 +243,11 @@ static int run_open(runner *r, uint64_t frames) {
     if (unsupported != NULL && r->frame != 0) {
         return report_unsupported(r, unsupported);
     }
-    ludo_interp *in = NULL;
-    ludo_interp_status status = ludo_interp_create(r->checked, &r->host, &r->constants, &in);
-    int result = status == LUDO_INTERP_OK && r->frame != 0 ? play(r, in, frames)
-                                                           : report_stop(r, in, status);
-    ludo_platform_flush(r->platform); /* a fault keeps what was saved before it (ch6 8.16) */
-    report_storage(r);
-    ludo_interp_destroy(in);
-    return result;
+    ludo_interp_status status = ludo_interp_create(r->checked, &r->host, &r->constants, &r->in);
+    return report_stop(r, status);
 }
 
-static int open_and_run(runner *r, uint64_t frames) {
+static int open_host(runner *r) {
     enum { NAME = 96, PATH = 4096 };
     char name[NAME];
     char directory[PATH] = "";
@@ -300,25 +274,100 @@ static int open_and_run(runner *r, uint64_t frames) {
     if (!ludo_platform_open(&config, &r->platform)) {
         return host_failed("cannot open the window", ludo_platform_error());
     }
-    int result = run_open(r, frames);
-    ludo_platform_close(r->platform);
-    return result;
+    return start_program(r);
+}
+
+static int open_program(runner *r, const char *path) {
+    const int result = load_and_check(path, &r->program, &r->checked);
+    if (result != 0) {
+        return result;
+    }
+    if (r->checked->diagnostic_count != 0) {
+        return print_diagnostics(r->program.session, r->checked->diagnostics,
+                                 r->checked->diagnostic_count)
+                   ? STOPPED
+                   : exhausted();
+    }
+    (void)setvbuf(stdout, NULL, BY_LINE, BUFSIZ); /* $.print is read as it happens */
+    r->frame = find_frame(r->checked);
+    return open_host(r);
+}
+
+runner *run_open(const char *path, uint64_t frames) {
+    ludo_arena arena = {0};
+    runner *r = ludo_arena_alloc(&arena, sizeof *r);
+    if (r == NULL) {
+        (void)exhausted();
+        return NULL;
+    }
+    *r = (runner){.arena = arena, .frames = frames};
+    r->status = open_program(r, path);
+    r->over = r->status != RAN || r->frame == 0;
+    return r;
+}
+
+/* ---- The loop ---------------------------------------------------------------------- */
+
+static bool end(runner *r, int status) {
+    r->over = true;
+    r->status = status;
+    return false;
+}
+
+/* A frame that stopped is not shown: one image is one *returned* frame (ch5 10.3). */
+bool run_turn(runner *r) {
+    if (r == NULL || r->over) {
+        return false;
+    }
+    if (r->frames != 0 && r->taken == r->frames) {
+        return end(r, RAN);
+    }
+    if (!begin_turn(&r->pace, ludo_platform_now())) {
+        return true;
+    }
+    r->taken++;
+    ludo_frame_input input;
+    if (!ludo_platform_begin_frame(r->platform, &input)) {
+        return end(r, RAN);
+    }
+    find_edges(&r->down, &input);
+    ludo_interp_status status = ludo_interp_frame(r->in, &input);
+    if (status != LUDO_INTERP_OK) {
+        return end(r, report_stop(r, status));
+    }
+    if (!ludo_platform_present(r->platform)) {
+        return end(r, host_failed("cannot show the frame", ludo_platform_error()));
+    }
+    report_storage(r);
+    const char *unsupported = ludo_platform_unsupported(r->platform);
+    if (unsupported != NULL) {
+        return end(r, report_unsupported(r, unsupported));
+    }
+    return true;
+}
+
+int run_close(runner *r) {
+    if (r == NULL) {
+        return HOST_FAILED;
+    }
+    const int status = r->status;
+    if (r->platform != NULL) {
+        ludo_platform_flush(r->platform); /* a fault keeps what was saved before it (ch6 8.16) */
+        report_storage(r);
+        ludo_interp_destroy(r->in);
+        ludo_platform_close(r->platform);
+    }
+    unload_program(&r->program);
+    /* The runner itself lives in this arena. Do not touch it after release. */
+    ludo_arena arena = r->arena;
+    ludo_arena_destroy(&arena);
+    return status;
 }
 
 int run(const char *path, uint64_t frames) {
-    runner r = {0};
-    int result = load_and_check(path, &r.program, &r.checked);
-    if (result == 0 && r.checked->diagnostic_count != 0) {
-        result = print_diagnostics(r.program.session, r.checked->diagnostics,
-                                   r.checked->diagnostic_count)
-                     ? STOPPED
-                     : exhausted();
-    } else if (result == 0) {
-        (void)setvbuf(stdout, NULL, BY_LINE, BUFSIZ); /* $.print is read as it happens */
-        r.frame = find_frame(r.checked);
-        result = open_and_run(&r, frames);
+    runner *r = run_open(path, frames);
+    while (run_turn(r)) {
+        ludo_platform_wait_until(next_turn(&r->pace));
     }
-    unload_program(&r.program);
-    ludo_arena_destroy(&r.arena);
-    return result;
+    return run_close(r);
 }
