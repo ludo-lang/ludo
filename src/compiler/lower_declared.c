@@ -29,10 +29,7 @@ static uint32_t add_member(making *of, layout member) {
 static layout finished(lowering *l, making of, ludo_type_id type, ludo_node_id node) {
     const uint64_t size = rounded(of.size, of.align);
     if (size > VALUE_MAX || of.align > VALUE_MAX) {
-        char name[96];
-        const size_t length = ludo_type_name(l->program, type, name, sizeof name);
-        (void)ludo_lower_refuse_named(l, node, "a value as large as a ", name,
-                                      length < sizeof name ? length : sizeof name - 1);
+        (void)ludo_lower_refuse_type(l, node, "a value as large as a ", type);
         return (layout){.align = 1};
     }
     return (layout){.size = (uint32_t)size, .align = of.align};
@@ -48,7 +45,7 @@ static making raised(lowering *l, making of, ludo_type_id type) {
     const ludo_node_id decl = ludo_lower_base(l, type)->decl;
     uint64_t align = 0;
     if (!ludo_declared_align(l->program, decl, &align)) {
-        (void)ludo_lower_refuse(l, decl, "this `#align`");
+        (void)ludo_lower_refuse(l, decl, "an `#align` whose value is not known");
     }
     if (align > of.align) {
         of.align = align > VALUE_MAX ? UINT32_MAX : (uint32_t)align;

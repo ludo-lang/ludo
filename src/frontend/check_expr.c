@@ -36,7 +36,7 @@ ludo_type_id ludo_check_decl_value(checker *c, ludo_node_id id, ludo_node_id dec
     }
     if (c->facts[decl].type == 0 || kind == LUDO_AST_EXTERN_FN ||
         (kind == LUDO_AST_CONST && c->facts[decl].state == LUDO_CHECK_PENDING)) {
-        return pending(c); /* extern fn is a later band's */
+        return ludo_check_pending_with(c, id, decl); /* extern fn is a later band's */
     }
     return c->facts[decl].type;
 }
@@ -78,7 +78,9 @@ static ludo_type_id check_ident(checker *c, ludo_node_id id, ludo_type_id expect
     if (named(c, id, "heap")) {
         if (c->persist != 0) {
             c->facts[id].ref = LUDO_REF_HEAP;
-            return pending(c); /* passed on: Allocator has no methods here yet */
+            return ludo_check_pending(
+                c, id,
+                "`heap` outside `List.from`"); /* passed on: Allocator has no methods here yet */
         }
         ludo_check_report(
             c, id, "bootstrap:check-heap",
@@ -87,7 +89,7 @@ static ludo_type_id check_ident(checker *c, ludo_node_id id, ludo_type_id expect
         return simple(LUDO_TYPE_INVALID);
     }
     if (ludo_check_in_unread_prelude(c, id)) {
-        return pending(c);
+        return ludo_check_pending_named(c, id, "", words_of(c, id));
     }
     if (!ludo_check_report_joined_name(c, id)) {
         ludo_check_report(c, id, "bootstrap:check-unknown-name", "nothing in scope has this name",
@@ -171,7 +173,7 @@ static ludo_type_id select_member(checker *c, ludo_node_id id, ludo_type_id rece
             return type;
         }
         if (ludo_facade_types[type_at(c, receiver)->facade].open) {
-            return pending(c);
+            return ludo_check_pending_named(c, id, "the field ", words_of(c, id));
         }
         ludo_check_report(c, id, "bootstrap:check-unknown-field", "the type declares no such field",
                           id);
@@ -199,7 +201,8 @@ static ludo_type_id select_member(checker *c, ludo_node_id id, ludo_type_id rece
                           id);
         return simple(LUDO_TYPE_INVALID);
     }
-    return pending(c); /* a buffer's bytes, a facade's own members */
+    return ludo_check_pending_named(c, id, "the member ",
+                                    words_of(c, id)); /* a buffer's bytes, a facade's own members */
 }
 
 /* The module binding an expression names, unless a nearer name shadows it. */
@@ -232,7 +235,8 @@ ludo_node_id ludo_check_type_receiver(checker *c, ludo_node_id receiver) {
 ludo_type_id ludo_check_variant_ref(checker *c, ludo_node_id id, ludo_node_id decl, bool called) {
     ludo_type_id type = c->facts[decl].type;
     if (soft(c, type) || tkind(c, type) != LUDO_TYPE_ENUM) {
-        return pending(c); /* an associated function: not in the program */
+        return soft(c, type) ? ludo_check_pending_with(c, id, decl)
+                             : ludo_check_pending_path(c, id, "the associated function ", id);
     }
     uint32_t index = 0;
     ludo_node_id variant = ludo_check_find_variant(c, decl, id, &index);
@@ -272,10 +276,10 @@ static ludo_type_id check_facade_value(checker *c, ludo_node_id id) {
                 return ludo_check_signature_type_of(c, ludo_facade_values[i].type);
             }
         }
-        return pending(c);
+        return ludo_check_pending_path(c, id, "", id);
     }
     if (kind_of(c, name) != LUDO_AST_MEMBER) {
-        return pending(c);
+        return ludo_check_pending_path(c, id, "", id);
     }
     ludo_type_id type =
         is_root(c, first(c, module)) ? ludo_check_find_facade_type(c, NULL, module, name) : 0;
@@ -397,7 +401,9 @@ static ludo_type_id check_mark(checker *c, ludo_node_id id) {
         return simple(LUDO_TYPE_INVALID);
     }
     if (entry == NULL) {
-        return pending(c); /* a mark on a call, say: no rule covers it */
+        return ludo_check_pending(
+            c, id,
+            "`!` on a value that has no name"); /* a mark on a call, say: no rule covers it */
     }
     if (entry->constant) {
         ludo_check_report_constant(c, id, operand);
@@ -494,27 +500,37 @@ bool ludo_check_is_range(const checker *c, ludo_node_id id) {
            (token_kind(c, id) == LUDO_TOK_RANGE || token_kind(c, id) == LUDO_TOK_REV_RANGE);
 }
 
+/* What may take types in brackets: a function or a type of the program's own. */
+bool ludo_check_names_generic(checker *c, ludo_node_id base) {
+    if (ludo_check_names_const(c, base)) {
+        return false;
+    }
+    if (kind_of(c, base) == LUDO_AST_IDENT) {
+        const ludo_node_id decl =
+            ludo_check_lookup_local(c, base) == NULL ? ludo_check_lookup_decl(c, base) : 0;
+        return decl != 0 && kind_of(c, decl) != LUDO_AST_PERSIST;
+    }
+    return kind_of(c, base) == LUDO_AST_MEMBER &&
+           ludo_check_module_receiver(c, first(c, base)) != NULL &&
+           ludo_check_find_qualified(c, first(c, base), base) != 0;
+}
+
 /* xs[i] and xs[a..<b] (ch3 6.10-6.11). A declaration indexed is a constant's
    element, or a generic being instantiated, which is a later band's. A persist
    is a local where it may be named, and an error where it may not. */
 static ludo_type_id check_index(checker *c, ludo_node_id id) {
     ludo_node_id base = first(c, id);
     ludo_node_id index = first(c, next(c, base));
-    if (!ludo_check_names_const(c, base) &&
-        ((kind_of(c, base) == LUDO_AST_IDENT && ludo_check_lookup_local(c, base) == NULL &&
-          ludo_check_lookup_decl(c, base) != 0 &&
-          kind_of(c, ludo_check_lookup_decl(c, base)) != LUDO_AST_PERSIST) ||
-         (kind_of(c, base) == LUDO_AST_MEMBER &&
-          ludo_check_module_receiver(c, first(c, base)) != NULL &&
-          ludo_check_find_qualified(c, first(c, base), base) != 0))) {
-        return pending(c);
+    if (ludo_check_names_generic(c, base)) {
+        return ludo_check_pending(c, id, "types written out after a name");
     }
     ludo_type_id type = ludo_check_expr(c, base, 0);
     if (soft(c, type)) {
         return type;
     }
     if (tkind(c, type) == LUDO_TYPE_STRING) {
-        return pending(c); /* comparing text: not in the program */
+        return ludo_check_pending(
+            c, id, "an index into a string"); /* comparing text: not in the program */
     }
     if (!has_elements(c, type)) {
         ludo_check_report_type(c, id, "bootstrap:check-index", "this type has no elements to index",
@@ -653,16 +669,17 @@ static ludo_type_id check_expr_kind(checker *c, ludo_node_id id, ludo_type_id ex
     case LUDO_AST_PATTERN_LITERAL:
     case LUDO_AST_PATTERN_DISCARD:
         /* Dereferences and the bare $. root are later bands'. */
-        return pending(c);
+        break;
     }
-    return pending(c);
+    return kind_of(c, id) == LUDO_AST_DEREF ? ludo_check_pending(c, id, "a dereference with `^`")
+                                            : ludo_check_pending_named(c, id, "", words_of(c, id));
 }
 
 /* An expression in one of the two places a returned group may appear. */
 ludo_type_id ludo_check_grouped(checker *c, ludo_node_id id, ludo_type_id expected) {
     ludo_type_id type = check_expr_kind(c, id, expected);
     if (tkind(c, type) == LUDO_TYPE_PENDING) {
-        c->pending = true; /* this declaration depends on what a later band decides */
+        ludo_check_pending_use(c, id, type); /* it depends on what a later band decides */
     }
     c->facts[id].type = type;
     return type;

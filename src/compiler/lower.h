@@ -289,10 +289,15 @@ ir_temp ludo_lower_refuse(lowering *l, ludo_node_id node, const char *what);
 /* before, then a name in backticks. */
 ir_temp ludo_lower_refuse_named(lowering *l, ludo_node_id node, const char *before,
                                 const char *name, size_t length);
-/* Names the construct by the node's kind. */
+/* before, then a type as a program spells it. */
+ir_temp ludo_lower_refuse_type(lowering *l, ludo_node_id node, const char *before,
+                               ludo_type_id type);
+/* Names the construct by the node's kind, or by its own word in the source. */
 ir_temp ludo_lower_refuse_node(lowering *l, ludo_node_id node);
-/* A declaration that the checker left pending: the innermost node it did not check. */
+/* A declaration that the checker left PENDING, and a PENDING type of something at node: what they
+   wait for, at its own place. */
 void ludo_lower_refuse_pending(lowering *l, ludo_node_id decl);
+void ludo_lower_refuse_unread(lowering *l, ludo_type_id type, ludo_node_id node);
 /* The diagnostic. False when there is no memory for it. */
 bool ludo_refusal(const ludo_checked_program *program, ludo_arena *arena, ludo_node_id node,
                   const char *what, ludo_diagnostic *out);

@@ -15,7 +15,7 @@ void ludo_check_generic_params(checker *c, ludo_node_id generics) {
     for (ludo_node_id it = first(c, generics); it != 0; it = next(c, it)) {
         c->facts[it].type =
             value_parameter(c, it)
-                ? pending(c)
+                ? ludo_check_pending_named(c, it, "the value parameter ", words_of(c, it))
                 : ludo_check_intern(c, (ludo_type){.kind = LUDO_TYPE_PARAM, .decl = it});
     }
     for (ludo_node_id it = first(c, generics); it != 0; it = next(c, it)) {
@@ -41,7 +41,7 @@ static ludo_type_id resolve_returns(checker *c, ludo_node_id returns, bool recei
     ludo_type_id unsettled = 0;
     for (ludo_node_id it = first(c, returns); it != 0; it = next(c, it)) {
         if (count == sizeof parts / sizeof parts[0]) {
-            return pending(c);
+            return ludo_check_pending(c, it, "a function that returns more than 16 values");
         }
         ludo_type_id type = ludo_check_resolve_type(c, it);
         if (ludo_check_carries_view(c, type) && kind_of(c, it) == LUDO_AST_MUTABLE_TYPE) {
@@ -63,7 +63,9 @@ static ludo_type_id resolve_returns(checker *c, ludo_node_id returns, bool recei
     }
     for (size_t i = 0; i < count; i++) {
         if (tkind(c, parts[i]) == LUDO_TYPE_FALLIBLE) {
-            return pending(c); /* a group is never the error channel (ch3 14.4) */
+            return ludo_check_pending(
+                c, returns, "several results beside `rescue`"); /* a group is never the error
+                                                                   channel (ch3 14.4) */
         }
     }
     return ludo_check_intern(
@@ -79,7 +81,8 @@ void ludo_check_signature(checker *c, ludo_node_id id) {
     for (ludo_node_id it = first(c, child_of_kind(c, id, LUDO_AST_PARAMS)); it != 0;
          it = next(c, it)) {
         if (count == sizeof params / sizeof params[0]) {
-            c->facts[id].type = pending(c);
+            c->facts[id].type =
+                ludo_check_pending(c, it, "a function with more than 16 parameters");
             return;
         }
         ludo_type_id type = ludo_check_resolve_type(c, first(c, it));
@@ -247,7 +250,10 @@ static void check_align(checker *c, ludo_node_id decl) {
                                    "#align cannot lower the type's natural alignment",
                                    words_of(c, value), words_of(c, decl));
         } else if (n.bits < natural.high) {
-            (void)pending(c); /* a field whose representation no clause fixes */
+            (void)ludo_check_pending(
+                c, it,
+                "`#align` on a type whose layout is still open"); /* a field whose representation no
+                                                                     clause fixes */
         }
     }
 }
@@ -260,7 +266,12 @@ void ludo_check_type_decl(checker *c, ludo_node_id id, pass which) {
     ludo_ast_kind kind = kind_of(c, body);
     if (child_of_kind(c, id, LUDO_AST_GENERIC_PARAMS) != 0 ||
         (kind != LUDO_AST_STRUCT && kind != LUDO_AST_ENUM && kind != LUDO_AST_DISTINCT)) {
-        (void)pending(c); /* generic types and aliases: not in the program yet */
+        (void)ludo_check_pending_named(c, id,
+                                       kind == LUDO_AST_STRUCT || kind == LUDO_AST_ENUM ||
+                                               kind == LUDO_AST_DISTINCT
+                                           ? "the generic type "
+                                           : "the type alias ",
+                                       words_of(c, id));
         return;
     }
     if (which == PASS_BODIES) {
@@ -557,7 +568,7 @@ void ludo_check_decl(checker *c, ludo_node_id id, pass which) {
         }
     } else if (kind != LUDO_AST_CONST) {
         /* extern fn is the C boundary's. */
-        (void)pending(c);
+        (void)ludo_check_pending(c, id, "an `extern fn`");
     }
     c->facts[id].state = c->pending ? LUDO_CHECK_PENDING : LUDO_CHECK_CHECKED;
 }

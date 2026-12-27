@@ -91,10 +91,7 @@ uint32_t ludo_lower_facade_offset(ludo_facade_type type, ludo_facade_field field
 }
 
 static layout refuse_type(lowering *l, ludo_type_id type, ludo_node_id node) {
-    char name[96];
-    const size_t length = ludo_type_name(l->program, type, name, sizeof name);
-    (void)ludo_lower_refuse_named(l, node, "a value of type ", name,
-                                  length < sizeof name ? length : sizeof name - 1);
+    (void)ludo_lower_refuse_type(l, node, "a value of type ", type);
     return NOWHERE;
 }
 
@@ -157,7 +154,7 @@ layout ludo_lower_layout(lowering *l, ludo_type_id type, ludo_node_id node) {
     case LUDO_TYPE_FACADE:
         return facade_layout(t->facade);
     case LUDO_TYPE_PENDING:
-        (void)ludo_lower_refuse_node(l, node);
+        ludo_lower_refuse_unread(l, type, node);
         return NOWHERE;
     case LUDO_TYPE_NONE:
     case LUDO_TYPE_INVALID:

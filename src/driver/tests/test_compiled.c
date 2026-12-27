@@ -466,11 +466,11 @@ static const refusal refusals[] = {
     /* Its instances have no end, though the program's run does. */
     {"fn deeper[T](x: T, n: i32) -> i32\n  return n if n > 9\n  y: ?T = x\n"
      "  deeper(y, n + 1)\nend\n" FRAME("  n: i32 = 0\n  _ = deeper(n, n)\n"),
-     "a generic function with this many sets of types", "deeper(y", "deeper"},
+     "a generic function that calls itself with ever new types", "deeper(y", "deeper"},
     {"fn far(xs: [268435457]f32) -> f32\n  xs[0]\nend\n" FRAME("  _ = far({ [_] = 0.0 })\n"),
      "a value as large as a `[268435457]f32`", "{ [_]", "frame"},
     {"a: [200000000]f32 = { [_] = 0.0 }\nb: [200000000]f32 = { [_] = 0.0 }\n" FRAME(""),
-     "this much memory for constants and top-level bindings", "b:", "refused.ludo"},
+     "more than 1 GiB of constants and top-level bindings", "b:", "refused.ludo"},
     /* Whether or not anything names it: the runner has to find it all the same (ch5 8.3). */
     {"extern font title = \"title.ttf\"\n" FRAME(""), "a declared font", "extern font title",
      "title"},
@@ -478,6 +478,106 @@ static const refusal refusals[] = {
      "glow"},
     /* What the checker leaves pending too. */
     {"fn tidy()\n  defer $.print(\"bye\")\nend\n" FRAME("  tidy()\n"), "`defer`", "defer", "tidy"},
+    /* Every construct that no band reads yet, by a name that the program's author would use. */
+    {FRAME("  m: Map[i32, i32] = {}\n"), "`Map`", "Map[", "frame"},
+    {"type Pair[T] = struct\n  a: T\nend\n" FRAME("  p: Pair[i32] = { a = 1 }\n"),
+     "the generic type `Pair`", "type Pair", "Pair"},
+    {"type Speed = f32\n" FRAME("  s: Speed = 1.0\n"), "the type alias `Speed`", "type Speed",
+     "Speed"},
+    {"fn twice(n: i32) -> i32\n  n * 2\nend\ntype Door = struct\n  opens: fn(i32) -> "
+     "i32\nend\n" FRAME("  d: Door = { opens = twice }\n  _ = d.opens(1)\n"),
+     "a call of the function in the field `opens`", "d.opens(1)", "frame"},
+    {FRAME("  now := $.time.now()\n"), "`$.time.now`", "$.time.now", "frame"},
+    {FRAME("  b := $.graphics.no_such_value\n"), "`$.graphics.no_such_value`",
+     "$.graphics.no_such_value", "frame"},
+    {FRAME("  t: $.graphics.Texture = {}\n"), "`$.graphics.Texture`", "$.graphics.Texture",
+     "frame"},
+    {"type Bad = enum\n  worse\nend\nfn risky(n: i32) -> i32 rescue Bad\n"
+     "  return Bad.worse if n > 1\n  n\nend\n" FRAME(
+         "  match risky(1) do\n    success(n) then end\n    _ then end\n  end\n"),
+     "a `match` on a value of type `i32 rescue Bad`", "match risky", "frame"},
+    {FRAME("  n: i32 = 1\n  match n do\n    1 then end\n    _ then end\n  end\n"),
+     "a `match` on a value of type `i32`", "match n", "frame"},
+    {"fn add(a: i32, b: i32 = 1) -> i32\n  a + b\nend\n" FRAME("  _ = add(1)\n"),
+     "a call that leaves out a parameter with a default", "add(1)", "frame"},
+    {"extern \"C\" fn sound(n: i32) -> i32\n" FRAME("  _ = sound(1)\n"), "an `extern fn`",
+     "extern \"C\"", "sound"},
+    {FRAME("  a: $.ivec2 = $.ivec2(1, 2)\n  b := a + a\n"), "arithmetic on `$.ivec2`", "a + a",
+     "frame"},
+    {"type Rock = struct\n  r: f32\nend\n" FRAME(
+         "  a: Rock = { r = 1.0 }\n  b := a\n  same := a == b\n"),
+     "a comparison of two values of type `Rock`", "a == b", "frame"},
+    {FRAME("  unsafe do\n    $.print(\"no\")\n  end\n"), "an `unsafe` block", "unsafe", "frame"},
+    {"fn read(p: ^i32) -> i32\n  1\nend\nfn run() -> i32\n  f := read\n  1\nend\n" FRAME(
+         "  _ = run()\n"),
+     "a raw pointer", "^i32", "read"},
+    {"fn first[T](x: T) -> T\n  x\nend\n" FRAME("  _ = first[i32](1)\n"),
+     "a call with its types written out", "first[i32]", "frame"},
+    {FRAME("  fs: [1]fn(i32) -> i32 = { [_] = twice }\n  _ = fs[0](1)\n") "fn twice(n: i32) -> "
+                                                                          "i32\n  n\nend\n",
+     "a call of a function that an expression gives", "fs[0](1)", "frame"},
+    {FRAME("  xs: [2]i32 = { 1, 2 }\n  for i, x in xs do\n    _ = x\n  end\n"),
+     "a `for` that binds several names", "for i", "frame"},
+    {FRAME("  xs: [2]i32 = { 1, 2 }\n  xs.sort()\n"), "the method `sort`", "xs.sort", "frame"},
+    {FRAME("  v: $.audio.VoiceDesc = { waveform = $.audio.Waveform.sine, frequency = 1.0, "
+           "amplitude = 1.0, pan = 0.0, filter = 1.0 }\n"),
+     "the field `filter`", "filter", "frame"},
+    {FRAME("  word := \"abc\"\n  b := word[0]\n"), "an index into a string", "word[0]", "frame"},
+    {FRAME("  n: i32 = 1\n  p := &n\n"), "an address taken with `&`", "&n", "frame"},
+    {FRAME("  n: i32 = 1\n  m := n^\n"), "a dereference with `^`", "n^", "frame"},
+    {"type Rock = struct\n  r: f32\nend\n" FRAME("  r := Rock.make()\n"),
+     "the associated function `Rock.make`", "Rock.make", "frame"},
+    {"type Rock = struct\n  r: f32\nend\nfn grow(r: Rock) -> f32\n  r.r\nend\n" FRAME(
+         "  r: ?Rock = none\n  g := r?.grow()\n"),
+     "a call after `?.`", "r?.grow()", "frame"},
+    {"fn two() -> i32, i32\n  return 1, 2\nend\n" FRAME("  n := (two)()\n"),
+     "a call of a function that an expression gives", "(two)()", "frame"},
+    {"type Hue = enum\n  red\n  tint(i32)\nend\ntype Shape = enum\n  dot\n  ring(Hue)\nend\n" FRAME(
+         "  s := Shape.dot\n  match s do\n    ring(Hue.red) then end\n    ring(tint(n)) then end\n"
+         "    dot then end\n  end\n"),
+     "two arms for one variant", "ring(tint", "frame"},
+    {"type Shape = enum\n  dot\n  ring(?i32)\nend\n" FRAME(
+         "  s := Shape.dot\n  match s do\n    ring(some(n)) then end\n    dot then end\n  end\n"),
+     "a `match` without `_` after patterns inside patterns", "match s", "frame"},
+    {"type Shape = enum\n  dot\n  ring(i32)\nend\n" FRAME(
+         "  s := Shape.dot\n  match s do\n    ring(1) then end\n    _ then end\n  end\n"),
+     "a literal in a pattern", "1)", "frame"},
+    {"type Rock = struct\n  r: i32\nend\ntype Shape = enum\n  dot\n  ring(Rock)\nend\n" FRAME(
+         "  s := Shape.dot\n  match s do\n    ring({ r = n }) then end\n    _ then end\n  end\n"),
+     "a pattern in braces", "{ r = n }", "frame"},
+    {FRAME("  v: $.vec2 = { x = 1.0, y = 2.0 }\n"), "a literal of the type `$.vec2`", "{ x = 1.0",
+     "frame"},
+    {FRAME("  p: $.graphics.Paint = { image = $.graphics.debug_image }\n"),
+     "a literal of a `Texture`", "{ image", "frame"},
+    {FRAME("  xs: ?List[i32] = none\n  ys := List.from(scratch!, { 1 }) rescue return\n"),
+     "`List.from` where no `List` type is written", "List.from", "frame"},
+    {"fn put(xs: !List[i32])\n  xs!.insert(0, 1)\nend\npersist xs: !List[i32] = List.from(heap, "
+     "{})\n" FRAME("  put(xs!)\n"),
+     "the method `insert`", "xs!.insert", "put"},
+    {"persist xs: List[List[i32]] = List.from(heap, {})\n" FRAME("  for x in xs do\n  end\n"),
+     "a `for` over values that cannot be copied", "for x", "frame"},
+    {"persist xs: List[i32] = List.from(heap, {})\npersist m: Map[i32, i32] = {}\n" FRAME(""),
+     "`Map`", "Map[", "m"},
+    {FRAME("  n := Range\n"), "`Range`", "Range", "frame"},
+    {FRAME("  $.no_such_call(1)\n"), "`$.no_such_call`", "$.no_such_call", "frame"},
+    {FRAME("  p := $.graphics.debug_image\n  w := p.width\n"), "the member `width`", "p.width",
+     "frame"},
+    {"type Cell = struct\n  p: $.audio.Voice\nend\n" FRAME("  xs: [2]i32 = { 1, 2 }\n"
+                                                           "  n: i32 = 1.abs()\n"),
+     "a method of a number literal", "1.abs()", "frame"},
+    {"const SPEEDS: Map[i32, i32] = {}\nconst COUNT: usize = SPEEDS.len\n" FRAME(
+         "  xs: [COUNT]i32 = { [_] = 0 }\n"),
+     "`Map`", "Map[", "SPEEDS"},
+    {"extern \"C\" fn sound(n: i32) -> i32\nfn use_it() -> i32\n  sound(1)\nend\n"
+     "fn again() -> i32\n  use_it()\nend\n" FRAME("  _ = again()\n"),
+     "an `extern fn`", "extern \"C\"", "sound"},
+    /* What waits for another declaration is told where that one waits. */
+    {"const SPEEDS: Map[i32, i32] = {}\nfn fast() -> i32\n  SPEEDS.len\nend\n" FRAME(
+         "  _ = fast()\n"),
+     "`Map`", "Map[", "SPEEDS"},
+    {"type Held = struct\n  m: Map[i32, i32]\nend\nfn keep(h: Held) -> i32\n  1\nend\n"
+     "fn run()\n  f := keep\nend\n" FRAME("  run()\n"),
+     "`Map`", "Map[", "Held"},
 };
 
 static void check_refusal(const refusal *it) {

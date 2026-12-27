@@ -82,7 +82,9 @@ static ludo_type_id check_mandated_method(checker *c, ludo_node_id id, const met
         }
         return result;
     }
-    return pending(c); /* items, insert, view, format, ...: not in the program */
+    return ludo_check_pending_named(
+        c, id, "the method ",
+        words_of(c, callee)); /* items, insert, view, format, ...: not in the program */
 }
 
 /* value.name(...), where the value is a List. */
@@ -225,7 +227,8 @@ static bool literal_path(const checker *c, ludo_node_id id, ludo_node_id target,
 /* What List.from allocates from (ch3 9.12, ch5 4.5.7), or the type that says
    why it cannot. */
 static ludo_type_id check_list_allocator(checker *c, ludo_node_id id, ludo_node_id allocator) {
-    bool was_pending = c->pending;
+    const bool was_pending = c->pending;
+    const size_t waiting = c->waiting_count;
     ludo_type_id from = ludo_check_expr(c, allocator, 0);
     if (tkind(c, from) == LUDO_TYPE_INVALID) {
         return from;
@@ -244,6 +247,7 @@ static ludo_type_id check_list_allocator(checker *c, ludo_node_id id, ludo_node_
     }
     if (c->facts[allocator].ref == LUDO_REF_HEAP) {
         c->pending = was_pending; /* heap is read here, whatever its type is */
+        c->waiting_count = waiting;
         return simple(LUDO_TYPE_UNIT);
     }
     if (soft(c, from)) {
@@ -280,7 +284,10 @@ ludo_type_id ludo_check_list_from(checker *c, ludo_node_id id, ludo_node_id call
     c->facts[callee].ref = LUDO_REF_LIST_FROM;
     if (expected == 0 || tkind(c, expected) != LUDO_TYPE_LIST ||
         kind_of(c, made) != LUDO_AST_AGGREGATE || (at(c, made)->flags & LUDO_AST_PREFIXED) != 0) {
-        return expected != 0 && soft(c, expected) ? expected : pending(c);
+        return expected != 0 && soft(c, expected) ? expected
+               : expected == 0 || tkind(c, expected) != LUDO_TYPE_LIST
+                   ? ludo_check_pending(c, id, "`List.from` where no `List` type is written")
+                   : ludo_check_pending(c, made, "`List.from` of what is no plain `{ }` literal");
     }
     ludo_type_id element = type_at(c, expected)->inner;
     for (ludo_node_id item = first(c, made); item != 0; item = next(c, item)) {

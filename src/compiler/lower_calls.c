@@ -110,13 +110,13 @@ static ir_temp call_function(lowering *l, ludo_node_id id, const called *it, ir_
     for (ludo_node_id arg = ludo_lower_first_argument(l, id); arg != 0 && i < fn->param_count;
          arg = ludo_lower_next_argument(l, id, arg), i++) {
         if (count == ARGUMENTS) {
-            return ludo_lower_refuse(l, id, "a call with this many arguments");
+            return ludo_lower_refuse(l, id, "a call with more than 64 arguments");
         }
         const bool is_marked = i < 32 && (fn->marks >> i & 1u) != 0;
         args[count++] = argument(l, arg, fn->params[i], is_marked, lends && i == 0);
     }
     if (it->type_arg_count != 0 && is_endless(l, it->decl)) {
-        return ludo_lower_refuse(l, id, "a generic function with this many sets of types");
+        return ludo_lower_refuse(l, id, "a generic function that calls itself with ever new types");
     }
     return ludo_lower_emit(
         l, (ir_instruction){.op = it->decl != 0 ? IR_CALL : IR_CALL_AT,

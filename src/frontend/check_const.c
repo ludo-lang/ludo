@@ -415,7 +415,9 @@ ludo_type_id ludo_check_demand_values(checker *c, ludo_type_id type) {
     progress state = ludo_check_demand(c, decl);
     if (state != KNOWN) {
         /* WORKING is a cycle, which ludo_check_cycles reports */
-        return state == WORKING ? simple(LUDO_TYPE_INVALID) : pending(c);
+        return state == WORKING
+                   ? simple(LUDO_TYPE_INVALID)
+                   : ludo_check_pending(c, c->decl, "types that are nested more than 128 deep");
     }
     c->settled[decl].parts_state = WORKING;
     ludo_node_id body = at(c, decl)->last_child;

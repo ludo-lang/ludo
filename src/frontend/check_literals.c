@@ -68,7 +68,8 @@ static void check_facade_literal(checker *c, ludo_node_id id, ludo_node_id item,
         }
         if (!ludo_check_find_facade_field(c, owner, item, &index, &field)) {
             if (ludo_facade_types[owner].open) {
-                (void)pending(c); /* an envelope, a filter, a clip */
+                (void)ludo_check_pending_named(
+                    c, item, "the field ", words_of(c, item)); /* an envelope, a filter, a clip */
             } else {
                 ludo_check_report(c, item, "bootstrap:check-unknown-field",
                                   "the type declares no such field", item);
@@ -239,7 +240,7 @@ ludo_type_id ludo_check_aggregate(checker *c, ludo_node_id id, ludo_type_id expe
         type = prefix == LUDO_AST_IDENT ||
                        (prefix == LUDO_AST_MEMBER && kind_of(c, first(c, item)) == LUDO_AST_IDENT)
                    ? ludo_check_resolve_type(c, item)
-                   : pending(c);
+                   : ludo_check_pending_path(c, id, "a literal of the type ", item);
         c->facts[item].type = type;
         item = next(c, item);
     }
@@ -278,15 +279,18 @@ ludo_type_id ludo_check_aggregate(checker *c, ludo_node_id id, ludo_type_id expe
                (ludo_facade_types[type_at(c, type)->facade].required |
                 ludo_facade_types[type_at(c, type)->facade].defaulted) != 0) {
         if (scope_of(c, id)->explicit_module) {
-            return pending(c); /* ch1 11.3 asks for a name the grammar cannot put here */
+            return ludo_check_pending_type(
+                c, id, "a literal in an `#explicit` file, of the type ",
+                type); /* ch1 11.3 asks for a name the grammar cannot put here */
         }
         check_facade_literal(c, id, item, type);
     } else if (is_facade(c, type, LUDO_FACADE_PAINT)) {
-        return pending(c); /* a Texture's literal */
+        return ludo_check_pending(c, id, "a literal of a `Texture`"); /* a Texture's literal */
     } else if (kind == LUDO_TYPE_TEXTBUF && item == 0) {
         return type; /* ch2 17.6: both fields have a default */
     } else if (kind == LUDO_TYPE_TEXTBUF || kind == LUDO_TYPE_VEC2 || kind == LUDO_TYPE_IVEC2) {
-        return pending(c); /* a buffer's fields: not in the program */
+        return ludo_check_pending_type(c, id, "a literal of the type ",
+                                       type); /* a buffer's fields: not in the program */
     } else if (!soft(c, type)) {
         ludo_check_report_type(c, id, "bootstrap:check-mismatch",
                                "a `{...}` literal cannot build this type", type);

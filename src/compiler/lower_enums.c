@@ -49,7 +49,7 @@ static void lower_pattern(lowering *l, ludo_node_id id, ludo_type_id type, ir_ad
     const bool optional = ludo_lower_shape(l, type)->kind == LUDO_TYPE_OPTIONAL;
     if (fact->ref != LUDO_REF_VARIANT ||
         (!optional && ludo_lower_base(l, type)->kind != LUDO_TYPE_ENUM)) {
-        (void)ludo_lower_refuse(l, id, "this pattern");
+        (void)ludo_lower_refuse_type(l, id, "a pattern for a value of type ", type);
         return;
     }
     const ir_type tag = optional ? IR_BOOL : ludo_lower_tag(l, type);

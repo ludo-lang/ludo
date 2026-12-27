@@ -217,7 +217,9 @@ static void check_binding(checker *c, ludo_node_id id) {
     if (child_count(c, bindings) != 1) {
         if (type_node != 0) {
             (void)ludo_check_expr(c, init, 0);
-            (void)pending(c); /* one annotation over several names: no such form */
+            (void)ludo_check_pending(
+                c, id, "one type written for several names"); /* one annotation over several names:
+                                                                 no such form */
             return;
         }
         check_destructure(c, bindings, init);
@@ -587,7 +589,11 @@ static void check_for(checker *c, ludo_node_id id) {
     } else {
         /* Pairwise iteration is not in the program, and no clause says what
            `for x in xs` binds when an x cannot be copied. */
-        (void)pending(c);
+        element =
+            ludo_check_pending(c, id,
+                               child_count(c, bindings) != 1 ? "a `for` that binds several names"
+                               : has_elements(c, type) ? "a `for` over values that cannot be copied"
+                                                       : "a `for` over what has no items");
     }
     origins origin = places ? ludo_check_derive(c, subject) : (origins){0};
     c->facts[id].index = places ? 1 : 0;
@@ -794,7 +800,10 @@ void ludo_check_statement(checker *c, ludo_node_id id) {
     case LUDO_AST_KEYED_ITEM:
     case LUDO_AST_RESCUE:
     case LUDO_AST_HANDLER:
-        (void)pending(c); /* defer and unsafe are later bands' */
+        (void)ludo_check_pending(c, id,
+                                 kind_of(c, id) == LUDO_AST_UNSAFE
+                                     ? "an `unsafe` block"
+                                     : "`defer`"); /* defer and unsafe are later bands' */
         return;
     }
 }

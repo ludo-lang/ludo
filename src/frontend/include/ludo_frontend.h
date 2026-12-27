@@ -345,6 +345,13 @@ typedef struct ludo_binding {
     ludo_node_id module;
 } ludo_binding;
 
+/* A construct that a declaration is PENDING for. */
+typedef struct ludo_waiting {
+    ludo_node_id decl; /* the declaration that waits */
+    ludo_node_id node; /* the construct, in this declaration or in one that it uses */
+    const char *what;  /* its name to the program's author: "`defer`" */
+} ludo_waiting;
+
 struct ludo_checked_program {
     const ludo_parsed_file *file; /* the entry file */
     /* A module comes after the ones it uses, unless they use it back; the
@@ -361,6 +368,8 @@ struct ludo_checked_program {
     size_t instance_count;
     const ludo_impl *impls;
     size_t impl_count;
+    const ludo_waiting *waiting; /* the first of a declaration is what it is said to wait for */
+    size_t waiting_count;
     const ludo_diagnostic *diagnostics; /* parse diagnostics, then check ones */
     size_t diagnostic_count;
     const size_t *module_of_file; /* by source id: 1 + the module's index, or 0 */

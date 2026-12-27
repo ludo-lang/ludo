@@ -253,8 +253,7 @@ static ir_address place_global(lowering *l, ir_base base, ludo_node_id node, lud
         at.which = (uint32_t)out->persist_count++;
     } else {
         if (of.size > AREA_MAX - area->size) {
-            (void)ludo_lower_refuse(l, node,
-                                    "this much memory for constants and top-level bindings");
+            (void)ludo_lower_refuse(l, node, "more than 1 GiB of constants and top-level bindings");
             return (ir_address){0};
         }
         area->align = of.align > area->align ? of.align : area->align;

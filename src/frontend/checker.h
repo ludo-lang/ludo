@@ -243,6 +243,12 @@ typedef struct checker {
     bool inferred; /* completing an argument whose typed items infer_argument read */
     bool pending;  /* the declaration being checked reached a later band */
     bool exhausted;
+
+    /* What the PENDING declarations wait for. A PENDING type's length is one more than the
+       index of the construct that it stands for, or 0. */
+    ludo_waiting *waiting;
+    size_t waiting_count;
+    size_t waiting_capacity;
 } checker;
 
 /* ---- Memory and the tree ---------------------------------------------------- */
@@ -380,11 +386,6 @@ static inline ludo_type_id simple(ludo_type_kind kind) { return LUDO_TYPE_ID_OF(
 static inline const ludo_type *type_at(const checker *c, ludo_type_id id) { return &c->types[id]; }
 
 static inline ludo_type_kind tkind(const checker *c, ludo_type_id id) { return c->types[id].kind; }
-
-static inline ludo_type_id pending(checker *c) {
-    c->pending = true;
-    return simple(LUDO_TYPE_PENDING);
-}
 
 /* PENDING and INVALID satisfy everything: the first belongs to a later band,
    the second was already reported. */
@@ -547,6 +548,22 @@ void ludo_check_views_at_call(checker *c, arguments args, const handover *list);
 
 ludo_type_id ludo_check_resolve_type(checker *c, ludo_node_id id);
 ludo_type_id ludo_check_nominal(checker *c, ludo_node_id decl);
+/* ---- What is not read yet: check_pending.c ----------------------------------- */
+
+/* Each leaves c->decl waiting for the construct at id, and returns a PENDING type that says so.
+   What it is called is `what`, or `before` and then a name in backticks: one that is given, a
+   type's, or a path as the program writes it, `$.time.now`. */
+ludo_type_id ludo_check_pending(checker *c, ludo_node_id id, const char *what);
+ludo_type_id ludo_check_pending_named(checker *c, ludo_node_id id, const char *before, words name);
+ludo_type_id ludo_check_pending_type(checker *c, ludo_node_id id, const char *before,
+                                     ludo_type_id type);
+ludo_type_id ludo_check_pending_path(checker *c, ludo_node_id id, const char *before,
+                                     ludo_node_id path);
+/* For what decl waits for, or for decl itself. */
+ludo_type_id ludo_check_pending_with(checker *c, ludo_node_id id, ludo_node_id decl);
+/* id has this PENDING type, which another declaration may have given it. */
+void ludo_check_pending_use(checker *c, ludo_node_id id, ludo_type_id type);
+
 ludo_type_id ludo_check_stored(checker *c, ludo_node_id id, ludo_node_id subject,
                                ludo_type_id type);
 /* `$.`, whose tables are facades.c. */
@@ -584,6 +601,7 @@ ludo_node_id ludo_check_find_variant(const checker *c, ludo_node_id decl, ludo_n
                                      uint32_t *index);
 bool ludo_check_has_plain_field(checker *c, ludo_node_id name, ludo_type_id receiver);
 ludo_type_id ludo_check_variant_ref(checker *c, ludo_node_id id, ludo_node_id decl, bool called);
+bool ludo_check_names_generic(checker *c, ludo_node_id base);
 const ludo_binding *ludo_check_module_receiver(checker *c, ludo_node_id receiver);
 ludo_node_id ludo_check_type_receiver(checker *c, ludo_node_id receiver);
 bool ludo_check_rooted(const checker *c, ludo_node_id id);

@@ -146,7 +146,12 @@ static bool check_pattern(checker *c, ludo_node_id id, ludo_type_id type, patter
     }
     if (kind != LUDO_AST_PATTERN_VARIANT) {
         if (kind != LUDO_AST_ERROR) {
-            (void)pending(c); /* literal and struct patterns: not in the program */
+            (void)ludo_check_pending(
+                c, id,
+                kind == LUDO_AST_PATTERN_STRUCT
+                    ? "a pattern in braces"
+                    : "a literal in a pattern"); /* literal and struct patterns: not in the program
+                                                  */
         }
         return true;
     }
@@ -225,7 +230,10 @@ static void check_reachable(checker *c, const coverage *covered, ludo_node_id pa
                               "the earlier arms cover every variant, so this arm never runs",
                               pattern);
         } else if (((covered->tags | covered->partial) & full) == full) {
-            (void)pending(c); /* whether the partial arms cover the rest is nested */
+            (void)ludo_check_pending(
+                c, pattern,
+                "a last arm after patterns inside patterns"); /* whether the partial arms cover the
+                                                                 rest is nested */
         }
         return;
     }
@@ -237,7 +245,9 @@ static void check_reachable(checker *c, const coverage *covered, ludo_node_id pa
         ludo_check_report(c, pattern, "bootstrap:check-unreachable-arm",
                           "an earlier arm already matches every value of this variant", pattern);
     } else if ((covered->partial & tag) != 0) {
-        (void)pending(c); /* two payload patterns on one variant: nested */
+        (void)ludo_check_pending(
+            c, pattern,
+            "two arms for one variant"); /* two payload patterns on one variant: nested */
     }
 }
 
@@ -245,8 +255,11 @@ void ludo_check_match(checker *c, ludo_node_id id) {
     ludo_node_id scrutinee = first(c, id);
     ludo_type_id type = ludo_check_expr(c, scrutinee, 0);
     bool decided = sum_type(c, type);
+    ludo_type_id unread = tkind(c, type) == LUDO_TYPE_PENDING ? type : simple(LUDO_TYPE_PENDING);
     if (!decided && !soft(c, type)) {
-        (void)pending(c); /* matching on integers or structs: not in the program */
+        unread =
+            ludo_check_pending_type(c, id, "a `match` on a value of type ",
+                                    type); /* matching on integers or structs: not in the program */
     }
     origins matched = ludo_check_carries_view(c, type) ? ludo_check_derive(c, scrutinee)
                       : ludo_check_move_only(c, type)
@@ -261,8 +274,7 @@ void ludo_check_match(checker *c, ludo_node_id id) {
         /* A facade's enum has variants, which this band does not read. */
         bool bare = kind_of(c, pattern) == LUDO_AST_PATTERN_IDENT;
         bool known = decided || (bare && tkind(c, type) != LUDO_TYPE_FACADE);
-        bool refutable =
-            check_pattern(c, pattern, known ? type : simple(LUDO_TYPE_PENDING), WHOLE_ARM);
+        bool refutable = check_pattern(c, pattern, known ? type : unread, WHOLE_ARM);
         for (size_t i = outer.locals; i < c->local_count; i++) {
             bool moves = ludo_check_move_only(c, c->locals[i].type);
             if (moves || ludo_check_carries_view(c, c->locals[i].type)) {
@@ -298,7 +310,11 @@ void ludo_check_match(checker *c, ludo_node_id id) {
     }
     if ((covered.tags & full) != full) {
         if (covered.refutable_nested) {
-            (void)pending(c); /* nested exhaustiveness is not decided in this band */
+            (void)ludo_check_pending(
+                c, id,
+                "a `match` without `_` after patterns inside patterns"); /* nested exhaustiveness is
+                                                                            not decided in this band
+                                                                          */
             return;
         }
         name_uncovered(c, id, type, covered.tags);

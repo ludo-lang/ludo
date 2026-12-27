@@ -151,7 +151,8 @@ ludo_node_id ludo_check_resolve_constraint(checker *c, ludo_node_id id) {
     ludo_node_id name = head != 0 && next(c, head) != args ? next(c, head) : 0;
     if (kind_of(c, id) != LUDO_AST_NAMED_TYPE || kind_of(c, head) != LUDO_AST_IDENT ||
         (name != 0 && next(c, name) != args)) {
-        (void)pending(c); /* an interface under `$.`: not in the program */
+        (void)ludo_check_pending_path(c, id, "the interface ",
+                                      id); /* an interface under `$.`: not in the program */
         return 0;
     }
     ludo_node_id decl;
@@ -181,7 +182,7 @@ ludo_node_id ludo_check_resolve_constraint(checker *c, ludo_node_id id) {
         return 0;
     }
     if (count > MAX_CONSTRAINT_ARGS) {
-        c->facts[id].type = pending(c);
+        c->facts[id].type = ludo_check_pending(c, id, "a constraint with more than 16 arguments");
         return 0;
     }
     c->facts[id].type = c->facts[decl].type;
@@ -487,8 +488,11 @@ ludo_type_id ludo_check_generic_call(checker *c, ludo_node_id call, arguments ar
     const ludo_type_id *bound = from.bound;
     size_t count = child_count(c, generics);
     const ludo_type *fn = type_at(c, c->facts[decl].type);
-    if (count > MAX_TYPE_ARGUMENTS || soft(c, c->facts[decl].type)) {
-        return pending(c);
+    if (count > MAX_TYPE_ARGUMENTS) {
+        return ludo_check_pending(c, call, "a generic function with more than 16 type parameters");
+    }
+    if (soft(c, c->facts[decl].type)) {
+        return ludo_check_pending_with(c, call, decl);
     }
     size_t passed = child_count(c, call) - (args.receiver != 0 ? 0u : 1u);
     if (passed != fn->param_count) {
@@ -592,7 +596,9 @@ void ludo_check_interface(checker *c, ludo_node_id id, ludo_node_id body) {
     ludo_check_generic_params(c, child_of_kind(c, id, LUDO_AST_GENERIC_PARAMS));
     for (ludo_node_id member = first(c, body); member != 0; member = next(c, member)) {
         if (child_of_kind(c, member, LUDO_AST_GENERIC_PARAMS) != 0) {
-            c->facts[member].type = pending(c); /* a generic member: not in the program */
+            c->facts[member].type = ludo_check_pending_named(
+                c, member, "the generic function of an interface ",
+                words_of(c, member)); /* a generic member: not in the program */
             continue;
         }
         ludo_check_signature(c, member);
@@ -631,7 +637,7 @@ static void discharge(checker *c, ludo_node_id id, ludo_node_id constraint) {
         fns[i] = 0;
         if (soft(c, c->facts[member].type)) {
             complete = false;
-            (void)pending(c);
+            ludo_check_pending_use(c, member, c->facts[member].type);
             continue;
         }
         ludo_type_id want = substitute(c, c->facts[member].type, generics, args);

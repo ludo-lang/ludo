@@ -16,7 +16,9 @@ ludo_type_id ludo_check_missing_arguments(checker *c, ludo_node_id call, size_t 
         }
     }
     if (params_node != 0 && param == 0) {
-        return pending(c); /* every missing one has a default */
+        return ludo_check_pending(
+            c, call, "a call that leaves out a parameter with a default"); /* every missing one has
+                                                                              a default */
     }
     ludo_check_report(c, call, "bootstrap:check-arity", "this call passes too few arguments", call);
     return simple(LUDO_TYPE_INVALID);
@@ -131,7 +133,7 @@ static ludo_type_id check_facade_call(checker *c, ludo_node_id id, ludo_node_id 
         }
     }
     /* `$.graphics.canvas_size.f()` is a method of a value, not a call here. */
-    return pending(c);
+    return ludo_check_pending_path(c, id, "", callee);
 }
 
 /* A call of a declared function, of this module, through a `use` or as a
@@ -165,7 +167,9 @@ static ludo_type_id check_ufcs(checker *c, ludo_node_id id, ludo_node_id decl, a
     uint32_t index = 0;
     if (kind_of(c, fn) != LUDO_AST_FN) {
         if (ludo_check_find_field(c, decl, callee, &index) != 0) {
-            return pending(c); /* a function held in a field, called: no clause spells it */
+            return ludo_check_pending_named(
+                c, id, "a call of the function in the field ",
+                words_of(c, callee)); /* a function held in a field, called: no clause spells it */
         }
         ludo_check_report(c, callee, "bootstrap:check-no-such-method",
                           "the module that declares this type declares no function of this name",
@@ -197,7 +201,8 @@ static ludo_type_id check_method_call(checker *c, ludo_node_id id, ludo_node_id 
                                       ludo_node_id rest) {
     ludo_node_id receiver = first(c, callee);
     if (ludo_check_is_numeric_literal(c, receiver)) {
-        return pending(c); /* ch1 3.2: nothing here types it */
+        return ludo_check_pending(
+            c, id, "a method of a number literal"); /* ch1 3.2: nothing here types it */
     }
     arguments args = {.receiver = receiver, .rest = rest, .start = c->event_count};
     ludo_type_id type = ludo_check_expr(c, receiver, 0);
@@ -249,7 +254,7 @@ static ludo_type_id check_method_call(checker *c, ludo_node_id id, ludo_node_id 
             return check_facade_row(c, id, i, args);
         }
     }
-    return pending(c);
+    return ludo_check_pending_named(c, id, "the method ", words_of(c, callee));
 }
 
 /* ch2 7.1: a function value is a non-capturing pointer, called directly. */
@@ -293,7 +298,7 @@ ludo_type_id ludo_check_call(checker *c, ludo_node_id id, ludo_type_id expected)
             size_t count = 0;
             for (ludo_node_id it = first(c, variant); it != 0; it = next(c, it)) {
                 if (count == sizeof payload / sizeof payload[0]) {
-                    return pending(c);
+                    return ludo_check_pending(c, id, "a variant that holds more than 16 values");
                 }
                 payload[count++] = c->facts[it].type;
             }
@@ -354,7 +359,7 @@ ludo_type_id ludo_check_call(checker *c, ludo_node_id id, ludo_type_id expected)
             return ludo_check_format(c, id, args);
         }
         if (decl == 0 && ludo_check_in_unread_prelude(c, callee)) {
-            return pending(c);
+            return ludo_check_pending_named(c, id, "", words_of(c, callee));
         }
     }
     if (kind_of(c, callee) == LUDO_AST_LITERAL && ludo_check_report_joined(c, id)) {
@@ -370,7 +375,12 @@ ludo_type_id ludo_check_call(checker *c, ludo_node_id id, ludo_type_id expected)
                 return simple(LUDO_TYPE_INVALID);
             }
         }
-        return pending(c); /* calls through brackets, groups: later bands */
+        return kind_of(c, callee) == LUDO_AST_OPTIONAL_MEMBER
+                   ? ludo_check_pending(c, id, "a call after `?.`")
+               : kind_of(c, callee) == LUDO_AST_BRACKET &&
+                       ludo_check_names_generic(c, first(c, callee))
+                   ? ludo_check_pending(c, id, "a call with its types written out")
+                   : ludo_check_pending(c, id, "a call of a function that an expression gives");
     }
     return check_value_call(c, id, callee, ludo_check_expr(c, callee, 0));
 }

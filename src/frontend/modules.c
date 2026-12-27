@@ -288,7 +288,8 @@ ludo_node_id ludo_program_declaration(const ludo_checked_program *program, ludo_
     }
     const ludo_ast_kind kind = it != 0 ? nodes[it].kind : LUDO_AST_ERROR;
     return kind == LUDO_AST_FN || kind == LUDO_AST_FRAME || kind == LUDO_AST_CONST ||
-                   kind == LUDO_AST_PERSIST || kind == LUDO_AST_EXTERN_ITEM
+                   kind == LUDO_AST_PERSIST || kind == LUDO_AST_EXTERN_ITEM ||
+                   kind == LUDO_AST_EXTERN_FN || kind == LUDO_AST_TYPE_DECL
                ? it
                : 0;
 }

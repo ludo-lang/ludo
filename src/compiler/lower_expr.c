@@ -178,7 +178,7 @@ ir_temp ludo_lower_as(lowering *l, ludo_node_id id, ludo_type_id want, ir_addres
     /* Refuses the wanted type, when that is what is not built yet. */
     (void)ludo_lower_layout(l, want, id);
     (void)ludo_lower_layout(l, from, id);
-    return ludo_lower_refuse(l, id, "this conversion");
+    return ludo_lower_refuse_type(l, id, "a conversion to ", want);
 }
 
 void ludo_lower_into(lowering *l, ludo_node_id id, ludo_type_id want, ir_address to) {

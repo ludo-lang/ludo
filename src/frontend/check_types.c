@@ -102,8 +102,8 @@ static void name_type(const ludo_checked_program *program, const ludo_type *type
         id = t->inner;
         t = &types[id];
     }
-    if (id < LUDO_TYPE_FIXED_COUNT) {
-        ludo_check_append(out, fixed[id], strlen(fixed[id]));
+    if (id < LUDO_TYPE_FIXED_COUNT || t->kind == LUDO_TYPE_PENDING) {
+        ludo_check_append(out, fixed[t->kind], strlen(fixed[t->kind]));
     } else if (t->decl != 0) {
         size_t count = 0;
         const char *text = ludo_program_text(program, t->decl, &count);

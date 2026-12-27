@@ -15,7 +15,9 @@ ludo_type_id ludo_check_nominal(checker *c, ludo_node_id decl) {
         return ludo_check_intern(c, (ludo_type){.kind = LUDO_TYPE_INTERFACE, .decl = decl});
     }
     if (child_of_kind(c, decl, LUDO_AST_GENERIC_PARAMS) != 0) {
-        return pending(c); /* a generic struct or enum of the program's own */
+        return ludo_check_pending_named(
+            c, decl, "the generic type ",
+            words_of(c, decl)); /* a generic struct or enum of the program's own */
     }
     if (kind == LUDO_AST_STRUCT) {
         return ludo_check_intern(c, (ludo_type){.kind = LUDO_TYPE_STRUCT, .decl = decl});
@@ -30,7 +32,8 @@ ludo_type_id ludo_check_nominal(checker *c, ludo_node_id decl) {
     if (kind == LUDO_AST_ERROR) {
         return simple(LUDO_TYPE_INVALID);
     }
-    return pending(c); /* a type-expression body (an alias) */
+    return ludo_check_pending_named(c, decl, "the type alias ",
+                                    words_of(c, decl)); /* a type-expression body (an alias) */
 }
 
 /* ch2 6.4: an interface appears only in a constraint position. */
@@ -73,7 +76,7 @@ static ludo_type_id resolve_applied(checker *c, ludo_node_id head, ludo_node_id 
     ludo_node_id decl = kind_of(c, head) == LUDO_AST_IDENT ? ludo_check_lookup_decl(c, head) : 0;
     if (kind_of(c, decl) == LUDO_AST_TYPE_DECL) {
         ludo_type_id refused = not_an_interface(c, decl, head);
-        return refused != 0 ? refused : pending(c);
+        return refused != 0 ? refused : ludo_check_pending_with(c, head, decl);
     }
     if (decl == 0 && ludo_check_lookup_binding(c, head) != NULL) {
         return resolve_head(c, head, head); /* a module applied: not a type */
@@ -83,7 +86,7 @@ static ludo_type_id resolve_applied(checker *c, ludo_node_id head, ludo_node_id 
     }
     bool list = named(c, head, "List");
     if (decl != 0 || kind_of(c, head) != LUDO_AST_IDENT || !(list || named(c, head, "Handle"))) {
-        return pending(c); /* Map[K, V] */
+        return ludo_check_pending_named(c, head, "", words_of(c, head)); /* Map[K, V] */
     }
     ludo_node_id element = first(c, args);
     if (element == 0 || next(c, element) != 0) {
@@ -172,7 +175,7 @@ bool ludo_check_find_facade_field(checker *c, ludo_facade_type owner, ludo_node_
 }
 
 /* `$.Name` in type position. */
-static ludo_type_id resolve_blessed(checker *c, ludo_node_id name) {
+static ludo_type_id resolve_blessed(checker *c, ludo_node_id id, ludo_node_id name) {
     if (named(c, name, "vec2")) {
         return simple(LUDO_TYPE_VEC2);
     }
@@ -180,11 +183,12 @@ static ludo_type_id resolve_blessed(checker *c, ludo_node_id name) {
         return simple(LUDO_TYPE_IVEC2);
     }
     ludo_type_id type = ludo_check_find_facade_type(c, "", 0, name);
-    return type != 0 ? type : pending(c);
+    return type != 0 ? type : ludo_check_pending_path(c, id, "", id);
 }
 
 /* `$.module.Name` in type position. */
-static ludo_type_id resolve_facade_type(checker *c, ludo_node_id module, ludo_node_id name) {
+static ludo_type_id resolve_facade_type(checker *c, ludo_node_id id, ludo_node_id module,
+                                        ludo_node_id name) {
     if (named(c, module, "graphics") && (named(c, name, "Image") || named(c, name, "Font"))) {
         /* What an extern item of the class is (ch5 8.1), or a facade's own. */
         return ludo_check_signature_type_of(
@@ -192,7 +196,7 @@ static ludo_type_id resolve_facade_type(checker *c, ludo_node_id module, ludo_no
                                 named(c, name, "Image") ? LUDO_EXTERN_IMAGE : LUDO_EXTERN_FONT});
     }
     ludo_type_id type = ludo_check_find_facade_type(c, NULL, module, name);
-    return type != 0 ? type : pending(c);
+    return type != 0 ? type : ludo_check_pending_path(c, id, "", id);
 }
 
 /* module.Name in type position. args: it is applied to type arguments, and a
@@ -202,7 +206,7 @@ static ludo_type_id resolve_qualified(checker *c, ludo_node_id id, ludo_node_id 
     const ludo_binding *bound = ludo_check_lookup_binding(c, receiver);
     if (bound == NULL) {
         if (ludo_check_lookup_decl(c, receiver) == 0 && ludo_check_in_unread_prelude(c, receiver)) {
-            return pending(c);
+            return ludo_check_pending_named(c, receiver, "", words_of(c, receiver));
         }
         if (token_kind(c, receiver) == LUDO_TOK_IDENT) {
             ludo_check_report(c, receiver, "bootstrap:check-unknown-module",
@@ -222,7 +226,9 @@ static ludo_type_id resolve_qualified(checker *c, ludo_node_id id, ludo_node_id 
         return simple(LUDO_TYPE_INVALID);
     }
     ludo_type_id refused = not_an_interface(c, decl, name);
-    return refused != 0 ? refused : args ? pending(c) : c->facts[decl].type;
+    return refused != 0 ? refused
+           : args       ? ludo_check_pending_with(c, name, decl)
+                        : c->facts[decl].type;
 }
 
 static ludo_type_id resolve_named(checker *c, ludo_node_id id) {
@@ -234,12 +240,13 @@ static ludo_type_id resolve_named(checker *c, ludo_node_id id) {
     }
     if (kind_of(c, head) == LUDO_AST_ROOT) {
         ludo_node_id second = name != 0 ? next(c, name) : 0;
-        return name == 0 || (second != 0 && next(c, second) != 0) ? pending(c)
-               : second == 0                                      ? resolve_blessed(c, name)
-                             : resolve_facade_type(c, name, second);
+        return name == 0 || (second != 0 && next(c, second) != 0)
+                   ? ludo_check_pending_path(c, id, "", id)
+               : second == 0 ? resolve_blessed(c, id, name)
+                             : resolve_facade_type(c, id, name, second);
     }
     if (head == 0) {
-        return pending(c);
+        return ludo_check_pending_path(c, id, "", id);
     }
     if (name == 0) {
         return resolve_head(c, id, head);
@@ -306,7 +313,7 @@ static ludo_type_id resolve_head(checker *c, ludo_node_id id, ludo_node_id head)
         return prelude;
     }
     if (ludo_check_in_unread_prelude(c, head)) {
-        return pending(c);
+        return ludo_check_pending_named(c, head, "", words_of(c, head));
     }
     if (ludo_check_find_facade_type(c, "", 0, head) != 0) {
         ludo_check_report(c, head, "bootstrap:check-unknown-type",
@@ -328,7 +335,7 @@ static ludo_type_id resolve_fn_type(checker *c, ludo_node_id id) {
     size_t count = 0;
     for (ludo_node_id it = first(c, params); it != 0; it = next(c, it)) {
         if (count == sizeof buffer / sizeof buffer[0]) {
-            return pending(c);
+            return ludo_check_pending(c, id, "a function type with more than 16 parameters");
         }
         marks |= kind_of(c, it) == LUDO_AST_MUTABLE_TYPE ? 1u << count : 0u;
         buffer[count++] = ludo_check_resolve_type(c, it);
@@ -359,7 +366,9 @@ static ludo_type_id resolve_fallible(checker *c, ludo_node_id id) {
             return simple(LUDO_TYPE_INVALID);
         }
     } else if (scope_of(c, id)->prelude_error_set) {
-        return pending(c); /* a bare `rescue` beside `rescue OutOfMemory` */
+        return ludo_check_pending(c, id,
+                                  "a bare `rescue` in a file that also names an error set of the "
+                                  "language"); /* a bare `rescue` beside `rescue OutOfMemory` */
     } else if (scope_of(c, id)->error_set == 0) {
         ludo_check_report(
             c, id, "bootstrap:check-no-error-set",
@@ -401,20 +410,22 @@ static bool mentions_generic(const checker *c, ludo_node_id id) {
     return false;
 }
 
-static bool names_pending(const checker *c, ludo_node_id id) {
+/* A PENDING declaration that an expression names, or 0. */
+static ludo_node_id names_pending(const checker *c, ludo_node_id id) {
     ludo_node_id decl = kind_of(c, id) == LUDO_AST_IDENT ? ludo_check_lookup_decl(c, id)
                         : kind_of(c, id) == LUDO_AST_MEMBER
                             ? ludo_check_find_qualified(c, first(c, id), id)
                             : 0;
     if (c->facts[decl].state == LUDO_CHECK_PENDING) {
-        return true;
+        return decl;
     }
     for (ludo_node_id it = first(c, id); it != 0; it = next(c, it)) {
-        if (names_pending(c, it)) {
-            return true;
+        const ludo_node_id found = names_pending(c, it);
+        if (found != 0) {
+            return found;
         }
     }
-    return false;
+    return 0;
 }
 
 /* The N of [N]T and TextBuf[N]: a usize that folds (ch2 2.3, ch4 12.9), or a
@@ -423,7 +434,7 @@ static bool names_pending(const checker *c, ludo_node_id id) {
 static ludo_type_id resolve_length(checker *c, ludo_node_id length, uint64_t *value) {
     if (mentions_generic(c, length)) {
         if (kind_of(c, length) == LUDO_AST_IDENT) {
-            return pending(c);
+            return ludo_check_pending(c, length, "an array length that is a value parameter");
         }
         ludo_check_report(c, length, "bootstrap:check-value-parameter",
                           "a value parameter is an array length only on its own", 0);
@@ -448,7 +459,9 @@ static ludo_type_id resolve_length(checker *c, ludo_node_id length, uint64_t *va
     if (!result.known) {
         /* Reported, here or at the constant, unless a constant is a later
            band's or is declared before the one it names. */
-        return names_pending(c, length) ? pending(c) : simple(LUDO_TYPE_INVALID);
+        const ludo_node_id named_one = names_pending(c, length);
+        return named_one != 0 ? ludo_check_pending_with(c, length, named_one)
+                              : simple(LUDO_TYPE_INVALID);
     }
     *value = result.bits;
     return type;
@@ -496,10 +509,10 @@ ludo_type_id ludo_check_resolve_type(checker *c, ludo_node_id id) {
     } else if (kind == LUDO_AST_ARRAY_TYPE) {
         type = resolve_array(c, id);
     } else if (kind == LUDO_AST_MEMBER && kind_of(c, first(c, id)) == LUDO_AST_ROOT) {
-        type = resolve_blessed(c, id); /* ch1 9.8: a bracket argument is an expression shape */
+        type = resolve_blessed(c, id, id); /* ch1 9.8: a bracket argument is an expression shape */
     } else if (kind == LUDO_AST_MEMBER && kind_of(c, first(c, id)) == LUDO_AST_MEMBER &&
                is_root(c, first(c, first(c, id)))) {
-        type = resolve_facade_type(c, first(c, id), id);
+        type = resolve_facade_type(c, id, first(c, id), id);
     } else if (kind == LUDO_AST_MEMBER && kind_of(c, first(c, id)) == LUDO_AST_IDENT) {
         type = resolve_qualified(c, id, first(c, id), id, false);
     } else if (kind == LUDO_AST_BRACKET && kind_of(c, first(c, id)) == LUDO_AST_MEMBER &&
@@ -527,7 +540,8 @@ ludo_type_id ludo_check_resolve_type(checker *c, ludo_node_id id) {
     } else if (kind == LUDO_AST_ERROR) {
         type = simple(LUDO_TYPE_INVALID);
     } else {
-        type = pending(c); /* raw pointers are the unsafe surface's */
+        type =
+            ludo_check_pending(c, id, "a raw pointer"); /* raw pointers are the unsafe surface's */
     }
     c->facts[id].type = type;
     return type;

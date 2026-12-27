@@ -2,17 +2,11 @@
    not at each place that refuses it. */
 #include "lower.h"
 
-/* The kinds a person would not recognise by "this". */
+/* The kinds that have no name, or no recognisable one, of their own in the source, else NULL. */
 static const char *words_for(ludo_ast_kind kind) {
     static const char *const words[LUDO_AST_KIND_COUNT] = {
         [LUDO_AST_EXTERN_ITEM] = "a declared asset or slot",
         [LUDO_AST_EXTERN_FN] = "an `extern fn`",
-        [LUDO_AST_PERSIST] = "this `persist`",
-        [LUDO_AST_CONST] = "this constant",
-        [LUDO_AST_FN] = "this function",
-        [LUDO_AST_PARAM] = "a parameter of this type",
-        [LUDO_AST_FIELD] = "a field of this type",
-        [LUDO_AST_LET] = "this binding",
         [LUDO_AST_BINDINGS] = "several values from one call",
         [LUDO_AST_DEFER] = "`defer`",
         [LUDO_AST_UNSAFE] = "an `unsafe` block",
@@ -24,15 +18,11 @@ static const char *words_for(ludo_ast_kind kind) {
         [LUDO_AST_BIND_CONDITION] = "a condition that binds a name",
         [LUDO_AST_CAST] = "a cast with `as`",
         [LUDO_AST_OPTIONAL_MEMBER] = "`?.`",
-        [LUDO_AST_MEMBER] = "this member",
         [LUDO_AST_BRACKET] = "an index or a slice",
         [LUDO_AST_AGGREGATE] = "a literal in braces",
         [LUDO_AST_RESCUE] = "`rescue`",
-        [LUDO_AST_LITERAL] = "this literal",
-        [LUDO_AST_BINARY] = "this operator",
-        [LUDO_AST_UNARY] = "this operator",
     };
-    return words[kind] != NULL ? words[kind] : "this";
+    return words[kind];
 }
 
 ir_temp ludo_lower_refuse(lowering *l, ludo_node_id node, const char *what) {
@@ -54,6 +44,14 @@ ir_temp ludo_lower_refuse_named(lowering *l, ludo_node_id node, const char *befo
     return what.failed ? 0 : ludo_lower_refuse(l, node, what.text);
 }
 
+ir_temp ludo_lower_refuse_type(lowering *l, ludo_node_id node, const char *before,
+                               ludo_type_id type) {
+    char name[96];
+    const size_t length = ludo_type_name(l->program, type, name, sizeof name);
+    return ludo_lower_refuse_named(l, node, before, name,
+                                   length < sizeof name ? length : sizeof name - 1);
+}
+
 ir_temp ludo_lower_refuse_node(lowering *l, ludo_node_id node) {
     const ludo_ast_kind kind = ludo_lower_kind(l, node);
     const ludo_node_id callee = kind == LUDO_AST_CALL ? ludo_lower_first(l, node) : 0;
@@ -62,33 +60,34 @@ ir_temp ludo_lower_refuse_node(lowering *l, ludo_node_id node) {
         const char *name = ludo_program_text(l->program, callee, &length);
         return ludo_lower_refuse_named(l, node, "a call of ", name, length);
     }
-    if (kind == LUDO_AST_BINARY || kind == LUDO_AST_UNARY || kind == LUDO_AST_MEMBER) {
-        size_t length = 0;
-        const char *name = ludo_program_text(l->program, node, &length);
-        return ludo_lower_refuse_named(l, node, "", name, length);
+    const char *const words = words_for(kind);
+    if (words != NULL) {
+        return ludo_lower_refuse(l, node, words);
     }
-    return ludo_lower_refuse(l, node, words_for(kind));
-}
-
-/* The first node that made its declaration PENDING, or 0: one with a PENDING type and none
-   inside it, or a statement that the checker does not read. */
-static ludo_node_id innermost_pending(const lowering *l, ludo_node_id node) {
-    for (ludo_node_id it = ludo_lower_first(l, node); it != 0; it = ludo_lower_next(l, it)) {
-        const ludo_node_id found = innermost_pending(l, it);
-        if (found != 0) {
-            return found;
-        }
-    }
-    const ludo_ast_kind kind = ludo_lower_kind(l, node);
-    return kind == LUDO_AST_DEFER || kind == LUDO_AST_UNSAFE ||
-                   ludo_lower_shape(l, l->facts[node].type)->kind == LUDO_TYPE_PENDING
-               ? node
-               : 0;
+    size_t length = 0;
+    const char *name = ludo_program_text(l->program, node, &length);
+    return ludo_lower_refuse_named(l, node, "", name, length);
 }
 
 void ludo_lower_refuse_pending(lowering *l, ludo_node_id decl) {
-    const ludo_node_id found = innermost_pending(l, decl);
-    (void)ludo_lower_refuse_node(l, found != 0 ? found : decl);
+    const ludo_checked_program *program = l->program;
+    for (size_t i = 0; i < program->waiting_count; i++) {
+        if (program->waiting[i].decl == decl) {
+            (void)ludo_lower_refuse(l, program->waiting[i].node, program->waiting[i].what);
+            return;
+        }
+    }
+    (void)ludo_lower_refuse_node(l, decl);
+}
+
+void ludo_lower_refuse_unread(lowering *l, ludo_type_id type, ludo_node_id node) {
+    const uint64_t which = ludo_lower_shape(l, type)->length;
+    if (which == 0) {
+        (void)ludo_lower_refuse_node(l, node);
+        return;
+    }
+    const ludo_waiting *waiting = &l->program->waiting[which - 1];
+    (void)ludo_lower_refuse(l, waiting->node, waiting->what);
 }
 
 bool ludo_refusal(const ludo_checked_program *program, ludo_arena *arena, ludo_node_id node,

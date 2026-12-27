@@ -120,6 +120,7 @@ static void collect_types(checker *c) {
     for (size_t i = 0; i < c->decl_count; i++) {
         ludo_node_id decl = c->decls[i];
         if (kind_of(c, decl) == LUDO_AST_TYPE_DECL) {
+            c->decl = decl;
             c->pending = false;
             c->facts[decl].type = ludo_check_nominal(c, decl);
             c->facts[decl].state = c->pending ? LUDO_CHECK_PENDING : LUDO_CHECK_CHECKED;
@@ -278,6 +279,8 @@ ludo_frontend_status ludo_check_program(ludo_session *session, const ludo_parsed
     checked->instance_count = c.instance_count;
     checked->impls = c.impls;
     checked->impl_count = c.impl_count;
+    checked->waiting = c.waiting;
+    checked->waiting_count = c.waiting_count;
     checked->diagnostics = c.diagnostics;
     checked->diagnostic_count = c.diagnostic_count;
     *out = checked;

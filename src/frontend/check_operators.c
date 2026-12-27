@@ -82,7 +82,7 @@ ludo_type_id ludo_check_arithmetic(checker *c, ludo_node_id at_node, ludo_token_
     }
     if (tkind(c, left) == LUDO_TYPE_IVEC2 && right == left &&
         (op == LUDO_TOK_PLUS || op == LUDO_TOK_MINUS)) {
-        return pending(c); /* ch2 16.1; no line of the program computes on one */
+        return ludo_check_pending(c, at_node, "arithmetic on `$.ivec2`"); /* ch2 16.1 */
     }
     if (tkind(c, left) == LUDO_TYPE_VEC2) {
         if ((op == LUDO_TOK_PLUS || op == LUDO_TOK_MINUS) && right == left) {
@@ -207,7 +207,8 @@ ludo_type_id ludo_check_binary(checker *c, ludo_node_id id, ludo_type_id expecte
             ludo_check_report_type(c, id, "bootstrap:check-operator",
                                    "this operator is not defined on these types", lt);
         } else if (!check_enum_comparison(c, id, lt, ordering) && !comparable(c, lt, ordering)) {
-            (void)pending(c); /* equality on aggregates is not this band's */
+            (void)ludo_check_pending_type(c, id, "a comparison of two values of type ",
+                                          lt); /* equality on aggregates is not this band's */
         }
         return simple(LUDO_TYPE_BOOL);
     }
@@ -329,7 +330,7 @@ ludo_type_id ludo_check_unary(checker *c, ludo_node_id id, ludo_type_id expected
         }
         return type;
     }
-    return pending(c); /* &x is unsafe surface */
+    return ludo_check_pending(c, id, "an address taken with `&`"); /* &x is unsafe surface */
 }
 
 static bool names_char(const checker *c, ludo_node_id target) {
