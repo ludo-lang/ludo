@@ -104,11 +104,27 @@ bool ludo_platform_begin_frame(ludo_platform *platform, ludo_frame_input *input)
    none. The next begin_frame latches what they came to. */
 void ludo_platform_event(ludo_platform *platform, const union SDL_Event *event);
 
-/* Queues the sound until the next turn, shows the frame, then writes changed storage
-   slots to disk. False when the frame could not be shown, with the reason in
-   ludo_platform_error. Does not wait: the 60 Hz of ch5 10.1 is the caller's, and a turn
-   that comes more than two steps after the last one leaves a gap in the sound. */
-bool ludo_platform_present(ludo_platform *platform);
+/* What the runner itself has to say over the picture: that a save does not compile, or how a
+   program came to stop. The program cannot find out that it is there. The text is UTF-8, and
+   good for the call only. */
+typedef struct ludo_overlay_line {
+    const char *text;
+    bool keep_end; /* of what is too long the start is cut, and not the end: for a place */
+} ludo_overlay_line;
+
+typedef struct ludo_overlay {
+    const ludo_overlay_line *lines; /* the first is the heading */
+    size_t count;
+} ludo_overlay;
+
+/* Queues the sound until the next turn, shows the frame, with the overlay over it if that is
+   not NULL, then writes changed storage slots to disk. The overlay is a panel at the top left
+   of the canvas, in device pixels whatever the render scale is, and as large as its text. A
+   line too long for the canvas is cut, and lines it has no room for are left out. False when the
+   frame could not be shown, with the reason in ludo_platform_error. Does not wait: the 60 Hz of
+   ch5 10.1 is the caller's, and a turn that comes more than two steps after the last one leaves a
+   gap in the sound. */
+bool ludo_platform_present(ludo_platform *platform, const ludo_overlay *overlay);
 
 /* The first request this host does not support yet, such as "fill_rect with a
    textured paint", or NULL. The call it was made in drew nothing; driver/ stops

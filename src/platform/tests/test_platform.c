@@ -77,7 +77,7 @@ static void close_host(fixture *f) {
 
 static void begin(fixture *f) { (void)ludo_platform_begin_frame(f->platform, &f->input); }
 
-static void present(fixture *f) { LUDO_CHECK(ludo_platform_present(f->platform)); }
+static void present(fixture *f) { LUDO_CHECK(ludo_platform_present(f->platform, NULL)); }
 
 static void read_frame(fixture *f) {
     SDL_DestroySurface(f->frame);
@@ -802,6 +802,156 @@ static void text_is_drawn_where_it_is_measured(void) {
     text = (ludo_text_desc){.text = (const uint8_t *)"a\0b", .text_len = 3, .font_size = 10};
     LUDO_CHECK(f.host.measure_text(f.host.context, &text).advance == 30.0f);
     close_host(&f);
+}
+
+/* ---- What the runner says over the picture (#244) -------------------------------- */
+
+/* The frame that the player gets, of a game that is all in one colour. */
+static void show_over(fixture *f, ludo_color game, const ludo_overlay *overlay) {
+    begin(f);
+    fill(f, 0, 0, LUDO_CANVAS_WIDTH, LUDO_CANVAS_HEIGHT, game);
+    LUDO_CHECK(ludo_platform_present(f->platform, overlay));
+    read_frame(f); /* the pinned gpu renderer keeps what it has shown */
+}
+
+/* Around every pixel of the canvas that is not the game's. */
+static SDL_Rect panel_of(const fixture *f, SDL_Rect canvas, ludo_color game) {
+    int left = canvas.x + canvas.w;
+    int top = canvas.y + canvas.h;
+    int right = canvas.x;
+    int bottom = canvas.y;
+    for (int y = canvas.y; y < canvas.y + canvas.h; y++) {
+        for (int x = canvas.x; x < canvas.x + canvas.w; x++) {
+            if (!near_to(pixel_at(f, x, y), game, 1)) {
+                left = SDL_min(left, x);
+                top = SDL_min(top, y);
+                right = SDL_max(right, x + 1);
+                bottom = SDL_max(bottom, y + 1);
+            }
+        }
+    }
+    return right > left ? (SDL_Rect){left, top, right - left, bottom - top} : (SDL_Rect){0};
+}
+
+/* Whether the letters are at (x, y), each of their pixels `size` large, and stand out: any
+   pixel of a letter is far lighter than any beside it. */
+static bool reads_at(const fixture *f, const char *text, int x, int y, int size) {
+    int darkest_letter = 255 * 3;
+    int lightest_ground = 0;
+    for (; *text != '\0'; text++, x += 8 * size) {
+        const int glyph = ludo_font_glyph((unsigned char)*text);
+        for (int i = 0; i < 64 * size * size; i++) {
+            const int across = i % (8 * size);
+            const int down = i / (8 * size);
+            const ludo_color c = pixel_at(f, x + across, y + down);
+            const int light = c.r + c.g + c.b;
+            if (glyph != LUDO_FONT_BLANK &&
+                (ludo_font_glyphs[glyph][down / size] >> (across / size) & 1) != 0) {
+                darkest_letter = SDL_min(darkest_letter, light);
+            } else {
+                lightest_ground = SDL_max(lightest_ground, light);
+            }
+            if (darkest_letter - lightest_ground < 300) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+static bool reads(const fixture *f, SDL_Rect panel, const char *text, int size) {
+    const int width = (int)strlen(text) * 8 * size;
+    for (int y = panel.y; y + 8 * size <= panel.y + panel.h; y++) {
+        for (int x = panel.x; x + width <= panel.x + panel.w; x++) {
+            if (reads_at(f, text, x, y, size)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static void an_overlay_is_read_over_a_light_and_a_dark_game(void) {
+    static const ludo_overlay_line lines[] = {{"main.ludo:12", true},
+                                              {"no name `spede` here", false}};
+    static const ludo_overlay overlay = {lines, 2};
+    static const struct {
+        int width;
+        int height;
+        SDL_Rect canvas;
+        int size;
+        float render_scale;
+    } windows[] = {
+        {320, 180, {0, 0, 320, 180}, 1, 1.0f},
+        {320, 180, {0, 0, 320, 180}, 1, 0.25f}, /* the text is not part of the raster */
+        {1280, 720, {0, 0, 1280, 720}, 2, 1.0f},
+        {320, 400, {0, 110, 320, 180}, 1, 1.0f}, /* the bars stay black (ch5 9.10) */
+    };
+    for (size_t i = 0; i < SDL_arraysize(windows); i++) {
+        fixture f;
+        if (!open_host(&f, windows[i].width, windows[i].height)) {
+            return;
+        }
+        f.host.set_render_scale(f.host.context, windows[i].render_scale);
+        const ludo_color games[] = {WHITE, BLACK};
+        for (size_t game = 0; game < SDL_arraysize(games); game++) {
+            show_over(&f, games[game], &overlay);
+            const SDL_Rect panel = panel_of(&f, windows[i].canvas, games[game]);
+            LUDO_CHECK(black_outside(&f, windows[i].canvas));
+            LUDO_CHECK(reads(&f, panel, lines[0].text, windows[i].size));
+            LUDO_CHECK(reads(&f, panel, lines[1].text, windows[i].size));
+            LUDO_CHECK(panel.w * panel.h * 6 < windows[i].canvas.w * windows[i].canvas.h);
+            show_over(&f, games[game], NULL);
+            LUDO_CHECK(shows_rect(&f, windows[i].canvas, games[game], BLACK));
+        }
+        close_host(&f);
+    }
+}
+
+static void an_overlay_too_long_for_the_window_is_cut(void) {
+    fixture f;
+    if (!open_host(&f, 320, 180)) {
+        return;
+    }
+    const SDL_Rect canvas = {0, 0, 320, 180};
+    const ludo_overlay_line lines[] = {
+        {"/home/someone/games/a folder with a long name/and more/main.ludo:1204", true},
+        {"cannot assign a value of type `[128]Asteroid` to `rocks`, which is", false}};
+    show_over(&f, WHITE, &(ludo_overlay){lines, 2});
+    SDL_Rect panel = panel_of(&f, canvas, WHITE);
+    LUDO_CHECK(panel.x > 0 && panel.x + panel.w < 320); /* the game is on both sides */
+    LUDO_CHECK(reads(&f, panel, "...", 1));
+    LUDO_CHECK(reads(&f, panel, "more/main.ludo:1204", 1));
+    LUDO_CHECK(!reads(&f, panel, "/home", 1));
+    LUDO_CHECK(reads(&f, panel, "cannot assign a value of type", 1));
+
+    /* Every one of these is two bytes, and it is not cut inside one. */
+    char accents[201];
+    for (size_t i = 0; i < 100; i++) {
+        SDL_memcpy(accents + 2 * i, "\xC3\xA9", 2);
+    }
+    accents[200] = '\0';
+    show_over(&f, WHITE, &(ludo_overlay){&(ludo_overlay_line){accents, false}, 1});
+    LUDO_CHECK(panel_of(&f, canvas, WHITE).w == panel.w);
+
+    /* More lines than there is room for, as a report has over a small window. */
+    ludo_overlay_line many[60];
+    for (size_t i = 0; i < SDL_arraysize(many); i++) {
+        many[i] = (ludo_overlay_line){i == 0 ? "first" : "and so on", false};
+    }
+    show_over(&f, WHITE, &(ludo_overlay){many, SDL_arraysize(many)});
+    panel = panel_of(&f, canvas, WHITE);
+    LUDO_CHECK(panel.y > 0 && panel.y + panel.h < 180 && reads(&f, panel, "first", 1));
+    close_host(&f);
+
+    /* The player may make the window as small as they like (ch5 9.8). */
+    for (int width = 1; width <= 65; width += 16) {
+        if (!open_host(&f, width, width)) {
+            return;
+        }
+        show_over(&f, WHITE, &(ludo_overlay){lines, 2});
+        close_host(&f);
+    }
 }
 
 /* ---- The render scale ------------------------------------------------------------ */
@@ -1675,6 +1825,8 @@ int main(int argc, char **argv) {
     an_image_that_cannot_be_read_says_why();
     the_font_is_ludo_8x8_version_1();
     text_is_drawn_where_it_is_measured();
+    an_overlay_is_read_over_a_light_and_a_dark_game();
+    an_overlay_too_long_for_the_window_is_cut();
     the_render_scale_changes_the_pixels_and_not_the_world();
     the_first_unsupported_request_is_remembered();
     keys_reach_the_latch();

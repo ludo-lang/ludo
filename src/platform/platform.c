@@ -186,9 +186,9 @@ bool ludo_platform_begin_frame(ludo_platform *platform, ludo_frame_input *input)
     return !platform->close_requested;
 }
 
-bool ludo_platform_present(ludo_platform *platform) {
+bool ludo_platform_present(ludo_platform *platform, const ludo_overlay *overlay) {
     ludo_audio_fill(platform); /* first: showing a frame may wait */
-    bool shown = ludo_draw_present(platform);
+    bool shown = ludo_draw_present(platform, overlay);
     ludo_storage_flush(platform);
     return shown;
 }

@@ -94,16 +94,19 @@ void ludo_draw_begin(ludo_platform *p) {
     p->drawing = true;
 }
 
-bool ludo_draw_present(ludo_platform *p) {
+bool ludo_draw_present(ludo_platform *p, const ludo_overlay *overlay) {
+    const platform_view window = window_view(p);
     p->drawing = false;
     if (p->raster != NULL) {
-        platform_view window = window_view(p);
         SDL_FRect canvas = {window.origin.x, window.origin.y, window.scale.x * LUDO_CANVAS_WIDTH,
                             window.scale.y * LUDO_CANVAS_HEIGHT};
         (void)SDL_SetRenderTarget(p->renderer, NULL);
         clear(p->renderer);
         clip_to(p->renderer, &window);
         (void)SDL_RenderTexture(p->renderer, p->raster, NULL, &canvas);
+    }
+    if (overlay != NULL && overlay->count != 0) {
+        ludo_overlay_draw(p, &window, overlay);
     }
     bool shown = SDL_RenderPresent(p->renderer);
     /* Read here, not when the next frame begins: the gpu renderer draws into a
@@ -534,6 +537,23 @@ static ludo_text_metrics host_measure_text(void *context, const ludo_text_desc *
                    .size = {advance, desc->font_size}}};
 }
 
+void ludo_draw_glyphs(ludo_platform *p, const char *text, size_t length, SDL_FPoint at,
+                      SDL_FPoint size, SDL_Color color, SDL_BlendMode blend) {
+    (void)SDL_SetTextureColorMod(p->font, color.r, color.g, color.b);
+    (void)SDL_SetTextureAlphaMod(p->font, color.a);
+    (void)SDL_SetTextureBlendMode(p->font, blend);
+    for (size_t i = 0; length != 0; i++) {
+        int glyph = ludo_font_glyph(next_character(&text, &length));
+        if (glyph == LUDO_FONT_BLANK) {
+            continue;
+        }
+        SDL_FRect from = {(float)(glyph % FONT_COLUMNS * FONT_CELL + 1),
+                          (float)(glyph / FONT_COLUMNS * FONT_CELL + 1), 8.0f, 8.0f};
+        SDL_FRect to = {at.x + (float)i * size.x, at.y, size.x, size.y};
+        (void)SDL_RenderTexture(p->renderer, p->font, &from, &to);
+    }
+}
+
 static void host_fill_text(void *context, ludo_target_id target, const ludo_text_desc *desc) {
     ludo_platform *p = context;
     if (!may_fill(p, target, "fill_text", &desc->paint, desc->blend)) {
@@ -544,25 +564,13 @@ static void host_fill_text(void *context, ludo_target_id target, const ludo_text
         !isfinite(bounds.size.x)) {
         return;
     }
-    ludo_color color = desc->paint.color;
-    (void)SDL_SetTextureColorMod(p->font, color.r, color.g, color.b);
-    (void)SDL_SetTextureAlphaMod(p->font, color.a);
-    (void)SDL_SetTextureBlendMode(p->font, blend_mode(desc->blend));
-    const char *text = (const char *)desc->text;
-    size_t left = desc->text_len;
-    for (size_t i = 0; left != 0; i++) {
-        int glyph = ludo_font_glyph(next_character(&text, &left));
-        if (glyph == LUDO_FONT_BLANK) {
-            continue;
-        }
-        SDL_FRect from = {(float)(glyph % FONT_COLUMNS * FONT_CELL + 1),
-                          (float)(glyph / FONT_COLUMNS * FONT_CELL + 1), 8.0f, 8.0f};
-        float x = bounds.position.x + (float)i * desc->font_size;
-        SDL_FRect to = {p->view.origin.x + x * p->view.scale.x,
-                        p->view.origin.y + bounds.position.y * p->view.scale.y,
-                        desc->font_size * p->view.scale.x, desc->font_size * p->view.scale.y};
-        (void)SDL_RenderTexture(p->renderer, p->font, &from, &to);
-    }
+    const ludo_color color = desc->paint.color;
+    const platform_view *view = &p->view;
+    ludo_draw_glyphs(p, (const char *)desc->text, desc->text_len,
+                     (SDL_FPoint){view->origin.x + bounds.position.x * view->scale.x,
+                                  view->origin.y + bounds.position.y * view->scale.y},
+                     (SDL_FPoint){desc->font_size * view->scale.x, desc->font_size * view->scale.y},
+                     (SDL_Color){color.r, color.g, color.b, color.a}, blend_mode(desc->blend));
 }
 
 /* ---- The render scale, and wiring ------------------------------------------------ */

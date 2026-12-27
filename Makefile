@@ -262,6 +262,7 @@ SDL3_PREFIX ?= .deps/sdl3
 SDL3_STAMP = $(SDL3_PREFIX)/ludo-sdl3.stamp
 HOST_SRC = src/platform/platform.c src/platform/draw.c src/platform/input.c \
            src/platform/storage.c src/platform/font.c src/platform/audio.c src/platform/window.c \
+           src/platform/overlay.c \
            $(MIXER_SRC)
 # What differs between a desktop and a browser is a file for each, and not a conditional
 # (ADR-0006 R3).

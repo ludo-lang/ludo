@@ -321,7 +321,7 @@ class XImage(ctypes.Structure):
 
 
 class Screen:
-    """What the X server shows: the row of pixels across its middle."""
+    """What the X server shows."""
 
     def __init__(self):
         x = self.x = ctypes.CDLL("libX11.so.6")
@@ -344,15 +344,27 @@ class Screen:
     def __exit__(self, *_):
         self.x.XCloseDisplay(self.display)
 
-    def row(self):
+    def pixels(self, top, height):
+        """Those rows, as blue, green, red and a spare byte for each pixel."""
         every_plane, by_pixel = ctypes.c_ulong(-1).value, 2
-        width = self.x.XDisplayWidth(self.display, 0)
-        image = self.x.XGetImage(self.display, self.x.XDefaultRootWindow(self.display), 0,
-                                 self.x.XDisplayHeight(self.display, 0) // 2, width, 1,
-                                 every_plane, by_pixel)
-        data = ctypes.string_at(image.contents.data, image.contents.bytes_per_line)
+        image = self.x.XGetImage(self.display, self.x.XDefaultRootWindow(self.display), 0, top,
+                                 self.x.XDisplayWidth(self.display, 0), height, every_plane,
+                                 by_pixel)
+        data = ctypes.string_at(image.contents.data, image.contents.bytes_per_line * height)
         self.x.XDestroyImage(image)
-        return [(data[at + 2], data[at + 1], data[at]) for at in range(0, 4 * width, 4)]
+        return data
+
+    def row(self):
+        """The one across its middle."""
+        data = self.pixels(self.x.XDisplayHeight(self.display, 0) // 2, 1)
+        return [(data[at + 2], data[at + 1], data[at]) for at in range(0, len(data), 4)]
+
+    def count(self, colour):
+        """How many pixels of the colour there are anywhere."""
+        data = self.pixels(0, self.x.XDisplayHeight(self.display, 0))
+        red, green, blue = colour
+        planes = zip(data[2::4], data[1::4], data[::4])
+        return sum(pixel == (red, green, blue) for pixel in planes)
 
     def wait_for(self, colour, seconds=20):
         """Where the first pixel of the colour is, once there is one; None if none came."""
@@ -371,6 +383,7 @@ def a_save_changes_the_running_game(r):
     if not GENERATOR:
         return
     red, green, blue = (250, 10, 20), (10, 250, 20), (20, 10, 250)
+    banner = (24, 24, 32)  # what the text is on (platform/overlay.c)
 
     def bar(colour, speed):
         return (f"const SPEED: f32 = {speed}\npersist x: !f32 = 0.0\n" + FRAME +
@@ -387,10 +400,12 @@ def a_save_changes_the_running_game(r):
             check(screen.wait_for(red) is not None, "the bar is not on the screen")
             time.sleep(1)
             before = screen.wait_for(red)
+            check(screen.count(banner) == 0, "there is a banner over a game that compiles")
             path.write_text("persist x: !f32 = \n", encoding="utf-8")
             time.sleep(0.5)
             after = screen.wait_for(red, 1)
             check(after is not None and after > before, "a mistake stopped the game")
+            check(screen.count(banner) > 1000, "a mistake shows no banner (#244)")
 
             beside = path.with_suffix(".tmp")  # as an editor that replaces the file
             beside.write_text(bar(green, "0.0"), encoding="utf-8")
@@ -400,6 +415,7 @@ def a_save_changes_the_running_game(r):
                   f"the edit did not show, or the bar went from {after} to {stopped}")
             time.sleep(0.2)
             check(screen.wait_for(green) == stopped, "the new constant did not stop the bar")
+            check(screen.count(banner) == 0, "the banner stays after a save that compiles")
             path.write_text(bar(blue, "0.0"), encoding="utf-8")
             check(screen.wait_for(blue) == stopped, "the second edit did not show in its place")
         check(running.poll() is None, "the game ended")

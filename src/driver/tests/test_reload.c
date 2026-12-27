@@ -241,6 +241,98 @@ static void check_what_cannot_play_leaves_the_old(void) {
     LUDO_CHECK(finish(r) == 0);
 }
 
+/* ---- The banner (#244) --------------------------------------------------------------------- */
+
+static bool banner_is(const char *place, const char *message) {
+    char expected[1024];
+    (void)snprintf(expected, sizeof expected, "%s\n%s\n", place, message);
+    const bool is = strcmp(host.overlay, expected) == 0;
+    if (!is) {
+        (void)fprintf(stderr, "the banner is:\n%swant:\n%s", host.overlay, expected);
+    }
+    return is;
+}
+
+static void check_a_save_that_does_not_compile_shows_a_banner(void) {
+    save("main.ludo", GAME("1"));
+    runner *r = play(&compiled);
+    frames(r, NOTICED);
+    LUDO_CHECK(host.overlay[0] == '\0');
+    listen();
+    save("main.ludo", "persist x: !f32 = 0.0\n\n" FRAME("  y: i32 = 1.0\n  z: i32 = true\n"));
+    frames(r, NOTICED);
+    LUDO_CHECK(heard() == 2);
+    LUDO_CHECK(banner_is("main.ludo:4", "a float literal where an integer is expected: `1.0`"));
+    save("main.ludo", GAME("2"));
+    until_red(r, 2);
+    LUDO_CHECK(host.overlay[0] == '\0');
+    LUDO_CHECK(finish(r) == 0);
+}
+
+/* Each way a save can be refused, one after another: the banner is always the last one's. */
+static void check_the_banner_says_why(void) {
+    static const struct {
+        const char *source; /* NULL: the file is gone */
+        const char *place;
+        const char *message;
+    } refused[] = {
+        {"persist x: !f32 = 0.0\nuse \"./nowhere.ludo\"\n" GAME("9"), "main.ludo:2\n", "nowhere"},
+        {"persist x: !f32 = 0.0\n" FRAME("  defer $.print(\"\")\n"), "main.ludo:3\n", "defer"},
+        {"", "main.ludo:1\n", "go on without a `frame`"},
+        {NULL, "main.ludo\n", "cannot read"},
+        {"\n\nn: u8 = 255\nm := n + 1\n" GAME("9"), "main.ludo:4\n", "overflow"},
+        {"use \"paint\"\n" GAME("paint.MORE"), "libs/paint/paint.ludo:2\n", "`missing`"},
+    };
+    save("libs/paint/paint.ludo", "library paint\npub const MORE: u8 = missing\n");
+    save("main.ludo", GAME("1"));
+    runner *r = play(&compiled);
+    frames(r, 1);
+    listen();
+    for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) {
+        if (refused[i].source != NULL) {
+            save("main.ludo", refused[i].source);
+        } else {
+            LUDO_CHECK(remove_file(at("main.ludo")));
+        }
+        frames(r, NOTICED);
+        const size_t length = strlen(refused[i].place); /* from the entry file's folder on */
+        const bool right = strncmp(host.overlay, refused[i].place, length) == 0 &&
+                           strstr(host.overlay, refused[i].message) != NULL;
+        LUDO_CHECK(right);
+        if (!right) {
+            (void)fprintf(stderr, "case %zu shows:\n%s", i, host.overlay);
+        }
+    }
+    LUDO_CHECK(heard() >= 6);
+    save("libs/paint/paint.ludo",
+         "library paint\npub const MORE: u8 = 2\n"); /* mended in another file than the entry */
+    until_red(r, 2);
+    LUDO_CHECK(host.overlay[0] == '\0');
+    LUDO_CHECK(finish(r) == 0);
+}
+
+/* The program plays the same frames, with a refused save among them and without. */
+static void check_the_program_cannot_see_the_banner(void) {
+    uint64_t asked[2];
+    for (int banner = 0; banner < 2; banner++) {
+        save("main.ludo", "persist x: !f32 = 0.0\n" FRAME(
+                              "  x! += 1.0\n  $.print(\"turn\")\n" DRAW("$.rgb8(1, 0, 0)")));
+        runner *r = play(&compiled);
+        frames(r, 5);
+        listen();
+        if (banner == 1) {
+            save("main.ludo", "frame(");
+        }
+        frames(r, NOTICED);
+        LUDO_CHECK((heard() > 0) == (banner == 1));
+        LUDO_CHECK((host.overlay[0] != '\0') == (banner == 1));
+        LUDO_CHECK(host.rect.position.x == (float)(5 + NOTICED));
+        asked[banner] = host.asked;
+        LUDO_CHECK(finish(r) == 0);
+    }
+    LUDO_CHECK(asked[0] == asked[1] && asked[0] != 0);
+}
+
 /* ch5 6.2.6, of a top level that did reach `persist`. */
 static void check_a_top_level_that_faults(void) {
     save("main.ludo", GAME("1"));
@@ -557,6 +649,9 @@ int main(int argc, char **argv) {
     check_a_save_that_takes_its_time();
     check_a_reload_is_timed();
     check_what_cannot_play_leaves_the_old();
+    check_a_save_that_does_not_compile_shows_a_banner();
+    check_the_banner_says_why();
+    check_the_program_cannot_see_the_banner();
     check_a_top_level_that_faults();
     check_a_fault_after_a_reload_is_in_the_new_source();
     check_what_a_fault_keeps_after_a_reload();
