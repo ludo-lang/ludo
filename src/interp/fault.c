@@ -240,3 +240,10 @@ bool ludo_fault_diagnose(const ludo_checked_program *program, const ludo_host_co
     out->message = kept(arena, message.text, message.length);
     return out->message != NULL;
 }
+
+bool ludo_missing_image_report(const ludo_checked_program *program, const ludo_image_binding *image,
+                               ludo_arena *arena, ludo_diagnostic *out) {
+    const ludo_host_constants constants = {.images = image, .image_count = 1};
+    const fault_state fault = {.kind = LUDO_FAULT_MISSING_ASSET, .node = image->decl};
+    return ludo_fault_diagnose(program, &constants, &fault, 0, arena, out);
+}

@@ -2587,16 +2587,21 @@ static flow call(ludo_interp *in, ludo_node_id decl, const ludo_type_id *type_ar
 
 /* ---- Loading -------------------------------------------------------------------- */
 
+/* Not a font or a shader: the reference program declares neither. */
+static bool loads(ludo_extern_class class_id) {
+    return class_id == LUDO_EXTERN_IMAGE || class_id == LUDO_EXTERN_STORAGE;
+}
+
 static flow load_extern(ludo_interp *in, ludo_node_id id) {
     ludo_extern_class class_id = type_at(in, in->facts[id].type)->extern_class;
     uint32_t handle = LUDO_HANDLE_NONE;
+    if (!loads(class_id)) {
+        return stop(in, LUDO_INTERP_UNCHECKED);
+    }
     if (class_id == LUDO_EXTERN_IMAGE) {
         handle = ludo_image_of(in->constants, in->program, id);
-    } else if (class_id == LUDO_EXTERN_STORAGE) {
-        handle = ludo_storage_of(in->constants, in->program, id);
     } else {
-        return stop(in,
-                    LUDO_INTERP_UNCHECKED); /* a font or a shader: the program declares neither */
+        handle = ludo_storage_of(in->constants, in->program, id);
     }
     if (handle == LUDO_HANDLE_NONE) {
         return blame(in, id, fault(in, LUDO_FAULT_MISSING_ASSET)); /* ch5 8.4 */
@@ -2686,6 +2691,27 @@ static flow run_top_level(ludo_interp *in) {
         }
     }
     return FLOW_NORMAL;
+}
+
+bool ludo_program_can_start(const ludo_checked_program *program) {
+    const ludo_ast_node *nodes = program->ast.nodes;
+    for (size_t m = 0; m < program->module_count; m++) {
+        const ludo_module *module = &program->modules[m];
+        const bool is_entry = m + 1 == program->module_count;
+        for (ludo_node_id it = nodes[module->base + module->file->ast.root].first_child; it != 0;
+             it = nodes[it].next_sibling) {
+            const ludo_node_fact *fact = &program->facts[it];
+            const ludo_ast_kind kind = nodes[it].kind;
+            if (kind == LUDO_AST_EXTERN_ITEM && !loads(program->types[fact->type].extern_class)) {
+                return false;
+            }
+            if (is_entry && (kind == LUDO_AST_FRAME || !is_declaration(kind)) &&
+                fact->state != LUDO_CHECK_CHECKED) {
+                return false;
+            }
+        }
+    }
+    return true;
 }
 
 /* ch5 2.4's order: the constants fold, every declared asset of every module
