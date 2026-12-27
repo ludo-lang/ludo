@@ -24,17 +24,18 @@ static ir_temp host_argument(lowering *l, ludo_node_id it) {
 typedef struct host_call {
     support_which does; /* FAULT for a call that is not one of these */
     size_t takes;       /* arguments, with those that may be left out */
-    bool takes_node;    /* it may end the run, which is then said of the call */
+    bool takes_node; /* what may come of it is said of the call: it ends the run, or cannot be drawn
+                      */
 } host_call;
 
 static const host_call host_calls[] = {
     [LUDO_FACADE_PRINT] = {SUPPORT_PRINT, 1, false},
-    [LUDO_FACADE_FILL_RECT] = {SUPPORT_FILL_RECT, 2, false},
-    [LUDO_FACADE_FILL_ELLIPSE] = {SUPPORT_FILL_ELLIPSE, 2, false},
-    [LUDO_FACADE_STROKE_RECT] = {SUPPORT_STROKE_RECT, 2, false},
-    [LUDO_FACADE_STROKE_LINE] = {SUPPORT_STROKE_LINE, 2, false},
-    [LUDO_FACADE_FILL_SPRITE] = {SUPPORT_FILL_SPRITE, 2, false},
-    [LUDO_FACADE_FILL_TEXT] = {SUPPORT_FILL_TEXT, 2, false},
+    [LUDO_FACADE_FILL_RECT] = {SUPPORT_FILL_RECT, 2, true},
+    [LUDO_FACADE_FILL_ELLIPSE] = {SUPPORT_FILL_ELLIPSE, 2, true},
+    [LUDO_FACADE_STROKE_RECT] = {SUPPORT_STROKE_RECT, 2, true},
+    [LUDO_FACADE_STROKE_LINE] = {SUPPORT_STROKE_LINE, 2, true},
+    [LUDO_FACADE_FILL_SPRITE] = {SUPPORT_FILL_SPRITE, 2, true},
+    [LUDO_FACADE_FILL_TEXT] = {SUPPORT_FILL_TEXT, 2, true},
     [LUDO_FACADE_MEASURE_TEXT] = {SUPPORT_MEASURE_TEXT, 1, false},
     [LUDO_FACADE_PLAY] = {SUPPORT_PLAY, 1, true},
     [LUDO_FACADE_STOP] = {SUPPORT_STOP, 1, false},

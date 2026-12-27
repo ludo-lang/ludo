@@ -494,6 +494,8 @@ static bool report_of(build *it, uint64_t frame, ludo_diagnostic *out) {
     return it->reported;
 }
 
+ludo_node_id ludo_compiled_host_call(const ludo_compiled *run) { return run->host_call; }
+
 bool ludo_compiled_report(ludo_compiled *run, ludo_diagnostic *out) {
     return run->build != NULL && report_of(run->build, run->frames, out);
 }

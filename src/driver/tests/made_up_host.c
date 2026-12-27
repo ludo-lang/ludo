@@ -31,6 +31,15 @@ static void host_fill_rect(void *context, ludo_target_id target, const ludo_rect
     const float numbers[] = {desc->position.x, desc->position.y, desc->size.x, desc->size.y};
     asked("fill_rect", numbers, sizeof numbers);
     asked("paint", &desc->paint.color, sizeof desc->paint.color);
+    if (desc->blend == LUDO_BLEND_MULTIPLY) { /* as the real one: it draws nothing */
+        if (host.unsupported == NULL) {
+            host.unsupported = "fill_rect with the multiply blend";
+            if (host.refused != NULL) {
+                host.refused(host.context);
+            }
+        }
+        return;
+    }
     host.rect = *desc;
 }
 
@@ -49,6 +58,8 @@ static void host_fill_sprite(void *context, ludo_target_id target, const ludo_sp
 bool ludo_platform_open(const ludo_platform_config *config, ludo_platform **out) {
     host.misused += config->windowed ? 0 : 1;
     host.keeps_picture = config->keeps_picture;
+    host.refused = config->refused;
+    host.context = config->context;
     host.open++;
     *out = &host;
     return true;
@@ -119,6 +130,7 @@ bool ludo_platform_begin_frame(ludo_platform *p, ludo_frame_input *input) {
         p->shortest = p->now - p->last;
     }
     p->entered++;
+    p->unsupported = NULL;
     p->last = p->now;
     *input = (ludo_frame_input){.render_scale = LUDO_RENDER_SCALE_MAX};
     input->players[0].down = p->held | p->tapped;
@@ -157,10 +169,7 @@ bool ludo_platform_present_last(ludo_platform *p, const ludo_overlay *overlay) {
 
 void ludo_platform_restart(ludo_platform *p) { p->restarted++; }
 
-const char *ludo_platform_unsupported(const ludo_platform *p) {
-    (void)p;
-    return NULL;
-}
+const char *ludo_platform_unsupported(const ludo_platform *p) { return p->unsupported; }
 
 void ludo_platform_flush(ludo_platform *p) { p->flushed++; }
 

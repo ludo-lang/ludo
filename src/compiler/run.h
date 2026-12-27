@@ -75,6 +75,7 @@ struct ludo_compiled {
     const ludo_host *host;
     const ludo_host_constants *constants; /* the build's */
     const ludo_frame_input *input;        /* this turn's latch (ch6 6.8.1); NULL outside a frame */
+    ludo_node_id host_call;               /* the drawing call that the host has now, or 0 */
     ludo_interp_status status;            /* why the code came back early */
     uint64_t frames; /* the frame entry's calls so far, the running one included */
 };

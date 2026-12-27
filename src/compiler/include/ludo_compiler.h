@@ -45,6 +45,9 @@ ludo_interp_status ludo_compiled_reload(ludo_compiled *run, const ludo_checked_p
    at is the run's. False when there is neither, or no memory. */
 bool ludo_compiled_report(ludo_compiled *run, ludo_diagnostic *out);
 
+/* The drawing call that the host has been given and has not returned from, or 0. */
+ludo_node_id ludo_compiled_host_call(const ludo_compiled *run);
+
 void ludo_compiled_close(ludo_compiled *run);
 
 /* How many bytes the run holds: its code, its values, and what they lead to. */

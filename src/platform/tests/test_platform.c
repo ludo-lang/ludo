@@ -1261,6 +1261,32 @@ static void refuse_shapes(fixture *f, ludo_paint paint, ludo_blend blend, int ca
     }
 }
 
+static void count_refused(void *context) { ++*(int *)context; }
+
+/* Of each frame, and the caller is told while the call is being made. */
+static void each_frame_has_a_first_unsupported_request(void) {
+    int told = 0;
+    fixture f = {.output = tmpfile(), .log = tmpfile()};
+    ludo_platform_config config = config_of(160, 90, f.output, f.log);
+    config.refused = count_refused;
+    config.context = &told;
+    if (!open_with(&f, &config)) {
+        return;
+    }
+    for (int frame = 1; frame <= 2; frame++) {
+        begin(&f);
+        LUDO_CHECK(told == frame - 1 && ludo_platform_unsupported(f.platform) == NULL);
+        refuse_shapes(&f, solid(WHITE), LUDO_BLEND_ALPHA, 0);
+        LUDO_CHECK(told == frame - 1);
+        refuse_shapes(&f, solid(WHITE), LUDO_BLEND_MULTIPLY, 0);
+        LUDO_CHECK(told == frame);
+        refuse_shapes(&f, solid(WHITE), LUDO_BLEND_MULTIPLY, 1);
+        LUDO_CHECK(told == frame && ludo_platform_unsupported(f.platform) != NULL);
+        present(&f);
+    }
+    close_host(&f);
+}
+
 static void the_first_unsupported_request_is_remembered(void) {
     static const char *const names[] = {"fill_rect", "fill_ellipse", "stroke_rect",
                                         "fill_text", "stroke_line",  "fill_sprite"};
@@ -2085,6 +2111,7 @@ int main(int argc, char **argv) {
     a_paused_window_can_be_resized();
     the_render_scale_changes_the_pixels_and_not_the_world();
     the_first_unsupported_request_is_remembered();
+    each_frame_has_a_first_unsupported_request();
     keys_reach_the_latch();
     keys_are_named();
     gamepads_take_slots_and_reach_the_latch();

@@ -155,6 +155,9 @@ void ludo_draw_forget(ludo_platform *p) { drop(&p->last); }
 void ludo_draw_refuse(ludo_platform *p, const char *what, const char *with) {
     if (p->unsupported[0] == '\0') {
         (void)SDL_snprintf(p->unsupported, sizeof p->unsupported, "%s with %s", what, with);
+        if (p->config.refused != NULL) {
+            p->config.refused(p->config.context);
+        }
     }
 }
 

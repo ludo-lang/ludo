@@ -652,6 +652,86 @@ static void check_a_frame_limit_and_the_window(void) {
     LUDO_CHECK(heard() == 1 && host.shown_again == 0 && host.open == 0);
 }
 
+/* ---- What the host cannot draw (#171) -------------------------------------------------------- */
+
+/* On a line of its own, below one that the host can do. */
+#define MULTIPLY(more)                                                                             \
+    "persist x: !f32 = 0.0\n" FRAME(                                                               \
+        "  x! += 1.0\n" DRAW("$.rgb8(9, 0, 0)") more                                               \
+        "  screen!.fill_rect({ position = $.vec2(x, 0.0), size = $.vec2(1.0, 1.0),\n"              \
+        "    paint = $.rgb8(8, 0, 0), blend = $.graphics.Blend.multiply })\n")
+#define CANNOT "this build cannot do this yet: fill_rect with the multiply blend"
+
+/* Whether what was told is at MULTIPLY("")'s last call. */
+static bool told_at_the_call(void) {
+    static const char source[] = MULTIPLY("");
+    const char *call = source;
+    for (const char *it = source; it != NULL; it = strstr(it + 1, "screen!.fill_rect")) {
+        call = it;
+    }
+    char offset[40];
+    (void)snprintf(offset, sizeof offset, "\"offset\":%zu,", (size_t)(call - source));
+    return strstr(told, offset) != NULL;
+}
+
+/* It is no fault, and waits for a fix as one does: the state is what the frame left. */
+static void check_what_the_host_cannot_draw_pauses(void) {
+    save("main.ludo", GAME("1"));
+    runner *r = play(&compiled);
+    frames(r, 5);
+    listen();
+    save("main.ludo", MULTIPLY(""));
+    turns(r, NOTICED);
+    const int shown = host.shown;
+    LUDO_CHECK(heard() == 1 && strstr(told, "bootstrap:run-unsupported") != NULL);
+    LUDO_CHECK(told_at_the_call() && run_status(r) == 1);
+    LUDO_CHECK(shows_text("Paused: save a fix, or F5 to restart\nmain.ludo:5\n" CANNOT "\n"));
+    LUDO_CHECK(host.shown_again > 0 && host.flushed == 1);
+    LUDO_CHECK(host.rect.position.x == (float)shown + 1.0f); /* one frame ran, and is not shown */
+    /* No fix: said again, at its new place. */
+    listen();
+    save("main.ludo", MULTIPLY("\n"));
+    turns(r, NOTICED);
+    LUDO_CHECK(heard() == 1 && shows_text("restart\nmain.ludo:6\n" CANNOT "\n"));
+    LUDO_CHECK(host.rect.position.x == (float)shown + 2.0f && run_status(r) == 1);
+    /* A save that does not compile is told of too, and the pause's own text stays. */
+    listen();
+    save("main.ludo", "frame(");
+    turns(r, NOTICED);
+    LUDO_CHECK(heard() >= 1 && shows_text("does not play\nmain.ludo:1\n"));
+    LUDO_CHECK(shows_text("\n\nmain.ludo:6\n" CANNOT "\n"));
+    save("main.ludo", GAME("2"));
+    turns(r, NOTICED);
+    LUDO_CHECK(run_status(r) == 0 && host.overlay[0] == '\0' && host.rect.paint.color.r == 2);
+    LUDO_CHECK(host.rect.position.x == (float)host.shown + 2.0f && host.restarted == 0);
+    host.flushed = 0;
+    LUDO_CHECK(finish(r) == 0);
+}
+
+static void check_what_the_host_cannot_draw_and_f5(void) {
+    save("main.ludo", MULTIPLY(""));
+    runner *r = play(&compiled);
+    listen();
+    turns(r, 5);
+    press_f5(r);
+    host.f5 = false;
+    turns(r, 5);
+    LUDO_CHECK(heard() == 2 && run_status(r) == 1 && host.restarted == 1);
+    LUDO_CHECK(host.shown == 0 && host.rect.position.x == 1.0f);
+    host.flushed = 0;
+    (void)run_close(r);
+    /* With nobody there to mend it, and in the interpreter, which cannot reload, it ends. */
+    const engine *const engines[] = {&compiled, &interpreter};
+    for (size_t i = 0; i < 2; i++) {
+        listen();
+        host = (ludo_platform){.now = 5 * SECOND, .shortest = UINT64_MAX};
+        LUDO_CHECK(run(at("main.ludo"), 60, engines[i]) == 1);
+        LUDO_CHECK(heard() == 1 && told_at_the_call());
+        LUDO_CHECK(host.entered == 1 && host.shown == 1 && host.shown_again == 0);
+        LUDO_CHECK(host.open == 0 && host.flushed == 1);
+    }
+}
+
 static bool printed_is(const char *expected) {
     const bool is = strcmp(host.printed, expected) == 0;
     if (!is) {
@@ -1659,6 +1739,8 @@ int main(int argc, char **argv) {
     check_f5_after_a_fault();
     check_the_report_is_whole();
     check_a_frame_limit_and_the_window();
+    check_what_the_host_cannot_draw_pauses();
+    check_what_the_host_cannot_draw_and_f5();
     check_each_declaration_by_name_and_type();
     check_values_of_declared_types();
     check_lists_go_on();

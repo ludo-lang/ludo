@@ -378,6 +378,9 @@ ludo_node_id ludo_checked_lookup(const ludo_checked_program *checked, const char
 
 /* The module a program node is in, and the node's token, or NULL. */
 const ludo_module *ludo_program_module(const ludo_checked_program *program, ludo_node_id id);
+/* The declaration at the top of its file that a node is in, which a message is said to be about
+   (ch7 7.1), or 0. */
+ludo_node_id ludo_program_declaration(const ludo_checked_program *program, ludo_node_id node);
 const ludo_token *ludo_program_token(const ludo_checked_program *program, ludo_node_id id);
 
 /* A literal's value as written, from its token's text: an integer's magnitude

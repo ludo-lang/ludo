@@ -105,7 +105,7 @@ void show_banner(shown_text *shown, const shown_text *refusal, const shown_text 
     add_lines(shown, pictures);
 }
 
-/* ---- The report of a fault (#250) --------------------------------------------------------- */
+/* ---- Why it is paused (#250) -------------------------------------------------------------- */
 
 /* `index = 3, length = 3`: ch5 6.5.1's values, by the names the terminal has them under. */
 static void add_values(shown_text *to, const ludo_fault_report *fault) {
@@ -131,7 +131,7 @@ static void add_values(shown_text *to, const ludo_fault_report *fault) {
 
 /* An assert's and a panic's own text is whole in the report, and may be cut in the message. */
 static const char *message_of(ludo_arena *arena, const ludo_diagnostic *fault) {
-    if (fault->fault->text == NULL) {
+    if (fault->fault == NULL || fault->fault->text == NULL) {
         return fault->message;
     }
     return joined(arena, fault->fault->expression != NULL ? "assert failed: " : "panic: ",
@@ -167,11 +167,14 @@ static void add_calls(shown_text *to, const ludo_session *session, const char *e
     }
 }
 
-static void add_fault(shown_text *to, const ludo_session *session, const char *entry,
-                      const ludo_diagnostic *found) {
+static void add_why(shown_text *to, const ludo_session *session, const char *entry,
+                    const ludo_diagnostic *found) {
     const ludo_fault_report *fault = found->fault;
     add(to, place_of(&to->arena, session, entry, found->primary), LUDO_OVERLAY_WRAP, HEADING);
     add(to, message_of(&to->arena, found), LUDO_OVERLAY_WRAP, PLAIN);
+    if (fault == NULL) {
+        return;
+    }
     if (fault->expression != NULL) {
         add(to, fault->expression, LUDO_OVERLAY_WRAP, PLAIN);
     }
@@ -186,7 +189,7 @@ static void add_wrapped(shown_text *to, const shown_text *from) {
 }
 
 void show_pause(shown_text *shown, const shown_text *refusal, const shown_text *pictures,
-                const ludo_session *session, const char *entry, const ludo_diagnostic *fault) {
+                const ludo_session *session, const char *entry, const ludo_diagnostic *why) {
     show_nothing(shown);
     if (refusal->count == 0) {
         add(shown, "Paused: save a fix, or F5 to restart", LUDO_OVERLAY_WRAP, PLAIN);
@@ -198,5 +201,5 @@ void show_pause(shown_text *shown, const shown_text *refusal, const shown_text *
     if (refusal->count + pictures->count != 0) {
         add(shown, "", LUDO_OVERLAY_WRAP, PLAIN);
     }
-    add_fault(shown, session, entry, fault);
+    add_why(shown, session, entry, why);
 }

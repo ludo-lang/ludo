@@ -142,7 +142,7 @@ void ludo_draw_forget(ludo_platform *p); /* the last picture */
 void ludo_draw_glyphs(ludo_platform *p, const char *text, size_t length, SDL_FPoint at,
                       SDL_FPoint size, SDL_Color color, SDL_BlendMode blend);
 void ludo_draw_wire(ludo_host *host);
-/* Remembers the first request the host cannot serve. */
+/* Remembers the first request of a frame that the host cannot serve. */
 void ludo_draw_refuse(ludo_platform *p, const char *what, const char *with);
 
 /* ---- overlay.c ------------------------------------------------------------------- */

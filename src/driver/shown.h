@@ -36,9 +36,10 @@ void show_refusal(shown_text *shown, const ludo_session *session, const char *en
    pictures what is shown of images. Either may be of nothing. */
 void show_banner(shown_text *shown, const shown_text *refusal, const shown_text *pictures);
 
-/* That the program is paused, what the banner has, and the whole report of the fault. */
+/* That the program is paused, what the banner has, and why: the whole report of a fault, or what
+   the host cannot do and where. */
 void show_pause(shown_text *shown, const shown_text *refusal, const shown_text *pictures,
-                const ludo_session *session, const char *entry, const ludo_diagnostic *fault);
+                const ludo_session *session, const char *entry, const ludo_diagnostic *why);
 
 /* And this one adds to it: an image whose file cannot be read, so that it is drawn as it was. */
 void add_picture(shown_text *shown, const char *entry, const char *path, const char *problem);

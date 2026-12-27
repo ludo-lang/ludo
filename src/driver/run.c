@@ -59,14 +59,16 @@ struct runner {
     watch watch;
     uint64_t saved; /* when the last save was that was acted on */
     run_reloads reloads;
-    bool reload_unseen;  /* no frame since the last one was shown */
-    shown_text refusal;  /* why the last save does not play (#244) */
-    shown_text pictures; /* which images could not be read again (#252) */
-    shown_text banner;   /* the text of both */
-    bool begun;          /* the top level has come to its end, so every `persist` has a value */
-    bool paused;         /* on a fault (ch5 6.3.2): no frame is run until a save or F5 */
-    bool f5;             /* pressed in the last frame: the next turn starts the program again */
-    shown_text pause;    /* how that came, and the banner's text (#250) */
+    bool reload_unseen;      /* no frame since the last one was shown */
+    shown_text refusal;      /* why the last save does not play (#244) */
+    shown_text pictures;     /* which images could not be read again (#252) */
+    shown_text banner;       /* the text of both */
+    bool begun;              /* the top level has come to its end, so every `persist` has a value */
+    bool paused;             /* on a fault (ch5 6.3.2): no frame is run until a save or F5 */
+    ludo_node_id refused_at; /* the call that this frame's first unsupported request is of, or 0 */
+    char refused[128];       /* what that was, when it is why the run is paused, or empty (#171) */
+    bool f5;                 /* pressed in the last frame: the next turn starts the program again */
+    shown_text pause;        /* how that came, and the banner's text (#250) */
     levels down;
     pace pace;
     uint64_t frames; /* 0: no limit */
@@ -271,22 +273,25 @@ static void settle_storage(runner *r) {
 }
 
 /* What the host was asked for and does not do yet stops the run (#171): a picture with
-   something missing is not one to judge the program by. The host does not know which
-   call it was, so the place is the frame entry. message is the room for the text. */
-static ludo_diagnostic unsupported(const version *v, const char *what, char *message, size_t size) {
+   something missing is not one to judge the program by. place is the call, or 0 where it is not
+   known, and then it is the frame entry. message is the room for the text. */
+static ludo_diagnostic unsupported(version *v, const char *what, ludo_node_id place, char *message,
+                                   size_t size) {
     const ludo_module *entry = &v->checked->modules[v->checked->module_count - 1];
-    const ludo_node_id place = v->frame != 0 ? v->frame : entry->base + entry->file->ast.root;
+    const ludo_node_id frame = v->frame != 0 ? v->frame : entry->base + entry->file->ast.root;
+    const ludo_node_id decl = place != 0 ? ludo_program_declaration(v->checked, place) : 0;
+    const char *entity = decl != 0 ? text_at(v, decl) : NULL;
     (void)snprintf(message, size, "this build cannot do this yet: %s", what);
     return (ludo_diagnostic){.code = "bootstrap:run-unsupported",
                              .message = message,
-                             .primary = v->checked->ast.nodes[place].span,
-                             .entity = "frame",
+                             .primary = v->checked->ast.nodes[place != 0 ? place : frame].span,
+                             .entity = entity != NULL ? entity : "frame",
                              .producer = LUDO_PRODUCER_RUN};
 }
 
-static int report_unsupported(const version *v, const char *what) {
+static int report_unsupported(version *v, const char *what, ludo_node_id place) {
     char message[160];
-    const ludo_diagnostic found = unsupported(v, what, message, sizeof message);
+    const ludo_diagnostic found = unsupported(v, what, place, message, sizeof message);
     return print_one(v, &found);
 }
 
@@ -320,10 +325,17 @@ static bool pauses(const runner *r) {
     return r->engine->reload != NULL && r->frames == 0 && r->now->frame != 0;
 }
 
-/* Over the last picture, while the run is paused: the fault, and why the last save is no fix. */
+/* Over the last picture, while the run is paused: why it is, and why the last save is no fix. */
 static void show_the_pause(runner *r) {
+    char message[160];
     ludo_diagnostic found;
-    if (r->engine->report(r->running, &found)) {
+    bool known = r->refused[0] != '\0';
+    if (known) {
+        found = unsupported(r->now, r->refused, r->refused_at, message, sizeof message);
+    } else {
+        known = r->engine->report(r->running, &found);
+    }
+    if (known) {
         show_pause(&r->pause, &r->refusal, &r->pictures, r->now->program.session, r->path, &found);
     }
 }
@@ -344,16 +356,26 @@ static void show_all(runner *r) {
     }
 }
 
+static void wait_for_a_fix(runner *r) {
+    settle_storage(r);
+    r->paused = true;
+    r->reload_unseen = false; /* it is what stopped it that is seen */
+    show_the_pause(r);
+}
+
+/* From now on frames are run again. */
+static void go_on(runner *r) {
+    r->paused = false;
+    r->refused[0] = '\0';
+}
+
 /* Reports a call of the engine that may have stopped. RAN when the run goes on, paused or not. */
 static int settle(runner *r, ludo_interp_status status) {
     const int result = report_stop(r, status);
     if (status != LUDO_INTERP_FAULT || result != STOPPED || !pauses(r)) {
         return result;
     }
-    settle_storage(r);
-    r->paused = true;
-    r->reload_unseen = false; /* it is the fault that is seen */
-    show_the_pause(r);
+    wait_for_a_fix(r);
     return RAN;
 }
 
@@ -425,11 +447,17 @@ static int start_program(runner *r) {
     /* `smooth` is refused as the window opens, before there is a frame to stop after. */
     const char *unsupported = ludo_platform_unsupported(r->platform);
     if (unsupported != NULL && r->now->frame != 0) {
-        return report_unsupported(r->now, unsupported);
+        return report_unsupported(r->now, unsupported, 0);
     }
     const ludo_interp_status status = r->engine->start(r->running, &r->host, &r->now->constants);
     r->begun = status == LUDO_INTERP_OK;
     return settle(r, status);
+}
+
+/* The host's, in the middle of a call that it cannot do. */
+static void note_the_call(void *context) {
+    runner *r = context;
+    r->refused_at = r->engine->host_call(r->running);
 }
 
 static int open_host(runner *r, run_files files) {
@@ -458,6 +486,8 @@ static int open_host(runner *r, run_files files) {
                                          .style = ludo_program_style(r->now->checked),
                                          .keeps_picture = pauses(r),
                                          .storage_directory = kept,
+                                         .refused = note_the_call,
+                                         .context = r,
                                          .output = stdout,
                                          .log = isatty(STDERR_FILENO) ? stderr : NULL};
     if (!ludo_platform_open(&config, &r->platform)) {
@@ -522,7 +552,7 @@ static bool refuse_exhausted(runner *r) {
 
 static bool refuse_to_follow(runner *r, version *next, const char *why) {
     char message[160];
-    const ludo_diagnostic found = unsupported(next, why, message, sizeof message);
+    const ludo_diagnostic found = unsupported(next, why, 0, message, sizeof message);
     return refuse(r, next, &found);
 }
 
@@ -566,7 +596,7 @@ static int start_over(runner *r, version *with, bool *plays) {
     r->engine->stop(r->running);
     r->running = running;
     r->now = with;
-    r->paused = false;
+    go_on(r);
     ludo_platform_restart(r->platform);
     return start_program(r);
 }
@@ -599,7 +629,7 @@ static bool take_over(runner *r, version *next, int *result) {
         }
         r->now = next;
         use_images(r);
-        r->paused = false; /* with the state that the fault left (ch5 6.2.3) */
+        go_on(r); /* with the state that the fault left (ch5 6.2.3) */
         return true;
     }
     const char *why = cannot_follow(r->now, next);
@@ -754,13 +784,27 @@ static bool show_paused(runner *r) {
     return ludo_platform_present_last(r->platform, &overlay) || end_unshown(r);
 }
 
+/* Whether the run is paused now, because the frame that has just run asked for what the host
+   cannot do. It is not shown, as one that faulted is not. */
+static bool pauses_on(runner *r, const char *unsupported) {
+    if (unsupported == NULL || !pauses(r)) {
+        return false;
+    }
+    (void)report_unsupported(r->now, unsupported, r->refused_at);
+    (void)snprintf(r->refused, sizeof r->refused, "%s", unsupported);
+    wait_for_a_fix(r);
+    return true;
+}
+
 /* A frame that stopped is not shown: one image is one *returned* frame (ch5 10.3). */
 static bool play_frame(runner *r, const ludo_frame_input *input) {
+    r->refused_at = 0;
     const int result = settle(r, r->engine->frame(r->running, input));
     if (result != RAN) {
         return end(r, result);
     }
-    if (r->paused) {
+    const char *unsupported = ludo_platform_unsupported(r->platform);
+    if (r->paused || pauses_on(r, unsupported)) {
         return show_paused(r);
     }
     const ludo_overlay overlay = overlay_of(&r->banner);
@@ -769,9 +813,8 @@ static bool play_frame(runner *r, const ludo_frame_input *input) {
     }
     time_reload(r);
     report_storage(r);
-    const char *unsupported = ludo_platform_unsupported(r->platform);
     if (unsupported != NULL) {
-        return end(r, report_unsupported(r->now, unsupported));
+        return end(r, report_unsupported(r->now, unsupported, r->refused_at));
     }
     return true;
 }

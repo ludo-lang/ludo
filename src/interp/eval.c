@@ -69,10 +69,11 @@ struct ludo_interp {
     ludo_type_id result_type;  /* the running function's declared result */
     ludo_interp_status status; /* why the last FLOW_STOP stopped */
     fault_state fault;
-    uint64_t frames;      /* the frame entry's calls so far, the running one included */
-    frame top;            /* the entry file's top-level bindings, kept for the frame (ch5 2.6) */
-    size_t allocations;   /* the program's allocating calls so far (ch3 11.6) */
-    ludo_node_id persist; /* the persist whose initialiser is running, or 0 */
+    uint64_t frames;        /* the frame entry's calls so far, the running one included */
+    frame top;              /* the entry file's top-level bindings, kept for the frame (ch5 2.6) */
+    size_t allocations;     /* the program's allocating calls so far (ch3 11.6) */
+    ludo_node_id persist;   /* the persist whose initialiser is running, or 0 */
+    ludo_node_id host_call; /* the call under `$.` that is being made, or 0 */
     const ludo_frame_input *input; /* this turn's latch (ch6 6.8.1); NULL outside a frame */
 };
 
@@ -1659,9 +1660,13 @@ static flow eval_call(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *ou
             mark_path(in, callee);
         }
         flow result = eval_args(in, f, written, 0, false, &args, &count);
-        return result == FLOW_NORMAL ? eval_facade(in, (ludo_facade_call)fact->index, args, count,
-                                                   in->facts[id].type, out)
-                                     : result;
+        if (result == FLOW_NORMAL) {
+            in->host_call = id;
+            result = eval_facade(in, (ludo_facade_call)fact->index, args, count, in->facts[id].type,
+                                 out);
+            in->host_call = 0;
+        }
+        return result;
     }
     if (fact->ref == LUDO_REF_VEC2_NEW || fact->ref == LUDO_REF_IVEC2_NEW ||
         fact->ref == LUDO_REF_ASSERT || fact->ref == LUDO_REF_PANIC) {
@@ -2992,6 +2997,8 @@ ludo_interp_status ludo_interp_function(ludo_interp *interp, const char *name, l
 }
 
 const bool *ludo_interp_executed(const ludo_interp *interp) { return interp->executed; }
+
+ludo_node_id ludo_interp_host_call(const ludo_interp *interp) { return interp->host_call; }
 
 ludo_fault ludo_interp_fault(const ludo_interp *interp) { return interp->fault.kind; }
 

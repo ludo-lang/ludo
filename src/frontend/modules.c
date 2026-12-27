@@ -278,6 +278,21 @@ const ludo_module *ludo_program_module(const ludo_checked_program *program, ludo
     return index != 0 ? &program->modules[index - 1] : NULL;
 }
 
+ludo_node_id ludo_program_declaration(const ludo_checked_program *program, ludo_node_id node) {
+    const ludo_module *module = ludo_program_module(program, node);
+    const ludo_ast_node *nodes = program->ast.nodes;
+    const ludo_span at = nodes[node].span;
+    ludo_node_id it = nodes[module->base + module->file->ast.root].first_child;
+    while (it != 0 && nodes[it].span.offset + nodes[it].span.length <= at.offset) {
+        it = nodes[it].next_sibling;
+    }
+    const ludo_ast_kind kind = it != 0 ? nodes[it].kind : LUDO_AST_ERROR;
+    return kind == LUDO_AST_FN || kind == LUDO_AST_FRAME || kind == LUDO_AST_CONST ||
+                   kind == LUDO_AST_PERSIST || kind == LUDO_AST_EXTERN_ITEM
+               ? it
+               : 0;
+}
+
 const ludo_token *ludo_program_token(const ludo_checked_program *program, ludo_node_id id) {
     const ludo_module *module = ludo_program_module(program, id);
     size_t token = module != NULL ? program->ast.nodes[id].token : SIZE_MAX;

@@ -179,6 +179,7 @@ bool ludo_platform_begin_frame(ludo_platform *platform, ludo_frame_input *input)
         ludo_platform_event(platform, &event);
     }
     *input = (ludo_frame_input){0};
+    platform->unsupported[0] = '\0';
     ludo_input_latch(platform, input);
     ludo_draw_begin(platform);
     input->render_scale = platform->render_scale;

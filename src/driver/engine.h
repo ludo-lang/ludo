@@ -41,6 +41,10 @@ typedef struct engine {
        False when there is nothing, or no memory for it. */
     bool (*report)(void *run, ludo_diagnostic *out);
 
+    /* For the host, while it has a drawing call of the program's: that call, or 0 when there is
+       none. */
+    ludo_node_id (*host_call)(void *run);
+
     /* Gives the run back, however it ended. The program's host is still open. */
     void (*stop)(void *run);
 } engine;

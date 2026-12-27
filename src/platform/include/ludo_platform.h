@@ -44,6 +44,11 @@ typedef struct ludo_platform_config {
        is opened. Which directory a program gets is the caller's decision. */
     const char *storage_directory;
 
+    /* Is told, while the call that asked for it is still being made, of each frame's first request
+       that this host does not support yet (ludo_platform_unsupported). NULL is told nothing. */
+    void (*refused)(void *context);
+    void *context;
+
     FILE *output; /* $.print's lines */
     FILE *log;    /* what the host itself has to say; NULL drops it */
 } ludo_platform_config;
@@ -152,9 +157,9 @@ bool ludo_platform_present_last(ludo_platform *platform, const ludo_overlay *ove
    the player's. */
 void ludo_platform_restart(ludo_platform *platform);
 
-/* The first request this host does not support yet, such as "fill_rect with a
-   textured paint", or NULL. The call it was made in drew nothing; driver/ stops
-   the run after that frame (#171). */
+/* The first request since begin_frame, or since the host was opened, that it does not support
+   yet, such as "fill_rect with a textured paint", or NULL. The call it was made in drew nothing;
+   driver/ stops or pauses the run after that frame (#171). */
 const char *ludo_platform_unsupported(const ludo_platform *platform);
 
 /* Writes changed slots now, for a turn that is not presented: a fault does not

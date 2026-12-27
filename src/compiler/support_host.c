@@ -40,6 +40,8 @@ bool ludo_support_declared(ludo_compiled *run, uint64_t *cells) {
 
 /* ---- Drawing (ch6 4) -------------------------------------------------------------------- */
 
+/* Each has the call's node last, so that what the host cannot draw has a place (#171). */
+
 static ludo_paint host_paint(support_paint paint) {
     if (paint.kind == LUDO_PAINT_TEXTURE) {
         return (ludo_paint){.kind = LUDO_PAINT_TEXTURE,
@@ -58,7 +60,9 @@ bool ludo_support_fill_rect(ludo_compiled *run, uint64_t *cells) {
                                  .size = of->size,
                                  .paint = host_paint(of->paint),
                                  .blend = (ludo_blend)of->blend};
+    run->host_call = (ludo_node_id)cells[2];
     run->host->fill_rect(run->host->context, (ludo_target_id)cells[0], &desc);
+    run->host_call = 0;
     return true;
 }
 
@@ -68,7 +72,9 @@ bool ludo_support_fill_ellipse(ludo_compiled *run, uint64_t *cells) {
                                     .size = of->size,
                                     .paint = host_paint(of->paint),
                                     .blend = (ludo_blend)of->blend};
+    run->host_call = (ludo_node_id)cells[2];
     run->host->fill_ellipse(run->host->context, (ludo_target_id)cells[0], &desc);
+    run->host_call = 0;
     return true;
 }
 
@@ -79,7 +85,9 @@ bool ludo_support_stroke_rect(ludo_compiled *run, uint64_t *cells) {
                                         .thickness = of->thickness,
                                         .paint = host_paint(of->paint),
                                         .blend = (ludo_blend)of->blend};
+    run->host_call = (ludo_node_id)cells[2];
     run->host->stroke_rect(run->host->context, (ludo_target_id)cells[0], &desc);
+    run->host_call = 0;
     return true;
 }
 
@@ -90,7 +98,9 @@ bool ludo_support_stroke_line(ludo_compiled *run, uint64_t *cells) {
                                  .thickness = of->thickness,
                                  .paint = host_paint(of->paint),
                                  .blend = (ludo_blend)of->blend};
+    run->host_call = (ludo_node_id)cells[2];
     run->host->stroke_line(run->host->context, (ludo_target_id)cells[0], &desc);
+    run->host_call = 0;
     return true;
 }
 
@@ -106,7 +116,9 @@ bool ludo_support_fill_sprite(ludo_compiled *run, uint64_t *cells) {
                                    .flip_vertical = of->flip_vertical,
                                    .paint = host_paint(of->paint),
                                    .blend = (ludo_blend)of->blend};
+    run->host_call = (ludo_node_id)cells[2];
     run->host->fill_sprite(run->host->context, (ludo_target_id)cells[0], &desc);
+    run->host_call = 0;
     return true;
 }
 
@@ -123,7 +135,9 @@ static ludo_text_desc host_text(const support_text_desc *of) {
 
 bool ludo_support_fill_text(ludo_compiled *run, uint64_t *cells) {
     const ludo_text_desc desc = host_text(ludo_cell_address(cells[1]));
+    run->host_call = (ludo_node_id)cells[2];
     run->host->fill_text(run->host->context, (ludo_target_id)cells[0], &desc);
+    run->host_call = 0;
     return true;
 }
 

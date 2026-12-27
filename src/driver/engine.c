@@ -33,6 +33,11 @@ static bool report(void *run, ludo_diagnostic *out) {
     return in != NULL && ludo_interp_fault_report(in, out);
 }
 
+static ludo_node_id host_call(void *run) {
+    ludo_interp *in = ((interpreted *)run)->interp;
+    return in != NULL ? ludo_interp_host_call(in) : 0;
+}
+
 static void stop(void *run) {
     interpreted *it = run;
     if (it == NULL) {
@@ -53,4 +58,5 @@ const engine interpreter = {.name = "interpreter",
                             .start = start,
                             .frame = frame,
                             .report = report,
+                            .host_call = host_call,
                             .stop = stop};

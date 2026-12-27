@@ -269,6 +269,48 @@ def what_the_host_cannot_draw_stops_the_run(r):
               and got[0]["producer"] == "run" and got[0]["severity"] == "error"
               and named in got[0]["message"], f"{named} was not refused",
               result.stdout + result.stderr)
+    called = path.read_text(encoding="utf-8").index("screen!.fill_rect")
+    for options in ((), ("--compiled",))[:1 + GENERATOR]:
+        got = messages(r.run(path, *options, "--frames", "60"))
+        check(len(got) == 1 and got[0]["primary"]["offset"] == called,
+              "what cannot be drawn is not said at its call", str(got))
+
+
+def what_the_host_cannot_draw_pauses_the_window(r):
+    """As a fault does: the picture before it stays, and a fix goes on with the state."""
+    if not GENERATOR:
+        return
+    red, green, banner = (250, 10, 20), (10, 250, 20), (24, 24, 32)
+
+    def bar(colour, blend):
+        return ("persist x: !f32 = 0.0\n" + FRAME + "  x! += 2.0\n"
+                "  screen!.fill_rect({ position = $.vec2(x, 0.0), size = $.vec2(100.0, 720.0),\n"
+                f"    paint = $.rgb8{colour}, blend = $.graphics.Blend.{blend} }})\nend\n")
+
+    path = r.program("cannot", bar(red, "alpha"))
+    running = subprocess.Popen([r.ludo, "--compiled", str(path)], stderr=subprocess.PIPE,
+                               env=r.environment)
+    try:
+        with Screen() as screen:
+            check(screen.wait_for(red) is not None, "the bar does not show")
+            path.write_text(bar(green, "multiply"), encoding="utf-8")
+            until = time.monotonic() + 20
+            while screen.count(banner) < 1000 and time.monotonic() < until:
+                time.sleep(0.05)
+            check(screen.count(banner) >= 1000, "what cannot be drawn shows no message")
+            stopped = screen.wait_for(red, 1)
+            check(stopped is not None and running.poll() is None, "the last picture is not kept")
+            path.write_text(bar(green, "alpha"), encoding="utf-8")
+            after = screen.wait_for(green)
+            check(after is not None and stopped is not None and after > stopped,
+                  f"the fix did not go on from there: from {stopped} to {after}")
+            screen.close_windows()
+            check(running.wait(timeout=60) == 0, "closing the mended game is a failure")
+    finally:
+        running.kill()
+        said = running.communicate()[1].decode()
+    check(len(said.splitlines()) == 1 and "bootstrap:run-unsupported" in said,
+          "it is not told once", said)
 
 
 def a_failed_save_is_a_warning_and_the_game_goes_on(r):
@@ -677,6 +719,7 @@ def main():
         a_save_changes_the_running_game(r)
         an_edited_image_shows_in_the_reference_program(r)
         a_fault_pauses_the_window(r)
+        what_the_host_cannot_draw_pauses_the_window(r)
         if WINDOWS:
             windows_paths_are_one_file(r)
         r.clean_up()

@@ -19,6 +19,9 @@ struct ludo_platform {
     int shown_again; /* turns of a program that is paused */
     int restarted;
     bool keeps_picture; /* was asked to */
+    void (*refused)(void *context);
+    void *context;
+    const char *unsupported; /* this frame's, or NULL */
     int flushed;
     int open;
     int misused; /* calls that no runner should make */
