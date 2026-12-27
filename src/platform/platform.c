@@ -106,6 +106,19 @@ void ludo_platform_wait_until(uint64_t when) {
     }
 }
 
+bool ludo_platform_file_stamp(const char *path, ludo_file_stamp *out) {
+    SDL_PathInfo info;
+    SDL_Time now = 0;
+    if (!SDL_GetPathInfo(path, &info) || !SDL_GetCurrentTime(&now)) {
+        return false;
+    }
+    *out =
+        (ludo_file_stamp){.modified = (uint64_t)info.modify_time,
+                          .size = info.size,
+                          .age = now > info.modify_time ? (uint64_t)(now - info.modify_time) : 0};
+    return true;
+}
+
 const char *ludo_platform_error(void) { return SDL_GetError(); }
 
 const char *ludo_platform_renderer(const ludo_platform *platform) {

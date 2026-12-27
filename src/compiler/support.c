@@ -9,4 +9,5 @@ const support_row ludo_support[SUPPORT_COUNT] = {
     [SUPPORT_CANVAS_SIZE] = {"canvas_size", ludo_support_canvas_size},
     [SUPPORT_PRINT] = {"print", ludo_support_print},
     [SUPPORT_FILL_RECT] = {"fill_rect", ludo_support_fill_rect},
+    [SUPPORT_PERSIST_KEPT] = {"persist_kept", ludo_support_persist_kept},
 };

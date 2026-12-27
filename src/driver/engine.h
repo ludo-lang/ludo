@@ -24,6 +24,15 @@ typedef struct engine {
        FAULT the caller asks for no more. */
     ludo_interp_status (*frame)(void *run, const ludo_frame_input *input);
 
+    /* Puts a changed program in the place of the one that plays, between two frames, with
+       `persist` kept (ch5 5), or is NULL for an engine that cannot. On OK the new program and
+       constants take over what start and open said of the old ones, which may then go.
+       After anything else the run is as it was, so that the old program plays on, and *why has
+       the FAULT or the UNCHECKED, with its places in the new program, or a NULL code when there
+       is nothing to tell. It is good until the next reload, as long as the new program is. */
+    ludo_interp_status (*reload)(void *run, const ludo_checked_program *program,
+                                 const ludo_host_constants *constants, ludo_diagnostic *why);
+
     /* What there is to tell of the FAULT (ch5 6.5.1) or the UNCHECKED that a member above has
        just given. It changes nothing the program can see, so it may be asked for again. What
        *out points at is the run's, and its places are in the program the run was opened with.

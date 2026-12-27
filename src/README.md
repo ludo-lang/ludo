@@ -642,8 +642,8 @@ latch, one call of the frame entry, present.
 
 - **What runs the program is behind one interface** (`driver/engine.h`,
   [#240](https://github.com/ludo-lang/ludo/issues/240)): start it, run a frame, read the fault,
-  stop it. The interpreter is the only engine so far, and compiled code is to be the next. The
-  runner is given one and knows nothing else of it.
+  stop it. The runner is given one and knows nothing else of it. The interpreter is one, and compiled code the
+  other.
 
 - **The turn is a function** (`run_turn`, [#226](https://github.com/ludo-lang/ludo/issues/226)).
   The CLI calls it and waits until the next is due. A host that is called at its screen's rate,
@@ -663,7 +663,8 @@ latch, one call of the frame entry, present.
   holds one `.slot` file per storage slot, and `window`: the window's size, its display and the
   render scale, which ch5 §11 and ch6 §7.16 have survive a relaunch.
 - **A fault prints ch5 §6.5.1's report and exits 1.** ch5 §6.3.2 has a dev runner stay alive so
-  that a fix can be loaded, and there is no reload to load it with yet.
+  that a fix can be loaded, which waits for
+  [#250](https://github.com/ludo-lang/ludo/issues/250).
 - **stderr is ch7's stream.** A request the host does not support stops the run after that
   frame, and a save that fails is a warning, both with the producer `run` (ch7 §2.2.1). The
   host's own remarks, such as having no audio device, are written only to a terminal, because
@@ -671,7 +672,27 @@ latch, one call of the frame entry, present.
   no sound card: it writes to stderr by itself. `SDL_AUDIO_DRIVER=dummy` avoids it.
 - **`--frames N` stops after N frames**, which is how CI runs it.
 
-Not built: a reload (ch5 §5), and a key for fullscreen (ch5 §11.9) or the render scale
+### A save changes the running game
+
+Built by [#243](https://github.com/ludo-lang/ludo/issues/243), for `--compiled` only (ch5 §5).
+
+- **`driver/watch.c` looks at the time and size of each file** the last load read, or tried to, ten
+  times a second. A save counts once a second look finds nothing more changed, because an editor may
+  still be writing at the first. A `use` of a file that is not there yet counts once it is; a whole
+  new folder in `libs/` counts from the next save of a file that is watched.
+- **Everything is loaded, checked and compiled again**, and `engine.reload` swaps the builds between
+  two frames. What cannot play is reported once for each save, and the old code goes on.
+- **A `persist` has memory of its own** (`compiler/persist.h`), and code reaches it through a table,
+  so its address stays the same while its name and structure do. Types are compared by structure,
+  because their ids belong to one session.
+- **What is kept of an old build is the text of its literals**, until the run ends, because a
+  `string` in a `persist` may point there (ch5 §4.5.9). Text that is the same as an earlier build's
+  is kept once. Code, globals and the checked program are given back at the swap.
+- **On a terminal it says how long the last save took** to the screen; `run_reloaded` gives the same.
+- `test_reload` plays it over the made-up host and clock, and `tools/check-play.py` with a real file
+  and window.
+
+Not built: a key for fullscreen (ch5 §11.9) or the render scale
 (ch6 §7.8), which the spec has a runner offer.
 
 ## `ludo.exe` is cross-compiled from Linux

@@ -64,7 +64,7 @@ static void put_address(text_out *out, ir_address at) {
         [IR_AT_PERSIST] = "persist", [IR_AT_GLOBAL] = "global", [IR_AT_LITERAL] = "literal"};
     ludo_put(out, " [");
     ludo_put(out, bases[at.base]);
-    if (at.base == IR_AT_SLOT || at.base == IR_AT_TEMP) {
+    if (at.base == IR_AT_SLOT || at.base == IR_AT_TEMP || at.base == IR_AT_PERSIST) {
         ludo_put_number(out, at.which);
     }
     if (at.offset != 0) {

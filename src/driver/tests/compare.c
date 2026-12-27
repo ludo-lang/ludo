@@ -550,7 +550,7 @@ static bool checks(subject *it) {
 
 bool subject_open(subject *out, const char *path) {
     *out = (subject){.name = path};
-    return load_and_check(path, &out->loaded, &out->checked) == 0 && checks(out);
+    return load_and_check(path, NULL, &out->loaded, &out->checked) == 0 && checks(out);
 }
 
 bool subject_from_source(subject *out, const char *name, const char *source) {
