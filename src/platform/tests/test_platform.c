@@ -157,6 +157,12 @@ static void fill(fixture *f, float x, float y, float w, float h, ludo_color colo
     f->host.fill_rect(f->host.context, f->constants.screen, &desc);
 }
 
+static void line(fixture *f, ludo_vec2 a, ludo_vec2 b, float thickness, ludo_color color) {
+    ludo_line_desc desc = {
+        .point_a = a, .point_b = b, .thickness = thickness, .paint = solid(color)};
+    f->host.stroke_line(f->host.context, f->constants.screen, &desc);
+}
+
 static ludo_text_desc text_of(const char *text, float size, float x, float y) {
     return (ludo_text_desc){.text = (const uint8_t *)text,
                             .text_len = strlen(text),
@@ -375,6 +381,181 @@ static void shapes_cover_the_pixels_they_should(void) {
     }
     LUDO_CHECK(right);
     LUDO_CHECK(area > 2480 && area < 2550); /* pi * 40 * 20 is 2513 */
+    present(&f);
+    close_host(&f);
+}
+
+/* Every pixel near a line: those whose centre is within half the thickness of the
+   segment, which is what round caps make it (ch6 4.6.1), and no others. */
+static bool shows_line(const fixture *f, ludo_vec2 a, ludo_vec2 b, float thickness,
+                       ludo_vec2 origin, ludo_vec2 scale, ludo_color color) {
+    float half = thickness / 2.0f;
+    ludo_vec2 along = {b.x - a.x, b.y - a.y};
+    float squared = along.x * along.x + along.y * along.y;
+    int count = 0;
+    for (int y = 0; f->frame != NULL && y < f->frame->h; y++) {
+        for (int x = 0; x < f->frame->w; x++) {
+            ludo_vec2 from_a = {((float)x + 0.5f - origin.x) / scale.x - a.x,
+                                ((float)y + 0.5f - origin.y) / scale.y - a.y};
+            float t = squared > 0.0f ? (from_a.x * along.x + from_a.y * along.y) / squared : 0.0f;
+            t = SDL_clamp(t, 0.0f, 1.0f);
+            float away = hypotf(from_a.x - t * along.x, from_a.y - t * along.y);
+            if (fabsf(away - half) < 0.001f) {
+                continue; /* on the edge: either answer is right */
+            }
+            count += away < half ? 1 : 0;
+            if (!shows(f, x, y, away < half ? color : BLACK)) {
+                return false;
+            }
+        }
+    }
+    return count > 0;
+}
+
+static void a_line_is_a_capsule(void) {
+    static const struct {
+        ludo_vec2 a;
+        ludo_vec2 b;
+        float thickness;
+    } lines[] = {
+        {{100, 100}, {300, 100}, 20},   /* across */
+        {{100, 100}, {100, 300}, 20},   /* down */
+        {{100, 100}, {400, 250}, 11},   /* a slope */
+        {{400, 100}, {100, 500}, 7.5f}, /* the other way, and steep */
+        {{100, 100}, {900, 103}, 5},    /* nearly flat */
+        {{300, 300}, {301, 301}, 60},   /* nearly all cap */
+        {{300, 300}, {300, 300}, 40},   /* no length: a dot */
+        {{-200, 50}, {1500, 700}, 30},  /* through both sides of the canvas */
+    };
+    static const struct {
+        int width;
+        int height;
+        float render_scale;
+        ludo_vec2 origin;
+        ludo_vec2 scale;
+    } windows[] = {
+        {1280, 720, 1, {0, 0}, {1, 1}},
+        {640, 360, 1, {0, 0}, {0.5f, 0.5f}},
+        {500, 300, 1, {0, 9}, {0.390625f, 0.390625f}},                   /* bars */
+        {500, 300, 0.3125f, {0, 0}, {156.0f / 1280.0f, 88.0f / 720.0f}}, /* whole pixels */
+    };
+    const ludo_color once = {128, 128, 128, 255}; /* a cap over the body shows no more */
+    for (size_t w = 0; w < SDL_arraysize(windows); w++) {
+        fixture f;
+        if (!open_host(&f, windows[w].width, windows[w].height)) {
+            return;
+        }
+        f.host.set_render_scale(f.host.context, windows[w].render_scale);
+        for (size_t i = 0; i < SDL_arraysize(lines); i++) {
+            for (int swapped = 0; swapped < 2; swapped++) { /* ADR-0063: the same line */
+                ludo_vec2 a = swapped != 0 ? lines[i].b : lines[i].a;
+                ludo_vec2 b = swapped != 0 ? lines[i].a : lines[i].b;
+                begin(&f);
+                line(&f, a, b, lines[i].thickness, (ludo_color){255, 255, 255, 128});
+                read_frame(&f);
+                bool right = shows_line(&f, a, b, lines[i].thickness, windows[w].origin,
+                                        windows[w].scale, once);
+                if (!right) {
+                    (void)fprintf(stderr, "window %zu, line %zu, swapped %d\n", w, i, swapped);
+                }
+                LUDO_CHECK(right);
+                present(&f);
+            }
+        }
+        close_host(&f);
+    }
+}
+
+static void a_line_one_unit_thick_has_no_gap(void) {
+    fixture f;
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    begin(&f);
+    line(&f, (ludo_vec2){100, 100}, (ludo_vec2){200, 100}, 1, RED);
+    line(&f, (ludo_vec2){300, 100}, (ludo_vec2){300, 200}, 1, RED);
+    line(&f, (ludo_vec2){400, 100}, (ludo_vec2){500, 200}, 1, RED);
+    read_frame(&f);
+    for (int i = 5; i < 95; i++) {
+        LUDO_CHECK(near_to(pixel_at(&f, 100 + i, 99), RED, 1) !=
+                   near_to(pixel_at(&f, 100 + i, 100), RED, 1));
+        LUDO_CHECK(near_to(pixel_at(&f, 299, 100 + i), RED, 1) !=
+                   near_to(pixel_at(&f, 300, 100 + i), RED, 1));
+        LUDO_CHECK(shows(&f, 400 + i, 100 + i, RED));
+    }
+    present(&f);
+    close_host(&f);
+}
+
+/* Both edges fall on pixel centres here, and the scale is no exact float, so two
+   roundings of one edge could each leave the row to the other. */
+static void a_flat_line_covers_the_rows_its_rect_does(void) {
+    static const struct {
+        int width;
+        int height;
+        float y;
+        float thickness;
+    } cases[] = {{854, 480, 100.5f, 1.5f}, {1024, 768, 20.0f, 1.25f}};
+    for (size_t i = 0; i < SDL_arraysize(cases); i++) {
+        fixture f;
+        if (!open_host(&f, cases[i].width, cases[i].height)) {
+            return;
+        }
+        begin(&f);
+        line(&f, (ludo_vec2){100, cases[i].y}, (ludo_vec2){500, cases[i].y}, cases[i].thickness,
+             RED);
+        fill(&f, 700, cases[i].y - cases[i].thickness / 2.0f, 400, cases[i].thickness, RED);
+        read_frame(&f);
+        int rows = 0;
+        for (int y = 0; y < cases[i].height; y++) {
+            bool in_line = near_to(pixel_at(&f, cases[i].width / 4, y), RED, 1);
+            LUDO_CHECK(in_line == near_to(pixel_at(&f, cases[i].width * 3 / 4, y), RED, 1));
+            rows += in_line ? 1 : 0;
+        }
+        LUDO_CHECK(rows == 1);
+        present(&f);
+        close_host(&f);
+    }
+}
+
+static void a_line_adds_when_it_is_asked_to(void) {
+    fixture f;
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    begin(&f);
+    fill(&f, 0, 0, 1280, 720, (ludo_color){100, 100, 100, 255});
+    ludo_line_desc desc = {.point_a = {100, 100},
+                           .point_b = {300, 200},
+                           .thickness = 20,
+                           .paint = solid((ludo_color){50, 200, 0, 255}),
+                           .blend = LUDO_BLEND_ADDITIVE};
+    f.host.stroke_line(f.host.context, f.constants.screen, &desc);
+    read_frame(&f);
+    LUDO_CHECK(shows(&f, 200, 150, (ludo_color){150, 255, 100, 255}));
+    present(&f);
+    close_host(&f);
+}
+
+static void a_line_that_is_not_one_draws_nothing(void) {
+    fixture f;
+    if (!open_host(&f, 160, 90)) {
+        return;
+    }
+    const ludo_vec2 a = {100, 100};
+    const ludo_vec2 b = {900, 500};
+    begin(&f);
+    line(&f, a, b, 0, RED);
+    line(&f, a, b, -40, RED);
+    line(&f, a, b, NAN, RED);
+    line(&f, a, (ludo_vec2){NAN, 500}, 40, RED);
+    line(&f, (ludo_vec2){100, INFINITY}, b, 40, RED);
+    line(&f, (ludo_vec2){100, -900}, (ludo_vec2){900, -900}, 40, RED); /* off the canvas */
+    read_frame(&f);
+    LUDO_CHECK(shows_rect(&f, (SDL_Rect){0, 0, 0, 0}, RED, BLACK));
+    line(&f, (ludo_vec2){-3e38f, 300}, (ludo_vec2){3e38f, 300}, 3e38f, RED); /* past a float */
+    read_frame(&f);
+    LUDO_CHECK(shows_rect(&f, (SDL_Rect){0, 0, 160, 90}, RED, BLACK));
     present(&f);
     close_host(&f);
 }
@@ -697,6 +878,10 @@ static void refuse_shapes(fixture *f, ludo_paint paint, ludo_blend blend, int ca
         desc.paint = paint;
         desc.blend = blend;
         f->host.fill_text(f->host.context, f->constants.screen, &desc);
+    } else if (call == 4) {
+        ludo_line_desc desc = {
+            .point_b = {100, 100}, .thickness = 9, .paint = paint, .blend = blend};
+        f->host.stroke_line(f->host.context, f->constants.screen, &desc);
     } else {
         ludo_sprite_desc desc = sprite_of(f->constants.debug_image, 0, 0, 100, 100);
         desc.paint = paint;
@@ -706,12 +891,12 @@ static void refuse_shapes(fixture *f, ludo_paint paint, ludo_blend blend, int ca
 }
 
 static void the_first_unsupported_request_is_remembered(void) {
-    static const char *const names[] = {"fill_rect", "fill_ellipse", "stroke_rect", "fill_text",
-                                        "fill_sprite"};
+    static const char *const names[] = {"fill_rect", "fill_ellipse", "stroke_rect",
+                                        "fill_text", "stroke_line",  "fill_sprite"};
     static const char *const reasons[] = {"a textured paint", "a textured paint",
                                           "the multiply blend"};
     for (int why = 0; why < 3; why++) {
-        for (int call = 0; call < 5; call++) {
+        for (int call = 0; call < 6; call++) {
             fixture f;
             char want[96];
             if (!open_host(&f, 160, 90)) {
@@ -723,17 +908,17 @@ static void the_first_unsupported_request_is_remembered(void) {
                 paint = textured(f.constants.debug_image);
                 paint.texture.mapping = why == 0 ? LUDO_MAPPING_STRETCH : LUDO_MAPPING_TILE;
             }
-            if (call == 4 && why == 0) { /* a sprite's own image is its default paint */
+            if (call == 5 && why == 0) { /* a sprite's own image is its default paint */
                 paint.texture.image++;
                 reason = "another image as its paint";
-            } else if (call == 4 && why == 1) {
+            } else if (call == 5 && why == 1) {
                 reason = "a tiled or shifted paint";
             }
             (void)snprintf(want, sizeof want, "%s with %s", names[call], reason);
             begin(&f);
             LUDO_CHECK(ludo_platform_unsupported(f.platform) == NULL);
             refuse_shapes(&f, paint, why == 2 ? LUDO_BLEND_MULTIPLY : LUDO_BLEND_ALPHA, call);
-            refuse_shapes(&f, solid(WHITE), LUDO_BLEND_MULTIPLY, (call + 1) % 4); /* the second */
+            refuse_shapes(&f, solid(WHITE), LUDO_BLEND_MULTIPLY, (call + 1) % 5); /* the second */
             read_frame(&f);
             LUDO_CHECK(shows_rect(&f, (SDL_Rect){0, 0, 0, 0}, RED, BLACK));
             const char *got = ludo_platform_unsupported(f.platform);
@@ -1456,6 +1641,11 @@ int main(int argc, char **argv) {
     the_canvas_is_fitted_and_the_bars_stay_black();
     a_resized_window_is_fitted_again();
     shapes_cover_the_pixels_they_should();
+    a_line_is_a_capsule();
+    a_line_one_unit_thick_has_no_gap();
+    a_flat_line_covers_the_rows_its_rect_does();
+    a_line_adds_when_it_is_asked_to();
+    a_line_that_is_not_one_draws_nothing();
     alpha_mixes_and_additive_adds();
     sprites_draw_both_ways();
     an_image_that_cannot_be_read_says_why();

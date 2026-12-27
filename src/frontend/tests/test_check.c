@@ -2454,7 +2454,7 @@ static const struct {
                                      "$.graphics.set_canvas(pick())\n"},
     /* the rest of the facades */
     {"pending", "fn f()\n"
-                "  $.graphics.stroke_line(1, 2)\n"
+                "  $.graphics.stroke_ellipse(1, 2)\n"
                 "end\n"},
     /* persist */
     {"", "persist tick: !u64 = 0\n"
@@ -2868,6 +2868,19 @@ static const struct {
            " paint = 3.0 })\n")},
     {"bootstrap:check-literal-range", FRAME("  _ = $.rgb8(256, 0, 0)\n")},
     {"bootstrap:check-unknown-variant", FRAME("  _ = $.graphics.Blend.none\n")},
+    /* ch6 4.5.3, 4.5.8: a line is its two ends, and only its blend has a default. */
+    {"", FRAME("  screen!.stroke_line({ point_a = $.vec2(0.0, 0.0), point_b = $.vec2(9.0, 9.0),"
+               " thickness = 2.0, paint = $.rgb8(1, 2, 3) })\n"
+               "  d: $.graphics.LineDesc = { point_a = $.vec2(0.0, 0.0),"
+               " point_b = $.vec2(9.0, 9.0), thickness = 2.0, paint = $.rgb8(1, 2, 3),"
+               " blend = $.graphics.Blend.additive }\n"
+               "  $.graphics.stroke_line(screen!, d)\n")},
+    {"bootstrap:check-missing-field",
+     FRAME("  screen!.stroke_line({ point_a = $.vec2(0.0, 0.0), thickness = 2.0,"
+           " paint = $.rgb8(1, 2, 3) })\n")},
+    {"bootstrap:check-unknown-field",
+     FRAME("  screen!.stroke_line({ point_a = $.vec2(0.0, 0.0), point_b = $.vec2(9.0, 9.0),"
+           " size = $.vec2(1.0, 1.0), thickness = 2.0, paint = $.rgb8(1, 2, 3) })\n")},
     /* ch3 6.3.2: a descriptor with text in it is under the view rule. */
     {"bootstrap:check-dead-view",
      FRAME("  b: ![8]u8 = { [_] = 0 }\n  line := format(b!, \"a\")\n"

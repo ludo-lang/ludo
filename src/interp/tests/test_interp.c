@@ -1336,6 +1336,15 @@ static void record_stroke_rect(void *context, ludo_target_id target,
     record_line(context, line);
 }
 
+static void record_stroke_line(void *context, ludo_target_id target, const ludo_line_desc *desc) {
+    char line[256];
+    (void)snprintf(line, sizeof line, "stroke_line %u %g", target, (double)desc->thickness);
+    add_vec2(line, sizeof line, desc->point_a);
+    add_vec2(line, sizeof line, desc->point_b);
+    add_paint(line, sizeof line, &desc->paint, desc->blend);
+    record_line(context, line);
+}
+
 static void add_text(char *line, size_t size, const ludo_text_desc *desc) {
     size_t used = strlen(line);
     (void)snprintf(line + used, size - used, " '%.*s' font %u %g", (int)desc->text_len,
@@ -1460,6 +1469,7 @@ static void recording_host(recorder *out, ludo_stub_state *state, ludo_host *hos
                         .fill_rect = record_fill_rect,
                         .fill_ellipse = record_fill_ellipse,
                         .stroke_rect = record_stroke_rect,
+                        .stroke_line = record_stroke_line,
                         .fill_text = record_fill_text,
                         .fill_sprite = record_fill_sprite,
                         .measure_text = record_measure_text,
@@ -2169,6 +2179,16 @@ static void check_frames(void) {
          "    blend = $.graphics.Blend.multiply })\n",
          "fill_sprite 3 image 2 (1,2) (3,4) (0.5,0.5) (0.5,0.5) 0 image 2 alpha\n"
          "fill_sprite 3 image 2 (1,2) (3,4) (0,1) (1,0) 0.5 fliph flipv #010203ff multiply\n",
+         LUDO_FAULT_NONE},
+        /* A line, each end where it was written, and both blends. */
+        {&ludo_stub_answers_quiet, 1, "",
+         "  screen!.stroke_line({ point_a = $.vec2(1.0, 2.0), point_b = $.vec2(3.0, 4.0),\n"
+         "    thickness = 0.5, paint = $.rgb8(1, 2, 3) })\n"
+         "  $.graphics.stroke_line(screen!, { point_b = $.vec2(1.0, 2.0),\n"
+         "    point_a = $.vec2(3.0, 4.0), thickness = 6.0, paint = $.rgb8(1, 2, 3),\n"
+         "    blend = $.graphics.Blend.additive })\n",
+         "stroke_line 3 0.5 (1,2) (3,4) #010203ff alpha\n"
+         "stroke_line 3 6 (3,4) (1,2) #010203ff additive\n",
          LUDO_FAULT_NONE},
         /* A handle that persists, a patch of one field and of all three. */
         {&ludo_stub_answers_quiet, 2, "persist voice: !?$.audio.Voice = none\n",

@@ -505,7 +505,8 @@ what may hold a `Scratch` list (ch3 §9.7.1). The reference program changed twic
 
 Still pending, because the program has none: comparing text, voices or colours, `match` on a
 facade's enum, the pairwise loop, a descriptor literal in an `#explicit` module, and the
-facade calls the program does not make.
+facade calls the program does not make. `$.graphics.stroke_line` is one it does not make and
+is built, drawn as ch6 §4.6.1 has it: round ends, and a line with no length is a dot.
 
 **The play loop** ([#182](https://github.com/ludo-lang/ludo/issues/182)) makes the program
 one a person can play, and adds `$.audio.stop`. The stub tables hold a constant input, so

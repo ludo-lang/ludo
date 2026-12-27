@@ -235,6 +235,97 @@ static void host_stroke_rect(void *context, ludo_target_id target,
     flush(&b);
 }
 
+/* What of a row a shape covers. Empty while left is not before right. */
+typedef struct run {
+    double left;
+    double right;
+} run;
+
+/* The row of a disc `down` below its centre. */
+static run disc_row(double center_x, double down, double radius) {
+    double across = sqrt(SDL_max(radius * radius - down * down, 0.0));
+    return (run){center_x - across, center_x + across};
+}
+
+/* Keeps the part of the row where low <= slope * x + offset <= high. */
+static void keep_between(run *row, double slope, double offset, double low, double high) {
+    if (slope == 0.0) {
+        if (offset < low || offset > high) {
+            row->right = row->left;
+        }
+        return;
+    }
+    double one = (low - offset) / slope;
+    double other = (high - offset) / slope;
+    row->left = SDL_max(row->left, SDL_min(one, other));
+    row->right = SDL_min(row->right, SDL_max(one, other));
+}
+
+/* The first column, or row, of pixels not before a logical coordinate. It is kept
+   on the canvas first, so that it fits a float. */
+static int column(const platform_view *view, double x) {
+    float at = (float)SDL_clamp(x, 0.0, (double)LUDO_CANVAS_WIDTH);
+    return pixel(view->origin.x + at * view->scale.x, view->left, view->right);
+}
+
+static int row_of(const platform_view *view, double y) {
+    float at = (float)SDL_clamp(y, 0.0, (double)LUDO_CANVAS_HEIGHT);
+    return pixel(view->origin.y + at * view->scale.y, view->top, view->bottom);
+}
+
+/* The points within half the thickness of the segment, which has round caps then
+   (ch6 4.6.1), one row of pixels at a time: a disc at each end and the band
+   between them. The three are one convex shape, so a row of it is one run and a
+   translucent cap does not show twice. In doubles, because a line may start far
+   outside the canvas. */
+static void host_stroke_line(void *context, ludo_target_id target, const ludo_line_desc *desc) {
+    ludo_platform *p = context;
+    if (!may_fill(p, target, "stroke_line", &desc->paint, desc->blend)) {
+        return;
+    }
+    const platform_view *view = &p->view;
+    double half = (double)desc->thickness / 2.0;
+    double a_x = (double)desc->point_a.x;
+    double a_y = (double)desc->point_a.y;
+    double b_x = (double)desc->point_b.x;
+    double b_y = (double)desc->point_b.y;
+    double length = hypot(b_x - a_x, b_y - a_y);
+    if (!(half > 0.0) || !isfinite(half) || !isfinite(length)) {
+        return;
+    }
+    /* A line with no length is a dot: which way it points makes no difference. */
+    double along_x = length > 0.0 ? (b_x - a_x) / length : 1.0;
+    double along_y = length > 0.0 ? (b_y - a_y) / length : 0.0;
+    batch b = {.renderer = p->renderer};
+    int top = row_of(view, SDL_min(a_y, b_y) - half);
+    int bottom = row_of(view, SDL_max(a_y, b_y) + half);
+    set_color(p->renderer, desc->paint.color, desc->blend);
+    for (int y = top; y < bottom; y++) {
+        double at = ((double)y + 0.5 - (double)view->origin.y) / (double)view->scale.y;
+        double down = at - a_y;
+        run row = disc_row(a_x, down, half);
+        run cap = disc_row(b_x, at - b_y, half);
+        run band = {-INFINITY, INFINITY};
+        keep_between(&band, along_x, along_y * down - along_x * a_x, 0.0, length);
+        /* A flat line's rows are top to bottom. Asked again here, a row whose centre
+           is on the edge could get the other answer, and a thin line vanish. */
+        if (along_y != 0.0) {
+            keep_between(&band, -along_y, along_x * down + along_y * a_x, -half, half);
+        }
+        const run others[] = {cap, band};
+        for (size_t i = 0; i < SDL_arraysize(others); i++) {
+            if (!(others[i].left < others[i].right)) {
+                continue;
+            }
+            bool empty = !(row.left < row.right);
+            row.left = empty ? others[i].left : SDL_min(row.left, others[i].left);
+            row.right = empty ? others[i].right : SDL_max(row.right, others[i].right);
+        }
+        add(&b, column(view, row.left), y, column(view, row.right), y + 1);
+    }
+    flush(&b);
+}
+
 /* Inscribed in its box (ch6 4.6.6), one row of pixels at a time. */
 static void host_fill_ellipse(void *context, ludo_target_id target, const ludo_ellipse_desc *desc) {
     ludo_platform *p = context;
@@ -498,6 +589,7 @@ void ludo_draw_wire(ludo_host *host) {
     host->fill_rect = host_fill_rect;
     host->fill_ellipse = host_fill_ellipse;
     host->stroke_rect = host_stroke_rect;
+    host->stroke_line = host_stroke_line;
     host->fill_text = host_fill_text;
     host->fill_sprite = host_fill_sprite;
     host->measure_text = host_measure_text;

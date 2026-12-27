@@ -22,8 +22,8 @@
  *   5. Handles are uint32_t, minted by the host, and 0 is never valid.
  *
  * What is deliberately absent, named so that an omission is never mistaken for
- * an oversight: any target other than the screen; the five mandated drawing
- * calls reference.ludo does not make (ch6 4.4.1 mandates ten); ch6 5.2.1's
+ * an oversight: any target other than the screen; four of the ten drawing calls
+ * ch6 4.4.1 mandates (the triangles, stroke_ellipse and stroke_sprite); ch6 5.2.1's
  * stop_all, get and underruns, and ch6 5.4.4's Clip with its loop region and
  * direction; push and free_space (ch6 5.5); the pointer and scroll escape
  * hatches (ch6 6.4.10 to 6.4.12) and text (6.5.6); and fullscreen (ch6 7). Each is an
@@ -119,6 +119,15 @@ typedef struct {
     ludo_paint paint;
     ludo_blend blend;
 } ludo_rect_stroke_desc;
+
+/* ch6 4.5.3: a line's ends are named as a triangle's corners are (ADR-0063). */
+typedef struct {
+    ludo_vec2 point_a;
+    ludo_vec2 point_b;
+    float thickness;
+    ludo_paint paint;
+    ludo_blend blend;
+} ludo_line_desc;
 
 typedef struct {
     ludo_vec2 position;
@@ -487,11 +496,12 @@ typedef struct {
 typedef struct ludo_host {
     void *context; /* platform/'s own state; the evaluator never reads it */
 
-    /* $.graphics -- the five calls reference.ludo makes. ch6 4.2.6: the target is
-       a parameter and there is no $.graphics.screen() to fetch it. */
+    /* $.graphics -- the five calls reference.ludo makes, and stroke_line. ch6 4.2.6:
+       the target is a parameter and there is no $.graphics.screen() to fetch it. */
     void (*fill_rect)(void *context, ludo_target_id target, const ludo_rect_desc *desc);
     void (*fill_ellipse)(void *context, ludo_target_id target, const ludo_ellipse_desc *desc);
     void (*stroke_rect)(void *context, ludo_target_id target, const ludo_rect_stroke_desc *desc);
+    void (*stroke_line)(void *context, ludo_target_id target, const ludo_line_desc *desc);
     void (*fill_text)(void *context, ludo_target_id target, const ludo_text_desc *desc);
     void (*fill_sprite)(void *context, ludo_target_id target, const ludo_sprite_desc *desc);
 
@@ -540,7 +550,7 @@ ludo_host_status ludo_host_check(const ludo_host *host);
    cannot demand. This assertion is that demand: the struct is one context
    pointer plus this many function pointers, so a new member breaks the build
    here and the author is sent to the places that mirror the list. */
-#define LUDO_HOST_ENTRY_POINT_COUNT 14
+#define LUDO_HOST_ENTRY_POINT_COUNT 15
 _Static_assert(sizeof(ludo_host) ==
                    sizeof(void *) + LUDO_HOST_ENTRY_POINT_COUNT * sizeof(void (*)(void)),
                "a ludo_host member was added or removed: update "
