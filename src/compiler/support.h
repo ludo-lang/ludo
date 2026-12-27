@@ -27,6 +27,7 @@ typedef enum support_which {
     SUPPORT_TAKE_ROOM,    /* a size and an alignment: the address of a room */
     SUPPORT_GIVE_ROOM,    /* the last one that was taken */
     SUPPORT_PERSIST_KEPT, /* which `persist`: whether a reload kept its value */
+    SUPPORT_PERSIST_MADE, /* which, its initialiser done: a reload may keep some of its fields */
     /* The two that allocate for a List: whether there was no memory. An item is its size and its
        alignment. */
     SUPPORT_LIST_MAKE, /* where, how many items, the item, whether it is a scratch List */
@@ -64,6 +65,7 @@ bool ludo_support_fill_rect(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_take_room(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_give_room(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_persist_kept(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_persist_made(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_list_make(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_list_grow(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_text_begin(ludo_compiled *run, uint64_t *cells);

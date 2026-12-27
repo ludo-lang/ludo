@@ -79,20 +79,25 @@ static void free_text(literals *it) {
     ludo_arena_destroy(&arena);
 }
 
-/* The memory of each `persist`: the old build's own for one that goes on, or fresh. */
+/* The memory of each `persist`: the old build's own for one that goes on, or fresh. Of one whose
+   type changed, top level brings over what it keeps, once its initialiser ran. */
 static bool find_persists(build *it, const build *old) {
     const size_t count = it->list.persist_count;
     persist **persists = ludo_arena_alloc(&it->arena, (count + 1) * sizeof *persists);
     uint8_t **places = ludo_arena_alloc(&it->arena, (count + 1) * sizeof *places);
     bool *kept = ludo_arena_alloc(&it->arena, (count + 1) * sizeof *kept);
-    if (persists == NULL || places == NULL || kept == NULL) {
+    changed_persist *changed = ludo_arena_alloc(&it->arena, (count + 1) * sizeof *changed);
+    if (persists == NULL || places == NULL || kept == NULL || changed == NULL) {
         return false;
     }
     memset(persists, 0, (count + 1) * sizeof *persists); /* for let_go, if one is not made */
     memset(kept, 0, (count + 1) * sizeof *kept);
+    memset(changed, 0, (count + 1) * sizeof *changed);
     it->persists = persists;
     it->places = places;
     it->kept = kept;
+    it->changed = changed;
+    it->before = old;
     for (size_t i = 0; i < it->list.global_count; i++) {
         const ir_global *of = &it->list.globals[i];
         if (of->at.base != IR_AT_PERSIST) {
@@ -100,8 +105,11 @@ static bool find_persists(build *it, const build *old) {
         }
         const size_t which = of->at.which;
         const ir_global *was = old != NULL ? ludo_persist_before(&old->list, &it->list, of) : NULL;
-        kept[which] = was != NULL;
-        persists[which] = was != NULL ? old->persists[was->at.which] : ludo_persist_make(of);
+        kept[which] = was != NULL && ludo_persist_goes_on(&old->list, was, &it->list, of);
+        if (was != NULL && !kept[which]) {
+            changed[which] = (changed_persist){was, of};
+        }
+        persists[which] = kept[which] ? old->persists[was->at.which] : ludo_persist_make(of);
         if (persists[which] == NULL) {
             return false;
         }
@@ -332,6 +340,7 @@ static ludo_interp_status swap(ludo_compiled *run, build *made) {
     }
     use(run, made);
     const ludo_interp_status status = begin(run);
+    made->before = NULL;
     if (status == LUDO_INTERP_OK) {
         hold_text(run);
         retire(old, made);

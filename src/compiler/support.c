@@ -12,6 +12,7 @@ const support_row ludo_support[SUPPORT_COUNT] = {
     [SUPPORT_TAKE_ROOM] = {"take_room", ludo_support_take_room},
     [SUPPORT_GIVE_ROOM] = {"give_room", ludo_support_give_room},
     [SUPPORT_PERSIST_KEPT] = {"persist_kept", ludo_support_persist_kept},
+    [SUPPORT_PERSIST_MADE] = {"persist_made", ludo_support_persist_made},
     [SUPPORT_LIST_MAKE] = {"list_make", ludo_support_list_make},
     [SUPPORT_LIST_GROW] = {"list_grow", ludo_support_list_grow},
     [SUPPORT_TEXT_BEGIN] = {"text_begin", ludo_support_text_begin},

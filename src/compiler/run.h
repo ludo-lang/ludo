@@ -35,6 +35,12 @@ typedef struct literals {
     size_t size;
 } literals;
 
+/* A `persist` whose type a reload changed. Neither for any other. */
+typedef struct changed_persist {
+    const ir_global *was; /* in the build before */
+    const ir_global *now;
+} changed_persist;
+
 /* One program, compiled. Its code and its globals go with it. Its literals and its `persist`
    values are the run's: of these it has only the addresses. */
 typedef struct build {
@@ -47,8 +53,10 @@ typedef struct build {
     literals *text;
     bool text_is_new; /* not among the run's yet */
     persist **persists;
-    uint8_t **places; /* where the value of each is, for the code */
-    bool *kept;       /* whether it is the value of the build before */
+    uint8_t **places;           /* where the value of each is, for the code */
+    bool *kept;                 /* whether it is the value of the build before */
+    changed_persist *changed;   /* by the same index */
+    const struct build *before; /* while a reload runs this one's top level, or NULL */
     fault_state fault;
     ludo_diagnostic report; /* the refusal's or the fault's, once `reported` */
     bool reported;

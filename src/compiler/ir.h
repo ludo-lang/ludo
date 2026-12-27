@@ -173,6 +173,15 @@ typedef struct ir_owned {
     const ir_owned_part *parts;
 } ir_owned;
 
+/* Where a struct has its fields, for a reload to find each again in another build (persist.h). */
+typedef struct ir_field {
+    ludo_node_id node; /* its declaration, which has its name and its type */
+    uint32_t offset;
+    uint32_t size;
+    const struct ir_field *fields; /* its own, where it is a struct */
+    const struct ir_field *next;
+} ir_field;
+
 /* A constant or a top-level binding, and where it is in its area; or a `persist`, which has
    memory of its own. */
 typedef struct ir_global {
@@ -181,7 +190,8 @@ typedef struct ir_global {
     ir_address at;
     uint32_t size;
     uint32_t align;
-    const ir_owned *owned; /* or NULL */
+    const ir_owned *owned;  /* or NULL */
+    const ir_field *fields; /* a `persist` struct's, or NULL */
 } ir_global;
 
 typedef struct ir_area {
