@@ -77,6 +77,28 @@ uint32_t ludo_lower_field_offset(lowering *l, ludo_type_id type, ludo_node_id fi
     return offset;
 }
 
+const ir_field *ludo_lower_fields(lowering *l, ludo_type_id type, ludo_node_id node) {
+    const ir_field *first = NULL;
+    const ir_field **link = &first;
+    if (ludo_lower_base(l, type)->kind != LUDO_TYPE_STRUCT) {
+        return NULL;
+    }
+    for (ludo_node_id it = first_part(l, type); it != 0; it = ludo_lower_next(l, it)) {
+        ir_field *made = ludo_arena_alloc(l->arena, sizeof *made);
+        if (made == NULL) {
+            l->no_memory = true;
+            break;
+        }
+        *made = (ir_field){.node = it,
+                           .offset = ludo_lower_field_offset(l, type, it),
+                           .size = ludo_lower_layout(l, l->facts[it].type, node).size,
+                           .fields = ludo_lower_fields(l, l->facts[it].type, node)};
+        *link = made;
+        link = &made->next;
+    }
+    return first;
+}
+
 /* The members before `count`, and where the last of them is. */
 static making members(lowering *l, const ludo_type *group, size_t count, ludo_node_id node,
                       uint32_t *offset) {

@@ -21,10 +21,20 @@ typedef struct persist {
 bool ludo_same_structure(const ludo_checked_program *a, ludo_type_id x,
                          const ludo_checked_program *b, ludo_type_id y);
 
-/* The `persist` of the list that a new one continues: of that name, that structure and that
-   layout. NULL when it is new, or its type changed. */
+/* The `persist` of the old list that has a new one's name, or NULL. */
 const ir_global *ludo_persist_before(const ir_program *old, const ir_program *now,
                                      const ir_global *it);
+
+/* Whether it is of the same type too, and so goes on as it is. */
+bool ludo_persist_goes_on(const ir_program *old, const ir_global *was, const ir_program *now,
+                          const ir_global *it);
+
+/* What the new value keeps of an old one of another type, over what its initialiser gave it (ch5
+   5.7): each field of the same name and structure, in the structs inside it too. All else is
+   fresh, and whole: an array, a List or a sum type of which any part changed. A List that is kept
+   has the old one's items, and not a copy of them. */
+void ludo_persist_carry_over(const ir_program *old, const ir_global *was, const uint8_t *from,
+                             const ir_program *now, const ir_global *it, uint8_t *to);
 
 /* Zeroed. NULL when there is no memory. */
 persist *ludo_persist_make(const ir_global *of);

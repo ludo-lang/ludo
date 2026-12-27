@@ -265,6 +265,9 @@ static ir_address place_global(lowering *l, ir_base base, ludo_node_id node, lud
     globals[out->global_count++] =
         (ir_global){.node = node, .type = type, .at = at, .size = of.size, .align = of.align};
     globals[out->global_count - 1].owned = ludo_lower_owned(l, type, node);
+    if (base == IR_AT_PERSIST) {
+        globals[out->global_count - 1].fields = ludo_lower_fields(l, type, node);
+    }
     l->places[node] = at;
     return at;
 }
@@ -334,7 +337,8 @@ static void refuse_externs(lowering *l) {
     }
 }
 
-/* The initialiser runs unless a reload kept the value (ch5 4.4.1), which only the run knows. */
+/* The initialiser runs unless a reload kept the value (ch5 4.4.1), which only the run knows, and
+   so is what it keeps of one whose type changed (ch5 5.7). */
 static void lower_persist(lowering *l, ludo_node_id it) {
     const ludo_type_id type = ludo_lower_type_of(l, it);
     l->node = it;
@@ -346,6 +350,7 @@ static void lower_persist(lowering *l, ludo_node_id it) {
     l->persist = it;
     ludo_lower_into(l, ludo_lower_next(l, ludo_lower_first(l, it)), type, at);
     l->persist = 0;
+    (void)ludo_lower_support(l, SUPPORT_PERSIST_MADE, IR_NONE, &which, 1);
     ludo_lower_place_label(l, done);
 }
 

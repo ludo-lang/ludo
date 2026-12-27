@@ -684,6 +684,10 @@ Built by [#243](https://github.com/ludo-lang/ludo/issues/243), for `--compiled` 
 - **A `persist` has memory of its own** (`compiler/persist.h`), and code reaches it through a table,
   so its address stays the same while its name and structure do. Types are compared by structure,
   because their ids belong to one session.
+- **A struct whose type changed keeps the fields that did not**
+  ([#251](https://github.com/ludo-lang/ludo/issues/251), ch5 §5.7), in nested structs too. Top level
+  runs the initialiser into fresh memory and then calls `persist_made`, which copies them over. An
+  array, a `List`, an enum, a `?T` or a `TextBuf` whose type changed in any part is fresh, whole.
 - **What is kept of an old build is the text of its literals**, until the run ends, because a
   `string` in a `persist` may point there (ch5 §4.5.9). Text that is the same as an earlier build's
   is kept once. Code, globals and the checked program are given back at the swap.

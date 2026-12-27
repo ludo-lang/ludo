@@ -161,6 +161,8 @@ layout ludo_lower_made_layout(lowering *l, ludo_type_id type, ludo_node_id node)
 uint32_t ludo_lower_field_offset(lowering *l, ludo_type_id type, ludo_node_id field);
 /* Where a value of several that a function returns is. */
 uint32_t ludo_lower_member_offset(lowering *l, ludo_type_id group, size_t index, ludo_node_id node);
+/* A struct's fields, in order, and those of the structs among them. NULL for another type. */
+const ir_field *ludo_lower_fields(lowering *l, ludo_type_id type, ludo_node_id node);
 /* The type of an enum's tag, which is at its start. */
 ir_type ludo_lower_tag(const lowering *l, ludo_type_id type);
 /* Where a part of what a variant holds is in the enum. */
