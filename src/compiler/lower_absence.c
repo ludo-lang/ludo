@@ -7,12 +7,10 @@ static ir_address held_in(lowering *l, ludo_type_id type, ir_address at, ludo_no
     return ludo_ir_offset(at, ludo_lower_held_offset(l, type, node));
 }
 
-static ir_temp read_tag(lowering *l, ir_address at) {
-    return ludo_lower_emit(l, (ir_instruction){.op = IR_LOAD, .type = IR_BOOL, .at = at});
-}
+static ir_temp read_tag(lowering *l, ir_address at) { return ludo_lower_load(l, IR_BOOL, at); }
 
 static void write_tag(lowering *l, ir_address at, ir_temp tag) {
-    (void)ludo_lower_emit(l, (ir_instruction){.op = IR_STORE, .type = IR_BOOL, .at = at, .a = tag});
+    ludo_lower_store(l, IR_BOOL, at, tag);
 }
 
 /* ---- Making one ------------------------------------------------------------------------- */
@@ -80,7 +78,7 @@ ir_temp ludo_lower_fallback(lowering *l, ludo_node_id id, ir_address to) {
     ir_temp result = 0;
     ludo_lower_jump(l, rescues ? IR_JUMP_IF : IR_JUMP_UNLESS, read_tag(l, at), otherwise);
     if (of.scalar != IR_NONE) {
-        result = ludo_lower_emit(l, (ir_instruction){.op = IR_LOAD, .type = of.scalar, .at = held});
+        result = ludo_lower_load(l, of.scalar, held);
     } else {
         ludo_lower_copy(l, inner, to, held, id);
     }
@@ -136,8 +134,7 @@ void ludo_lower_chain(lowering *l, ludo_node_id id, ir_address to) {
     ludo_lower_jump(l, IR_JUMP_UNLESS, is_there, done);
     if (l->facts[id].ref == LUDO_REF_LEN) {
         const ir_temp count = ludo_lower_count(l, inner, held, id);
-        (void)ludo_lower_emit(
-            l, (ir_instruction){.op = IR_STORE, .type = IR_U64, .at = link, .a = count});
+        ludo_lower_store(l, IR_U64, link, count);
     } else {
         ludo_lower_copy(l, ludo_lower_shape(l, type)->inner, link,
                         ludo_lower_member(l, id, inner, held), id);

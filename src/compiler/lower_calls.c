@@ -163,9 +163,7 @@ static ir_temp make_pair(lowering *l, ludo_node_id id, ir_type of, ir_address to
     parts[0] = ludo_lower_scalar(l, x);
     parts[1] = ludo_lower_scalar(l, y);
     for (uint32_t i = 0; i < 2; i++) {
-        (void)ludo_lower_emit(
-            l, (ir_instruction){
-                   .op = IR_STORE, .type = of, .at = ludo_ir_offset(to, 4 * i), .a = parts[i]});
+        ludo_lower_store(l, of, ludo_ir_offset(to, 4 * i), parts[i]);
     }
     return 0;
 }

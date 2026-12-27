@@ -81,12 +81,9 @@ static ir_temp rgb8(lowering *l, const ir_temp *channels) {
     const ir_address at = ludo_lower_slot(l, (layout){.size = 4, .align = 4});
     const ir_temp opaque = ludo_lower_const(l, IR_U8, 255);
     for (uint32_t i = 0; i < 4; i++) {
-        (void)ludo_lower_emit(l, (ir_instruction){.op = IR_STORE,
-                                                  .type = IR_U8,
-                                                  .at = ludo_ir_offset(at, i),
-                                                  .a = i < 3 ? channels[i] : opaque});
+        ludo_lower_store(l, IR_U8, ludo_ir_offset(at, i), i < 3 ? channels[i] : opaque);
     }
-    return ludo_lower_emit(l, (ir_instruction){.op = IR_LOAD, .type = IR_U32, .at = at});
+    return ludo_lower_load(l, IR_U32, at);
 }
 
 ir_temp ludo_lower_facade_call(lowering *l, ludo_node_id id, ir_address to) {
@@ -125,16 +122,9 @@ ir_temp ludo_lower_facade_value(lowering *l, ludo_node_id id, ir_address to) {
 
 void ludo_lower_store_paint(lowering *l, ir_address to, ludo_paint_kind kind, ir_temp value) {
     const ir_temp tag = ludo_lower_const(l, IR_U32, kind);
-    (void)ludo_lower_emit(
-        l, (ir_instruction){.op = IR_STORE,
-                            .type = IR_U32,
-                            .at = ludo_ir_offset(to, (uint32_t)offsetof(support_paint, kind)),
-                            .a = tag});
-    (void)ludo_lower_emit(
-        l, (ir_instruction){.op = IR_STORE,
-                            .type = IR_U32,
-                            .at = ludo_ir_offset(to, (uint32_t)offsetof(support_paint, value)),
-                            .a = value});
+    ludo_lower_store(l, IR_U32, ludo_ir_offset(to, (uint32_t)offsetof(support_paint, kind)), tag);
+    ludo_lower_store(l, IR_U32, ludo_ir_offset(to, (uint32_t)offsetof(support_paint, value)),
+                     value);
 }
 
 /* What a field is worth that a literal left out (ch6 4.5.8, 4.7.1, 4.7.3, 5.2.5, 5.2.8). to is
@@ -146,11 +136,8 @@ static void store_default(lowering *l, ludo_facade_type type, ludo_facade_field 
     uint64_t bits = 0;
     if (field == LUDO_FIELD_PAINT) { /* a sprite's own image, which was written */
         const uint32_t image = ludo_lower_facade_offset(type, LUDO_FIELD_IMAGE);
-        ludo_lower_store_paint(
-            l, at, LUDO_PAINT_TEXTURE,
-            ludo_lower_emit(
-                l,
-                (ir_instruction){.op = IR_LOAD, .type = IR_U32, .at = ludo_ir_offset(to, image)}));
+        ludo_lower_store_paint(l, at, LUDO_PAINT_TEXTURE,
+                               ludo_lower_load(l, IR_U32, ludo_ir_offset(to, image)));
         return;
     }
     if (field == LUDO_FIELD_BLEND) {
@@ -165,11 +152,9 @@ static void store_default(lowering *l, ludo_facade_type type, ludo_facade_field 
         bits = ludo_f32_cell(0.5f);
     }
     const ir_temp value = ludo_lower_const(l, of, bits);
-    (void)ludo_lower_emit(l, (ir_instruction){.op = IR_STORE, .type = of, .at = at, .a = value});
+    ludo_lower_store(l, of, at, value);
     if (field == LUDO_FIELD_ANCHOR || field == LUDO_FIELD_ROTATION_ANCHOR) { /* its y too */
-        (void)ludo_lower_emit(
-            l,
-            (ir_instruction){.op = IR_STORE, .type = of, .at = ludo_ir_offset(at, 4), .a = value});
+        ludo_lower_store(l, of, ludo_ir_offset(at, 4), value);
     }
 }
 

@@ -26,7 +26,7 @@ ir_temp ludo_lower_variant(lowering *l, ludo_node_id id, ir_address to) {
     if (ludo_lower_layout(l, type, id).scalar != IR_NONE) {
         return which;
     }
-    (void)ludo_lower_emit(l, (ir_instruction){.op = IR_STORE, .type = tag, .at = to, .a = which});
+    ludo_lower_store(l, tag, to, which);
     return 0;
 }
 
@@ -53,8 +53,7 @@ static void lower_pattern(lowering *l, ludo_node_id id, ludo_type_id type, ir_ad
         return;
     }
     const ir_type tag = optional ? IR_BOOL : ludo_lower_tag(l, type);
-    const ir_temp found =
-        ludo_lower_emit(l, (ir_instruction){.op = IR_LOAD, .type = tag, .at = at});
+    const ir_temp found = ludo_lower_load(l, tag, at);
     const ir_temp wanted = ludo_lower_const(l, tag, fact->index);
     const ir_temp same = ludo_lower_emit(
         l, (ir_instruction){

@@ -17,6 +17,14 @@ ir_temp ludo_lower_emit(lowering *l, ir_instruction it) {
     return result;
 }
 
+ir_temp ludo_lower_load(lowering *l, ir_type type, ir_address at) {
+    return ludo_lower_emit(l, (ir_instruction){.op = IR_LOAD, .type = type, .at = at});
+}
+
+void ludo_lower_store(lowering *l, ir_type type, ir_address at, ir_temp value) {
+    (void)ludo_lower_emit(l, (ir_instruction){.op = IR_STORE, .type = type, .at = at, .a = value});
+}
+
 ir_temp ludo_lower_const(lowering *l, ir_type type, uint64_t bits) {
     return ludo_lower_emit(l, (ir_instruction){.op = IR_CONST, .type = type, .bits = bits});
 }
@@ -205,8 +213,7 @@ static void bind_parameters(lowering *l, ludo_node_id params, size_t index) {
         if (of.scalar != IR_NONE && !by_place) {
             const ir_temp value = parameter(l, of.scalar, index);
             const ir_address at = ludo_lower_bind(l, it, type);
-            (void)ludo_lower_emit(
-                l, (ir_instruction){.op = IR_STORE, .type = of.scalar, .at = at, .a = value});
+            ludo_lower_store(l, of.scalar, at, value);
             continue;
         }
         l->places[it] = (ir_address){.base = IR_AT_TEMP, .which = parameter(l, IR_ADDRESS, index)};
@@ -351,7 +358,7 @@ static void lower_extern(lowering *l, ludo_node_id it) {
         l, (ir_instruction){
                .op = IR_COMPARE, .type = IR_U32, .comparison = IR_NOT_EQUAL, .a = id, .b = none});
     ludo_lower_jump(l, IR_JUMP_UNLESS, is_there, ludo_lower_fault(l, &missing, NULL));
-    (void)ludo_lower_emit(l, (ir_instruction){.op = IR_STORE, .type = IR_U32, .at = at, .a = id});
+    ludo_lower_store(l, IR_U32, at, id);
 }
 
 static void lower_externs(lowering *l) {
@@ -431,14 +438,12 @@ static void lower_frame(lowering *l) {
     const ludo_node_id screen = ludo_lower_first(l, ludo_lower_child(l, decl, LUDO_AST_PARAMS));
     const ir_address at = ludo_lower_bind(l, screen, ludo_lower_type_of(l, screen));
     const ir_temp target = ludo_lower_support(l, SUPPORT_SCREEN, IR_U32, NULL, 0);
-    (void)ludo_lower_emit(l,
-                          (ir_instruction){.op = IR_STORE, .type = IR_U32, .at = at, .a = target});
+    ludo_lower_store(l, IR_U32, at, target);
     const ludo_node_id scratch = ludo_lower_next(l, screen);
     if (scratch != 0) { /* there is one, so its value says nothing */
         const ir_address arena = ludo_lower_bind(l, scratch, ludo_lower_type_of(l, scratch));
         const ir_temp zero = ludo_lower_const(l, IR_U32, 0);
-        (void)ludo_lower_emit(
-            l, (ir_instruction){.op = IR_STORE, .type = IR_U32, .at = arena, .a = zero});
+        ludo_lower_store(l, IR_U32, arena, zero);
     }
     ludo_lower_block(l, ludo_lower_child(l, decl, LUDO_AST_BLOCK));
     end(l, before);

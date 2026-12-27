@@ -49,13 +49,8 @@ static void string_literal(lowering *l, ludo_node_id id, ir_address to) {
     const ir_address at = ludo_lower_literal_bytes(l, id, &count);
     const ir_temp items = ludo_lower_emit(l, (ir_instruction){.op = IR_ADDRESS_OF, .at = at});
     const ir_temp size = ludo_lower_const(l, IR_U64, count);
-    (void)ludo_lower_emit(
-        l, (ir_instruction){.op = IR_STORE, .type = IR_ADDRESS, .at = to, .a = items});
-    (void)ludo_lower_emit(
-        l, (ir_instruction){.op = IR_STORE,
-                            .type = IR_U64,
-                            .at = ludo_ir_offset(to, (uint32_t)offsetof(support_view, count)),
-                            .a = size});
+    ludo_lower_store(l, IR_ADDRESS, to, items);
+    ludo_lower_store(l, IR_U64, ludo_ir_offset(to, (uint32_t)offsetof(support_view, count)), size);
 }
 
 static ir_temp lower_literal(lowering *l, ludo_node_id id, ir_type type, ir_address to) {
@@ -185,8 +180,7 @@ void ludo_lower_into(lowering *l, ludo_node_id id, ludo_type_id want, ir_address
     const layout of = ludo_lower_layout(l, want, id);
     const ir_temp value = ludo_lower_as(l, id, want, to);
     if (of.scalar != IR_NONE) {
-        (void)ludo_lower_emit(
-            l, (ir_instruction){.op = IR_STORE, .type = of.scalar, .at = to, .a = value});
+        ludo_lower_store(l, of.scalar, to, value);
     }
 }
 

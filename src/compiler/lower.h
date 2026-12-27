@@ -109,6 +109,8 @@ ludo_interp_status ludo_lower(const ludo_checked_program *program, ludo_arena *a
 
 /* Adds an instruction. Its temp, or 0 when it has none. */
 ir_temp ludo_lower_emit(lowering *l, ir_instruction it);
+ir_temp ludo_lower_load(lowering *l, ir_type type, ir_address at);
+void ludo_lower_store(lowering *l, ir_type type, ir_address at, ir_temp value);
 ir_temp ludo_lower_const(lowering *l, ir_type type, uint64_t bits);
 ir_temp ludo_lower_address_of(lowering *l, ir_address at);
 ir_label ludo_lower_label(lowering *l);
@@ -243,6 +245,8 @@ typedef struct lowered_items {
 } lowered_items;
 /* at is where the value of the type is. A type that has none is refused at node. */
 lowered_items ludo_lower_items(lowering *l, ludo_type_id type, ir_address at, ludo_node_id node);
+/* The fault of node unless the index is of one of count items. */
+void ludo_lower_check_index(lowering *l, ludo_node_id node, ir_temp index, ir_temp count);
 /* The same of what begins as a view does: a view, a string or a List. */
 lowered_items ludo_lower_view_items(lowering *l, ir_address at);
 void ludo_lower_store_view(lowering *l, ir_address to, lowered_items of);

@@ -4,14 +4,6 @@
 
 enum { COMPONENT = 4, COMPONENTS = 2 }; /* a vec2 is two f32 (ch6 3.2) */
 
-static ir_temp load(lowering *l, ir_type type, ir_address at) {
-    return ludo_lower_emit(l, (ir_instruction){.op = IR_LOAD, .type = type, .at = at});
-}
-
-static void store(lowering *l, ir_type type, ir_address at, ir_temp value) {
-    (void)ludo_lower_emit(l, (ir_instruction){.op = IR_STORE, .type = type, .at = at, .a = value});
-}
-
 /* ---- One operation on two scalars ------------------------------------------------------- */
 
 typedef struct operator_row {
@@ -108,11 +100,12 @@ static ir_temp arithmetic(lowering *l, ludo_node_id node, ludo_token_kind token,
 static void vec2_arithmetic(lowering *l, ludo_token_kind token, ir_address left, ir_temp right,
                             ir_address right_at, ir_address to) {
     for (uint32_t i = 0; i < COMPONENTS; i++) {
-        const ir_temp a = load(l, IR_F32, ludo_ir_offset(left, i * COMPONENT));
-        const ir_temp b =
-            right != 0 ? right : load(l, IR_F32, ludo_ir_offset(right_at, i * COMPONENT));
-        store(l, IR_F32, ludo_ir_offset(to, i * COMPONENT),
-              float_arithmetic(l, token, IR_F32, a, b));
+        const ir_temp a = ludo_lower_load(l, IR_F32, ludo_ir_offset(left, i * COMPONENT));
+        const ir_temp b = right != 0
+                              ? right
+                              : ludo_lower_load(l, IR_F32, ludo_ir_offset(right_at, i * COMPONENT));
+        ludo_lower_store(l, IR_F32, ludo_ir_offset(to, i * COMPONENT),
+                         float_arithmetic(l, token, IR_F32, a, b));
     }
 }
 
@@ -126,8 +119,8 @@ void ludo_lower_compound(lowering *l, ludo_node_id id, ir_address at, ludo_type_
         vec2_arithmetic(l, token, at, right, right_at, at);
         return;
     }
-    const ir_temp left = load(l, of.scalar, at);
-    store(l, of.scalar, at, arithmetic(l, id, token, of.scalar, left, right));
+    const ir_temp left = ludo_lower_load(l, of.scalar, at);
+    ludo_lower_store(l, of.scalar, at, arithmetic(l, id, token, of.scalar, left, right));
 }
 
 /* ---- Operators -------------------------------------------------------------------------- */
@@ -178,8 +171,8 @@ static ir_temp vec2_binary(lowering *l, ludo_node_id left, ludo_token_kind token
 static ir_temp make_range(lowering *l, ludo_node_id left, ir_type type, ir_address to) {
     const ir_temp from = ludo_lower_scalar(l, left);
     const ir_temp until = ludo_lower_scalar(l, ludo_lower_next(l, left));
-    store(l, type, to, from);
-    store(l, type, ludo_ir_offset(to, ludo_ir_size(type)), until);
+    ludo_lower_store(l, type, to, from);
+    ludo_lower_store(l, type, ludo_ir_offset(to, ludo_ir_size(type)), until);
     return 0;
 }
 
@@ -270,8 +263,9 @@ ir_temp ludo_lower_unary(lowering *l, ludo_node_id id, ir_address to) {
         const ir_address at = ludo_lower_slot(l, of);
         (void)ludo_lower_expr(l, operand, at);
         for (uint32_t i = 0; i < COMPONENTS; i++) {
-            const ir_temp value = load(l, IR_F32, ludo_ir_offset(at, i * COMPONENT));
-            store(l, IR_F32, ludo_ir_offset(to, i * COMPONENT), negate(l, IR_F32, value));
+            const ir_temp value = ludo_lower_load(l, IR_F32, ludo_ir_offset(at, i * COMPONENT));
+            ludo_lower_store(l, IR_F32, ludo_ir_offset(to, i * COMPONENT),
+                             negate(l, IR_F32, value));
         }
         return 0;
     }

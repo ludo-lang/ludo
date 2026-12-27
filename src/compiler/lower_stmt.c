@@ -68,8 +68,7 @@ static void lower_assign(lowering *l, ludo_node_id id) {
     if (compound) {
         ludo_lower_compound(l, id, at, type, temp, made);
     } else if (of.scalar != IR_NONE) {
-        (void)ludo_lower_emit(
-            l, (ir_instruction){.op = IR_STORE, .type = of.scalar, .at = at, .a = temp});
+        ludo_lower_store(l, of.scalar, at, temp);
     } else {
         (void)ludo_lower_emit(
             l, (ir_instruction){.op = IR_COPY_BYTES, .at = at, .from = made, .bits = of.size});

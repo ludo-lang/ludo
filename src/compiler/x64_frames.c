@@ -6,10 +6,6 @@
    aligned to more than ALIGN_MAX, which is a page. */
 enum { FRAME_MAX = 64 * 1024, SLOT_MAX = 1024, ALIGN_MAX = 4096 };
 
-static uint64_t rounded(uint64_t size, uint32_t align) {
-    return (size + align - 1) / align * align;
-}
-
 typedef struct sizes {
     uint32_t frame;
     uint32_t frame_align;
@@ -44,16 +40,16 @@ static sizes lay_out(x64_generator *g) {
     for (size_t i = 0; i < fn->slot_count; i++) {
         ir_slot in_frame = fn->slots[i];
         if (g->is_away[i]) {
-            made.room = rounded(made.room, in_frame.align) + in_frame.size;
+            made.room = ludo_ir_rounded(made.room, in_frame.align) + in_frame.size;
             made.room_align = in_frame.align > made.room_align ? in_frame.align : made.room_align;
             in_frame = (ir_slot){.size = 8, .align = 8};
         }
-        size = rounded(size, in_frame.align);
+        size = ludo_ir_rounded(size, in_frame.align);
         g->slots[i] = (uint32_t)size;
         size += in_frame.size;
         made.frame_align = in_frame.align > made.frame_align ? in_frame.align : made.frame_align;
     }
-    made.frame = (uint32_t)rounded(size, made.frame_align);
+    made.frame = (uint32_t)ludo_ir_rounded(size, made.frame_align);
     return made;
 }
 
@@ -73,7 +69,7 @@ static void take_room(x64_generator *g, const sizes *of) {
         if (!g->is_away[i]) {
             continue;
         }
-        offset = rounded(offset, fn->slots[i].align);
+        offset = ludo_ir_rounded(offset, fn->slots[i].align);
         /* No room is of 2^31 bytes, so where this does not fit the call did not come back. */
         ludo_x64_op(g, X64_WIDE, 0x8B, X64_RAX, ludo_x64_at(X64_RSP, 0));
         ludo_x64_op(g, X64_WIDE, 0x81, 0, ludo_x64_reg(X64_RAX)); /* add rax, offset */

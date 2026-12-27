@@ -8,10 +8,6 @@
    area holds more than one value. */
 enum { VALUE_MAX = 1 << 30 };
 
-static uint64_t rounded(uint64_t size, uint32_t align) {
-    return (size + align - 1) / align * align;
-}
-
 /* A layout that is being put together. */
 typedef struct making {
     uint64_t size;
@@ -20,14 +16,14 @@ typedef struct making {
 
 /* Where the next member goes. */
 static uint32_t add_member(making *of, layout member) {
-    const uint64_t at = rounded(of->size, member.align);
+    const uint64_t at = ludo_ir_rounded(of->size, member.align);
     of->size = at + member.size;
     of->align = member.align > of->align ? member.align : of->align;
     return at <= VALUE_MAX ? (uint32_t)at : 0;
 }
 
 static layout finished(lowering *l, making of, ludo_type_id type, ludo_node_id node) {
-    const uint64_t size = rounded(of.size, of.align);
+    const uint64_t size = ludo_ir_rounded(of.size, of.align);
     if (size > VALUE_MAX || of.align > VALUE_MAX) {
         (void)ludo_lower_refuse_type(l, node, "a value as large as a ", type);
         return (layout){.align = 1};
@@ -147,7 +143,7 @@ static making payloads(lowering *l, ludo_type_id type, ludo_node_id node) {
         made.size = one.size > made.size ? one.size : made.size;
         made.align = one.align > made.align ? one.align : made.align;
     }
-    made.size = rounded(made.size, made.align);
+    made.size = ludo_ir_rounded(made.size, made.align);
     return made;
 }
 
@@ -156,7 +152,7 @@ uint32_t ludo_lower_payload_offset(lowering *l, ludo_type_id type, ludo_node_id 
     const uint32_t tag = ludo_ir_size(ludo_lower_tag(l, type));
     uint32_t offset = 0;
     (void)payload(l, variant, part, part, &offset);
-    return (uint32_t)rounded(tag, payloads(l, type, part).align) + offset;
+    return (uint32_t)ludo_ir_rounded(tag, payloads(l, type, part).align) + offset;
 }
 
 /* One that holds nothing is a scalar, its tag, whatever room an `#align` gives it. */

@@ -28,10 +28,7 @@ void ludo_lower_while(lowering *l, ludo_node_id id) {
 
 /* One end of a range, which is evaluated once. Its two are of one type. */
 static ir_temp bound(lowering *l, ir_type type, ir_address range, uint32_t which) {
-    return ludo_lower_emit(
-        l, (ir_instruction){.op = IR_LOAD,
-                            .type = type,
-                            .at = ludo_ir_offset(range, which * ludo_ir_size(type))});
+    return ludo_lower_load(l, type, ludo_ir_offset(range, which * ludo_ir_size(type)));
 }
 
 static ir_temp stepped(lowering *l, ir_op op, ir_type type, ir_temp from, ir_temp to) {
@@ -45,7 +42,7 @@ static void bind_scalar(lowering *l, ludo_node_id name, ir_type type, ir_temp va
         return;
     }
     const ir_address at = ludo_lower_bind(l, name, ludo_lower_type_of(l, name));
-    (void)ludo_lower_emit(l, (ir_instruction){.op = IR_STORE, .type = type, .at = at, .a = value});
+    ludo_lower_store(l, type, at, value);
 }
 
 /* ch3 12.3. The bounds are compared as their own type, and a step goes only from one end towards
@@ -126,11 +123,9 @@ static void lower_chars(lowering *l, ludo_node_id name, ludo_node_id subject, lu
     const ir_temp count = ludo_lower_view_items(l, text).count;
     const lowered_loop loop = {.done = ludo_lower_label(l), .again = ludo_lower_label(l)};
     const ir_temp zero = ludo_lower_const(l, IR_U64, 0);
-    (void)ludo_lower_emit(
-        l, (ir_instruction){.op = IR_STORE, .type = IR_U64, .at = cursor, .a = zero});
+    ludo_lower_store(l, IR_U64, cursor, zero);
     ludo_lower_place_label(l, loop.again);
-    const ir_temp from =
-        ludo_lower_emit(l, (ir_instruction){.op = IR_LOAD, .type = IR_U64, .at = cursor});
+    const ir_temp from = ludo_lower_load(l, IR_U64, cursor);
     const ir_temp goes_on = ludo_lower_emit(
         l, (ir_instruction){
                .op = IR_COMPARE, .type = IR_U64, .comparison = IR_LESS, .a = from, .b = count});

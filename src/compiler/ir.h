@@ -230,6 +230,11 @@ uint32_t ludo_ir_size(ir_type type);
 bool ludo_ir_is_signed(ir_type type);
 bool ludo_ir_is_float(ir_type type);
 
+/* The size, or the offset, that is no smaller and is a multiple of align. */
+static inline uint64_t ludo_ir_rounded(uint64_t size, uint32_t align) {
+    return (size + align - 1) / align * align;
+}
+
 static inline ir_address ludo_ir_offset(ir_address at, uint32_t offset) {
     at.offset += offset;
     return at;

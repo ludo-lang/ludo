@@ -7,14 +7,6 @@ static ir_address count_of(ir_address list) {
     return ludo_ir_offset(list, (uint32_t)offsetof(support_list, count));
 }
 
-static ir_temp load(lowering *l, ir_type type, ir_address at) {
-    return ludo_lower_emit(l, (ir_instruction){.op = IR_LOAD, .type = type, .at = at});
-}
-
-static void store(lowering *l, ir_type type, ir_address at, ir_temp value) {
-    (void)ludo_lower_emit(l, (ir_instruction){.op = IR_STORE, .type = type, .at = at, .a = value});
-}
-
 static ir_temp on_counts(lowering *l, ir_op op, ir_temp a, ir_temp b) {
     return ludo_lower_emit(l, (ir_instruction){.op = op, .type = IR_U64, .a = a, .b = b});
 }
@@ -32,8 +24,8 @@ static ir_temp is_less(lowering *l, ir_temp a, ir_temp b) {
 static void end_if_failed(lowering *l, ludo_node_id id, ir_address to, ir_temp failed,
                           ir_label done) {
     const uint32_t held = ludo_lower_held_offset(l, ludo_lower_type_of(l, id), id);
-    store(l, IR_BOOL, to, failed);
-    store(l, IR_U8, ludo_ir_offset(to, held), ludo_lower_const(l, IR_U8, 0));
+    ludo_lower_store(l, IR_BOOL, to, failed);
+    ludo_lower_store(l, IR_U8, ludo_ir_offset(to, held), ludo_lower_const(l, IR_U8, 0));
     ludo_lower_jump(l, IR_JUMP_IF, failed, done);
 }
 
@@ -60,11 +52,11 @@ static void push(lowering *l, ludo_node_id id, ir_address list, ludo_type_id ele
     const lowered_items items = ludo_lower_view_items(l, list);
     const ir_address at = ludo_lower_item(l, items, item.size, items.count);
     if (item.scalar != IR_NONE) {
-        store(l, item.scalar, at, value);
+        ludo_lower_store(l, item.scalar, at, value);
     } else {
         ludo_lower_copy(l, element, at, made, id);
     }
-    store(l, IR_U64, count_of(list), on_counts(l, IR_ADD, items.count, one));
+    ludo_lower_store(l, IR_U64, count_of(list), on_counts(l, IR_ADD, items.count, one));
     ludo_lower_place_label(l, done);
 }
 
@@ -73,9 +65,9 @@ static void push(lowering *l, ludo_node_id id, ir_address list, ludo_type_id ele
 /* A bound and no index: one past the end cuts nothing (ch3 11.13.5). */
 static void truncate_to(lowering *l, ir_address list, ir_temp count) {
     const ir_label done = ludo_lower_label(l);
-    const ir_temp cuts = is_less(l, count, load(l, IR_U64, count_of(list)));
+    const ir_temp cuts = is_less(l, count, ludo_lower_load(l, IR_U64, count_of(list)));
     ludo_lower_jump(l, IR_JUMP_UNLESS, cuts, done);
-    store(l, IR_U64, count_of(list), count);
+    ludo_lower_store(l, IR_U64, count_of(list), count);
     ludo_lower_place_label(l, done);
 }
 
@@ -84,23 +76,17 @@ static ir_temp swap_remove(lowering *l, ludo_node_id id, ir_address list, ludo_t
                            ir_temp index, ir_address to) {
     const layout item = ludo_lower_layout(l, element, id);
     const lowered_items items = ludo_lower_view_items(l, list);
-    const ir_fault outside = {.kind = LUDO_FAULT_OUT_OF_BOUNDS,
-                              .node = id,
-                              .value_count = 2,
-                              .names = {"index", "length"}};
-    const ir_temp values[] = {index, items.count};
     ir_temp removed = 0;
-    ludo_lower_jump(l, IR_JUMP_UNLESS, is_less(l, index, items.count),
-                    ludo_lower_fault(l, &outside, values));
+    ludo_lower_check_index(l, id, index, items.count);
     const ir_temp last = on_counts(l, IR_SUBTRACT, items.count, ludo_lower_const(l, IR_U64, 1));
     const ir_address at = ludo_lower_item(l, items, item.size, index);
     if (item.scalar != IR_NONE) {
-        removed = load(l, item.scalar, at);
+        removed = ludo_lower_load(l, item.scalar, at);
     } else {
         ludo_lower_copy(l, element, to, at, id);
     }
     ludo_lower_copy(l, element, at, ludo_lower_item(l, items, item.size, last), id);
-    store(l, IR_U64, count_of(list), last);
+    ludo_lower_store(l, IR_U64, count_of(list), last);
     return removed;
 }
 
@@ -157,10 +143,10 @@ void ludo_lower_list_from(lowering *l, ludo_node_id id, ir_address to) {
     args[4] = ludo_lower_const(l, IR_BOOL, is_scratch ? 1 : 0);
     const ir_temp failed = ludo_lower_support(l, SUPPORT_LIST_MAKE, IR_BOOL, args, 5);
     if (may_fail) {
-        store(l, IR_BOOL, to, failed);
+        ludo_lower_store(l, IR_BOOL, to, failed);
         const ir_label fits = ludo_lower_label(l);
         ludo_lower_jump(l, IR_JUMP_UNLESS, failed, fits);
-        store(l, IR_U8, list, ludo_lower_const(l, IR_U8, 0));
+        ludo_lower_store(l, IR_U8, list, ludo_lower_const(l, IR_U8, 0));
         ludo_lower_jump(l, IR_JUMP, 0, done);
         ludo_lower_place_label(l, fits);
     } else {

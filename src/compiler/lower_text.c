@@ -88,9 +88,8 @@ ir_temp ludo_lower_text_method(lowering *l, ludo_node_id id) {
     const ir_address buffer = ludo_lower_place(l, receiver);
     const ir_address length = ludo_lower_text_length(l, type, buffer);
     if (l->facts[callee].index == LUDO_TEXT_CLEAR) {
-        return ludo_lower_emit(
-            l,
-            (ir_instruction){.op = IR_STORE, .type = IR_U64, .at = length, .a = count_const(l, 0)});
+        ludo_lower_store(l, IR_U64, length, count_const(l, 0));
+        return 0;
     }
     ir_temp args[4];
     args[3] = text_view(l, ludo_lower_first_argument(l, id));
