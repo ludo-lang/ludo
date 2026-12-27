@@ -69,7 +69,7 @@ FUZZ_INPUTS = $(wildcard $(FUZZ_CORPUS)/*) $(wildcard docs/spec/reference/*.ludo
               $(wildcard src/frontend/tests/reject/*.ludo) \
               $(wildcard src/frontend/tests/reject/*/*.ludo)
 
-.PHONY: all test run-tests check wasm-check cross clean format format-check standard tokens tokens-check ast ast-check coverage error-table reject-corpus fuzz fuzz-lexer fuzz-parser
+.PHONY: all test run-tests check wasm-check cross clean format format-check standard tokens tokens-check ast ast-check coverage error-table reject-corpus package-check fuzz fuzz-lexer fuzz-parser
 
 all: $(BUILD)/ludo
 
@@ -104,7 +104,7 @@ $(BUILD)/fuzz_replay: src/frontend/tests/fuzz_replay.c $(FUZZ_SRC) $(FRONTEND_SR
 
 # One binary per library; the exit code is the verdict. The corpus replay and
 # the token dump ride along, so `make check` runs both under the sanitizers.
-test: run-tests $(BUILD)/fuzz_replay $(BUILD)/fuzz_parser_replay tokens-check ast-check error-table reject-corpus
+test: run-tests $(BUILD)/fuzz_replay $(BUILD)/fuzz_parser_replay tokens-check ast-check error-table reject-corpus package-check
 	@echo "run $(BUILD)/fuzz_replay"; $(BUILD)/fuzz_replay $(FUZZ_INPUTS)
 	@echo "run $(BUILD)/fuzz_parser_replay"; $(BUILD)/fuzz_parser_replay $(PARSER_INPUTS)
 
@@ -142,6 +142,11 @@ error-table: $(BUILD)/ludo
 # a case is at the top of src/frontend/tests/reject/INDEX.
 reject-corpus: $(BUILD)/ludo
 	@python3 tools/check-reject-corpus.py $(BUILD)/ludo
+
+# What `make play-web` writes and refuses (#228), over a made-up engine: the packaging is
+# this CLI and Python, so it needs neither Emscripten nor a browser.
+package-check: $(BUILD)/ludo
+	@python3 tools/check-package.py $(BUILD)/ludo
 
 tokens: $(BUILD)/ludo
 	$(BUILD)/ludo tokens $(TOKEN_SRC) > $(TOKEN_DUMP)
@@ -261,6 +266,7 @@ $(BUILD)/windows/ludo.exe: $(DRIVER_SRC) $(RUNNER_SRC) $(DRIVER_HEADERS) $(PLATF
 # engine, the page and the game's own files.
 #
 #   make play-web GAME=examples/invaders/invaders.ludo    writes build/web/invaders/
+#   make play-web GAME=main.ludo WEB_OUT=site/mine        writes site/mine/
 WEB_SDL3_PREFIX ?= .deps/sdl3-web
 WEB_SDL3_STAMP = $(WEB_SDL3_PREFIX)/ludo-sdl3.stamp
 WEB_OPT = -O2
@@ -282,11 +288,16 @@ $(WEB_ENGINE)/ludo.js: $(WEB_SRC) $(DRIVER_HEADERS) $(PLATFORM_SRC) $(PLATFORM_H
 	mkdir -p $(WEB_ENGINE)
 	emcc $(WEB_CFLAGS) $(WEB_LDFLAGS) -o $@ $(WEB_SRC) $(PLATFORM_SRC) $(LIB_SRC) $(WEB_SDL3_PREFIX)/lib/libSDL3.a $(LDLIBS)
 
-# The files are everything in the game's folder. tools/package-web.py takes any list.
-play-web: $(WEB_ENGINE)/ludo.js
-	@test -f '$(GAME)' || { echo "usage: make play-web GAME=path/to/game.ludo" >&2; exit 2; }
-	@find "$$(dirname -- '$(GAME)')" -type f -print0 | python3 tools/package-web.py \
-	  $(WEB_ENGINE) '$(GAME)' "$(BUILD)/web/$$(basename -- '$(GAME)' .ludo)"
+# The CLI chooses the files, and refuses a program that would not play. WEB_OUT is the
+# folder to write, for a second game whose entry file has the same name. The two are read
+# from the environment, because a path may hold what a shell or make would act on.
+WEB_OUT ?=
+play-web: export LUDO_GAME = $(value GAME)
+play-web: export LUDO_WEB_OUT = $(value WEB_OUT)
+play-web: $(WEB_ENGINE)/ludo.js $(BUILD)/ludo
+	@test -f "$$LUDO_GAME" || { echo "usage: make play-web GAME=path/to/game.ludo [WEB_OUT=folder]" >&2; exit 2; }
+	@python3 tools/package-web.py $(BUILD)/ludo $(WEB_ENGINE) "$$LUDO_GAME" \
+	  "$${LUDO_WEB_OUT:-$(BUILD)/web/$$(basename -- "$$LUDO_GAME" .ludo)}"
 
 # What pages.yml publishes at https://ludo-lang.github.io/ludo/ (#231): the folder play-web
 # writes, and a root page that links to it.
@@ -296,7 +307,7 @@ site:
 	cp src/web/site.html $(BUILD)/site/index.html
 
 # Builds the games it plays with play-web, so $(MAKE) and its variables go along.
-web-check: $(WEB_ENGINE)/ludo.js
+web-check: $(WEB_ENGINE)/ludo.js $(BUILD)/ludo
 	MAKE='$(MAKE)' $(NODE) tools/check-web.mjs $(BUILD)/web
 
 # The host by itself, and then the CLI over it, as a player would start it.

@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+"""Package games for the web and look at the folders (#228): what `make play-web` writes, and
+what it refuses. `make check` passes the driver it built.
+
+The engine here is two made-up files, so this needs no Emscripten and no browser.
+`make web-check` is what plays a packaged game.
+"""
+
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parent.parent
+PACKAGE = ROOT / "tools/package-web.py"
+FRAME = "frame(screen: !Target, scratch: !Scratch)\nend\n"
+PICTURE = (ROOT / "docs/spec/reference/art/rock.png").read_bytes()
+# The page and the engine: every game's folder has these.
+ENGINE = {"index.html", "ludo.js", "ludo.wasm", "game.json"}
+
+failures = 0
+
+
+def check(holds, what, shown=""):
+    global failures
+    if not holds:
+        failures += 1
+        print(f"check-package: {what}\n{shown}", file=sys.stderr)
+
+
+def files_in(folder):
+    return {path.relative_to(folder).as_posix() for path in folder.rglob("*") if path.is_file()}
+
+
+class Author:
+    """A directory with sources in it, and the command that packages one of them."""
+
+    def __init__(self, ludo, directory):
+        self.ludo = str(Path(ludo).resolve())
+        self.directory = Path(directory)
+        self.engine = self.directory / "engine"
+        self.out = self.directory / "site/game"
+        self.write({"engine/ludo.js": "", "engine/ludo.wasm": ""})
+
+    def write(self, files):
+        for name, content in files.items():
+            path = self.directory / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content if isinstance(content, bytes) else content.encode())
+
+    def package(self, entry, cwd=None):
+        return subprocess.run([sys.executable, str(PACKAGE), self.ludo, str(self.engine),
+                               str(entry), str(self.out)], capture_output=True, encoding="utf-8",
+                              cwd=cwd or self.directory, timeout=120)
+
+    def holds(self, result, entry, files, what):
+        """The folder has these files of the game, and nothing else."""
+        check(result.returncode == 0, f"{what}: refused", result.stderr)
+        if result.returncode != 0:
+            return
+        listed = json.loads((self.out / "game.json").read_text(encoding="utf-8"))
+        check(listed["entry"] == entry and set(listed["files"]) == files, f"{what}: game.json",
+              listed)
+        found = files_in(self.out)
+        check(found == ENGINE | {f"game/{name}" for name in files}, f"{what}: the folder",
+              sorted(found))
+
+    def refused(self, result, code, what):
+        """One message with this code, and nothing where the folder would be."""
+        got = [json.loads(line) for line in result.stderr.splitlines() if line.startswith("{")]
+        check(result.returncode == 1 and [message["code"] for message in got] == [code],
+              f"{what}: not refused with its message", result.stderr)
+        beside = list(self.out.parent.iterdir()) if self.out.parent.exists() else []
+        check(beside == [], f"{what}: something was left behind", beside)
+        return got
+
+
+def only_what_the_program_uses_is_there(a):
+    a.write({
+        "game/main.ludo": 'use "./parts/hud.ludo"\nuse "math-two"\n'
+                          'extern image rock = "art/rock.png"\n' + FRAME,
+        "game/parts/hud.ludo": 'extern image dot = "dot.png"\n',
+        "game/parts/dot.png": PICTURE,
+        "game/art/rock.png": PICTURE,
+        "game/libs/math/math.ludo": 'library math_two\nuse "./more.ludo"\n',
+        "game/libs/math/more.ludo": "fn two() -> i32\n  2\nend\n",
+        # Not the program's, though the loader reads two of them looking for a claim.
+        "game/notes.txt": "secret",
+        "game/old.ludo": "broken (",
+        "game/art/rock.psd": "secret",
+        "game/parts/draft.ludo": "",
+        "game/libs/unused/unused.ludo": "library unused\n",
+        "game/libs/math/README.md": "",
+    })
+    a.holds(a.package("game/main.ludo"), "main.ludo",
+            {"main.ludo", "parts/hud.ludo", "parts/dot.png", "art/rock.png",
+             "libs/math/math.ludo", "libs/math/more.ludo"}, "a game with strays")
+
+
+def paths_lead_where_they_do_on_disk(a):
+    """Up and out of the entry's folder, and into names a URL would spell otherwise. Built from
+    inside that folder, as an author might."""
+    a.write({
+        "jeux/été #1/main.ludo": 'use "../partagé/pieces.ludo"\n' + FRAME,
+        "jeux/partagé/pieces.ludo": 'extern image roc = "../images/Rök %41?.png"\n',
+        "jeux/images/Rök %41?.png": PICTURE,
+        "jeux/été #1/brouillon.ludo": "broken (",
+        "secret.txt": "",
+    })
+    files = {"été #1/main.ludo", "partagé/pieces.ludo", "images/Rök %41?.png"}
+    a.holds(a.package("main.ludo", cwd=a.directory / "jeux/été #1"), "été #1/main.ludo", files,
+            "a game over several folders")
+
+
+def a_program_with_diagnostics_is_refused(a):
+    a.write({"main.ludo": 'use "./hud.ludo"\n' + FRAME, "hud.ludo": "const N: i32 = true\n"})
+    got = a.refused(a.package("main.ludo"), "bootstrap:check-mismatch", "a wrong type")
+    check("hud.ludo" in json.dumps(got), "the message does not name the file", got)
+
+
+def a_missing_image_is_refused(a):
+    a.write({"main.ludo": 'use "./sub/hud.ludo"\n' + FRAME,
+             "sub/hud.ludo": 'extern image rock = "art/rock.png"\n'})
+    got = a.refused(a.package("main.ludo"), "bootstrap:fault-asset", "a missing image")
+    check(got != [] and got[0]["entity"] == "rock" and got[0]["fault"]["path"] == "sub/art/rock.png"
+          and got[0]["fault"]["kind"] == "asset-resolution-failure", "its message", got)
+
+
+def what_this_build_cannot_run_is_refused(a):
+    """The checker has nothing against it, and it would stop before its first frame."""
+    a.write({"main.ludo": 'extern font f = "f.ttf"\n' + FRAME, "f.ttf": ""})
+    result = a.package("main.ludo")
+    check(result.returncode != 0 and "cannot run" in result.stderr and not a.out.exists(),
+          "a font was not refused", result.stderr)
+
+
+def a_refusal_takes_the_older_folder_away(a):
+    """Or its author would publish the game as it was before."""
+    a.write({"main.ludo": FRAME})
+    a.holds(a.package("main.ludo"), "main.ludo", {"main.ludo"}, "a small game")
+    a.write({"main.ludo": 'extern image rock = "rock.png"\n' + FRAME})
+    a.refused(a.package("main.ludo"), "bootstrap:fault-asset", "a game that lost its image")
+
+
+def a_folder_that_is_not_a_game_stays(a):
+    a.write({"main.ludo": "broken (", "site/game/game.json": "mine"})
+    result = a.package("main.ludo")
+    check(result.returncode != 0 and files_in(a.out) == {"game.json"},
+          "someone's own folder was replaced", result.stderr)
+
+
+CASES = [
+    only_what_the_program_uses_is_there,
+    paths_lead_where_they_do_on_disk,
+    a_program_with_diagnostics_is_refused,
+    a_missing_image_is_refused,
+    what_this_build_cannot_run_is_refused,
+    a_refusal_takes_the_older_folder_away,
+    a_folder_that_is_not_a_game_stays,
+]
+
+
+def main():
+    if len(sys.argv) != 2:
+        print("usage: check-package.py LUDO", file=sys.stderr)
+        return 2
+    for case in CASES:
+        with tempfile.TemporaryDirectory() as directory:
+            case(Author(sys.argv[1], directory))
+    if failures != 0:
+        return 1
+    print(f"ok: {len(CASES)} packaging cases")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
