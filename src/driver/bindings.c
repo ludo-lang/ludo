@@ -1,6 +1,6 @@
 #include "bindings.h"
 
-bool bind_stubbed(const ludo_checked_program *checked, ludo_arena *arena,
+bool bind_externs(const ludo_checked_program *checked, ludo_arena *arena, const binder *with,
                   ludo_host_constants *constants) {
     const ludo_ast *ast = &checked->ast;
     size_t externs = 0;
@@ -25,17 +25,19 @@ bool bind_stubbed(const ludo_checked_program *checked, ludo_arena *arena,
         if (name == NULL) {
             return false;
         }
-        /* A font or a shader gets no binding, and the evaluator refuses to load
-           one: the reference program declares neither. */
         const ludo_extern_class class_id = checked->types[fact->type].extern_class;
         if (class_id == LUDO_EXTERN_IMAGE) {
-            images[image_count] =
-                (ludo_image_binding){.name = name, .id = (uint32_t)image_count + 1u, .decl = it};
-            image_count++;
+            ludo_image_binding *image = &images[image_count++];
+            *image = (ludo_image_binding){.name = name, .decl = it};
+            if (!with->image(with->context, image)) {
+                return false;
+            }
         } else if (class_id == LUDO_EXTERN_STORAGE) {
-            slots[slot_count] =
-                (ludo_storage_binding){.name = name, .id = (uint32_t)slot_count + 1u, .decl = it};
-            slot_count++;
+            ludo_storage_binding *slot = &slots[slot_count++];
+            *slot = (ludo_storage_binding){.name = name, .decl = it};
+            if (!with->slot(with->context, slot)) {
+                return false;
+            }
         }
     }
     constants->images = images;
@@ -43,4 +45,28 @@ bool bind_stubbed(const ludo_checked_program *checked, ludo_arena *arena,
     constants->storage_slots = slots;
     constants->storage_slot_count = slot_count;
     return true;
+}
+
+typedef struct minted {
+    uint32_t images;
+    uint32_t slots;
+} minted;
+
+static bool mint_image(void *context, ludo_image_binding *binding) {
+    minted *so_far = context;
+    binding->id = ++so_far->images;
+    return true;
+}
+
+static bool mint_slot(void *context, ludo_storage_binding *binding) {
+    minted *so_far = context;
+    binding->id = ++so_far->slots;
+    return true;
+}
+
+bool bind_stubbed(const ludo_checked_program *checked, ludo_arena *arena,
+                  ludo_host_constants *constants) {
+    minted none = {0};
+    const binder stub = {.image = mint_image, .slot = mint_slot, .context = &none};
+    return bind_externs(checked, arena, &stub, constants);
 }

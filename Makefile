@@ -124,7 +124,7 @@ $(BUILD)/test_mixer: src/platform/tests/test_mixer.c $(MIXER_SRC) src/platform/m
 	$(CC) $(ALL_CFLAGS) -o $@ src/platform/tests/test_mixer.c $(MIXER_SRC) src/frontend/arena.c $(LDLIBS)
 
 # The runner over a made-up host, so it needs platform/'s header and none of SDL's.
-TURN_SRC = $(RUNNER_SRC) src/driver/engine.c src/driver/load.c src/driver/report.c \
+TURN_SRC = $(RUNNER_SRC) src/driver/bindings.c src/driver/engine.c src/driver/load.c src/driver/report.c \
            src/driver/tests/made_up_host.c
 $(BUILD)/test_turn: src/driver/tests/test_turn.c $(TURN_SRC) src/driver/tests/made_up_host.h $(DRIVER_HEADERS) src/platform/include/ludo_platform.h $(COMPILER_SRC) $(COMPILER_HEADERS) $(LIB_SRC) $(HEADERS) | $(BUILD)
 	$(CC) $(ALL_CFLAGS) -Isrc/platform/include -o $@ src/driver/tests/test_turn.c $(TURN_SRC) $(COMPILER_SRC) $(LIB_SRC) $(LDLIBS)
@@ -322,7 +322,7 @@ $(BUILD)/windows/ludo.exe: $(DRIVER_SRC) $(RUNNER_SRC) $(DRIVER_HEADERS) $(PLATF
 WEB_SDL3_PREFIX ?= .deps/sdl3-web
 WEB_SDL3_STAMP = $(WEB_SDL3_PREFIX)/ludo-sdl3.stamp
 WEB_OPT = -O2
-WEB_SRC = src/driver/web.c src/driver/engine.c src/driver/load.c src/driver/report.c $(RUNNER_SRC)
+WEB_SRC = src/driver/web.c src/driver/bindings.c src/driver/engine.c src/driver/load.c src/driver/report.c $(RUNNER_SRC)
 WEB_CFLAGS = $(STD) $(WARNINGS) $(WEB_OPT) $(INCLUDES) -Isrc/platform/include -isystem $(WEB_SDL3_PREFIX)/include
 # The stack is the 8 MiB of `wasm-check`, for the same reason.
 WEB_LDFLAGS = -sENVIRONMENT=web -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=$(WASM_STACK) -lidbfs.js --pre-js src/web/files.js

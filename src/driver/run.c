@@ -2,6 +2,7 @@
    which is latch, one call of the frame entry, one image. */
 #include "run.h"
 
+#include "bindings.h"
 #include "images.h"
 #include "ludo_platform.h"
 #include "report.h"
@@ -151,18 +152,24 @@ static bool remember(runner *r, opened_list *list, const char *name, uint32_t id
     return true;
 }
 
+/* A version that is being bound, for bindings.h. */
+typedef struct binding_of {
+    runner *r;
+    version *v;
+} binding_of;
+
 /* An image that does not load is still bound, to no id: the evaluator is what faults
    on it, in ch5 2.4's order, and the binding says what to report. One that the version that plays
    has too is not read here, so it stays when its file has gone (ch5 8.7, 8.8). One that only an
    earlier version had is, if its file was saved since. */
-static bool bind_image(runner *r, version *v, const char *name, ludo_node_id item,
-                       ludo_image_binding *out) {
-    const char *path = asset_path(&v->arena, v->checked, item);
-    image_file *file = path != NULL ? image_at(&r->images, path) : NULL;
+static bool bind_image(void *context, ludo_image_binding *out) {
+    runner *r = ((const binding_of *)context)->r;
+    version *v = ((const binding_of *)context)->v;
+    out->path = asset_path(&v->arena, v->checked, out->decl);
+    image_file *file = out->path != NULL ? image_at(&r->images, out->path) : NULL;
     if (file == NULL) {
         return false;
     }
-    *out = (ludo_image_binding){.name = name, .decl = item, .path = path};
     out->id = file->id;
     if (file->id == LUDO_HANDLE_NONE || (file->behind && !file->in_use)) {
         file->wanted = !image_read(&r->images, file, r->platform);
@@ -172,51 +179,21 @@ static bool bind_image(runner *r, version *v, const char *name, ludo_node_id ite
     return true;
 }
 
-static bool bind_slot(runner *r, const char *name, ludo_node_id item, ludo_storage_binding *out) {
-    *out = (ludo_storage_binding){.name = name, .decl = item};
-    out->id = opened_before(&r->slots, name);
+static bool bind_slot(void *context, ludo_storage_binding *out) {
+    runner *r = ((const binding_of *)context)->r;
+    out->id = opened_before(&r->slots, out->name);
     if (out->id != LUDO_HANDLE_NONE) {
         return true;
     }
-    out->id = ludo_platform_open_slot(r->platform, name);
-    return out->id != LUDO_HANDLE_NONE && remember(r, &r->slots, name, out->id);
+    out->id = ludo_platform_open_slot(r->platform, out->name);
+    return out->id != LUDO_HANDLE_NONE && remember(r, &r->slots, out->name, out->id);
 }
 
 static bool bind_declared(runner *r, version *v) {
-    const ludo_ast *ast = &v->checked->ast;
-    size_t count = 0;
-    for (ludo_node_id it = 1; it < ast->count; it++) {
-        count += ast->nodes[it].kind == LUDO_AST_EXTERN_ITEM ? 1u : 0u;
-    }
-    ludo_image_binding *images = ludo_arena_alloc(&v->arena, (count + 1) * sizeof *images);
-    ludo_storage_binding *slots = ludo_arena_alloc(&v->arena, (count + 1) * sizeof *slots);
-    if (images == NULL || slots == NULL) {
-        return false;
-    }
+    binding_of of = {r, v};
+    const binder with = {.image = bind_image, .slot = bind_slot, .context = &of};
     v->constants = r->constants;
-    for (ludo_node_id it = 1; it < ast->count; it++) {
-        const ludo_node_fact *fact = &v->checked->facts[it];
-        if (ast->nodes[it].kind != LUDO_AST_EXTERN_ITEM || fact->state != LUDO_CHECK_CHECKED) {
-            continue;
-        }
-        const char *name = text_at(v, it);
-        ludo_extern_class class_id = v->checked->types[fact->type].extern_class;
-        if (name == NULL) {
-            return false;
-        }
-        if (class_id == LUDO_EXTERN_IMAGE) {
-            if (!bind_image(r, v, name, it, &images[v->constants.image_count++])) {
-                return false;
-            }
-        } else if (class_id == LUDO_EXTERN_STORAGE) {
-            if (!bind_slot(r, name, it, &slots[v->constants.storage_slot_count++])) {
-                return false;
-            }
-        }
-    }
-    v->constants.images = images;
-    v->constants.storage_slots = slots;
-    return true;
+    return bind_externs(v->checked, &v->arena, &with, &v->constants);
 }
 
 /* ---- What is reported ---------------------------------------------------------------- */
