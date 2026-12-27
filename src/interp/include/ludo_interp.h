@@ -22,8 +22,8 @@
  *   5. Handles are uint32_t, minted by the host, and 0 is never valid.
  *
  * What is deliberately absent, named so that an omission is never mistaken for
- * an oversight: any target other than the screen; the five mandated drawing
- * calls reference.ludo does not make (ch6 4.4.1 mandates ten); ch6 5.2.1's
+ * an oversight: any target other than the screen; four of the ten drawing calls
+ * ch6 4.4.1 mandates (the triangles, stroke_ellipse and stroke_sprite); ch6 5.2.1's
  * stop_all, get and underruns, and ch6 5.4.4's Clip with its loop region and
  * direction; push and free_space (ch6 5.5); the pointer and scroll escape
  * hatches (ch6 6.4.10 to 6.4.12) and text (6.5.6); and fullscreen (ch6 7). Each is an

@@ -236,19 +236,19 @@ static void host_stroke_rect(void *context, ludo_target_id target,
 }
 
 /* What of a row a shape covers. Empty while left is not before right. */
-typedef struct reach {
+typedef struct run {
     double left;
     double right;
-} reach;
+} run;
 
 /* The row of a disc `down` below its centre. */
-static reach disc_row(double center_x, double down, double radius) {
+static run disc_row(double center_x, double down, double radius) {
     double across = sqrt(SDL_max(radius * radius - down * down, 0.0));
-    return (reach){center_x - across, center_x + across};
+    return (run){center_x - across, center_x + across};
 }
 
 /* Keeps the part of the row where low <= slope * x + offset <= high. */
-static void keep_between(reach *row, double slope, double offset, double low, double high) {
+static void keep_between(run *row, double slope, double offset, double low, double high) {
     if (slope == 0.0) {
         if (offset < low || offset > high) {
             row->right = row->left;
@@ -261,9 +261,16 @@ static void keep_between(reach *row, double slope, double offset, double low, do
     row->right = SDL_min(row->right, SDL_max(one, other));
 }
 
-/* A logical coordinate as a device one, kept on the canvas so that it fits a float. */
-static float on_canvas(double at, float origin, float scale, int canvas) {
-    return origin + (float)SDL_clamp(at, 0.0, (double)canvas) * scale;
+/* The first column, or row, of pixels not before a logical coordinate. It is kept
+   on the canvas first, so that it fits a float. */
+static int column(const platform_view *view, double x) {
+    float at = (float)SDL_clamp(x, 0.0, (double)LUDO_CANVAS_WIDTH);
+    return pixel(view->origin.x + at * view->scale.x, view->left, view->right);
+}
+
+static int row_of(const platform_view *view, double y) {
+    float at = (float)SDL_clamp(y, 0.0, (double)LUDO_CANVAS_HEIGHT);
+    return pixel(view->origin.y + at * view->scale.y, view->top, view->bottom);
 }
 
 /* The points within half the thickness of the segment, which has round caps then
@@ -290,22 +297,22 @@ static void host_stroke_line(void *context, ludo_target_id target, const ludo_li
     double along_x = length > 0.0 ? (b_x - a_x) / length : 1.0;
     double along_y = length > 0.0 ? (b_y - a_y) / length : 0.0;
     batch b = {.renderer = p->renderer};
-    int top = pixel(
-        on_canvas(SDL_min(a_y, b_y) - half, view->origin.y, view->scale.y, LUDO_CANVAS_HEIGHT),
-        view->top, view->bottom);
-    int bottom = pixel(
-        on_canvas(SDL_max(a_y, b_y) + half, view->origin.y, view->scale.y, LUDO_CANVAS_HEIGHT),
-        view->top, view->bottom);
+    int top = row_of(view, SDL_min(a_y, b_y) - half);
+    int bottom = row_of(view, SDL_max(a_y, b_y) + half);
     set_color(p->renderer, desc->paint.color, desc->blend);
     for (int y = top; y < bottom; y++) {
         double at = ((double)y + 0.5 - (double)view->origin.y) / (double)view->scale.y;
         double down = at - a_y;
-        reach row = disc_row(a_x, down, half);
-        reach cap = disc_row(b_x, at - b_y, half);
-        reach band = {-INFINITY, INFINITY};
+        run row = disc_row(a_x, down, half);
+        run cap = disc_row(b_x, at - b_y, half);
+        run band = {-INFINITY, INFINITY};
         keep_between(&band, along_x, along_y * down - along_x * a_x, 0.0, length);
-        keep_between(&band, -along_y, along_x * down + along_y * a_x, -half, half);
-        const reach others[] = {cap, band};
+        /* A flat line's rows are top to bottom. Asked again here, a row whose centre
+           is on the edge could get the other answer, and a thin line vanish. */
+        if (along_y != 0.0) {
+            keep_between(&band, -along_y, along_x * down + along_y * a_x, -half, half);
+        }
+        const run others[] = {cap, band};
         for (size_t i = 0; i < SDL_arraysize(others); i++) {
             if (!(others[i].left < others[i].right)) {
                 continue;
@@ -314,13 +321,7 @@ static void host_stroke_line(void *context, ludo_target_id target, const ludo_li
             row.left = empty ? others[i].left : SDL_min(row.left, others[i].left);
             row.right = empty ? others[i].right : SDL_max(row.right, others[i].right);
         }
-        add(&b,
-            pixel(on_canvas(row.left, view->origin.x, view->scale.x, LUDO_CANVAS_WIDTH), view->left,
-                  view->right),
-            y,
-            pixel(on_canvas(row.right, view->origin.x, view->scale.x, LUDO_CANVAS_WIDTH),
-                  view->left, view->right),
-            y + 1);
+        add(&b, column(view, row.left), y, column(view, row.right), y + 1);
     }
     flush(&b);
 }

@@ -387,15 +387,16 @@ static void shapes_cover_the_pixels_they_should(void) {
 
 /* Every pixel near a line: those whose centre is within half the thickness of the
    segment, which is what round caps make it (ch6 4.6.1), and no others. */
-static bool shows_line(const fixture *f, ludo_vec2 a, ludo_vec2 b, float thickness, float scale,
-                       ludo_color color) {
+static bool shows_line(const fixture *f, ludo_vec2 a, ludo_vec2 b, float thickness,
+                       ludo_vec2 origin, ludo_vec2 scale, ludo_color color) {
     float half = thickness / 2.0f;
     ludo_vec2 along = {b.x - a.x, b.y - a.y};
     float squared = along.x * along.x + along.y * along.y;
     int count = 0;
     for (int y = 0; f->frame != NULL && y < f->frame->h; y++) {
         for (int x = 0; x < f->frame->w; x++) {
-            ludo_vec2 from_a = {((float)x + 0.5f) / scale - a.x, ((float)y + 0.5f) / scale - a.y};
+            ludo_vec2 from_a = {((float)x + 0.5f - origin.x) / scale.x - a.x,
+                                ((float)y + 0.5f - origin.y) / scale.y - a.y};
             float t = squared > 0.0f ? (from_a.x * along.x + from_a.y * along.y) / squared : 0.0f;
             t = SDL_clamp(t, 0.0f, 1.0f);
             float away = hypotf(from_a.x - t * along.x, from_a.y - t * along.y);
@@ -429,14 +430,22 @@ static void a_line_is_a_capsule(void) {
     static const struct {
         int width;
         int height;
-        float scale;
-    } windows[] = {{1280, 720, 1.0f}, {640, 360, 0.5f}};
-    const ludo_color half = {128, 128, 128, 255}; /* a cap over the body shows once */
+        float render_scale;
+        ludo_vec2 origin;
+        ludo_vec2 scale;
+    } windows[] = {
+        {1280, 720, 1, {0, 0}, {1, 1}},
+        {640, 360, 1, {0, 0}, {0.5f, 0.5f}},
+        {500, 300, 1, {0, 9}, {0.390625f, 0.390625f}},                   /* bars */
+        {500, 300, 0.3125f, {0, 0}, {156.0f / 1280.0f, 88.0f / 720.0f}}, /* whole pixels */
+    };
+    const ludo_color once = {128, 128, 128, 255}; /* a cap over the body shows no more */
     for (size_t w = 0; w < SDL_arraysize(windows); w++) {
         fixture f;
         if (!open_host(&f, windows[w].width, windows[w].height)) {
             return;
         }
+        f.host.set_render_scale(f.host.context, windows[w].render_scale);
         for (size_t i = 0; i < SDL_arraysize(lines); i++) {
             for (int swapped = 0; swapped < 2; swapped++) { /* ADR-0063: the same line */
                 ludo_vec2 a = swapped != 0 ? lines[i].b : lines[i].a;
@@ -444,9 +453,10 @@ static void a_line_is_a_capsule(void) {
                 begin(&f);
                 line(&f, a, b, lines[i].thickness, (ludo_color){255, 255, 255, 128});
                 read_frame(&f);
-                bool right = shows_line(&f, a, b, lines[i].thickness, windows[w].scale, half);
+                bool right = shows_line(&f, a, b, lines[i].thickness, windows[w].origin,
+                                        windows[w].scale, once);
                 if (!right) {
-                    (void)fprintf(stderr, "line %zu, swapped %d\n", i, swapped);
+                    (void)fprintf(stderr, "window %zu, line %zu, swapped %d\n", w, i, swapped);
                 }
                 LUDO_CHECK(right);
                 present(&f);
@@ -473,6 +483,56 @@ static void a_line_one_unit_thick_has_no_gap(void) {
                    near_to(pixel_at(&f, 300, 100 + i), RED, 1));
         LUDO_CHECK(shows(&f, 400 + i, 100 + i, RED));
     }
+    present(&f);
+    close_host(&f);
+}
+
+/* Both edges fall on pixel centres here, and the scale is no exact float, so two
+   roundings of one edge could each leave the row to the other. */
+static void a_flat_line_covers_the_rows_its_rect_does(void) {
+    static const struct {
+        int width;
+        int height;
+        float y;
+        float thickness;
+    } cases[] = {{854, 480, 100.5f, 1.5f}, {1024, 768, 20.0f, 1.25f}};
+    for (size_t i = 0; i < SDL_arraysize(cases); i++) {
+        fixture f;
+        if (!open_host(&f, cases[i].width, cases[i].height)) {
+            return;
+        }
+        begin(&f);
+        line(&f, (ludo_vec2){100, cases[i].y}, (ludo_vec2){500, cases[i].y}, cases[i].thickness,
+             RED);
+        fill(&f, 700, cases[i].y - cases[i].thickness / 2.0f, 400, cases[i].thickness, RED);
+        read_frame(&f);
+        int rows = 0;
+        for (int y = 0; y < cases[i].height; y++) {
+            bool in_line = near_to(pixel_at(&f, cases[i].width / 4, y), RED, 1);
+            LUDO_CHECK(in_line == near_to(pixel_at(&f, cases[i].width * 3 / 4, y), RED, 1));
+            rows += in_line ? 1 : 0;
+        }
+        LUDO_CHECK(rows == 1);
+        present(&f);
+        close_host(&f);
+    }
+}
+
+static void a_line_adds_when_it_is_asked_to(void) {
+    fixture f;
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    begin(&f);
+    fill(&f, 0, 0, 1280, 720, (ludo_color){100, 100, 100, 255});
+    ludo_line_desc desc = {.point_a = {100, 100},
+                           .point_b = {300, 200},
+                           .thickness = 20,
+                           .paint = solid((ludo_color){50, 200, 0, 255}),
+                           .blend = LUDO_BLEND_ADDITIVE};
+    f.host.stroke_line(f.host.context, f.constants.screen, &desc);
+    read_frame(&f);
+    LUDO_CHECK(shows(&f, 200, 150, (ludo_color){150, 255, 100, 255}));
     present(&f);
     close_host(&f);
 }
@@ -1583,6 +1643,8 @@ int main(int argc, char **argv) {
     shapes_cover_the_pixels_they_should();
     a_line_is_a_capsule();
     a_line_one_unit_thick_has_no_gap();
+    a_flat_line_covers_the_rows_its_rect_does();
+    a_line_adds_when_it_is_asked_to();
     a_line_that_is_not_one_draws_nothing();
     alpha_mixes_and_additive_adds();
     sprites_draw_both_ways();
