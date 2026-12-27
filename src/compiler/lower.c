@@ -487,7 +487,8 @@ ludo_interp_status ludo_lower(const ludo_checked_program *program, ludo_arena *a
         return LUDO_INTERP_OUT_OF_MEMORY;
     }
     if (l.refused != NULL) {
-        return ludo_refusal(program, arena, l.refused_at, l.refused, refusal)
+        return ludo_refusal(program, arena, l.refused_at, l.refused, ludo_refusal_advice(program),
+                            refusal)
                    ? LUDO_INTERP_UNCHECKED
                    : LUDO_INTERP_OUT_OF_MEMORY;
     }

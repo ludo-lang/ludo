@@ -34,6 +34,7 @@ RECTANGLE = ROOT / "examples/rectangle/rectangle.ludo"
 LIBRARIES = ROOT / "libs"
 WINDOWS = os.name == "nt"
 GENERATOR = sys.platform == "linux" and platform.machine() == "x86_64"
+ENGINES = ("--interpreted", "--compiled")[:1 + GENERATOR]
 FRAME = "frame(screen: !Target, scratch: !Scratch)\n"
 
 failures = 0
@@ -47,9 +48,13 @@ def check(holds, what, shown=""):
 
 
 class Runner:
-    def __init__(self, ludo, directory):
+    """Runs programs that it keeps in a folder of its own, all on one engine if it is given one."""
+
+    def __init__(self, ludo, directory, engine=None):
         self.ludo = str(Path(ludo).resolve())
+        self.engine = [engine] if engine else []
         self.directory = Path(directory)
+        self.directory.mkdir(exist_ok=True)
         # SDL's silent device: without a card, ALSA itself writes to stderr.
         self.environment = dict(os.environ, SDL_AUDIO_DRIVER="dummy")
         self.made = []
@@ -63,7 +68,7 @@ class Runner:
         environment = dict(self.environment)
         if not display:
             environment.pop("DISPLAY", None)
-        return subprocess.run([self.ludo, *options, str(path)], capture_output=True,
+        return subprocess.run([self.ludo, *self.engine, *options, str(path)], capture_output=True,
                               encoding="utf-8", env=environment, timeout=120)
 
     def program(self, name, source):
@@ -99,26 +104,19 @@ def messages(result):
 
 
 def the_reference_program_plays(r):
-    """Interpreted, and compiled where there is a generator (#248)."""
     frames = 150
-    for options in ((), ("--compiled",))[:1 + GENERATOR]:
-        how = " ".join(("reference.ludo", *options))
-        if options:  # what is found below is this run's; on Linux the folder is our own
-            kept = r.files(REFERENCE)
-            if kept is not None:
-                shutil.rmtree(kept)
-        begun = time.monotonic()
-        result = r.run(REFERENCE, *options, "--frames", str(frames))
-        took = time.monotonic() - begun
-        print(f"{how}: {frames} frames in {took:.2f} s, startup included")
-        check(result.returncode == 0 and result.stderr == "", f"{how} stopped", result.stderr)
-        check(took >= (frames - 1) / 60, f"{how}: {frames} frames took only {took:.2f} s")
-        check([line for line in result.stdout.splitlines() if line.startswith("elapsed")]
-              == ["elapsed: 1.0 (7 chars, 0 live)", "elapsed: 2.0 (7 chars, 0 live)"],
-              f"{how} printed something else", result.stdout)
-        files = r.files(REFERENCE)
-        check(files is not None and (files / "save1.slot").is_file()
-              and (files / "window").is_file(), f"{how}: its save or its window was not kept")
+    begun = time.monotonic()
+    result = r.run(REFERENCE, "--frames", str(frames))
+    took = time.monotonic() - begun
+    print(f"reference.ludo {r.engine[0]}: {frames} frames in {took:.2f} s, startup included")
+    check(result.returncode == 0 and result.stderr == "", "reference.ludo stopped", result.stderr)
+    check(took >= (frames - 1) / 60, f"{frames} frames took only {took:.2f} s")
+    check([line for line in result.stdout.splitlines() if line.startswith("elapsed")]
+          == ["elapsed: 1.0 (7 chars, 0 live)", "elapsed: 2.0 (7 chars, 0 live)"],
+          "reference.ludo printed something else", result.stdout)
+    files = r.files(REFERENCE)
+    check(files is not None and (files / "save1.slot").is_file()
+          and (files / "window").is_file(), "its save or its window was not kept")
 
 
 def a_save_goes_from_one_engine_to_the_other(r):
@@ -130,9 +128,8 @@ def a_save_goes_from_one_engine_to_the_other(r):
                      "  some(was) then\n    turns! = was[0]\n    $.print(was)\n  end\nend\n"
                      + FRAME + "  turns! += 1\n  one: [1]u8 = { turns }\n"
                      "  $.storage.write(save, one) rescue return\nend\n")
-    for options, printed in (((), "absent\n"), (("--compiled",), "A\n"), ((), "B\n"),
-                             (("--compiled",), "C\n")):
-        result = r.run(path, *options, "--frames", "1")
+    for engine, printed in zip(ENGINES * 2, ("absent\n", "A\n", "B\n", "C\n")):
+        result = r.run(path, engine, "--frames", "1")
         check((result.returncode, result.stdout, result.stderr) == (0, printed, ""),
               "a save did not cross", result.stdout + result.stderr)
 
@@ -153,21 +150,15 @@ def the_invaders_libraries_are_the_projects(r):
 
 
 def the_invaders_play(r):
-    """The game itself, then a copy that skips the title, where nothing presses a button.
-    Interpreted, and compiled where there is a generator (#249)."""
+    """The game itself, then a copy that skips the title, where nothing presses a button."""
     shutil.copytree(INVADERS, r.directory / "invaders")
     source = (INVADERS / "invaders.ludo").read_text(encoding="utf-8")
     title = "persist game: !Game = new_game(Phase.title)"
     check(source.count(title) == 1, "the invaders no longer start at a title")
     path = r.program("invaders/invaders", source.replace(title, title.replace("title", "playing")))
-    for options in ((), ("--compiled",))[:1 + GENERATOR]:
-        how = " ".join(("the invaders", *options))
-        result = r.run(INVADERS / "invaders.ludo", *options, "--frames", "60")
-        check(result.returncode == 0 and result.stderr == "", f"{how}: the title stopped",
-              result.stderr)
-        result = r.run(path, *options, "--frames", "300")
-        check(result.returncode == 0 and result.stderr == "", f"{how}: the game stopped",
-              result.stderr)
+    for program, frames in ((INVADERS / "invaders.ludo", "60"), (path, "300")):
+        result = r.run(program, "--frames", frames)
+        check(result.returncode == 0 and result.stderr == "", f"{program} stopped", result.stderr)
 
 
 def the_invaders_keep_their_best_score(r):
@@ -178,21 +169,20 @@ def the_invaders_keep_their_best_score(r):
     score = "score:       u32 = 0"
     check(source.count(score) == 1, "the invaders no longer start at 0 points")
     shown = 'told: ![16]u8 = { [_] = 0 }\n$.print(format(told!, "best {}", best))\n'
-    engines = ((), ("--compiled",))[:1 + GENERATOR]
-    for options, points in zip(engines, (70000, 80000)):
-        how = " ".join(("the invaders", *options))
+    for engine, points in zip(ENGINES, (70000, 80000)):
+        how = f"the invaders {engine}"
         path = r.program("best/invaders", source.replace(score, f"score:       u32 = {points}"))
-        result = r.run(path, *options, "--frames", "5")
+        result = r.run(path, engine, "--frames", "5")
         files = r.files(path)
         check(result.returncode == 0 and result.stderr == "" and files is not None
               and (files / "best_score.slot").read_bytes() == points.to_bytes(4, "little"),
               f"{how} did not save their best score", result.stderr)
         r.program("best/invaders", source.replace("\nframe(", "\n" + shown + "\nframe("))
-        for reader in engines:
-            result = r.run(path, *reader, "--frames", "5")
+        for reader in ENGINES:
+            result = r.run(path, reader, "--frames", "5")
             check(result.returncode == 0 and result.stderr == ""
                   and result.stdout == f"best {points}\n",
-                  f"{how} saved a best score that was forgotten {' '.join(reader)}",
+                  f"{how} saved a best score that was forgotten {reader}",
                   result.stdout + result.stderr)
 
 
@@ -241,7 +231,7 @@ def a_fault_is_reported_and_keeps_the_save(r):
 
 def a_missing_asset_says_where_it_looked(r):
     path = r.program("asset", 'extern image rock = "art/rock.png"\n' + FRAME + "end\n")
-    result = r.run(path, "--frames", "60")
+    result = r.run(path, "--interpreted", "--frames", "60")
     got = messages(result)
     check(result.returncode == 1 and len(got) == 1
           and got[0]["fault"]["kind"] == "asset-resolution-failure"
@@ -270,10 +260,9 @@ def what_the_host_cannot_draw_stops_the_run(r):
               and named in got[0]["message"], f"{named} was not refused",
               result.stdout + result.stderr)
     called = path.read_bytes().index(b"screen!.fill_rect")
-    for options in ((), ("--compiled",))[:1 + GENERATOR]:
-        got = messages(r.run(path, *options, "--frames", "60"))
-        check(len(got) == 1 and got[0]["primary"]["offset"] == called,
-              "what cannot be drawn is not said at its call", str(got))
+    got = messages(r.run(path, "--frames", "60"))
+    check(len(got) == 1 and got[0]["primary"]["offset"] == called,
+          "what cannot be drawn is not said at its call", str(got))
 
 
 def what_the_host_cannot_draw_pauses_the_window(r):
@@ -288,7 +277,7 @@ def what_the_host_cannot_draw_pauses_the_window(r):
                 f"    paint = $.rgb8{colour}, blend = $.graphics.Blend.{blend} }})\nend\n")
 
     path = r.program("cannot", bar(red, "alpha"))
-    running = subprocess.Popen([r.ludo, "--compiled", str(path)], stderr=subprocess.PIPE,
+    running = subprocess.Popen([r.ludo, str(path)], stderr=subprocess.PIPE,
                                env=r.environment)
     try:
         with Screen() as screen:
@@ -341,34 +330,56 @@ def a_folder_may_have_any_name(r):
 
 def printing_is_not_held_back(r):
     path = r.program("slow", '$.print("first")\n' + FRAME + "end\n")
-    running = subprocess.Popen([r.ludo, "--frames", "120", str(path)], stdout=subprocess.PIPE,
-                               stderr=subprocess.DEVNULL, env=r.environment)
+    running = subprocess.Popen([r.ludo, *r.engine, "--frames", "120", str(path)],
+                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                               env=r.environment)
     line = running.stdout.readline()
     check(line.strip() == b"first" and running.poll() is None, "$.print waited for the end")
     running.stdout.close()
     running.wait(timeout=120)
 
 
-def the_rectangle_plays_compiled(r):
-    """#241. A program that the compiler cannot do yet is refused, and so is every program
-    where there is no generator: neither runs, and neither falls back to the interpreter."""
+def the_rectangle_plays(r):
+    """#241."""
     result = r.run(RECTANGLE, "--frames", "60")
     check(result.returncode == 0 and result.stderr == "", "the rectangle stopped", result.stderr)
-    result = r.run(RECTANGLE, "--compiled", "--frames", "60")
-    if not GENERATOR:
+
+
+def a_program_is_compiled_where_it_can_be(r):
+    """#255. With no option, a program that only the interpreter can do is refused, and never
+    interpreted unasked. Where there is no generator it plays, and --compiled is refused."""
+    path = r.program("unsupported", "fn deeper[T](x: T, n: i32) -> i32\n  return n if n > 9\n"
+                     "  y: ?T = x\n  deeper(y, n + 1)\nend\nn: i32 = 0\n_ = deeper(n, n)\n"
+                     '$.print("played")\n')
+    for options, compiles in (((), GENERATOR), (("--interpreted",), False),
+                              (("--compiled",), True)):
+        result = r.run(path, *options, display=False)
+        said = result.stdout + result.stderr
+        if not compiles:
+            check((result.returncode, result.stdout, result.stderr) == (0, "played\n", ""),
+                  f"it was not interpreted with {options}", said)
+        elif not GENERATOR:
+            check(result.returncode == 2 and result.stdout == ""
+                  and "works on Linux on x86-64 only" in result.stderr,
+                  "--compiled was not refused here", said)
+        else:
+            got = messages(result)
+            check(result.returncode == 2 and result.stdout == "" and len(got) == 1
+                  and got[0]["code"] == "bootstrap:compile-unsupported"
+                  and "ever new types" in got[0]["message"]
+                  and "`--interpreted`" in got[0]["message"]
+                  and got[0]["primary"]["name"] == path.as_posix(),
+                  f"an unsupported program was not refused with {options}", said)
+
+
+def a_run_has_one_engine(r):
+    path = r.program("engines", '$.print("played")\n')
+    for options in (("--compiled", "--interpreted"), ("--interpreted", "--compiled"),
+                    ("--interpreted", "--interpreted")):
+        result = r.run(path, *options, display=False)
         check(result.returncode == 2 and result.stdout == ""
-              and "works on Linux on x86-64 only" in result.stderr,
-              "--compiled was not refused here", result.stdout + result.stderr)
-        return
-    check(result.returncode == 0 and result.stderr == "", "the compiled rectangle stopped",
-          result.stderr)
-    path = r.program("unsupported", '$.print("top")\n' + FRAME + "  defer $.print(\"\")\nend\n")
-    result = r.run(path, "--compiled", display=False)
-    got = messages(result)
-    check(result.returncode == 2 and result.stdout == "" and len(got) == 1
-          and got[0]["code"] == "bootstrap:compile-unsupported" and "defer" in got[0]["message"]
-          and got[0]["primary"]["name"] == path.as_posix(),
-          "an unsupported program was not refused", result.stdout + result.stderr)
+              and result.stderr.startswith("usage: ludo [--compiled | --interpreted]"),
+              f"{options} is no usage error", result.stdout + result.stderr)
 
 
 def a_fault_reports_the_same_compiled(r):
@@ -381,14 +392,15 @@ def a_fault_reports_the_same_compiled(r):
     for name, text, kind in (("divides", source, "divide-by-zero"),
                              ("asserts", top + FRAME + "end\n", "assert")):
         path = r.program(name, text)
-        plain = r.run(path)
+        interpreted = r.run(path, "--interpreted")
         compiled = r.run(path, "--compiled", "--frames", "60")  # without it, a fault waits (#250)
         got = messages(compiled)
-        check(plain.returncode == 1 and len(got) == 1 and got[0]["fault"]["kind"] == kind,
-              f"the program that {name} did not fault so", plain.stderr + compiled.stderr)
+        check(interpreted.returncode == 1 and len(got) == 1 and got[0]["fault"]["kind"] == kind,
+              f"the program that {name} did not fault so", interpreted.stderr + compiled.stderr)
         check((compiled.returncode, compiled.stdout, compiled.stderr)
-              == (plain.returncode, plain.stdout, plain.stderr),
-              f"the program that {name} ends otherwise compiled", plain.stderr + compiled.stderr)
+              == (interpreted.returncode, interpreted.stdout, interpreted.stderr),
+              f"the program that {name} ends otherwise compiled",
+              interpreted.stderr + compiled.stderr)
 
 
 class XImage(ctypes.Structure):
@@ -513,7 +525,7 @@ def a_save_changes_the_running_game(r):
 
     path = r.program("saved", bar(red, "1.0"))
     seen, stderr = os.openpty()  # the time of a reload is said to a terminal only
-    running = subprocess.Popen([r.ludo, "--compiled", str(path)], stderr=stderr,
+    running = subprocess.Popen([r.ludo, str(path)], stderr=stderr,
                                env=r.environment)
     os.close(stderr)
     try:
@@ -585,7 +597,7 @@ def an_edited_image_shows_in_the_reference_program(r):
             time.sleep(0.05)
         return holds()
 
-    running = subprocess.Popen([r.ludo, "--compiled", str(path)], stdout=subprocess.PIPE,
+    running = subprocess.Popen([r.ludo, str(path)], stdout=subprocess.PIPE,
                                stderr=subprocess.PIPE, env=r.environment)
     try:
         with Screen() as screen:
@@ -634,7 +646,7 @@ def a_fault_pauses_the_window(r):
                 f"    size = $.vec2(100.0, 720.0), paint = $.rgb8{colour} }})\nend\n")
 
     path = r.program("pauses", bar(red, "4.0", "left"))
-    running = subprocess.Popen([r.ludo, "--compiled", str(path)], stderr=subprocess.PIPE,
+    running = subprocess.Popen([r.ludo, str(path)], stderr=subprocess.PIPE,
                                env=r.environment)
     try:
         with Screen() as screen:
@@ -666,7 +678,7 @@ def a_fault_pauses_the_window(r):
           "each fault is not told once", said)
 
     path = r.program("top", "n: u8 = 255\n_ = n + 1\n" + FRAME + "end\n")
-    running = subprocess.Popen([r.ludo, "--compiled", str(path)], stderr=subprocess.PIPE,
+    running = subprocess.Popen([r.ludo, str(path)], stderr=subprocess.PIPE,
                                env=r.environment)
     try:
         with Screen() as screen:
@@ -700,21 +712,30 @@ def main():
         print("usage: check-play.py LUDO", file=sys.stderr)
         return 2
     with tempfile.TemporaryDirectory() as directory:
-        r = Runner(sys.argv[1], directory)
-        the_reference_program_plays(r)
+        runners = [Runner(sys.argv[1], Path(directory) / engine.strip("-"), engine)
+                   for engine in ENGINES]
+        for r in runners:
+            before = failures
+            the_reference_program_plays(r)
+            the_invaders_play(r)
+            the_rectangle_plays(r)
+            a_slot_of_a_mebibyte_reads_back(r)
+            a_program_with_no_frame_needs_no_display(r)
+            a_fault_is_reported_and_keeps_the_save(r)
+            what_the_host_cannot_draw_stops_the_run(r)
+            a_failed_save_is_a_warning_and_the_game_goes_on(r)
+            a_folder_may_have_any_name(r)
+            printing_is_not_held_back(r)
+            if failures != before:
+                print(f"check-play: the failures above are {r.engine[0]}", file=sys.stderr)
+        r = Runner(sys.argv[1], Path(directory) / "both")
+        runners.append(r)
         the_invaders_libraries_are_the_projects(r)
-        the_invaders_play(r)
         the_invaders_keep_their_best_score(r)
-        a_slot_of_a_mebibyte_reads_back(r)
-        a_program_with_no_frame_needs_no_display(r)
-        a_fault_is_reported_and_keeps_the_save(r)
         a_missing_asset_says_where_it_looked(r)
         a_save_goes_from_one_engine_to_the_other(r)
-        what_the_host_cannot_draw_stops_the_run(r)
-        a_failed_save_is_a_warning_and_the_game_goes_on(r)
-        a_folder_may_have_any_name(r)
-        printing_is_not_held_back(r)
-        the_rectangle_plays_compiled(r)
+        a_program_is_compiled_where_it_can_be(r)
+        a_run_has_one_engine(r)
         a_fault_reports_the_same_compiled(r)
         a_save_changes_the_running_game(r)
         an_edited_image_shows_in_the_reference_program(r)
@@ -722,7 +743,8 @@ def main():
         what_the_host_cannot_draw_pauses_the_window(r)
         if WINDOWS:
             windows_paths_are_one_file(r)
-        r.clean_up()
+        for r in runners:
+            r.clean_up()
     if failures != 0:
         print(f"check-play: {failures} check(s) failed", file=sys.stderr)
         return 1

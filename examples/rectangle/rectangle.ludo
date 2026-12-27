@@ -1,8 +1,8 @@
 -- A rectangle that turns back at the edges, and changes colour there.
 --
--- `--compiled` turns it into machine code first, on Linux on x86-64. Play it with
--- `make play && build/play/ludo --compiled examples/rectangle/rectangle.ludo`, and then change
--- SPEED or a colour and save this file: the rectangle goes on from where it is.
+-- Play it with `make play && build/play/ludo examples/rectangle/rectangle.ludo`. On Linux on
+-- x86-64, then change SPEED or a colour and save this file: the rectangle goes on from where
+-- it is.
 
 const SPEED: f32 = 6.0
 

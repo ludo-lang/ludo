@@ -428,15 +428,18 @@ static int print_compiled(const char *path, ludo_compiled_form form) {
 
 /* `ludo main.ludo` runs it: the bare command is the runner (ch5 1.2). What is
    before the file is the runner's; `--frames N` stops it after N of them, which is
-   how a run with nobody at it ends, and `--compiled` turns it into machine code first.
+   how a run with nobody at it ends. It is compiled where the machine code can run, and
+   interpreted elsewhere, unless `--compiled` or `--interpreted` says which.
    False when this is no such command. */
 static bool run_command(int argc, char **argv, int *status) {
     unsigned long long frames = 0;
-    const engine *on = &interpreter;
+    const engine *on = NULL;
     int at = 1;
     for (; at + 1 < argc; at++) {
-        if (strcmp(argv[at], "--compiled") == 0 && on != &compiled) {
+        if (strcmp(argv[at], "--compiled") == 0 && on == NULL) {
             on = &compiled;
+        } else if (strcmp(argv[at], "--interpreted") == 0 && on == NULL) {
+            on = &interpreter;
         } else if (strcmp(argv[at], "--frames") == 0 && frames == 0 && at + 2 < argc) {
             char *end = argv[++at];
             frames = *end >= '1' && *end <= '9' ? strtoull(argv[at], &end, 10) : 0;
@@ -454,6 +457,9 @@ static bool run_command(int argc, char **argv, int *status) {
     size_t length = strlen(path);
     if (length < 5 || strcmp(path + length - 5, ".ludo") != 0) {
         return false;
+    }
+    if (on == NULL) {
+        on = ludo_compiler_runs_here() ? &compiled : &interpreter;
     }
     if (on == &compiled && !ludo_compiler_runs_here()) {
         (void)fputs("ludo: --compiled works on Linux on x86-64 only so far; "
@@ -493,7 +499,7 @@ int main(int argc, char **argv) {
         return status;
     }
     if (argc != 1) {
-        (void)fputs("usage: ludo [--compiled] [--frames N] FILE.ludo\n"
+        (void)fputs("usage: ludo [--compiled | --interpreted] [--frames N] FILE.ludo\n"
                     "       ludo tokens FILE | ast FILE | check FILE | files FILE\n"
                     "       ludo list FILE | code FILE\n"
                     "       ludo coverage FILE EXEMPT\n",

@@ -90,13 +90,19 @@ void ludo_lower_refuse_unread(lowering *l, ludo_type_id type, ludo_node_id node)
     (void)ludo_lower_refuse(l, waiting->node, waiting->what);
 }
 
+const char *ludo_refusal_advice(const ludo_checked_program *program) {
+    return ludo_program_can_start(program) ? "; `--interpreted` may run it"
+                                           : "; nor can `--interpreted`";
+}
+
 bool ludo_refusal(const ludo_checked_program *program, ludo_arena *arena, ludo_node_id node,
-                  const char *what, ludo_diagnostic *out) {
+                  const char *what, const char *advice, ludo_diagnostic *out) {
     const ludo_node_id decl = ludo_program_declaration(program, node);
     text_out message = {.arena = arena};
     text_out entity = {.arena = arena};
     ludo_put(&message, "compiled code cannot do this yet: ");
     ludo_put(&message, what);
+    ludo_put(&message, advice);
     if (decl == 0) {
         ludo_put(&entity, ludo_program_module(program, node)->file->name);
     } else {
