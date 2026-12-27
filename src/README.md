@@ -1,6 +1,7 @@
-# The C bootstrap prototype
+# The toolchain, in C
 
-The frontend and interpreter that prove the specification, in C.
+The frontend and interpreter that prove the specification, the keeper compiler that grows on
+the same frontend, and the runner that plays a program with either.
 Established by [ADR-0020](../docs/adr/0020-the-bootstrap-compiler-is-written-in-c.md)
 and scoped by [#49](https://github.com/ludo-lang/ludo/issues/49); it lives here
 rather than in a repository of its own per
@@ -8,27 +9,33 @@ rather than in a repository of its own per
 §7, which puts the bootstrap in `src/` and reserves `core/` for the standard
 library when it exists.
 
-**Almost nothing is built yet.** This directory fixes the one seam ADR-0020
-says cannot be retrofitted, and it has a build, a coding standard and CI —
-which exist *before* the code they check (#135). There is a **lexer** (#141),
-a **parser with a session-owned AST** (#142), and the first band of a
-**checker and evaluator** grown region by region over `reference.ludo` (#143),
-over **every module the program's `use` lines reach** (#146).
-[`frontend/AST.md`](frontend/AST.md) describes the tree and recovery contract;
-`ludo ast FILE` dumps it and `ludo check FILE` checks the program FILE enters, both
-emitting ch7 JSON diagnostics, and `ludo FILE.ludo` plays it in a window (#175, below).
-`make coverage` runs it headless and lists what never executed (#139).
+**What there is**:
+
+- a **lexer** (#141), a **parser with a session-owned AST** (#142), and a **checker and
+  evaluator** grown region by region over `reference.ludo` (#143), over **every module the
+  program's `use` lines reach** (#146). [`frontend/AST.md`](frontend/AST.md) describes the tree
+  and recovery contract; `ludo ast FILE` dumps it and `ludo check FILE` checks the program FILE
+  enters, both emitting ch7 JSON diagnostics;
+- the **runner**: `ludo FILE.ludo` plays a program in a window (#175, below), on Linux and
+  Windows and in a browser tab;
+- the **keeper compiler**: `ludo --compiled FILE.ludo` plays it as machine code, on Linux on
+  x86-64, and takes each save into the running game (below).
+
+`make coverage` runs a program headless and lists what never executed (#139).
 
 ## What this is for
 
-Its output is **holes in the specification**, not a compiler anyone runs
-(#49). [ADR-0044](../docs/adr/0044-the-map-ends-at-an-artifact-and-the-corpus-is-consolidated-into-a-spec.md)
+It began as a prototype, whose output is **holes in the specification** (#49).
+[ADR-0044](../docs/adr/0044-the-map-ends-at-an-artifact-and-the-corpus-is-consolidated-into-a-spec.md)
 §5 makes it the fastest hole-finder available and gates it on the grammar
 chapter, which is done: [`docs/spec/grammar.ebnf`](../docs/spec/grammar.ebnf)
 is the normative syntax authority, and this frontend's tests consume that file
-directly — one working tree, one path, no vendoring (ADR-0046 §3).
+directly — one working tree, one path, no vendoring (ADR-0046 §3). Since
+[ADR-0071](../docs/adr/0071-the-keeper-compiler-generates-its-own-code-from-a-simple-instruction-list.md)
+nothing of it is thrown away: the keeper compiler shares the frontend, which grows in place, and
+the interpreter stays.
 
-The completion test is a specification test, not a software test: **every
+The prototype's completion test is a specification test, not a software test: **every
 construct the spec mandates has been parsed, typechecked and executed at least
 once, and the ambiguities that surfaced are resolved in the spec** (#49).
 
@@ -70,11 +77,11 @@ not say this in as many words.
 
 ## Out of scope here
 
-Recorded so they are not mistaken for omissions. From #49's scope, which the
-move to one repository does not touch: **codegen of any kind, the platform
-layer, and the runner.** This directory is the prototype #49 describes. The
-exception since is `platform/`, the SDL3 host the played reference program needs
-([#129](https://github.com/ludo-lang/ludo/issues/129)); see *The SDL3 host* below.
+Recorded so they are not mistaken for omissions. #49 kept code generation, the platform layer and
+the runner out of the prototype. All three are here since: `compiler/` (ADR-0071), `platform/`
+([#129](https://github.com/ludo-lang/ludo/issues/129)) and `driver/run.c`
+([#175](https://github.com/ludo-lang/ludo/issues/175)). What is still out: optimised code
+(ADR-0071 §1), and the standard library as ludo files, which is `core/`'s.
 
 ## This directory holds the toolchain, and there is no second repository
 
@@ -624,9 +631,11 @@ rest build without SDL3, CMake or a network, and CI keeps the SDL3 build in its 
 the declared images and slots, and turn the loop.
 
 - **What it does not draw, it remembers**: textured paint on shapes and text, a sprite filled
-  with another image, the `multiply` blend and the `smooth` style. The call draws nothing, and
-  `ludo_platform_unsupported` names the first one, for `driver/` to stop the run
-  ([#171](https://github.com/ludo-lang/ludo/issues/171)).
+  with another image, the `multiply` blend and the `smooth` style. The call draws nothing,
+  `ludo_platform_unsupported` names the first one of a frame, and the host tells `driver/` in the
+  middle of it, which then asks the engine for the call's place
+  ([#171](https://github.com/ludo-lang/ludo/issues/171)). Where a save can be taken in, the window
+  pauses with the message as it does at a fault. Anywhere else the run ends.
 - **Its sound is mixed here and pushed** ([#173](https://github.com/ludo-lang/ludo/issues/173)).
   `mixer.c` sums the voices and includes no SDL, so `make check` and `make asan` test it.
   `audio.c` queues its output once a turn, two 1/60 s steps ahead of the chunk the device

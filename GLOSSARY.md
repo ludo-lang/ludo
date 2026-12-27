@@ -142,7 +142,8 @@ _Avoid_: engine unqualified, which is the game engine above
 **Instruction list**:
 What the keeper compiler turns a checked program into before it makes machine code: simple typed
 values, checks and jumps written out, and each generic once for each set of types (ADR-0071).
-_Avoid_: IR, bytecode (nothing runs it)
+The code says `ir`, in `src/compiler/` only.
+_Avoid_: IR in prose, bytecode (nothing runs it)
 
 **Support code**:
 The C functions that compiled code calls for what is more than an instruction or two, such as
