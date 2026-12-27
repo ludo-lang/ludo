@@ -433,6 +433,9 @@ const char *ludo_program_text(const ludo_checked_program *program, ludo_node_id 
 size_t ludo_type_name(const ludo_checked_program *program, ludo_type_id type, char *out,
                       size_t capacity);
 
+/* The file with this id, or NULL; a NULL session has none. */
+const ludo_parsed_file *ludo_session_file(const ludo_session *session, ludo_source_id id);
+
 /* A single ch7 envelope, without newline or NUL. Returns the
    required size; writes only if capacity suffices (NULL/0 queries the size).
    A NULL entity is omitted, never invented (ch7 7.4), and bytes that are not

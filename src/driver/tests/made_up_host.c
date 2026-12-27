@@ -4,8 +4,18 @@
 
 ludo_platform host;
 
+static void asked(const char *what, const void *bytes, size_t length) {
+    for (; *what != '\0'; what++) {
+        host.asked = (host.asked ^ (unsigned char)*what) * 1099511628211u;
+    }
+    for (size_t i = 0; i < length; i++) {
+        host.asked = (host.asked ^ ((const unsigned char *)bytes)[i]) * 1099511628211u;
+    }
+}
+
 static void host_print(void *context, const uint8_t *bytes, size_t length) {
     (void)context;
+    asked("print", bytes, length);
     const size_t used = strlen(host.printed);
     if (used + length + 1 < sizeof host.printed) {
         memcpy(host.printed + used, bytes, length);
@@ -18,6 +28,9 @@ static void host_print(void *context, const uint8_t *bytes, size_t length) {
 static void host_fill_rect(void *context, ludo_target_id target, const ludo_rect_desc *desc) {
     (void)context;
     (void)target;
+    const float numbers[] = {desc->position.x, desc->position.y, desc->size.x, desc->size.y};
+    asked("fill_rect", numbers, sizeof numbers);
+    asked("paint", &desc->paint.color, sizeof desc->paint.color);
     host.rect = *desc;
 }
 
@@ -71,7 +84,18 @@ bool ludo_platform_begin_frame(ludo_platform *p, ludo_frame_input *input) {
     return !p->close_requested;
 }
 
-bool ludo_platform_present(ludo_platform *p) {
+bool ludo_platform_present(ludo_platform *p, const ludo_overlay *overlay) {
+    size_t used = 0;
+    p->overlay[0] = '\0';
+    for (size_t i = 0; overlay != NULL && i < overlay->count; i++) {
+        const int length =
+            snprintf(p->overlay + used, sizeof p->overlay - used, "%s\n", overlay->lines[i].text);
+        used += (size_t)length;
+        if (used >= sizeof p->overlay) {
+            p->misused++;
+            break;
+        }
+    }
     p->shown++;
     return !p->screen_fails;
 }

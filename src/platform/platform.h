@@ -126,10 +126,19 @@ void ludo_window_remember(ludo_platform *p);
 bool ludo_draw_open(ludo_platform *p); /* the font and the debug image */
 void ludo_draw_close(ludo_platform *p);
 void ludo_draw_begin(ludo_platform *p);
-bool ludo_draw_present(ludo_platform *p);
+/* overlay may be NULL. */
+bool ludo_draw_present(ludo_platform *p, const ludo_overlay *overlay);
+/* UTF-8 in the default font, each character as large as `size`, in the target's pixels. */
+void ludo_draw_glyphs(ludo_platform *p, const char *text, size_t length, SDL_FPoint at,
+                      SDL_FPoint size, SDL_Color color, SDL_BlendMode blend);
 void ludo_draw_wire(ludo_host *host);
 /* Remembers the first request the host cannot serve. */
 void ludo_draw_refuse(ludo_platform *p, const char *what, const char *with);
+
+/* ---- overlay.c ------------------------------------------------------------------- */
+
+/* Onto the window, over a finished picture. view is the window's. */
+void ludo_overlay_draw(ludo_platform *p, const platform_view *view, const ludo_overlay *overlay);
 
 /* ---- audio.c --------------------------------------------------------------------- */
 

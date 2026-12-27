@@ -688,6 +688,11 @@ Built by [#243](https://github.com/ludo-lang/ludo/issues/243), for `--compiled` 
 - **What is kept of an old build is the text of its literals**, until the run ends, because a
   `string` in a `persist` may point there (ch5 §4.5.9). Text that is the same as an earlier build's
   is kept once. Code, globals and the checked program are given back at the swap.
+- **A save that cannot play shows a banner** (#244): the place and the first message, until a save
+  plays. The runner gives it to `ludo_platform_present`, never to the program's host, and
+  `platform/overlay.c` draws it over the finished picture: in device pixels, inside the canvas, and
+  opaque, so the window's size, the render scale and the game's colours do not matter to it. A path
+  loses its start when it is too long, and a message its end.
 - **On a terminal it says how long the last save took** to the screen; `run_reloaded` gives the same.
 - `test_reload` plays it over the made-up host and clock, and `tools/check-play.py` with a real file
   and window.

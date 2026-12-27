@@ -27,6 +27,8 @@ struct ludo_platform {
     int slots_opened;
     char printed[512];   /* each line and a space */
     ludo_rect_desc rect; /* the last one filled */
+    uint64_t asked;      /* a hash of every call the program made, and what was in it */
+    char overlay[2048];  /* the last frame's, a line each; empty for none */
 };
 
 extern ludo_platform host;

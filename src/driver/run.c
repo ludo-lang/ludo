@@ -42,6 +42,13 @@ typedef struct opened_list {
     size_t capacity;
 } opened_list;
 
+/* What is over the picture. The text is copied: what it was about is given back sooner. */
+typedef struct shown_text {
+    ludo_arena arena;
+    ludo_overlay_line lines[2];
+    ludo_overlay overlay; /* no lines: nothing is shown */
+} shown_text;
+
 struct runner {
     ludo_arena arena; /* this struct, and what the host was given and has opened */
     const char *path; /* the entry file, as the user wrote it */
@@ -57,6 +64,7 @@ struct runner {
     watch watch;
     run_reloads reloads;
     bool reload_unseen; /* no frame since the last one was shown */
+    shown_text banner;  /* why the last save does not play (#244) */
     levels down;
     pace pace;
     uint64_t frames; /* 0: no limit */
@@ -70,7 +78,9 @@ static int host_failed(const char *what, const char *why) {
     return HOST_FAILED;
 }
 
-static int exhausted(void) { return host_failed("out of memory", NULL); }
+static const char NO_MEMORY[] = "out of memory";
+
+static int exhausted(void) { return host_failed(NO_MEMORY, NULL); }
 
 /* ---- Before the window ------------------------------------------------------------ */
 
@@ -261,17 +271,22 @@ static void settle_storage(runner *r) {
 
 /* What the host was asked for and does not do yet stops the run (#171): a picture with
    something missing is not one to judge the program by. The host does not know which
-   call it was, so the place is the frame entry. */
-static int report_unsupported(const version *v, const char *what) {
-    char message[160];
+   call it was, so the place is the frame entry. message is the room for the text. */
+static ludo_diagnostic unsupported(const version *v, const char *what, char *message, size_t size) {
     const ludo_module *entry = &v->checked->modules[v->checked->module_count - 1];
     const ludo_node_id place = v->frame != 0 ? v->frame : entry->base + entry->file->ast.root;
-    (void)snprintf(message, sizeof message, "this build cannot do this yet: %s", what);
-    return print_one(v, &(ludo_diagnostic){.code = "bootstrap:run-unsupported",
-                                           .message = message,
-                                           .primary = v->checked->ast.nodes[place].span,
-                                           .entity = "frame",
-                                           .producer = LUDO_PRODUCER_RUN});
+    (void)snprintf(message, size, "this build cannot do this yet: %s", what);
+    return (ludo_diagnostic){.code = "bootstrap:run-unsupported",
+                             .message = message,
+                             .primary = v->checked->ast.nodes[place].span,
+                             .entity = "frame",
+                             .producer = LUDO_PRODUCER_RUN};
+}
+
+static int report_unsupported(const version *v, const char *what) {
+    char message[160];
+    const ludo_diagnostic found = unsupported(v, what, message, sizeof message);
+    return print_one(v, &found);
 }
 
 static int report_stop(runner *r, ludo_interp_status status) {
@@ -411,6 +426,58 @@ runner *run_open(const char *path, uint64_t frames, run_files files, const engin
     return r;
 }
 
+/* ---- What is over the picture ---------------------------------------------------------- */
+
+static void show_nothing(shown_text *shown) {
+    ludo_arena_destroy(&shown->arena);
+    *shown = (shown_text){0};
+}
+
+/* The path of a file as the folder of the entry file has it: the banner is small, and the
+   terminal has the whole one. */
+static const char *from_entry(const char *entry, const char *path) {
+    const char *slash = strrchr(entry, '/');
+    const size_t folder = slash != NULL ? (size_t)(slash - entry) + 1 : 0;
+    return strncmp(path, entry, folder) == 0 ? path + folder : path;
+}
+
+/* A place, or NULL, and a message. */
+static void show_text(shown_text *shown, const char *place, const char *message) {
+    show_nothing(shown);
+    const char *where = place != NULL ? copied(&shown->arena, place, strlen(place)) : NULL;
+    const char *what = copied(&shown->arena, message, strlen(message));
+    size_t count = 0;
+    if (where != NULL) {
+        shown->lines[count++] = (ludo_overlay_line){.text = where, .keep_end = true};
+    }
+    shown->lines[count++] = (ludo_overlay_line){.text = what != NULL ? what : NO_MEMORY};
+    shown->overlay = (ludo_overlay){.lines = shown->lines, .count = count};
+}
+
+/* `game.ludo:12`, or NULL when it is in no file or there is no memory. */
+static const char *place_of(version *v, const char *entry, ludo_span span) {
+    enum { NUMBER = 24 };
+    const ludo_parsed_file *file = ludo_session_file(v->program.session, span.file);
+    if (file == NULL) {
+        return NULL;
+    }
+    size_t line = 1;
+    for (size_t i = 0; i < span.offset && i < file->length; i++) {
+        line += file->source[i] == '\n' ? 1u : 0u;
+    }
+    const char *name = from_entry(entry, file->name);
+    const size_t size = strlen(name) + NUMBER;
+    char *place = ludo_arena_alloc(&v->arena, size);
+    if (place != NULL) {
+        (void)snprintf(place, size, "%s:%zu", name, line);
+    }
+    return place;
+}
+
+static void show_refusal(runner *r, version *v, const ludo_diagnostic *why) {
+    show_text(&r->banner, place_of(v, r->path, why->primary), why->message);
+}
+
 /* ---- Reloading (ch5 5) ----------------------------------------------------------------- */
 
 /* Why a version that checks cannot follow the one that plays, or NULL. */
@@ -424,16 +491,29 @@ static const char *cannot_follow(const version *now, const version *next) {
     return NULL;
 }
 
+/* Reports why next cannot play, in the terminal and over the picture. */
+static bool refuse(runner *r, version *next, const ludo_diagnostic *why) {
+    (void)print_one(next, why);
+    show_refusal(r, next, why);
+    return false;
+}
+
+static bool refuse_exhausted(runner *r) {
+    (void)exhausted();
+    show_text(&r->banner, NULL, NO_MEMORY);
+    return false;
+}
+
 /* Whether next plays now. If not, the reason is reported and nothing has changed. */
 static bool follow(runner *r, version *next) {
     const char *why = cannot_follow(r->now, next);
     if (why != NULL) {
-        (void)report_unsupported(next, why);
-        return false;
+        char message[160];
+        const ludo_diagnostic found = unsupported(next, why, message, sizeof message);
+        return refuse(r, next, &found);
     }
     if (!bind_declared(r, next)) {
-        (void)exhausted();
-        return false;
+        return refuse_exhausted(r);
     }
     ludo_diagnostic found;
     const ludo_interp_status status =
@@ -441,20 +521,37 @@ static bool follow(runner *r, version *next) {
     if (status == LUDO_INTERP_OK) {
         return true;
     }
-    (void)(found.code != NULL ? print_one(next, &found) : exhausted());
-    return false;
+    return found.code != NULL ? refuse(r, next, &found) : refuse_exhausted(r);
+}
+
+/* The first message of a version that read_version has reported, or of none at all. */
+static void show_first(runner *r, version *v) {
+    if (v != NULL && v->program.diagnostic_count != 0) {
+        show_refusal(r, v, &v->program.diagnostics[0]);
+    } else if (v != NULL && v->checked != NULL && v->checked->diagnostic_count != 0) {
+        show_refusal(r, v, &v->checked->diagnostics[0]);
+    } else if (v != NULL && v->program.message != NULL) {
+        const char *path = v->program.path;
+        show_text(&r->banner, path != NULL ? from_entry(r->path, path) : NULL, v->program.message);
+    } else {
+        show_text(&r->banner, NULL, NO_MEMORY);
+    }
 }
 
 /* After a save, between two frames. One that cannot play leaves the old code playing, and says
-   why once (ch5 5.6). */
+   why once (ch5 5.6), and over the picture until one does. */
 static void reload(runner *r) {
     version *next = NULL;
-    const bool plays = read_version(r, &next) == RAN && follow(r, next);
-    if (plays) {
+    const bool reads = read_version(r, &next) == RAN;
+    if (!reads) {
+        show_first(r, next);
+    }
+    if (reads && follow(r, next)) {
         version *old = r->now;
         r->now = next;
         next = old;
         r->reload_unseen = true;
+        show_nothing(&r->banner);
     }
     drop_version(next);
 }
@@ -509,7 +606,7 @@ bool run_turn(runner *r) {
     if (status != LUDO_INTERP_OK) {
         return end(r, report_stop(r, status));
     }
-    if (!ludo_platform_present(r->platform)) {
+    if (!ludo_platform_present(r->platform, &r->banner.overlay)) {
         return end(r, host_failed("cannot show the frame", ludo_platform_error()));
     }
     time_reload(r);
@@ -543,6 +640,7 @@ int run_close(runner *r) {
     }
     drop_version(r->now);
     watch_end(&r->watch);
+    show_nothing(&r->banner);
     /* The runner itself lives in this arena. Do not touch it after release. */
     ludo_arena arena = r->arena;
     ludo_arena_destroy(&arena);
