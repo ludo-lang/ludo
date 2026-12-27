@@ -59,10 +59,9 @@ struct runner {
     watch watch;
     uint64_t saved; /* when the last save was that was acted on */
     run_reloads reloads;
-    bool reload_unseen;      /* no frame since the last one was shown */
-    shown_text refusal;      /* why the last save does not play (#244) */
-    shown_text pictures;     /* which images could not be read again (#252) */
-    shown_text banner;       /* the text of both */
+    bool reload_unseen; /* no frame since the last one was shown */
+    shown_wrongs wrongs;
+    shown_text banner;       /* the text of those */
     bool begun;              /* the top level has come to its end, so every `persist` has a value */
     bool paused;             /* on a fault (ch5 6.3.2): no frame is run until a save or F5 */
     ludo_node_id refused_at; /* the call that this frame's first unsupported request is of, or 0 */
@@ -309,6 +308,10 @@ static int report_stop(runner *r, ludo_interp_status status) {
     return host_failed("the host is incomplete", NULL);
 }
 
+static shown_source source_of(const runner *r, const version *v) {
+    return (shown_source){v->program.session, r->path};
+}
+
 /* ---- Pausing (ch5 6.3.2) ---------------------------------------------------------------- */
 
 /* Whether a fault leaves the window open. Not with a frame limit: nobody is there to close it. */
@@ -327,21 +330,21 @@ static void show_the_pause(runner *r) {
         known = r->engine->report(r->running, &found);
     }
     if (known) {
-        show_pause(&r->pause, &r->refusal, &r->pictures, r->now->program.session, r->path, &found);
+        show_pause(&r->pause, &r->wrongs, source_of(r, r->now), &found);
     }
 }
 
 /* Makes what is over the picture anew: call it when a save was refused or not, when another version
    plays, and when an image was read. */
 static void show_all(runner *r) {
-    show_nothing(&r->pictures);
+    show_nothing(&r->wrongs.pictures);
     for (size_t i = 0; i < r->images.count; i++) {
         const image_file *file = &r->images.items[i];
         if (file->in_use && file->id != LUDO_HANDLE_NONE && file->problem != NULL) {
-            add_picture(&r->pictures, r->path, file->path, file->problem);
+            add_picture(&r->wrongs.pictures, r->path, file->path, file->problem);
         }
     }
-    show_banner(&r->banner, &r->refusal, &r->pictures);
+    show_banner(&r->banner, &r->wrongs);
     if (r->paused) {
         show_the_pause(r);
     }
@@ -542,13 +545,13 @@ static const char *cannot_follow(const version *now, const version *next) {
 /* Reports why next cannot play, in the terminal and over the picture. */
 static bool refuse(runner *r, version *next, const ludo_diagnostic *why) {
     (void)print_one(next, why);
-    show_refusal(&r->refusal, next->program.session, r->path, why);
+    show_refusal(&r->wrongs.refusal, source_of(r, next), why);
     return false;
 }
 
 static bool refuse_exhausted(runner *r) {
     (void)exhausted();
-    show_text(&r->refusal, r->path, NULL, NO_MEMORY);
+    show_text(&r->wrongs.refusal, r->path, NULL, NO_MEMORY);
     return false;
 }
 
@@ -612,11 +615,11 @@ static void show_first(runner *r, const version *v) {
         first = &v->checked->diagnostics[0];
     }
     if (first != NULL) {
-        show_refusal(&r->refusal, v->program.session, r->path, first);
+        show_refusal(&r->wrongs.refusal, source_of(r, v), first);
     } else if (v != NULL && v->program.message != NULL) {
-        show_text(&r->refusal, r->path, v->program.path, v->program.message);
+        show_text(&r->wrongs.refusal, r->path, v->program.path, v->program.message);
     } else {
-        show_text(&r->refusal, r->path, NULL, NO_MEMORY);
+        show_text(&r->wrongs.refusal, r->path, NULL, NO_MEMORY);
     }
 }
 
@@ -659,7 +662,7 @@ static int reload(runner *r) {
     if (reads && take_over(r, next, &result)) {
         next = old;
         r->reload_unseen = !r->paused;
-        show_nothing(&r->refusal);
+        show_nothing(&r->wrongs.refusal);
     }
     drop_version(next);
     show_all(r);
@@ -883,8 +886,8 @@ int run_close(runner *r) {
     drop_version(r->now);
     watch_end(&r->watch);
     images_end(&r->images);
-    show_nothing(&r->refusal);
-    show_nothing(&r->pictures);
+    show_nothing(&r->wrongs.refusal);
+    show_nothing(&r->wrongs.pictures);
     show_nothing(&r->banner);
     show_nothing(&r->pause);
     /* The runner itself lives in this arena. Do not touch it after release. */

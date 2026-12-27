@@ -17,6 +17,19 @@ typedef struct shown_text {
     size_t count;
 } shown_text;
 
+/* What a message's places are read from. */
+typedef struct shown_source {
+    const ludo_session *session;
+    const char *entry; /* the entry file's path: places are shown from its folder on, because the
+                          terminal has the whole path */
+} shown_source;
+
+/* What stays over the picture until a save mends it. Either may be of nothing. */
+typedef struct shown_wrongs {
+    shown_text refusal;  /* why the last save does not play (#244) */
+    shown_text pictures; /* which images could not be read again (#252) */
+} shown_wrongs;
+
 /* Good until the text is changed. */
 ludo_overlay overlay_of(const shown_text *shown);
 
@@ -27,19 +40,16 @@ void show_nothing(shown_text *shown);
 /* A file, or NULL, and a message. */
 void show_text(shown_text *shown, const char *entry, const char *path, const char *message);
 
-/* Where it is and what it says. entry is the entry file's path: the places are shown from its
-   folder on, because the terminal has the whole path. */
-void show_refusal(shown_text *shown, const ludo_session *session, const char *entry,
-                  const ludo_diagnostic *why);
+/* Where it is and what it says. */
+void show_refusal(shown_text *shown, shown_source from, const ludo_diagnostic *why);
 
-/* The banner's text: refusal is what is shown of the last save, if that does not play, and
-   pictures what is shown of images. Either may be of nothing. */
-void show_banner(shown_text *shown, const shown_text *refusal, const shown_text *pictures);
+/* The banner's text. */
+void show_banner(shown_text *shown, const shown_wrongs *wrongs);
 
 /* That the program is paused, what the banner has, and why: the whole report of a fault, or what
    the host cannot do and where. */
-void show_pause(shown_text *shown, const shown_text *refusal, const shown_text *pictures,
-                const ludo_session *session, const char *entry, const ludo_diagnostic *why);
+void show_pause(shown_text *shown, const shown_wrongs *wrongs, shown_source from,
+                const ludo_diagnostic *why);
 
 /* And this one adds to it: an image whose file cannot be read, so that it is drawn as it was. */
 void add_picture(shown_text *shown, const char *entry, const char *path, const char *problem);

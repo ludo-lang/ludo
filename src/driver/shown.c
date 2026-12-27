@@ -49,9 +49,8 @@ static const char *from_entry(const char *entry, const char *path) {
 }
 
 /* `game.ludo:12`, or NULL when it is in no file or there is no memory. */
-static const char *place_of(ludo_arena *arena, const ludo_session *session, const char *entry,
-                            ludo_span span) {
-    const ludo_parsed_file *file = ludo_session_file(session, span.file);
+static const char *place_of(ludo_arena *arena, shown_source from, ludo_span span) {
+    const ludo_parsed_file *file = ludo_session_file(from.session, span.file);
     if (file == NULL) {
         return NULL;
     }
@@ -61,7 +60,7 @@ static const char *place_of(ludo_arena *arena, const ludo_session *session, cons
     }
     char number[24];
     (void)snprintf(number, sizeof number, ":%zu", line);
-    return joined(arena, from_entry(entry, file->name), number);
+    return joined(arena, from_entry(from.entry, file->name), number);
 }
 
 static void add_lines(shown_text *to, const shown_text *from) {
@@ -84,10 +83,9 @@ void show_text(shown_text *shown, const char *entry, const char *path, const cha
     banner(shown, path != NULL ? from_entry(entry, path) : NULL, message);
 }
 
-void show_refusal(shown_text *shown, const ludo_session *session, const char *entry,
-                  const ludo_diagnostic *why) {
+void show_refusal(shown_text *shown, shown_source from, const ludo_diagnostic *why) {
     show_nothing(shown);
-    banner(shown, place_of(&shown->arena, session, entry, why->primary), why->message);
+    banner(shown, place_of(&shown->arena, from, why->primary), why->message);
 }
 
 void add_picture(shown_text *shown, const char *entry, const char *path, const char *problem) {
@@ -95,10 +93,10 @@ void add_picture(shown_text *shown, const char *entry, const char *path, const c
            joined(&shown->arena, "the last good picture stays: ", problem));
 }
 
-void show_banner(shown_text *shown, const shown_text *refusal, const shown_text *pictures) {
+void show_banner(shown_text *shown, const shown_wrongs *wrongs) {
     show_nothing(shown);
-    add_lines(shown, refusal);
-    add_lines(shown, pictures);
+    add_lines(shown, &wrongs->refusal);
+    add_lines(shown, &wrongs->pictures);
 }
 
 /* ---- Why it is paused (#250) -------------------------------------------------------------- */
@@ -148,8 +146,7 @@ static size_t times_called(const ludo_fault_report *fault, size_t from) {
     return count;
 }
 
-static void add_calls(shown_text *to, const ludo_session *session, const char *entry,
-                      const ludo_fault_report *fault) {
+static void add_calls(shown_text *to, shown_source from, const ludo_fault_report *fault) {
     size_t times = 0;
     for (size_t i = 0; i < fault->call_count && to->count < SHOWN_LINES; i += times) {
         char again[40] = "";
@@ -158,15 +155,14 @@ static void add_calls(shown_text *to, const ludo_session *session, const char *e
             (void)snprintf(again, sizeof again, " (%zu times)", times);
         }
         const char *line = joined(&to->arena, fault->calls[i].callee, ", called at ");
-        line = joined(&to->arena, line, place_of(&to->arena, session, entry, fault->calls[i].span));
+        line = joined(&to->arena, line, place_of(&to->arena, from, fault->calls[i].span));
         add(to, joined(&to->arena, line, again), LUDO_OVERLAY_WRAP, PLAIN);
     }
 }
 
-static void add_why(shown_text *to, const ludo_session *session, const char *entry,
-                    const ludo_diagnostic *found) {
+static void add_why(shown_text *to, shown_source from, const ludo_diagnostic *found) {
     const ludo_fault_report *fault = found->fault;
-    add(to, place_of(&to->arena, session, entry, found->primary), LUDO_OVERLAY_WRAP, HEADING);
+    add(to, place_of(&to->arena, from, found->primary), LUDO_OVERLAY_WRAP, HEADING);
     add(to, message_of(&to->arena, found), LUDO_OVERLAY_WRAP, PLAIN);
     if (fault == NULL) {
         return;
@@ -175,7 +171,7 @@ static void add_why(shown_text *to, const ludo_session *session, const char *ent
         add(to, fault->expression, LUDO_OVERLAY_WRAP, PLAIN);
     }
     add_values(to, fault);
-    add_calls(to, session, entry, fault);
+    add_calls(to, from, fault);
 }
 
 static void add_wrapped(shown_text *to, const shown_text *from) {
@@ -184,18 +180,18 @@ static void add_wrapped(shown_text *to, const shown_text *from) {
     }
 }
 
-void show_pause(shown_text *shown, const shown_text *refusal, const shown_text *pictures,
-                const ludo_session *session, const char *entry, const ludo_diagnostic *why) {
+void show_pause(shown_text *shown, const shown_wrongs *wrongs, shown_source from,
+                const ludo_diagnostic *why) {
     show_nothing(shown);
-    if (refusal->count == 0) {
+    if (wrongs->refusal.count == 0) {
         add(shown, "Paused: save a fix, or F5 to restart", LUDO_OVERLAY_WRAP, PLAIN);
     } else {
         add(shown, "Paused: the last save does not play", LUDO_OVERLAY_WRAP, PLAIN);
     }
-    add_wrapped(shown, refusal);
-    add_wrapped(shown, pictures);
-    if (refusal->count + pictures->count != 0) {
+    add_wrapped(shown, &wrongs->refusal);
+    add_wrapped(shown, &wrongs->pictures);
+    if (wrongs->refusal.count + wrongs->pictures.count != 0) {
         add(shown, "", LUDO_OVERLAY_WRAP, PLAIN);
     }
-    add_why(shown, session, entry, why);
+    add_why(shown, from, why);
 }
