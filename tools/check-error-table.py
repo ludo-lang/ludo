@@ -43,8 +43,8 @@ TOKEN_NAME_ROW = "a token's name"
 def emitted():
     """The (code, message) pairs the frontend can emit."""
     pairs = set()
-    check = (FRONTEND / "check.c").read_text()
-    for m in re.finditer(r'report(?:_type|_text)?\(c,\s*[^,]+,\s*"(bootstrap:[^"]+)",\s*((?:"[^"]*"\s*)+)', check):
+    check = "".join(path.read_text() for path in sorted(FRONTEND.glob("check*.c")))
+    for m in re.finditer(r'ludo_check_report(?:_type|_text)?\(\s*c,\s*[^,]+,\s*"(bootstrap:[^"]+)",\s*((?:"[^"]*"\s*)+)', check):
         pairs.add((m.group(1), "".join(re.findall(r'"([^"]*)"', m.group(2)))))
     modules = (FRONTEND / "modules.c").read_text()
     for m in re.finditer(r'refuse\([^"]*"(bootstrap:[^"]+)",\s*((?:"[^"]*"\s*)+)', modules):
