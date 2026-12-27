@@ -96,27 +96,10 @@ static const char *text_at(runner *r, ludo_node_id node) {
     return made;
 }
 
-/* The path in the declaration, from the directory of the file that has it (ch5 8.2). */
-static const char *asset_path(runner *r, ludo_node_id item) {
-    ludo_node_id literal = r->checked->ast.nodes[item].first_child;
-    while (literal != 0 && r->checked->ast.nodes[literal].kind != LUDO_AST_LITERAL) {
-        literal = r->checked->ast.nodes[literal].next_sibling;
-    }
-    size_t length = 0;
-    const char *text = ludo_program_text(r->checked, literal, &length);
-    uint8_t *bytes = ludo_arena_alloc(&r->arena, length + 1);
-    const char *beside = parent_of(&r->arena, ludo_program_module(r->checked, item)->file->name);
-    if (bytes == NULL || beside == NULL) {
-        return NULL;
-    }
-    length = ludo_literal_string(text, length, bytes);
-    return join_path(&r->arena, beside, (const char *)bytes, length);
-}
-
 /* An image that does not load is still bound, to no id: the evaluator is what faults
    on it, in ch5 2.4's order, and the binding says what to report. */
 static bool bind_image(runner *r, const char *name, ludo_node_id item, ludo_image_binding *out) {
-    const char *path = asset_path(r, item);
+    const char *path = asset_path(&r->arena, r->checked, item);
     if (path == NULL) {
         return false;
     }
