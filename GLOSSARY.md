@@ -134,6 +134,11 @@ _Avoid_: shader asset, a second ludo syntax
 The dev-mode process launched by the bare `ludo` command: it owns the program's process, drives
 the frame entry, holds `persist` state across a rebuild, and pauses a faulted program.
 
+**Web runner**:
+The bootstrap compiler and its SDL3 host as one WebAssembly program, which plays a game from its
+source in a browser tab; built once, and copied beside every game (ADR-0069).
+_Avoid_: engine, web engine
+
 **Quiescence**:
 The state predicate under which the runner may swap anything beneath a program: no ludo code on
 any stack, no `extern` call in flight, and only `persist`, declared assets and resolved storage

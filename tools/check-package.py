@@ -2,7 +2,7 @@
 """Package games for the web and look at the folders (#228): what `make play-web` writes, and
 what it refuses. `make check` passes the driver it built.
 
-The engine here is two made-up files, so this needs no Emscripten and no browser.
+The web runner here is two made-up files, so this needs no Emscripten and no browser.
 `make web-check` is what plays a packaged game.
 """
 
@@ -16,8 +16,8 @@ ROOT = Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / "tools/package-web.py"
 FRAME = "frame(screen: !Target, scratch: !Scratch)\nend\n"
 PICTURE = (ROOT / "docs/spec/reference/art/rock.png").read_bytes()
-# The page and the engine: every game's folder has these.
-ENGINE = {"index.html", "ludo.js", "ludo.wasm", "game.json"}
+# The page and the web runner: every game's folder has these.
+RUNNER = {"index.html", "ludo.js", "ludo.wasm", "game.json"}
 
 failures = 0
 
@@ -39,9 +39,9 @@ class Author:
     def __init__(self, ludo, directory):
         self.ludo = str(Path(ludo).resolve())
         self.directory = Path(directory)
-        self.engine = self.directory / "engine"
+        self.runner = self.directory / "runner"
         self.out = self.directory / "site/game"
-        self.write({"engine/ludo.js": "", "engine/ludo.wasm": ""})
+        self.write({"runner/ludo.js": "", "runner/ludo.wasm": ""})
 
     def write(self, files):
         for name, content in files.items():
@@ -50,7 +50,7 @@ class Author:
             path.write_bytes(content if isinstance(content, bytes) else content.encode())
 
     def package(self, entry, cwd=None):
-        return subprocess.run([sys.executable, str(PACKAGE), self.ludo, str(self.engine),
+        return subprocess.run([sys.executable, str(PACKAGE), self.ludo, str(self.runner),
                                str(entry), str(self.out)], capture_output=True, encoding="utf-8",
                               cwd=cwd or self.directory, timeout=120)
 
@@ -63,7 +63,7 @@ class Author:
         check(listed["entry"] == entry and set(listed["files"]) == files, f"{what}: game.json",
               listed)
         found = files_in(self.out)
-        check(found == ENGINE | {f"game/{name}" for name in files}, f"{what}: the folder",
+        check(found == RUNNER | {f"game/{name}" for name in files}, f"{what}: the folder",
               sorted(found))
 
     def refused(self, result, code, what):
@@ -139,8 +139,8 @@ def a_path_from_the_disk_s_root_is_refused(a):
         a.holds(a.package("main.ludo"), "main.ludo", {"main.ludo"}, "a game before its image")
         a.write({"main.ludo": f'extern image rock = "{path}"\n' + FRAME})
         result = a.package("main.ludo")
-        check(result.returncode == 1 and "relative" in result.stderr and "main.ludo" in result.stderr,
-              f"{path} was not refused with a reason", result.stderr)
+        check(result.returncode == 1 and "main.ludo" in result.stderr
+              and "write it relative" in result.stderr, f"{path} was not refused with a reason", result.stderr)
         check(list(a.out.parent.iterdir()) == [], f"{path}: something was left behind")
 
 

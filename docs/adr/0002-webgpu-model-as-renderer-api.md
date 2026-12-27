@@ -22,7 +22,7 @@ status: accepted
 > admitted nor refused, and "backend" here means the **renderer component**, not
 > `CONTEXT.md`'s platform triple.
 
-> **Amended by [ADR-0069](0069-the-web-build-is-a-second-compiler-and-one-shared-engine.md):**
+> **Amended by [ADR-0069](0069-the-web-build-is-a-second-compiler-and-one-shared-web-runner.md):**
 > the web backend is no longer deferred. It is built on WebGL through SDL's 2D API, and is not a
 > WebGPU pass-through.
 

@@ -2,7 +2,7 @@
 status: accepted
 ---
 
-> **Amended by [ADR-0069](0069-the-web-build-is-a-second-compiler-and-one-shared-engine.md):**
+> **Amended by [ADR-0069](0069-the-web-build-is-a-second-compiler-and-one-shared-web-runner.md):**
 > the `wasm32` target is no longer deferred, and Emscripten builds it. `zig cc` stays the build
 > tool for everything else.
 

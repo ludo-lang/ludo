@@ -1,6 +1,6 @@
 <!doctype html>
 <!-- The page a game plays in (#227). It is the same for every game: game.json, beside it,
-     says which one this is, and files.js in the engine reads that. -->
+     says which one this is, and files.js in the web runner reads that. -->
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
@@ -61,7 +61,7 @@
     return `${place}: ${severity === "warning" ? "warning: " : ""}${message}`;
   }
 
-  // Emscripten's own object: what the page and the engine know of each other.
+  // Emscripten's own object: what the page and the web runner know of each other.
   var Module = {
     canvas: document.getElementById("canvas"),
     arguments: [], // files.js adds the entry file
@@ -69,7 +69,7 @@
       console.error(line);
       reports.push(line);
     },
-    stopped() { // the engine's, once it has reported what stopped the program
+    stopped() { // the web runner's, once it has reported what stopped the program
       throw new Error(reports.map(readable).join("\n"));
     },
     onAbort: showStopped, // also where files.js sends a file of the game that is missing

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Write the folder that plays one game in a browser (#227): `make play-web`'s last step.
 
-    package-web.py LUDO ENGINE ENTRY OUT
+    package-web.py LUDO RUNNER ENTRY OUT
 
-LUDO is the CLI, ENGINE the folder `emcc` left ludo.js and ludo.wasm in, ENTRY the game's
+LUDO is the CLI, RUNNER the folder `emcc` left ludo.js and ludo.wasm in, ENTRY the game's
 entry file and OUT the folder to write. `LUDO files` says which files the game needs, and
 refuses a program that would not play. Then OUT is not written, and a game packaged there
 before is removed: it is not the one that was asked for. Nothing is compiled, so a second
@@ -11,7 +11,7 @@ game is a copy.
 
 OUT then holds
 
-    index.html, ludo.js, ludo.wasm    the page and the engine, the same for every game
+    index.html, ludo.js, ludo.wasm    the page and the web runner, the same for every game
     game.json                         {"entry": PATH, "files": [PATH, ...]}
     game/PATH                         the game's files
 
@@ -32,11 +32,11 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
 PAGE = ROOT / "src/web/index.html"
-ENGINE_FILES = ("ludo.js", "ludo.wasm")
+RUNNER_FILES = ("ludo.js", "ludo.wasm")
 
 
 def is_package(folder):
-    return all((folder / name).is_file() for name in ("index.html", "game.json", *ENGINE_FILES))
+    return all((folder / name).is_file() for name in ("index.html", "game.json", *RUNNER_FILES))
 
 
 def files_of(ludo, entry, **options):
@@ -74,7 +74,7 @@ def copy_game(ludo, entry, files, game):
         top = os.path.dirname(top)
 
 
-def package(ludo, engine, entry, out, files):
+def package(ludo, runner, entry, out, files):
     """Whether there is a folder at OUT now: false for a program that would not play there."""
     out.parent.mkdir(parents=True, exist_ok=True)
     # Beside OUT, so that nothing half-written is ever at it.
@@ -85,9 +85,10 @@ def package(ludo, engine, entry, out, files):
         if entry is None:
             return False
         shutil.copyfile(PAGE, work / "index.html")
-        for name in ENGINE_FILES:
-            shutil.copyfile(engine / name, work / name)
-        names = sorted(path.relative_to(game).as_posix() for path in game.rglob("*") if path.is_file())
+        for name in RUNNER_FILES:
+            shutil.copyfile(runner / name, work / name)
+        names = sorted(path.relative_to(game).as_posix()
+                       for path in game.rglob("*") if path.is_file())
         (work / "game.json").write_text(
             json.dumps({"entry": Path(entry).as_posix(), "files": names},
                        ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
@@ -102,13 +103,13 @@ def package(ludo, engine, entry, out, files):
 
 def main():
     if len(sys.argv) != 5:
-        print("usage: package-web.py LUDO ENGINE ENTRY OUT", file=sys.stderr)
+        print("usage: package-web.py LUDO RUNNER ENTRY OUT", file=sys.stderr)
         return 2
-    ludo, engine, entry, out = sys.argv[1], Path(sys.argv[2]), sys.argv[3], Path(sys.argv[4])
+    ludo, runner, entry, out = sys.argv[1], Path(sys.argv[2]), sys.argv[3], Path(sys.argv[4])
     if os.path.lexists(out) and not is_package(out):
         sys.exit(f"package-web: {out} exists and is not a packaged game; not replacing it")
     files = files_of(ludo, entry)
-    if files is None or not package(ludo, engine, entry, out, files):
+    if files is None or not package(ludo, runner, entry, out, files):
         if out.exists():
             shutil.rmtree(out)
         print(f"package-web: {entry} would not play, so there is no {out}", file=sys.stderr)
