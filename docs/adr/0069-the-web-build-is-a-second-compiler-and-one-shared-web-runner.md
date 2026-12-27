@@ -45,8 +45,8 @@ Compiling ludo code itself to WebAssembly belongs to the keeper compiler, which 
     fixed when SDL is built, and every sync deletes what its page does not have. Two games in one
     database would delete each other's saves, in folders of their own too.
   - **A failure is kept for the host to report** (ch6 §8.11). SDL writes a line of its own to the
-    console when the load fails, and IDBFS drops the error of every later sync. After a failed load
-    the page stores nothing, so it cannot delete saves it did not see.
+    console when the load fails, and IDBFS drops the error of every later sync. Until a load has
+    succeeded the page stores nothing, so it cannot delete saves it did not see.
 
 **The specification does not begin to require a web backend.** An implementation without one conforms
 as before.

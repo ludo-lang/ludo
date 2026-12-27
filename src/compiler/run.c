@@ -393,7 +393,8 @@ void ludo_run_fault(ludo_compiled *run, const fault_state *of) {
 void ludo_run_refuse(ludo_compiled *run, ludo_node_id node, const char *what) {
     build *of = run->build;
     run->status = LUDO_INTERP_UNCHECKED;
-    of->reported = ludo_refusal(of->list.checked, &of->arena, node, what, &of->report);
+    /* The interpreter stops here too, so there is nothing to advise. */
+    of->reported = ludo_refusal(of->list.checked, &of->arena, node, what, "", &of->report);
 }
 
 bool ludo_support_fault(ludo_compiled *run, uint64_t *cells) {

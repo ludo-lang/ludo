@@ -460,7 +460,7 @@ static void check_a_missing_image(void) {
 
 typedef struct refusal {
     const char *source;
-    const char *message; /* after "compiled code cannot do this yet: " */
+    const char *message; /* between "compiled code cannot do this yet: " and "; " */
     const char *at;      /* what the place says in the source */
     const char *entity;
 } refusal;
@@ -593,11 +593,11 @@ static void check_refusal(const refusal *it) {
         LUDO_CHECK(compiled.open(program.checked, &run) == LUDO_INTERP_UNCHECKED);
         const bool told = compiled.report(run, &found);
         LUDO_CHECK(told);
-        (void)snprintf(expected, sizeof expected, "compiled code cannot do this yet: %s",
+        (void)snprintf(expected, sizeof expected, "compiled code cannot do this yet: %s; ",
                        it->message);
         if (told) {
             const char *place = it->source + found.primary.offset;
-            const bool right = strcmp(found.message, expected) == 0 &&
+            const bool right = strncmp(found.message, expected, strlen(expected)) == 0 &&
                                strncmp(place, it->at, strlen(it->at)) == 0 &&
                                strcmp(found.entity, it->entity) == 0;
             LUDO_CHECK(right);
@@ -609,6 +609,31 @@ static void check_refusal(const refusal *it) {
         compiled.stop(run);
     }
     subject_close(&program);
+}
+
+/* What the author can do about it (#255): the interpreter stops only at what a run comes to, but
+   not even starts when that is in the frame itself. */
+static void check_a_refusal_names_the_other_engine(void) {
+    static const struct {
+        const char *source;
+        const char *message;
+    } cases[] = {{"fn tidy()\n  defer $.print(\"bye\")\nend\n" FRAME("  tidy()\n"),
+                  "compiled code cannot do this yet: `defer`; `--interpreted` may run it"},
+                 {FRAME("  defer $.print(\"bye\")\n"),
+                  "compiled code cannot do this yet: `defer`; nor can `--interpreted`"},
+                 {"extern font title = \"title.ttf\"\n" FRAME(""),
+                  "compiled code cannot do this yet: a declared font; nor can `--interpreted`"}};
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        subject program;
+        void *run = NULL;
+        ludo_diagnostic found = {0};
+        LUDO_CHECK(subject_from_source(&program, "refused.ludo", cases[i].source));
+        LUDO_CHECK(program.checked != NULL &&
+                   compiled.open(program.checked, &run) == LUDO_INTERP_UNCHECKED);
+        LUDO_CHECK(compiled.report(run, &found) && strcmp(found.message, cases[i].message) == 0);
+        compiled.stop(run);
+        subject_close(&program);
+    }
 }
 
 /* ---- The instruction list --------------------------------------------------------------- */
@@ -1071,6 +1096,7 @@ int main(int argc, char **argv) {
     for (size_t i = 0; i < sizeof refusals / sizeof refusals[0]; i++) {
         check_refusal(&refusals[i]);
     }
+    check_a_refusal_names_the_other_engine();
     check_the_list();
     check_the_instances();
     check_layouts();

@@ -18,8 +18,9 @@ library when it exists.
   enters, both emitting ch7 JSON diagnostics;
 - the **runner**: `ludo FILE.ludo` plays a program in a window (#175, below), on Linux and
   Windows and in a browser tab;
-- the **keeper compiler**: `ludo --compiled FILE.ludo` plays it as machine code, on Linux on
-  x86-64, and takes each save into the running game (below).
+- the **keeper compiler**, which that command uses on Linux on x86-64: the program plays as machine
+  code, and each save goes into the running game (below). Everywhere else the program is
+  interpreted, and `ludo --interpreted FILE.ludo` does that on Linux too.
 
 `make coverage` runs a program headless and lists what never executed (#139).
 
@@ -122,7 +123,8 @@ injection answers them with an ordinary call.
 
 Settled by [ADR-0071](../docs/adr/0071-the-keeper-compiler-generates-its-own-code-from-a-simple-instruction-list.md).
 It is what compiled programs are compared with in tests, and it runs the web build until ludo compiles
-to WebAssembly.
+to WebAssembly. It also runs `ludo FILE.ludo` where the keeper compiler has no generator yet, and
+everywhere with `--interpreted`.
 
 **The comparison** (`driver/tests/compare.h`, [#240](https://github.com/ludo-lang/ludo/issues/240))
 plays a whole program twice over the stub host with the same input, and names the first thing the two
@@ -131,16 +133,26 @@ runs did differently: a call to the host, a printed line or the fault report, fl
 interpreted and compiled, the reference program among them, with every function it has. `make check` and `make asan` run both; where there is no generator for the
 machine, `test_compiled` says that it skips.
 
-## `--compiled` runs a program as machine code
+## `ludo FILE.ludo` compiles on Linux
 
-Built by [#241](https://github.com/ludo-lang/ludo/issues/241), on Linux on x86-64 only so far.
-`ludo --compiled FILE.ludo` compiles the program in memory and plays it; without the option the
-interpreter does, as before. Try it with
-`make play && build/play/ludo --compiled examples/rectangle/rectangle.ludo`.
+Built by [#241](https://github.com/ludo-lang/ludo/issues/241), on Linux on x86-64 only so far, and
+what the plain command does there since [#255](https://github.com/ludo-lang/ludo/issues/255)
+([ADR-0073](../docs/adr/0073-ludo-file-compiles-wherever-the-keeper-compiler-runs.md)). It compiles
+the program in memory and plays it. Try it with
+`make play && build/play/ludo examples/rectangle/rectangle.ludo`.
+
+| | Linux on x86-64 | Windows, and other machines |
+|---|---|---|
+| `ludo FILE.ludo` | compiles | interprets |
+| `ludo --interpreted FILE.ludo` | interprets | interprets |
+| `ludo --compiled FILE.ludo` | compiles | is refused, with status 2 |
+
+Both options at once are a usage error. The web build has no options, and interprets.
 
 - **What it cannot do yet is refused before the window opens**, with the construct and its place, as
   the diagnostic `bootstrap:compile-unsupported`. Only what the program can reach counts. It never
-  falls back to the interpreter.
+  falls back to the interpreter: the message says whether `--interpreted` may run the program, or
+  cannot either.
 - **`compiler/lower*.c` turns the program into the instruction list** (`compiler/ir.h`), where values
   have simple types, each generic is written out for the types it is used with, and checks and jumps
   are instructions. `ludo list FILE` prints it.
@@ -675,7 +687,8 @@ latch, one call of the frame entry, present.
   holds one `.slot` file per storage slot, and `window`: the window's size, its display and the
   render scale, which ch5 §11 and ch6 §7.16 have survive a relaunch.
 - **A fault prints ch5 §6.5.1's report and exits 1**, interpreted or with `--frames`. Otherwise a
-  compiled program pauses: see below.
+  compiled program prints it and pauses, until its window is closed: see below. A script that waits
+  for a program to end gives one of the two options.
 - **stderr is ch7's stream.** A request the host does not support stops the run after that
   frame, and a save that fails is a warning, both with the producer `run` (ch7 §2.2.1). The
   host's own remarks, such as having no audio device, are written only to a terminal, because
@@ -685,7 +698,8 @@ latch, one call of the frame entry, present.
 
 ### A save changes the running game
 
-Built by [#243](https://github.com/ludo-lang/ludo/issues/243), for `--compiled` only (ch5 §5).
+Built by [#243](https://github.com/ludo-lang/ludo/issues/243), for compiled programs only (ch5 §5):
+`--interpreted` reads the files once.
 
 - **`driver/watch.c` looks at the time and size of each file** the last load read, or tried to, ten
   times a second. A save counts once a second look finds nothing more changed, because an editor may

@@ -27,16 +27,18 @@ Module["preRun"] = [].concat(Module["preRun"] ?? [], () => {
     open: (name, version) => indexedDB.open(`${name}:${address}`, version),
   });
   // Neither SDL nor IDBFS tells the program that a sync failed, so the first reason is kept
-  // for platform/storage.c. After a load that failed nothing is synced: that would delete
-  // the saves the page could not see.
+  // for platform/storage.c. And nothing is stored before a load has succeeded, because a sync
+  // deletes the saves that the page does not have: all of them after a load that failed, and
+  // during one those that are still to come. Loading is itself a change that IDBFS stores.
   const sync = IDBFS.syncfs;
-  let unread = false;
+  let loaded = false;
   IDBFS.syncfs = (mount, load, done) => {
-    if (unread) return done(null);
+    if (!load && !loaded) return done(null);
     sync(mount, load, (error) => {
       if (error) {
         Module["storageFailure"] ??= String(error);
-        unread = load;
+      } else {
+        loaded = true;
       }
       done(null); // SDL would log it, and then start the program all the same
     });

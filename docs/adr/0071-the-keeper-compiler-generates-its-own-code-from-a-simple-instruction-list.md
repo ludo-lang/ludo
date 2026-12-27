@@ -2,6 +2,10 @@
 status: accepted
 ---
 
+> **Amended by [ADR-0073](0073-ludo-file-compiles-wherever-the-keeper-compiler-runs.md):** the
+> interpreter is also what `ludo --interpreted` runs, and what plays a program where there is no
+> generator yet.
+
 # The keeper compiler generates its own code, from a simple instruction list
 
 [ADR-0020](0020-the-bootstrap-compiler-is-written-in-c.md) says that we write our own code generator.

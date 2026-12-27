@@ -136,7 +136,8 @@ the frame entry, holds `persist` state across a rebuild, and pauses a faulted pr
 
 **Execution engine**:
 What runs a program for the runner, behind one interface: the interpreter, or the code that the
-keeper compiler makes (ADR-0071). The code says `engine`, in `src/driver/` only.
+keeper compiler makes (ADR-0071). `ludo FILE.ludo` takes the second wherever it can run, and
+`--interpreted` or `--compiled` names one (ADR-0073). The code says `engine`, in `src/driver/` only.
 _Avoid_: engine unqualified, which is the game engine above
 
 **Instruction list**:

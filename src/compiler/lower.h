@@ -308,9 +308,11 @@ ir_temp ludo_lower_refuse_node(lowering *l, ludo_node_id node);
    wait for, at its own place. */
 void ludo_lower_refuse_pending(lowering *l, ludo_node_id decl);
 void ludo_lower_refuse_unread(lowering *l, ludo_type_id type, ludo_node_id node);
-/* The diagnostic. False when there is no memory for it. */
+/* The diagnostic, whose message ends with advice. False when there is no memory for it. */
 bool ludo_refusal(const ludo_checked_program *program, ludo_arena *arena, ludo_node_id node,
-                  const char *what, ludo_diagnostic *out);
+                  const char *what, const char *advice, ludo_diagnostic *out);
+/* The advice for a program that is not compiled: whether the interpreter gets further. */
+const char *ludo_refusal_advice(const ludo_checked_program *program);
 
 /* ---- The tree --------------------------------------------------------------------------- */
 
