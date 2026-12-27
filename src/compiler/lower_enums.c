@@ -6,6 +6,10 @@ ir_temp ludo_lower_variant(lowering *l, ludo_node_id id, ir_address to) {
     const bool holds = ludo_lower_kind(l, id) == LUDO_AST_CALL;
     const ludo_node_fact *fact = &l->facts[holds ? ludo_lower_first(l, id) : id];
     const ludo_type_id type = ludo_lower_type_of(l, id);
+    if (ludo_lower_shape(l, type)->kind == LUDO_TYPE_OPTIONAL) {
+        ludo_lower_optional(l, id, to);
+        return 0;
+    }
     if (ludo_lower_base(l, type)->kind != LUDO_TYPE_ENUM) {
         return ludo_lower_refuse_node(l, id);
     }
@@ -42,11 +46,13 @@ static void lower_pattern(lowering *l, ludo_node_id id, ludo_type_id type, ir_ad
         ludo_lower_copy(l, type, ludo_lower_bind(l, id, type), at, id);
         return;
     }
-    if (fact->ref != LUDO_REF_VARIANT || ludo_lower_base(l, type)->kind != LUDO_TYPE_ENUM) {
+    const bool optional = ludo_lower_shape(l, type)->kind == LUDO_TYPE_OPTIONAL;
+    if (fact->ref != LUDO_REF_VARIANT ||
+        (!optional && ludo_lower_base(l, type)->kind != LUDO_TYPE_ENUM)) {
         (void)ludo_lower_refuse(l, id, "this pattern");
         return;
     }
-    const ir_type tag = ludo_lower_tag(l, type);
+    const ir_type tag = optional ? IR_BOOL : ludo_lower_tag(l, type);
     const ir_temp found =
         ludo_lower_emit(l, (ir_instruction){.op = IR_LOAD, .type = tag, .at = at});
     const ir_temp wanted = ludo_lower_const(l, tag, fact->index);
@@ -56,6 +62,15 @@ static void lower_pattern(lowering *l, ludo_node_id id, ludo_type_id type, ir_ad
     ludo_lower_jump(l, IR_JUMP_UNLESS, same, otherwise);
     if (kind != LUDO_AST_PATTERN_VARIANT) {
         return; /* it holds nothing, and a qualified one's child is its type */
+    }
+    if (optional) { /* `some(x)`, or `none()`, which holds nothing */
+        const ludo_node_id some = ludo_lower_first(l, id);
+        const ludo_type_id inner = ludo_lower_shape(l, type)->inner;
+        const uint32_t offset = ludo_lower_held_offset(l, type, id);
+        if (some != 0) {
+            lower_pattern(l, some, inner, ludo_ir_offset(at, offset), otherwise);
+        }
+        return;
     }
     ludo_node_id part = ludo_lower_first(l, fact->target);
     for (ludo_node_id it = ludo_lower_first(l, id); it != 0;

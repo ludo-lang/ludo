@@ -18,7 +18,7 @@ void ludo_lower_while(lowering *l, ludo_node_id id) {
     const ludo_node_id asked = ludo_lower_first(l, id);
     const lowered_loop loop = {.done = ludo_lower_label(l), .again = ludo_lower_label(l)};
     ludo_lower_place_label(l, loop.again);
-    ludo_lower_jump(l, IR_JUMP_UNLESS, ludo_lower_condition(l, asked), loop.done);
+    ludo_lower_condition(l, asked, loop.done);
     lower_turn(l, ludo_lower_next(l, asked), loop);
     ludo_lower_jump(l, IR_JUMP, 0, loop.again);
     ludo_lower_place_label(l, loop.done);
@@ -52,7 +52,7 @@ static void bind_scalar(lowering *l, ludo_node_id name, ir_type type, ir_temp va
    the other, so it always fits. */
 static void lower_range(lowering *l, ludo_node_id name, ludo_node_id subject, ludo_node_id block) {
     const ludo_type_id type = ludo_lower_type_of(l, subject);
-    const ludo_type *range = &l->program->types[type];
+    const ludo_type *range = ludo_lower_shape(l, type);
     const bool descends = range->kind == LUDO_TYPE_REV_RANGE;
     const ir_type of = ludo_lower_layout(l, range->inner, subject).scalar;
     const ir_address at = ludo_lower_place(l, subject);
@@ -124,7 +124,7 @@ void ludo_lower_for(lowering *l, ludo_node_id id) {
     const ludo_node_id subject = ludo_lower_next(l, bindings);
     const ludo_node_id block = ludo_lower_next(l, subject);
     const ludo_node_id name = ludo_lower_first(l, bindings);
-    const ludo_type_kind kind = l->program->types[ludo_lower_type_of(l, subject)].kind;
+    const ludo_type_kind kind = ludo_lower_shape(l, ludo_lower_type_of(l, subject))->kind;
     if (kind == LUDO_TYPE_RANGE || kind == LUDO_TYPE_REV_RANGE) {
         lower_range(l, name, subject, block);
     } else {

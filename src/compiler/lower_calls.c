@@ -5,8 +5,8 @@
 enum { ARGUMENTS = 64 };
 
 /* A view, or a value that may hold one. */
-static bool carries_view(const lowering *l, ludo_type_id type) {
-    const ludo_type *t = &l->program->types[type];
+static bool carries_view(lowering *l, ludo_type_id type) {
+    const ludo_type *t = ludo_lower_shape(l, type);
     if (t->kind == LUDO_TYPE_GROUP) {
         size_t i = 0;
         while (i < t->param_count && !carries_view(l, ludo_lower_concrete(l, t->params[i]))) {
@@ -15,7 +15,7 @@ static bool carries_view(const lowering *l, ludo_type_id type) {
         return i < t->param_count;
     }
     while (t->kind == LUDO_TYPE_OPTIONAL || t->kind == LUDO_TYPE_FALLIBLE) {
-        t = &l->program->types[ludo_lower_concrete(l, t->inner)];
+        t = ludo_lower_shape(l, ludo_lower_concrete(l, t->inner));
     }
     return t->kind == LUDO_TYPE_VIEW || t->kind == LUDO_TYPE_CHARS ||
            (t->kind == LUDO_TYPE_FACADE && t->facade == LUDO_FACADE_TEXT_DESC);
@@ -23,10 +23,9 @@ static bool carries_view(const lowering *l, ludo_type_id type) {
 
 /* An argument is a copy, and a `!` one is the caller's place (ch1 7.10): of a view, the view's own.
    is_lent: the call returns a view that derives from it (ch3 6.5), so it is read where it is. */
-static ir_temp argument(lowering *l, ludo_node_id it, ludo_node_id param, ludo_type_id want,
+static ir_temp argument(lowering *l, ludo_node_id it, ludo_type_id want, bool is_marked,
                         bool is_lent) {
     const layout of = ludo_lower_layout(l, want, it);
-    const bool is_marked = ludo_lower_kind(l, ludo_lower_first(l, param)) == LUDO_AST_MUTABLE_TYPE;
     if ((is_marked && ludo_lower_base(l, want)->kind != LUDO_TYPE_VIEW) ||
         (is_lent && of.scalar == IR_NONE && !carries_view(l, want))) {
         return ludo_lower_address_of(l, ludo_lower_place(l, it));
@@ -58,13 +57,45 @@ static const ludo_type_id *type_arguments(lowering *l, ludo_node_id call, size_t
     return made;
 }
 
-static ir_temp call_function(lowering *l, ludo_node_id id, ludo_node_id decl, ir_address to) {
-    size_t type_count = 0;
-    const ludo_type_id *types = type_arguments(l, id, &type_count);
-    const layout result = ludo_lower_layout(l, ludo_lower_type_of(l, id), id);
-    /* A parameter's type is in terms of the callee's generics. */
-    lowered_function callee = {.generics = ludo_lower_child(l, decl, LUDO_AST_GENERIC_PARAMS),
-                               .type_args = types};
+/* What is called: a declared function, for a set of types when it is generic, or the function
+   that a value is. */
+typedef struct called {
+    ludo_node_id decl; /* or 0, with */
+    ir_temp address;
+    const ludo_type_id *type_args;
+    size_t type_arg_count;
+    ludo_type_id type; /* the function's, which is in terms of its own generics */
+} called;
+
+/* ch2 5.3: each set of types is a function of its own. A generic that calls itself with a type
+   made of its own has no last one, and this is where it stops. */
+enum { INSTANCES = 1000 };
+
+static bool is_endless(const lowering *l, ludo_node_id decl) {
+    size_t count = 0;
+    for (size_t i = 0; i < l->wanted_count; i++) {
+        count += l->wanted[i].decl == decl ? 1 : 0;
+    }
+    return count > INSTANCES;
+}
+
+static ludo_type_id called_type(lowering *l, const called *it) {
+    if (it->type_args == NULL) {
+        return it->type;
+    }
+    lowered_function callee = {.generics = ludo_lower_child(l, it->decl, LUDO_AST_GENERIC_PARAMS),
+                               .type_args = it->type_args};
+    lowered_function *const caller = l->fn;
+    l->fn = &callee;
+    const ludo_type_id type = ludo_lower_concrete(l, it->type);
+    l->fn = caller;
+    return type;
+}
+
+static ir_temp call_function(lowering *l, ludo_node_id id, const called *it, ir_address to) {
+    const ludo_type *fn = ludo_lower_shape(l, called_type(l, it));
+    const ludo_type_id yields = ludo_lower_type_of(l, id);
+    const layout result = ludo_lower_layout(l, yields, id);
     ir_temp *args = ludo_arena_alloc(l->arena, ARGUMENTS * sizeof *args);
     size_t count = 0;
     if (args == NULL) {
@@ -74,25 +105,54 @@ static ir_temp call_function(lowering *l, ludo_node_id id, ludo_node_id decl, ir
     if (result.scalar == IR_NONE && result.size != 0) {
         args[count++] = ludo_lower_address_of(l, to);
     }
-    ludo_node_id param = ludo_lower_first(l, ludo_lower_child(l, decl, LUDO_AST_PARAMS));
-    bool lends = carries_view(l, ludo_lower_type_of(l, id)); /* the first argument */
-    for (ludo_node_id it = ludo_lower_first_argument(l, id); it != 0 && param != 0;
-         it = ludo_lower_next_argument(l, id, it), param = ludo_lower_next(l, param)) {
-        lowered_function *const caller = l->fn;
-        l->fn = &callee;
-        const ludo_type_id want = ludo_lower_type_of(l, param);
-        l->fn = caller;
+    const bool lends = carries_view(l, yields); /* the first argument */
+    size_t i = 0;
+    for (ludo_node_id arg = ludo_lower_first_argument(l, id); arg != 0 && i < fn->param_count;
+         arg = ludo_lower_next_argument(l, id, arg), i++) {
         if (count == ARGUMENTS) {
             return ludo_lower_refuse(l, id, "a call with this many arguments");
         }
-        args[count++] = argument(l, it, param, want, lends);
-        lends = false;
+        const bool is_marked = i < 32 && (fn->marks >> i & 1u) != 0;
+        args[count++] = argument(l, arg, fn->params[i], is_marked, lends && i == 0);
     }
-    return ludo_lower_emit(l, (ir_instruction){.op = IR_CALL,
-                                               .type = result.scalar,
-                                               .bits = ludo_lower_want(l, decl, types, type_count),
-                                               .args = args,
-                                               .arg_count = count});
+    if (it->type_arg_count != 0 && is_endless(l, it->decl)) {
+        return ludo_lower_refuse(l, id, "a generic function with this many sets of types");
+    }
+    return ludo_lower_emit(
+        l, (ir_instruction){.op = it->decl != 0 ? IR_CALL : IR_CALL_AT,
+                            .type = result.scalar,
+                            .a = it->address,
+                            .bits = it->decl != 0 ? ludo_lower_want(l, it->decl, it->type_args,
+                                                                    it->type_arg_count)
+                                                  : 0,
+                            .args = args,
+                            .arg_count = count});
+}
+
+static ir_temp call_declared(lowering *l, ludo_node_id id, ludo_node_id decl, ir_address to) {
+    called it = {.decl = decl, .type = l->facts[decl].type};
+    it.type_args = type_arguments(l, id, &it.type_arg_count);
+    return call_function(l, id, &it, to);
+}
+
+/* ch2 5.5.1, 6.3: a constraint's member is the function that discharges it for these types, and is
+   called as one that is named. */
+static ir_temp call_member(lowering *l, ludo_node_id id, const ludo_node_fact *member,
+                           ir_address to) {
+    const ludo_impl *impl =
+        ludo_instance_impl(&l->instances, member->target, l->fn->generics, l->fn->type_args);
+    l->no_memory = l->no_memory || l->instances.failed;
+    return impl != NULL && member->index < impl->member_count
+               ? call_declared(l, id, impl->discharge[member->index], to)
+               : ludo_lower_refuse_node(l, id);
+}
+
+/* ch2 7.1. The value is read before the arguments are evaluated. */
+static ir_temp call_value(lowering *l, ludo_node_id id, ir_address to) {
+    const ludo_node_id callee = ludo_lower_first(l, id);
+    const ir_temp address = ludo_lower_scalar(l, callee);
+    const called it = {.type = ludo_lower_type_of(l, callee), .address = address};
+    return call_function(l, id, &it, to);
 }
 
 /* $.vec2(x, y) and $.ivec2(x, y) (ch6 3.5, 12.3). of is what a component is. */
@@ -149,7 +209,13 @@ ir_temp ludo_lower_call(lowering *l, ludo_node_id id, ir_address to) {
         return ludo_lower_variant(l, id, to);
     }
     if (fact->ref == LUDO_REF_DECL && ludo_lower_kind(l, fact->target) == LUDO_AST_FN) {
-        return call_function(l, id, fact->target, to);
+        return call_declared(l, id, fact->target, to);
+    }
+    if (fact->ref == LUDO_REF_MEMBER) {
+        return call_member(l, id, fact, to);
+    }
+    if (ludo_lower_shape(l, fact->type)->kind == LUDO_TYPE_FN) {
+        return call_value(l, id, to);
     }
     return ludo_lower_refuse_node(l, id);
 }

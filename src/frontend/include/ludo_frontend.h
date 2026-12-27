@@ -8,6 +8,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "ludo_arena.h"
 #include "ludo_ast.h"
 #include "ludo_types.h"
 
@@ -432,6 +433,29 @@ const char *ludo_program_text(const ludo_checked_program *program, ludo_node_id 
    writes what fits of it, with a NUL. */
 size_t ludo_type_name(const ludo_checked_program *program, ludo_type_id type, char *out,
                       size_t capacity);
+
+/* ---- Instances of generics (ch2 5.1) ---- */
+
+/* A checked program whose type table grows by the types that only an instance of a generic has.
+   An id of the checker's stays what it is, and a type still has one id. */
+typedef struct ludo_instance_types {
+    ludo_checked_program program; /* the checker's, but for its types: use this one instead */
+    ludo_type *types;             /* the program's */
+    size_t capacity;
+    ludo_arena *arena;
+    bool failed; /* there was no memory for a type */
+} ludo_instance_types;
+
+/* False when there is no memory. */
+bool ludo_instance_types_open(ludo_instance_types *of, const ludo_checked_program *program,
+                              ludo_arena *arena);
+/* A type of a generic body, where args stand for the parameters of generics, its generic-params.
+   args NULL: the type as it is. */
+ludo_type_id ludo_instance_type(ludo_instance_types *of, ludo_type_id type, ludo_node_id generics,
+                                const ludo_type_id *args);
+/* The impl that a constraint of the generic has for these arguments (ch2 6.7.3), or NULL. */
+const ludo_impl *ludo_instance_impl(ludo_instance_types *of, ludo_node_id constraint,
+                                    ludo_node_id generics, const ludo_type_id *args);
 
 /* The file with this id, or NULL; a NULL session has none. */
 const ludo_parsed_file *ludo_session_file(const ludo_session *session, ludo_source_id id);

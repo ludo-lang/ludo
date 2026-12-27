@@ -32,9 +32,11 @@ static ir_type result_type(const ir_instruction *it) {
     case IR_NEGATE:
     case IR_CAST:
     case IR_CALL:
+    case IR_CALL_AT:
     case IR_SUPPORT:
         return it->type;
     case IR_ADDRESS_OF:
+    case IR_FUNCTION:
     case IR_ELEMENT:
         return IR_ADDRESS;
     case IR_NOT:

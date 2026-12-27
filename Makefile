@@ -38,14 +38,15 @@ CHECKER_SRC = src/frontend/check.c src/frontend/check_decl.c src/frontend/check_
               src/frontend/check_calls.c src/frontend/check_containers.c \
               src/frontend/check_generics.c src/frontend/check_type_expr.c \
               src/frontend/check_views.c src/frontend/check_moves.c src/frontend/check_types.c \
-              src/frontend/check_names.c src/frontend/check_report.c
+              src/frontend/check_names.c src/frontend/check_report.c \
+              src/frontend/instance_types.c
 INTERP_SRC = src/interp/interp.c src/interp/stub_host.c src/interp/eval.c src/interp/text.c \
              src/interp/coverage.c src/interp/fault.c
 # The keeper compiler (ADR-0071): lower.h and x64.h say which file has what. Apart from LIB_SRC,
 # because the web build interprets only.
 COMPILER_SRC = src/compiler/run.c src/compiler/ir.c src/compiler/print.c src/compiler/text_out.c \
                src/compiler/lower.c src/compiler/lower_layout.c src/compiler/lower_stmt.c \
-               src/compiler/lower_loops.c src/compiler/lower_enums.c src/compiler/lower_declared.c src/compiler/lower_aggregate.c \
+               src/compiler/lower_absence.c src/compiler/lower_loops.c src/compiler/lower_enums.c src/compiler/lower_declared.c src/compiler/lower_aggregate.c \
                src/compiler/lower_places.c src/compiler/constant.c \
                src/compiler/lower_expr.c src/compiler/lower_numbers.c src/compiler/lower_calls.c \
                src/compiler/lower_facade.c src/compiler/lower_refuse.c \

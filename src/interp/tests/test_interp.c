@@ -792,6 +792,36 @@ static const behaviour behaviours[] = {
                       "  end\n"
                       "  s == 123\n"
                       "end\n"},
+    /* ch2 9.11: a fallback is injected where the inner type is itself optional. */
+    {LUDO_FAULT_NONE, "type Bad = enum\n"
+                      "  no\n"
+                      "end\n"
+                      "fn bad() -> ?i32 rescue Bad\n"
+                      "  return Bad.no\n"
+                      "end\n"
+                      "fn t() -> bool\n"
+                      "  outer: ??i32 = none\n"
+                      "  return ((outer or 3) or 4) == 3 and ((bad() rescue 5) or 4) == 5\n"
+                      "end\n"},
+    /* ch2 5.5.1: the constraint's argument is a type that the parameter makes. */
+    {LUDO_FAULT_NONE, "type Rock = struct\n"
+                      "  size: i32\n"
+                      "end\n"
+                      "type Shown[T] = interface\n"
+                      "  fn show(v: T) -> i32\n"
+                      "end\n"
+                      "impl Rock: Shown[?Rock]\n"
+                      "fn show(v: ?Rock) -> i32\n"
+                      "  v?.size or -1\n"
+                      "end\n"
+                      "fn both[T: Shown[?T]](x: T) -> i32\n"
+                      "  gone: ?T = none\n"
+                      "  show(x) + show(gone)\n"
+                      "end\n"
+                      "fn t() -> bool\n"
+                      "  rock: Rock = { size = 5 }\n"
+                      "  both(rock) == 4\n"
+                      "end\n"},
     /* ch3 14: destructured, and handed on whole. */
     {LUDO_FAULT_NONE, "fn two(n: i32) -> i32, ?i32\n"
                       "  return n, n + 1\n"

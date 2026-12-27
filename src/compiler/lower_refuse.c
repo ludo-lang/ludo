@@ -81,7 +81,7 @@ static ludo_node_id innermost_pending(const lowering *l, ludo_node_id node) {
     }
     const ludo_ast_kind kind = ludo_lower_kind(l, node);
     return kind == LUDO_AST_DEFER || kind == LUDO_AST_UNSAFE ||
-                   l->program->types[l->facts[node].type].kind == LUDO_TYPE_PENDING
+                   ludo_lower_shape(l, l->facts[node].type)->kind == LUDO_TYPE_PENDING
                ? node
                : 0;
 }

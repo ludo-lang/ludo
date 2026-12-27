@@ -11,7 +11,7 @@ void ludo_lower_block(lowering *l, ludo_node_id block) {
 static void take_apart(lowering *l, ludo_node_id names, ludo_node_id value) {
     const ludo_type_id type = ludo_lower_type_of(l, value);
     const ir_address at = ludo_lower_place(l, value);
-    const ludo_type *group = &l->program->types[type];
+    const ludo_type *group = ludo_lower_shape(l, type);
     if (group->kind != LUDO_TYPE_GROUP) {
         (void)ludo_lower_refuse_node(l, names);
         return;
@@ -84,7 +84,7 @@ static bool panics(const lowering *l, ludo_node_id value) {
 
 /* `return a, b`: each into its place in the group. */
 static void return_several(lowering *l, ludo_node_id value) {
-    const ludo_type *group = &l->program->types[l->fn->result];
+    const ludo_type *group = ludo_lower_shape(l, l->fn->result);
     for (size_t i = 0; value != 0 && i < group->param_count;
          value = ludo_lower_next(l, value), i++) {
         const uint32_t offset = ludo_lower_member_offset(l, l->fn->result, i, value);
@@ -110,11 +110,6 @@ static void lower_return(lowering *l, ludo_node_id id) {
     (void)ludo_lower_emit(l, (ir_instruction){.op = IR_RETURN, .type = result.scalar, .a = temp});
 }
 
-ir_temp ludo_lower_condition(lowering *l, ludo_node_id id) {
-    return ludo_lower_kind(l, id) == LUDO_AST_BIND_CONDITION ? ludo_lower_refuse_node(l, id)
-                                                             : ludo_lower_scalar(l, id);
-}
-
 static void lower_if(lowering *l, ludo_node_id id) {
     const ir_label done = ludo_lower_label(l);
     for (ludo_node_id branch = ludo_lower_first(l, id); branch != 0;
@@ -125,7 +120,7 @@ static void lower_if(lowering *l, ludo_node_id id) {
             break;
         }
         const ir_label otherwise = ludo_lower_label(l);
-        ludo_lower_jump(l, IR_JUMP_UNLESS, ludo_lower_condition(l, head), otherwise);
+        ludo_lower_condition(l, head, otherwise);
         ludo_lower_block(l, ludo_lower_next(l, head));
         ludo_lower_jump(l, IR_JUMP, 0, done);
         ludo_lower_place_label(l, otherwise);
@@ -133,13 +128,20 @@ static void lower_if(lowering *l, ludo_node_id id) {
     ludo_lower_place_label(l, done);
 }
 
-/* ch1 6.13: `if` runs it when true, `unless` when false. */
+/* ch1 6.13: `if` runs it when true, `unless` when false. A name that `unless` binds is for what
+   follows (ch1 6.14.1). */
 static void lower_modifier(lowering *l, ludo_node_id id) {
     const ludo_node_id statement = ludo_lower_first(l, id);
     const ir_label done = ludo_lower_label(l);
-    const ir_temp holds = ludo_lower_condition(l, ludo_lower_next(l, statement));
-    ludo_lower_jump(l, ludo_lower_token(l, id) == LUDO_TOK_KW_IF ? IR_JUMP_UNLESS : IR_JUMP_IF,
-                    holds, done);
+    const ludo_node_id asked = ludo_lower_next(l, statement);
+    if (ludo_lower_token(l, id) == LUDO_TOK_KW_IF) {
+        ludo_lower_condition(l, asked, done);
+    } else {
+        const ir_label fails = ludo_lower_label(l);
+        ludo_lower_condition(l, asked, fails);
+        ludo_lower_jump(l, IR_JUMP, 0, done);
+        ludo_lower_place_label(l, fails);
+    }
     ludo_lower_statement(l, statement);
     ludo_lower_place_label(l, done);
 }

@@ -55,7 +55,8 @@ struct ludo_interp {
     ludo_arena retired; /* what the last turn gave back (ludo_arena_retire) */
     ludo_arena *into;   /* where an allocation goes now */
     store *stores;      /* one per persist */
-    const ludo_checked_program *program;
+    ludo_instance_types instances;
+    const ludo_checked_program *program; /* its, with the types that instances added */
     const ludo_ast *ast;
     const ludo_node_fact *facts;
     const ludo_host *host;
@@ -989,44 +990,19 @@ static flow eval_args(ludo_interp *in, frame *f, arguments written, ludo_node_id
     return FLOW_NORMAL;
 }
 
-/* A type as the running instance sees it: a parameter of the frame's generic
-   is its argument. Only a bare parameter is resolved, which is every type
-   argument the program passes on. */
-static ludo_type_id concrete(const ludo_interp *in, const frame *f, ludo_type_id type) {
-    if (tkind(in, type) != LUDO_TYPE_PARAM || f->type_args == NULL) {
-        return type;
-    }
-    size_t index = 0;
-    for (ludo_node_id it = first(in, f->generics); it != 0; it = next(in, it), index++) {
-        if (it == type_at(in, type)->decl) {
-            return f->type_args[index];
-        }
-    }
-    return type;
+/* A type as the running instance sees it. */
+static ludo_type_id concrete(ludo_interp *in, const frame *f, ludo_type_id type) {
+    return ludo_instance_type(&in->instances, type, f->generics, f->type_args);
 }
 
 /* The impl discharging a constraint for this instance's arguments. */
-static const ludo_impl *find_impl(const ludo_interp *in, const frame *f, ludo_node_id constraint) {
-    ludo_node_id interface = in->facts[constraint].target;
-    ludo_type_id args[16];
-    size_t count = 0;
-    for (ludo_node_id it = first(in, child_of_kind(in, constraint, LUDO_AST_GENERIC_ARGS));
-         it != 0 && count < 16; it = next(in, it)) {
-        args[count++] = concrete(in, f, in->facts[it].type);
-    }
-    for (size_t i = 0; i < in->program->impl_count; i++) {
-        const ludo_impl *impl = &in->program->impls[i];
-        if (impl->interface == interface && impl->arg_count == count &&
-            (count == 0 || memcmp(impl->args, args, count * sizeof *args) == 0)) {
-            return impl;
-        }
-    }
-    return NULL;
+static const ludo_impl *find_impl(ludo_interp *in, const frame *f, ludo_node_id constraint) {
+    return ludo_instance_impl(&in->instances, constraint, f->generics, f->type_args);
 }
 
 /* ch2 5.5.1, 6.3: a constraint member resolves to the discharging fn of the
    impl for this instance's arguments. */
-static ludo_node_id dispatch(const ludo_interp *in, const frame *f, const ludo_node_fact *fact) {
+static ludo_node_id dispatch(ludo_interp *in, const frame *f, const ludo_node_fact *fact) {
     const ludo_impl *impl = find_impl(in, f, fact->target);
     return impl != NULL && fact->index < impl->member_count ? impl->discharge[fact->index] : 0;
 }
@@ -1044,7 +1020,7 @@ static const ludo_type_id *instance_args(ludo_interp *in, const frame *f, ludo_n
             args[i] = concrete(in, f, entry->args[i]);
         }
     }
-    return args;
+    return in->instances.failed ? NULL : args;
 }
 
 /* $.assert and $.panic (ch6 12.2): the report carries the message, and an
@@ -1934,7 +1910,7 @@ static flow eval_binary(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *
                 *out = a.items[0];
                 return FLOW_NORMAL;
             }
-            return eval(in, f, right, out);
+            return eval_as(in, f, right, in->facts[id].type, out); /* ch2 9.11 */
         }
         if (a.as.boolean == (op == LUDO_TOK_KW_OR)) {
             *out = a;
@@ -2066,7 +2042,7 @@ static flow eval_rescue(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *
         /* ch2 10.8: the handler diverges, by checking. */
         return result == FLOW_NORMAL ? stop(in, LUDO_INTERP_UNCHECKED) : result;
     }
-    return eval(in, f, tail, out); /* a default value of type T */
+    return eval_as(in, f, tail, in->facts[id].type, out); /* a default value of type T */
 }
 
 static flow eval_kind(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *out) {
@@ -2751,20 +2727,19 @@ ludo_interp_status ludo_interp_create(const ludo_checked_program *program, const
         ludo_arena_destroy(&arena);
         return LUDO_INTERP_OUT_OF_MEMORY;
     }
-    *in = (ludo_interp){.program = program,
-                        .ast = &program->ast,
-                        .facts = program->facts,
-                        .host = host,
-                        .constants = constants};
+    *in = (ludo_interp){
+        .ast = &program->ast, .facts = program->facts, .host = host, .constants = constants};
     in->executed = ludo_arena_alloc(&arena, nodes * sizeof *in->executed);
     in->globals = ludo_arena_alloc(&arena, nodes * sizeof *in->globals);
     in->arena = arena;
     in->into = &in->arena;
-    if (in->executed == NULL || in->globals == NULL) {
+    if (in->executed == NULL || in->globals == NULL ||
+        !ludo_instance_types_open(&in->instances, program, &in->arena)) {
         ludo_arena_destroy(&in->arena);
         return LUDO_INTERP_OUT_OF_MEMORY;
     }
     memset(in->executed, 0, nodes * sizeof *in->executed);
+    in->program = &in->instances.program;
     memset(in->globals, 0, nodes * sizeof *in->globals);
     if (load(in) == FLOW_STOP) {
         ludo_interp_status status = in->status;
@@ -2789,7 +2764,7 @@ void ludo_interp_destroy(ludo_interp *interp) {
     ludo_arena_destroy(&arena);
 }
 
-static bool satisfies(const ludo_interp *in, ludo_node_id decl, const ludo_type_id *type_args);
+static bool satisfies(ludo_interp *in, ludo_node_id decl, const ludo_type_id *type_args);
 
 ludo_interp_status ludo_interp_call(ludo_interp *interp, const char *name, const ludo_value *args,
                                     size_t count, ludo_value *result) {
@@ -2849,7 +2824,7 @@ ludo_interp_status ludo_interp_call_instance(ludo_interp *interp, const char *na
 }
 
 /* Each constraint of decl, with the arguments substituted, has an impl. */
-static bool satisfies(const ludo_interp *in, ludo_node_id decl, const ludo_type_id *type_args) {
+static bool satisfies(ludo_interp *in, ludo_node_id decl, const ludo_type_id *type_args) {
     frame f = {.generics = child_of_kind(in, decl, LUDO_AST_GENERIC_PARAMS),
                .type_args = type_args};
     for (ludo_node_id param = first(in, f.generics); param != 0; param = next(in, param)) {

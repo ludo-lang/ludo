@@ -31,6 +31,9 @@ extern const compiled_programs programs_arrays;
 extern const compiled_programs programs_views;
 extern const compiled_programs programs_values;
 extern const compiled_programs programs_large;
+extern const compiled_programs programs_optionals;
+extern const compiled_programs programs_generics;
+extern const compiled_programs programs_failures;
 
 /* A frame around some statements. */
 #define FRAME(body) "frame(screen: !Target, scratch: !Scratch)\n" body "end\n"
@@ -40,10 +43,17 @@ extern const compiled_programs programs_large;
     "  screen!.fill_rect({ position = $.vec2(" x ", " y "), size = $.vec2(1.0, 1.0),\n"            \
     "                      paint = $.rgb8(1, 2, 3) })\n"
 
+/* The same as a function, for a program that is written out: `put_at(screen!, x, y)`. */
+#define PUT_AT                                                                                     \
+    "fn put_at(screen: !Target, x: f32, y: f32)\n"                                                 \
+    "  screen!.fill_rect({ position = $.vec2(x, y), size = $.vec2(1.0, 1.0),\n"                    \
+    "                      paint = $.rgb8(1, 2, 3) })\n"                                           \
+    "end\n"
+
 /* Prints a word for a condition, which is how an integer or a bool is seen. */
 #define SAY(condition, word) "  $.print(\"" word "\") if " condition "\n"
 
 /* The same as said here: comparing two engines finds no mistake that both make. */
-#define IS(value, expected) "  $.assert(" value " == " expected ", \"wrong\")\n"
+#define IS(value, expected) "  $.assert((" value ") == " expected ", \"wrong\")\n"
 
 #endif

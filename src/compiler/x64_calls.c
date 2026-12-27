@@ -20,23 +20,53 @@ static void pass_arguments(x64_generator *g, const ir_instruction *it) {
     }
 }
 
-void ludo_x64_call(x64_generator *g, const ir_instruction *it) {
-    pass_arguments(g, it);
-    ludo_x64_byte(g, 0xE8); /* call rel32 */
+/* The next 4 bytes are the distance to the function, once all of them have a place. */
+static void distance_to(x64_generator *g, size_t function) {
     x64_patch *calls = ludo_x64_grow(g, g->calls, g->call_count, &g->call_capacity, sizeof *calls);
-    x64_site *sites = ludo_x64_grow(g, g->sites, g->site_count, &g->site_capacity, sizeof *sites);
-    if (calls == NULL || sites == NULL) {
+    if (calls == NULL) {
         return;
     }
     g->calls = calls;
-    g->sites = sites;
-    calls[g->call_count++] = (x64_patch){.at = g->size, .target = (size_t)it->bits};
+    calls[g->call_count++] = (x64_patch){.at = g->size, .target = function};
     ludo_x64_u32(g, 0);
-    sites[g->site_count++] = (x64_site){
-        .offset = g->size, .call = it->node, .callee = g->program->functions[it->bits]->decl};
+}
+
+/* What a call has after it: where a report finds it, and what it returned. */
+static void after_call(x64_generator *g, const ir_instruction *it, x64_site site) {
+    x64_site *sites = ludo_x64_grow(g, g->sites, g->site_count, &g->site_capacity, sizeof *sites);
+    if (sites == NULL) {
+        return;
+    }
+    site.offset = g->size;
+    site.call = it->node;
+    g->sites = sites;
+    sites[g->site_count++] = site;
     if (it->to != 0) {
         ludo_x64_store_temp(g, it->to, X64_RAX);
     }
+}
+
+void ludo_x64_call(x64_generator *g, const ir_instruction *it) {
+    pass_arguments(g, it);
+    ludo_x64_byte(g, 0xE8); /* call rel32 */
+    distance_to(g, (size_t)it->bits);
+    after_call(g, it, (x64_site){.callee = g->program->functions[it->bits]->decl});
+}
+
+/* The address stays in its temp for as long as the call lasts. */
+void ludo_x64_call_at(x64_generator *g, const ir_instruction *it) {
+    const x64_operand address = ludo_x64_temp(g, it->a);
+    pass_arguments(g, it);
+    ludo_x64_op(g, 0, 0xFF, 2, address); /* call [a] */
+    after_call(g, it, (x64_site){.callee_cell = address.offset});
+}
+
+void ludo_x64_function(x64_generator *g, const ir_instruction *it) {
+    ludo_x64_byte(g, 0x48); /* lea rax, [rip + rel32] */
+    ludo_x64_byte(g, 0x8D);
+    ludo_x64_byte(g, 0x05);
+    distance_to(g, (size_t)it->bits);
+    ludo_x64_store_temp(g, it->to, X64_RAX);
 }
 
 /* function(run, cells) */

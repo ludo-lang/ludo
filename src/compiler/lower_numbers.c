@@ -192,7 +192,7 @@ ir_temp ludo_lower_binary(lowering *l, ludo_node_id id, ir_address to) {
     ir_comparison comparison = IR_EQUAL;
     if (token == LUDO_TOK_KW_AND || token == LUDO_TOK_KW_OR) {
         return base->kind == LUDO_TYPE_BOOL ? short_circuit(l, left, token)
-                                            : ludo_lower_refuse_node(l, id);
+                                            : ludo_lower_fallback(l, id, to);
     }
     if (token == LUDO_TOK_RANGE || token == LUDO_TOK_REV_RANGE) {
         return make_range(l, left, of.scalar, to);

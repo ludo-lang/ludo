@@ -91,6 +91,12 @@ static void translate(x64_generator *g, const ir_instruction *it) {
     case IR_JUMP_UNLESS:
         jump_on(g, it);
         return;
+    case IR_FUNCTION:
+        ludo_x64_function(g, it);
+        return;
+    case IR_CALL_AT:
+        ludo_x64_call_at(g, it);
+        return;
     case IR_CALL:
         ludo_x64_call(g, it);
         return;

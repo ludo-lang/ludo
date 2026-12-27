@@ -40,12 +40,14 @@ typedef struct refusal {
 } refusal;
 
 static const refusal refusals[] = {
-    {FRAME("  x: ?i32 = 5\n  _ = x\n"), "a value of type `?i32`", "x: ?i32", "frame"},
-    {"fn half(n: i32) -> i32\n  n / 2\nend\nfn twice(f: fn(i32) -> i32) -> i32\n  "
-     "f(4)\nend\n" FRAME("  _ = twice(half)\n"),
-     "a value of type `fn`", "half)", "frame"},
-    {"type Box = struct\n  held: ?i32 = none\nend\npersist box: !Box = {}\n" FRAME(""),
-     "a value of type `?i32`", "persist box", "box"},
+    {FRAME("  x: TextBuf[8] = {}\n  _ = x.len\n"), "a value of type `TextBuf[8]`", "x: TextBuf",
+     "frame"},
+    {"type Box = struct\n  held: ?TextBuf[8] = none\nend\npersist box: !Box = {}\n" FRAME(""),
+     "a value of type `TextBuf[8]`", "persist box", "box"},
+    /* Its instances have no end, though the program's run does. */
+    {"fn deeper[T](x: T, n: i32) -> i32\n  return n if n > 9\n  y: ?T = x\n"
+     "  deeper(y, n + 1)\nend\n" FRAME("  n: i32 = 0\n  _ = deeper(n, n)\n"),
+     "a generic function with this many sets of types", "deeper(y", "deeper"},
     {"persist xs: !List[f32] = List.from(heap, {})\n" FRAME(""), "a value of type `List[f32]`",
      "persist xs", "xs"},
     {"fn far(xs: [268435457]f32) -> f32\n  xs[0]\nend\n" FRAME("  _ = far({ [_] = 0.0 })\n"),
@@ -125,6 +127,42 @@ static void check_the_list(void) {
     subject_close(&program);
 }
 
+/* ch2 5.1, 6.3: also where a generic calls another, with a type that it makes, and what a
+   constraint provides is called by its name. */
+static void check_the_instances(void) {
+    static const char source[] =
+        "type Rock = struct\n  radius: f32\nend\n"
+        "type Ranked[T] = interface\n  fn rank(v: T) -> f32\nend\nimpl Rock: Ranked[Rock]\n"
+        "fn rank(v: Rock) -> f32\n  v.radius\nend\n"
+        "fn ranked[T: Ranked[T]](x: T) -> f32\n  _ = present(x)\n  rank(x) + rank(x)\nend\n"
+        "fn present[T](x: T) -> ?T\n  held(some(x))\nend\n"
+        "fn held[T](x: ?T) -> ?T\n  kept(x)\nend\nfn kept[T](x: T) -> T\n  x\nend\n" FRAME(
+            "  r: Rock = { radius = 1.0 }\n  n: i64 = 2\n  _ = ranked(r)\n  _ = ranked(r)\n"
+            "  _ = present(r)\n  _ = present(n)\n  m: ?i64 = n\n  _ = kept(m)\n");
+    subject program;
+    ludo_arena arena = {0};
+    ludo_diagnostic none;
+    const char *text = "";
+    size_t length = 0;
+    LUDO_CHECK(subject_from_source(&program, "instances.ludo", source));
+    if (program.checked != NULL) {
+        LUDO_CHECK(ludo_compiled_print(program.checked, LUDO_COMPILED_LIST, &arena, &text, &length,
+                                       &none) == LUDO_INTERP_OK);
+        static const char *const once[] = {"\nfn ranked[Rock]\n",  "\nfn rank\n",
+                                           "\nfn present[Rock]\n", "\nfn present[i64]\n",
+                                           "\nfn held[Rock]\n",    "\nfn held[i64]\n",
+                                           "\nfn kept[?Rock]\n",   "\nfn kept[?i64]\n"};
+        for (size_t i = 0; i < sizeof once / sizeof once[0]; i++) {
+            LUDO_CHECK(times(text, once[i]) == 1);
+        }
+        LUDO_CHECK(times(text, "\nfn ") == sizeof once / sizeof once[0]);
+        LUDO_CHECK(times(text, "call f32 fn rank(") == 2);
+        LUDO_CHECK(times(text, "call at") == 0);
+    }
+    ludo_arena_destroy(&arena);
+    subject_close(&program);
+}
+
 /* ---- How values lie in memory (ch3 8) --------------------------------------------------- */
 
 typedef struct laid_out {
@@ -161,6 +199,19 @@ typedef struct shape {
     } held;
 } shape;
 
+typedef struct absence {
+    uint8_t is_there;
+    mixed held;
+} absence;
+
+typedef struct failure {
+    uint8_t failed;
+    union {
+        uint16_t success;
+        shape error;
+    } held;
+} failure;
+
 typedef struct aligned {
     _Alignas(64) float x;
 } aligned;
@@ -190,6 +241,9 @@ static void check_layouts(void) {
         "kind := Kind.b\nshape := Shape.tile(21, 22, true)\nsmall := Small.two(true, 5)\n"
         "wide: [3]Wide = { [_] = Wide.a }\n"
         "aligned: Aligned = { x = 1.0 }\nholder: Holder = { n = 1, it = aligned }\n"
+        "small_one: ?bool = true\nabsent: ?Mixed = none\nfunction := mix\n"
+        "fn may_fail() -> u16 rescue Shape\n  5\nend\nfn hold[T](x: T) -> ??T\n  some(x)\nend\n"
+        "tried := may_fail()\nheld := hold(kind)\n"
         "text := \"text\"\ncell := $.ivec2(1, 2)\nshapes: [5]Shape = { [_] = Shape.point }\n";
     const laid_out expected[] = {{"mixed: Mixed", sizeof(mixed), _Alignof(mixed)},
                                  {"nested: Nested", sizeof(nested), _Alignof(nested)},
@@ -199,6 +253,11 @@ static void check_layouts(void) {
                                  {"wide: [3]Wide", 12, 4},
                                  {"aligned: Aligned", sizeof(aligned), _Alignof(aligned)},
                                  {"holder: Holder", sizeof(holder), _Alignof(holder)},
+                                 {"small_one: ?bool", 2, 1},
+                                 {"absent: ?Mixed", sizeof(absence), _Alignof(absence)},
+                                 {"function: fn", 8, 8},
+                                 {"tried: u16 rescue Shape", sizeof(failure), _Alignof(failure)},
+                                 {"held: ??Kind", 3, 1},
                                  {"text: string", sizeof(support_view), _Alignof(support_view)},
                                  {"cell: $.ivec2", 8, 4},
                                  {"shapes: [5]Shape", 5 * sizeof(shape), _Alignof(shape)}};
@@ -347,6 +406,9 @@ static void check_what_plays(void) {
     check_programs(&programs_views);
     check_programs(&programs_values);
     check_programs(&programs_large);
+    check_programs(&programs_optionals);
+    check_programs(&programs_failures);
+    check_programs(&programs_generics);
     check_the_rectangle();
     check_no_memory_is_open_to_both();
     check_endless_recursion("fn on(n: u64) -> u64\n  on(n) + 1\nend\n" FRAME("  _ = on(0)\n"));
@@ -361,6 +423,7 @@ LUDO_TEST_MAIN({
         check_refusal(&refusals[i]);
     }
     check_the_list();
+    check_the_instances();
     check_layouts();
     check_what_plays();
 })
