@@ -46,11 +46,8 @@ static ludo_platform_config config_of(int width, int height, FILE *output, FILE 
                                   .log = log};
 }
 
-static bool open_styled(fixture *f, int width, int height, ludo_style style) {
-    *f = (fixture){.output = tmpfile(), .log = tmpfile()};
-    ludo_platform_config config = config_of(width, height, f->output, f->log);
-    config.style = style;
-    bool opened = f->output != NULL && f->log != NULL && ludo_platform_open(&config, &f->platform);
+static bool open_with(fixture *f, const ludo_platform_config *config) {
+    bool opened = f->output != NULL && f->log != NULL && ludo_platform_open(config, &f->platform);
     LUDO_CHECK(opened);
     if (!opened) {
         (void)fprintf(stderr, "SDL: %s\n", ludo_platform_error());
@@ -62,6 +59,13 @@ static bool open_styled(fixture *f, int width, int height, ludo_style style) {
     f->renderer = SDL_GetRenderer(f->window);
     SDL_free(windows);
     return true;
+}
+
+static bool open_styled(fixture *f, int width, int height, ludo_style style) {
+    *f = (fixture){.output = tmpfile(), .log = tmpfile()};
+    ludo_platform_config config = config_of(width, height, f->output, f->log);
+    config.style = style;
+    return open_with(f, &config);
 }
 
 static bool open_host(fixture *f, int width, int height) {
@@ -123,6 +127,23 @@ static bool shows_rect(const fixture *f, SDL_Rect rect, ludo_color inside, ludo_
         for (int x = 0; x < f->frame->w; x++) {
             const SDL_Point at = {x, y};
             if (!shows(f, x, y, SDL_PointInRect(&at, &rect) ? inside : outside)) {
+                return false;
+            }
+        }
+    }
+    return f->frame != NULL;
+}
+
+/* The box on the canvas's colour, and the bars. */
+static bool shows_box(const fixture *f, SDL_Rect canvas, SDL_Rect box, ludo_color inside,
+                      ludo_color canvas_color) {
+    for (int y = 0; f->frame != NULL && y < f->frame->h; y++) {
+        for (int x = 0; x < f->frame->w; x++) {
+            const SDL_Point at = {x, y};
+            const ludo_color want = SDL_PointInRect(&at, &box)      ? inside
+                                    : SDL_PointInRect(&at, &canvas) ? canvas_color
+                                                                    : BLACK;
+            if (!shows(f, x, y, want)) {
                 return false;
             }
         }
@@ -872,8 +893,9 @@ static bool reads(const fixture *f, SDL_Rect panel, const char *text, int size) 
 }
 
 static void an_overlay_is_read_over_a_light_and_a_dark_game(void) {
-    static const ludo_overlay_line lines[] = {{"main.ludo:12", true},
-                                              {"no name `spede` here", false}};
+    static const ludo_overlay_line lines[] = {
+        {"main.ludo:12", LUDO_OVERLAY_CUT_START, true},
+        {"no name `spede` here", LUDO_OVERLAY_CUT_END, false}};
     static const ludo_overlay overlay = {lines, 2};
     static const struct {
         int width;
@@ -915,8 +937,10 @@ static void an_overlay_too_long_for_the_window_is_cut(void) {
     }
     const SDL_Rect canvas = {0, 0, 320, 180};
     const ludo_overlay_line lines[] = {
-        {"/home/someone/games/a folder with a long name/and more/main.ludo:1204", true},
-        {"cannot assign a value of type `[128]Asteroid` to `rocks`, which is", false}};
+        {"/home/someone/games/a folder with a long name/and more/main.ludo:1204",
+         LUDO_OVERLAY_CUT_START, true},
+        {"cannot assign a value of type `[128]Asteroid` to `rocks`, which is", LUDO_OVERLAY_CUT_END,
+         false}};
     show_over(&f, WHITE, &(ludo_overlay){lines, 2});
     SDL_Rect panel = panel_of(&f, canvas, WHITE);
     LUDO_CHECK(panel.x > 0 && panel.x + panel.w < 320); /* the game is on both sides */
@@ -931,17 +955,22 @@ static void an_overlay_too_long_for_the_window_is_cut(void) {
         SDL_memcpy(accents + 2 * i, "\xC3\xA9", 2);
     }
     accents[200] = '\0';
-    show_over(&f, WHITE, &(ludo_overlay){&(ludo_overlay_line){accents, false}, 1});
+    show_over(&f, WHITE, &(ludo_overlay){&(ludo_overlay_line){.text = accents}, 1});
     LUDO_CHECK(panel_of(&f, canvas, WHITE).w == panel.w);
 
     /* More lines than there is room for, as a report has over a small window. */
     ludo_overlay_line many[60];
     for (size_t i = 0; i < SDL_arraysize(many); i++) {
-        many[i] = (ludo_overlay_line){i == 0 ? "first" : "and so on", false};
+        many[i] = (ludo_overlay_line){.text = i == 0 ? "first" : "and so on"};
     }
     show_over(&f, WHITE, &(ludo_overlay){many, SDL_arraysize(many)});
     panel = panel_of(&f, canvas, WHITE);
     LUDO_CHECK(panel.y > 0 && panel.y + panel.h < 180 && reads(&f, panel, "first", 1));
+    LUDO_CHECK(reads(&f, panel, "... the rest is in the terminal", 1));
+    /* As many as there is room for, and none is left out. */
+    show_over(&f, WHITE, &(ludo_overlay){many, 15});
+    panel = panel_of(&f, canvas, WHITE);
+    LUDO_CHECK(panel.y + panel.h < 180 && !reads(&f, panel, "...", 1));
     close_host(&f);
 
     /* The player may make the window as small as they like (ch5 9.8). */
@@ -952,6 +981,127 @@ static void an_overlay_too_long_for_the_window_is_cut(void) {
         show_over(&f, WHITE, &(ludo_overlay){lines, 2});
         close_host(&f);
     }
+}
+
+/* A line that wraps is there to its end: at spaces, inside a word that has a row of its own and
+   more, and where the text has a newline. */
+static void an_overlay_wraps_where_it_is_asked_to(void) {
+    fixture f;
+    if (!open_host(&f, 320, 180)) { /* 38 characters to a row */
+        return;
+    }
+    const SDL_Rect canvas = {0, 0, 320, 180};
+    const ludo_overlay_line lines[] = {
+        {"main.ludo:12", LUDO_OVERLAY_WRAP, true},
+        {"assert failed: no more than a hundred rocks at a time\nplease", LUDO_OVERLAY_WRAP, false},
+        {"", LUDO_OVERLAY_WRAP, false},
+        {"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJ", LUDO_OVERLAY_WRAP, false},
+        {"the last", LUDO_OVERLAY_CUT_END, false}};
+    show_over(&f, WHITE, &(ludo_overlay){lines, SDL_arraysize(lines)});
+    const SDL_Rect panel = panel_of(&f, canvas, WHITE);
+    LUDO_CHECK(reads(&f, panel, "assert failed: no more than a hundred", 1));
+    LUDO_CHECK(reads(&f, panel, "rocks at a time", 1) && reads(&f, panel, "please", 1));
+    LUDO_CHECK(reads(&f, panel, "0123456789abcdefghijklmnopqrstuvwxyzAB", 1));
+    LUDO_CHECK(reads(&f, panel, "CDEFGHIJ", 1) && reads(&f, panel, "the last", 1));
+    LUDO_CHECK(panel.x + panel.w < 320 && !reads(&f, panel, "...", 1));
+    close_host(&f);
+}
+
+/* ---- A paused program (#250) ------------------------------------------------------ */
+
+static bool open_keeping(fixture *f, int width, int height) {
+    *f = (fixture){.output = tmpfile(), .log = tmpfile()};
+    ludo_platform_config config = config_of(width, height, f->output, f->log);
+    config.keeps_picture = true;
+    return open_with(f, &config);
+}
+
+/* What a frame that faults has drawn is not in the picture, and a paused turn shows it again as
+   it was: with bars, at a render scale, and in a window that is another size now. */
+static void a_pause_shows_the_last_picture(void) {
+    static const struct {
+        int width;
+        int height;
+        SDL_Rect canvas;
+        SDL_Rect box;
+        float render_scale;
+    } windows[] = {
+        {1280, 720, {0, 0, 1280, 720}, {400, 200, 400, 200}, 1.0f},
+        {1280, 720, {0, 0, 1280, 720}, {400, 200, 400, 200}, 0.5f},
+        {500, 300, {0, 9, 500, 281}, {156, 87, 156, 78}, 1.0f},
+    };
+    for (size_t i = 0; i < SDL_arraysize(windows); i++) {
+        fixture f;
+        if (!open_keeping(&f, windows[i].width, windows[i].height)) {
+            return;
+        }
+        f.host.set_render_scale(f.host.context, windows[i].render_scale);
+        begin(&f); /* before any frame was shown */
+        fill(&f, 0, 0, 1280, 720, GREEN);
+        LUDO_CHECK(ludo_platform_present_last(f.platform, NULL));
+        read_frame(&f);
+        LUDO_CHECK(shows_rect(&f, windows[i].canvas, BLACK, BLACK));
+        for (int frame = 0; frame < 3; frame++) {
+            begin(&f);
+            fill(&f, 0, 0, 1280, 720, frame == 2 ? BLUE : WHITE);
+            fill(&f, 400, 200, 400, 200, RED);
+            present(&f);
+        }
+        read_frame(&f);
+        SDL_Surface *shown = f.frame;
+        f.frame = NULL;
+        for (int turns = 0; turns < 3; turns++) {
+            begin(&f);
+            fill(&f, 0, 0, 1280, 720, GREEN);
+            LUDO_CHECK(ludo_platform_present_last(f.platform, NULL));
+        }
+        read_frame(&f);
+        LUDO_CHECK(
+            shown != NULL && f.frame != NULL && shown->pitch == f.frame->pitch &&
+            memcmp(shown->pixels, f.frame->pixels, (size_t)shown->pitch * (size_t)shown->h) == 0);
+        SDL_DestroySurface(shown);
+        LUDO_CHECK(windows[i].render_scale < 1.0f ||
+                   shows_box(&f, windows[i].canvas, windows[i].box, RED, BLUE));
+        begin(&f); /* the text is over it, and is not part of it */
+        LUDO_CHECK(ludo_platform_present_last(
+            f.platform, &(ludo_overlay){&(ludo_overlay_line){.text = "Paused"}, 1}));
+        begin(&f);
+        LUDO_CHECK(ludo_platform_present_last(f.platform, NULL));
+        read_frame(&f);
+        LUDO_CHECK(shows(&f, windows[i].canvas.x + 5, windows[i].canvas.y + 5, BLUE));
+        ludo_platform_restart(f.platform);
+        begin(&f);
+        LUDO_CHECK(ludo_platform_present_last(f.platform, NULL));
+        read_frame(&f);
+        LUDO_CHECK(shows_rect(&f, windows[i].canvas, BLACK, BLACK));
+        close_host(&f);
+    }
+}
+
+static void a_paused_window_can_be_resized(void) {
+    fixture f;
+    if (!open_keeping(&f, 640, 360)) {
+        return;
+    }
+    LUDO_CHECK(wait_until_exposed());
+    begin(&f);
+    fill(&f, 0, 0, 1280, 720, BLUE);
+    fill(&f, 640, 0, 640, 720, RED);
+    present(&f);
+    LUDO_CHECK(SDL_SetWindowSize(f.window, 640, 640) && SDL_SyncWindow(f.window));
+    const Uint64 until = SDL_GetTicks() + EVENT_TIMEOUT_MS;
+    do {
+        begin(&f);
+        LUDO_CHECK(ludo_platform_present_last(f.platform, NULL));
+        read_frame(&f);
+    } while (f.frame != NULL && f.frame->h != 640 && SDL_GetTicks() < until);
+    begin(&f);
+    LUDO_CHECK(ludo_platform_present_last(f.platform, NULL));
+    read_frame(&f);
+    LUDO_CHECK(shows(&f, 2, 142, BLUE) && shows(&f, 317, 497, BLUE));
+    LUDO_CHECK(shows(&f, 322, 142, RED) && shows(&f, 637, 497, RED));
+    LUDO_CHECK(shows(&f, 320, 137, BLACK) && shows(&f, 320, 502, BLACK));
+    close_host(&f);
 }
 
 /* ---- The render scale ------------------------------------------------------------ */
@@ -1534,6 +1684,37 @@ static void a_tone_reaches_the_device_and_stops(void) {
     SDL_free(bytes);
 }
 
+/* ch6 10.12: after a fault what is queued plays out, and then there is silence. The voice goes on
+   with the program, and not with one that starts again. */
+static void a_pause_is_silent_once_the_queue_is_empty(void) {
+    fixture f;
+    if (!open_keeping(&f, 160, 90)) {
+        return;
+    }
+    const platform_audio *a = &f.platform->audio;
+    const ludo_voice_desc desc = tone(0.5f);
+    turn(&f);
+    (void)f.host.play(f.host.context, &desc);
+    turn(&f);
+    const uint64_t written = a->written;
+    LUDO_CHECK(SDL_GetAudioStreamQueued(a->stream) > 0 && a->mixer.count == 1);
+    const Uint64 until = SDL_GetTicks() + EVENT_TIMEOUT_MS;
+    do {
+        begin(&f);
+        LUDO_CHECK(ludo_platform_present_last(f.platform, NULL));
+        SDL_Delay(5);
+    } while (SDL_GetAudioStreamQueued(a->stream) > 0 && SDL_GetTicks() < until);
+    LUDO_CHECK(SDL_GetAudioStreamQueued(a->stream) == 0 && a->written == written);
+    turn(&f);
+    LUDO_CHECK(a->written > written && a->mixer.count == 1);
+    ludo_platform_restart(f.platform); /* while it is heard, it fades */
+    LUDO_CHECK(a->mixer.count == 1);
+    SDL_Delay(300);
+    ludo_platform_restart(f.platform); /* in silence there is nothing to fade from */
+    LUDO_CHECK(a->mixer.count == 0);
+    close_host(&f);
+}
+
 static void without_a_device_the_program_runs_silent(void) {
     fixture f;
     char log[512];
@@ -1827,6 +2008,9 @@ int main(int argc, char **argv) {
     text_is_drawn_where_it_is_measured();
     an_overlay_is_read_over_a_light_and_a_dark_game();
     an_overlay_too_long_for_the_window_is_cut();
+    an_overlay_wraps_where_it_is_asked_to();
+    a_pause_shows_the_last_picture();
+    a_paused_window_can_be_resized();
     the_render_scale_changes_the_pixels_and_not_the_world();
     the_first_unsupported_request_is_remembered();
     keys_reach_the_latch();
@@ -1835,6 +2019,7 @@ int main(int argc, char **argv) {
     the_cursor_follows_the_device();
     the_cursor_goes_through_an_underrun();
     a_tone_reaches_the_device_and_stops();
+    a_pause_is_silent_once_the_queue_is_empty();
     without_a_device_the_program_runs_silent();
     a_storage_slot_survives_a_restart();
     a_write_the_disk_refuses_is_reported_and_not_returned();

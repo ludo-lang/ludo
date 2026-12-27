@@ -1,5 +1,5 @@
-/* What the runner says over the picture (#244). It is laid out in device pixels, so that it can
-   be read at any size of window and any render scale, and it is opaque, so that it can be read
+/* What the runner says over the picture (#244, #250). It is laid out in device pixels, so that it
+   can be read at any size of window and any render scale, and it is opaque, so that it can be read
    over any game. */
 #include "platform.h"
 
@@ -28,51 +28,99 @@ static int font_pixel(const ludo_platform *p, const platform_view *view) {
     return SDL_max(SDL_max(fitted, desktop), 1);
 }
 
-/* A line as it is shown: `text` from a character on, with the mark before it or behind it. */
-typedef struct shown_line {
+/* A row as it is shown: a part of a line's text, with the mark before it or behind it. */
+typedef struct shown_row {
     const char *text;
     size_t length; /* bytes */
     int characters;
     bool cut_before;
     bool cut_behind;
-} shown_line;
+    bool heading;
+} shown_row;
 
-static shown_line cut(const ludo_overlay_line *line, int columns) {
-    const int all = (int)SDL_utf8strlen(line->text);
-    shown_line out = {.text = line->text, .length = SDL_strlen(line->text), .characters = all};
+/* At 1.5 device pixels to a unit of the canvas, just before the letters grow, there is room for
+   48. */
+enum { ROWS_MAX = 64 };
+
+/* So many characters on, or to the end. */
+static const char *step(const char *text, int characters) {
+    size_t left = SDL_strlen(text);
+    for (int i = 0; i < characters && left != 0; i++) {
+        (void)SDL_StepUTF8(&text, &left);
+    }
+    return text;
+}
+
+static shown_row cut(const char *text, bool keep_end, int columns) {
+    const int all = (int)SDL_utf8strlen(text);
     if (all <= columns) {
-        return out;
+        return (shown_row){.text = text, .length = SDL_strlen(text), .characters = all};
     }
     const int kept = SDL_max(columns - CUT_LENGTH, 0);
-    const char *at = line->text;
-    size_t left = out.length;
-    for (int i = 0; i < (line->keep_end ? all - kept : kept); i++) {
-        (void)SDL_StepUTF8(&at, &left);
-    }
-    out.characters = kept;
-    out.cut_before = line->keep_end;
-    out.cut_behind = !line->keep_end;
-    if (line->keep_end) {
-        out.text = at;
-        out.length = left;
-    } else {
-        out.length -= left;
-    }
-    return out;
+    const char *from = keep_end ? step(text, all - kept) : text;
+    const char *to = keep_end ? from + SDL_strlen(from) : step(text, kept);
+    return (shown_row){.text = from,
+                       .length = (size_t)(to - from),
+                       .characters = kept,
+                       .cut_before = keep_end,
+                       .cut_behind = !keep_end};
 }
 
-static int columns_of(const shown_line *line) {
-    return line->characters + (line->cut_before || line->cut_behind ? CUT_LENGTH : 0);
+/* The first row of a text, and *rest is what goes under it, or NULL. A row ends at a newline, or
+   at the last space it has room for; a word that is longer than a row is broken. */
+static shown_row wrap(const char *text, int columns, const char **rest) {
+    const char *end = text;
+    const char *space = NULL;
+    size_t left = SDL_strlen(text);
+    for (int i = 0; i < columns && left != 0 && *end != '\n'; i++) {
+        space = *end == ' ' && i != 0 ? end : space;
+        (void)SDL_StepUTF8(&end, &left);
+    }
+    *rest = NULL;
+    if (*end == '\n' || *end == ' ') {
+        *rest = end + 1;
+    } else if (*end != '\0') {
+        end = space != NULL ? space : end;
+        *rest = space != NULL ? space + 1 : end;
+    }
+    const size_t length = (size_t)(end - text);
+    return (shown_row){
+        .text = text, .length = length, .characters = (int)SDL_utf8strnlen(text, length)};
 }
 
-static void draw_line(ludo_platform *p, const shown_line *line, SDL_Point at, int size,
-                      SDL_Color color) {
+/* The rows there is room for. If that is not all of them, the last one says so. */
+static int lay_out(const ludo_overlay *overlay, int columns, int room, shown_row *rows) {
+    int count = 0;
+    for (size_t i = 0; i < overlay->count; i++) {
+        const ludo_overlay_line *line = &overlay->lines[i];
+        for (const char *text = line->text; text != NULL;) {
+            if (count == room) {
+                rows[count - 1] = cut("... the rest is in the terminal", false, columns);
+                return count;
+            }
+            const char *rest = NULL;
+            rows[count] = line->fit == LUDO_OVERLAY_WRAP
+                              ? wrap(text, columns, &rest)
+                              : cut(text, line->fit == LUDO_OVERLAY_CUT_START, columns);
+            rows[count++].heading = line->heading;
+            text = rest;
+        }
+    }
+    return count;
+}
+
+static int columns_of(const shown_row *row) {
+    return row->characters + (row->cut_before || row->cut_behind ? CUT_LENGTH : 0);
+}
+
+static void draw_row(ludo_platform *p, const shown_row *row, SDL_Point at, int size) {
     const SDL_FPoint glyph = {(float)size, (float)size};
-    const int text = at.x + (line->cut_before ? CUT_LENGTH * size : 0);
-    const int mark = line->cut_before ? at.x : text + line->characters * size;
-    ludo_draw_glyphs(p, line->text, line->length, (SDL_FPoint){(float)text, (float)at.y}, glyph,
+    const SDL_Color color = row->heading ? HEADING_COLOR : TEXT_COLOR;
+    const int text = at.x + (row->cut_before ? CUT_LENGTH * size : 0);
+    const int mark = row->cut_before ? at.x : text + row->characters * size;
+    ludo_draw_glyphs(p, row->text, row->length, (SDL_FPoint){(float)text, (float)at.y}, glyph,
                      color, SDL_BLENDMODE_BLEND);
-    if (line->cut_before || line->cut_behind) {
+    if (row->cut_before || row->cut_behind) {
         ludo_draw_glyphs(p, CUT, CUT_LENGTH, (SDL_FPoint){(float)mark, (float)at.y}, glyph, color,
                          SDL_BLENDMODE_BLEND);
     }
@@ -92,15 +140,15 @@ void ludo_overlay_draw(ludo_platform *p, const platform_view *view, const ludo_o
     const int size = GLYPH * pixel;
     const int around = 2 * (MARGIN + EDGE + PADDING) * pixel;
     const int columns = (view->right - view->left - around) / size;
-    const int rows = (view->bottom - view->top - around + row - size) / row;
-    const int count = (int)SDL_min(overlay->count, (size_t)SDL_max(rows, 0));
-    if (columns <= CUT_LENGTH || count == 0) {
+    const int room = (view->bottom - view->top - around + row - size) / row;
+    if (columns <= CUT_LENGTH || room <= 0 || overlay->count == 0) {
         return; /* no room for a letter */
     }
+    shown_row rows[ROWS_MAX];
+    const int count = lay_out(overlay, columns, SDL_min(room, ROWS_MAX), rows);
     int widest = 0;
     for (int i = 0; i < count; i++) {
-        const shown_line line = cut(&overlay->lines[i], columns);
-        widest = SDL_max(widest, columns_of(&line));
+        widest = SDL_max(widest, columns_of(&rows[i]));
     }
     const int edge = EDGE * pixel;
     const int padding = PADDING * pixel;
@@ -112,8 +160,6 @@ void ludo_overlay_draw(ludo_platform *p, const platform_view *view, const ludo_o
     fill(p->renderer, outside, EDGE_COLOR);
     fill(p->renderer, inside, PANEL_COLOR);
     for (int i = 0; i < count; i++) {
-        const shown_line line = cut(&overlay->lines[i], columns);
-        draw_line(p, &line, (SDL_Point){inside.x + padding, inside.y + padding + i * row}, size,
-                  i == 0 ? HEADING_COLOR : TEXT_COLOR);
+        draw_row(p, &rows[i], (SDL_Point){inside.x + padding, inside.y + padding + i * row}, size);
     }
 }

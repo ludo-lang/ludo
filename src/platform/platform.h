@@ -52,6 +52,12 @@ typedef struct platform_view {
     int bottom;
 } platform_view;
 
+/* A picture to draw into, and where in its pixels the canvas is. */
+typedef struct platform_picture {
+    SDL_Texture *pixels; /* NULL: none */
+    SDL_FRect canvas;
+} platform_picture;
+
 typedef struct platform_audio {
     SDL_AudioDeviceID device;
     SDL_AudioStream *stream;
@@ -72,10 +78,12 @@ struct ludo_platform {
     int output_height;
 
     /* Between begin_frame and present. The view is the raster's below a render
-       scale of 1, and the window's at it (ch6 7.3, 7.7). */
+       scale of 1, and the window's at it (ch6 7.3, 7.7). There is a raster only then,
+       or if config.keeps_picture: last is then the one that was shown. */
     bool drawing;
     platform_view view;
-    SDL_Texture *raster;
+    platform_picture raster;
+    platform_picture last;
     float render_scale;
     float wanted_scale;
 
@@ -128,6 +136,8 @@ void ludo_draw_close(ludo_platform *p);
 void ludo_draw_begin(ludo_platform *p);
 /* overlay may be NULL. */
 bool ludo_draw_present(ludo_platform *p, const ludo_overlay *overlay);
+bool ludo_draw_present_last(ludo_platform *p, const ludo_overlay *overlay);
+void ludo_draw_forget(ludo_platform *p); /* the last picture */
 /* UTF-8 in the default font, each character as large as `size`, in the target's pixels. */
 void ludo_draw_glyphs(ludo_platform *p, const char *text, size_t length, SDL_FPoint at,
                       SDL_FPoint size, SDL_Color color, SDL_BlendMode blend);
@@ -146,6 +156,8 @@ bool ludo_audio_open(ludo_platform *p);
 void ludo_audio_close(ludo_platform *p);
 /* Mixes and queues what the device will play until the next turn. */
 void ludo_audio_fill(ludo_platform *p);
+/* Ends every voice. */
+void ludo_audio_clear(ludo_platform *p);
 void ludo_audio_wire(ludo_host *host);
 
 /* ---- input.c --------------------------------------------------------------------- */

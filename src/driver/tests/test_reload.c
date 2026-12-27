@@ -358,12 +358,12 @@ static void check_a_fault_after_a_reload_is_in_the_new_source(void) {
     frames(r, 10);
     listen();
     save("main.ludo", "fn up(n: u8) -> u8\n  n + 1\nend\n" FRAME("  _ = up(255)\n"));
-    int turns = 0;
-    for (; turns < NOTICED && run_turn(r); turns++) {
+    int played = 0;
+    for (; played < NOTICED && run_turn(r) && run_status(r) == 0; played++) {
         host.now += SECOND / 60 + 1;
     }
     char expected[64];
-    (void)snprintf(expected, sizeof expected, "\"frame\":%d", 10 + turns + 1); /* it goes on */
+    (void)snprintf(expected, sizeof expected, "\"frame\":%d", 10 + played + 1); /* it goes on */
     LUDO_CHECK(heard() == 1 && strstr(told, "\"callee\":\"up\"") != NULL);
     LUDO_CHECK(strstr(told, "\"offset\":21,\"length\":5") != NULL);
     LUDO_CHECK(strstr(told, expected) != NULL);
@@ -372,7 +372,7 @@ static void check_a_fault_after_a_reload_is_in_the_new_source(void) {
 
 /* Until a save has been seen and its first frame faulted. */
 static void until_over(runner *r) {
-    for (int i = 0; i < NOTICED && run_turn(r); i++) {
+    for (int i = 0; i < NOTICED && run_turn(r) && run_status(r) == 0; i++) {
         host.now += SECOND / 60 + 1;
     }
 }
@@ -406,6 +406,250 @@ static void check_what_a_fault_keeps_after_a_reload(void) {
     LUDO_CHECK(heard() == 1 && strstr(told, "\"kind\":\"overflow\"") != NULL);
     LUDO_CHECK(strstr(told, "40") != NULL && strstr(told, "41") != NULL);
     LUDO_CHECK(finish(r) == 1);
+}
+
+/* ---- A fault pauses (#250) ------------------------------------------------------------------- */
+
+/* So many turns of a run that is paused, or comes to be. */
+static void turns(runner *r, int count) {
+    for (int i = 0; i < count; i++) {
+        LUDO_CHECK(run_turn(r));
+        host.now += SECOND / 60 + 1;
+    }
+}
+
+static bool shows_text(const char *text) {
+    const bool is = strstr(host.overlay, text) != NULL;
+    if (!is) {
+        (void)fprintf(stderr, "over the picture is:\n%sand not:\n%s\n", host.overlay, text);
+    }
+    return is;
+}
+
+/* Faults on the fourth frame, after it has written `persist`. */
+#define SHARE(body)                                                                                \
+    "persist left: !i32 = 3\npersist x: !f32 = 0.0\nfn share(n: i32) -> i32\n  " body              \
+    "\nend\n" FRAME("  x! += 1.0\n  _ = share(left)\n  left! -= 1\n" DRAW("$.rgb8(1, 0, 0)"))
+
+static void check_a_fault_pauses_and_a_fix_goes_on(void) {
+    save("main.ludo", SHARE("12 / n"));
+    runner *r = play(&compiled);
+    listen();
+    turns(r, 3);
+    LUDO_CHECK(host.shown == 3 && host.overlay[0] == '\0' && host.keeps_picture);
+    turns(r, 10);
+    /* Shown at once, printed once, saved once, and no frame ran after it. */
+    LUDO_CHECK(heard() == 1 && strstr(told, "\"kind\":\"divide-by-zero\",\"frame\":4") != NULL);
+    LUDO_CHECK(host.shown == 3 && host.shown_again == 10 && host.flushed == 1);
+    LUDO_CHECK(host.rect.position.x == 3.0f && run_status(r) == 1);
+    LUDO_CHECK(shows_text("\nmain.ludo:4\ninteger divide by zero: 12 / 0\n"));
+    LUDO_CHECK(shows_text("\nleft = 12, right = 0\nshare, called at main.ludo:8\n"));
+    LUDO_CHECK(shows_text("F5"));
+    /* `persist` as the faulting frame left it: x is 4 and left is 0. */
+    save("main.ludo", SHARE("12 + n"));
+    turns(r, NOTICED);
+    LUDO_CHECK(host.overlay[0] == '\0' && run_status(r) == 0 && host.shown > 3);
+    LUDO_CHECK(host.rect.position.x == 4.0f + (float)(host.shown - 3));
+    LUDO_CHECK(run_reloaded(r).count == 1 && host.restarted == 0);
+    host.flushed = 0;
+    LUDO_CHECK(finish(r) == 0);
+}
+
+/* Each save that is no fix leaves the pause and the state of the fault as they were, also one whose
+   top level wrote `persist` before it faulted (ch5 6.2.6). */
+static void check_a_save_that_is_no_fix(void) {
+    save("main.ludo", SHARE("12 / n"));
+    runner *r = play(&compiled);
+    listen();
+    turns(r, 4);
+    (void)heard();
+    listen();
+    save("main.ludo", SHARE("12 + m"));
+    turns(r, NOTICED);
+    LUDO_CHECK(heard() == 1 && strstr(told, "`m`") != NULL && run_status(r) == 1);
+    LUDO_CHECK(shows_text("does not play\nmain.ludo:4\n") && shows_text("`m`"));
+    LUDO_CHECK(shows_text("\n\nmain.ludo:4\ninteger divide by zero: 12 / 0\n")); /* still */
+    listen();
+    save("main.ludo", "persist left: !i32 = 3\npersist x: !f32 = 0.0\nx! = 500.0\nleft! = 9\n"
+                      "none: [1]u8 = { 0 }\nat: usize = left as usize\n_ = none[at]\n" FRAME(""));
+    turns(r, NOTICED);
+    LUDO_CHECK(heard() == 1 && shows_text("\nmain.ludo:7\nthe index 9 is out of bounds"));
+    LUDO_CHECK(shows_text("integer divide by zero: 12 / 0\n"));
+    LUDO_CHECK(host.shown == 3 && run_status(r) == 1);
+    save("main.ludo", SHARE("12 + n"));
+    turns(r, NOTICED);
+    LUDO_CHECK(host.overlay[0] == '\0');
+    LUDO_CHECK(host.rect.position.x == 4.0f + (float)(host.shown - 3));
+    /* It can fault again, and is told of again. */
+    listen();
+    save("main.ludo", SHARE("12 / 0"));
+    turns(r, NOTICED);
+    LUDO_CHECK(heard() == 1 && run_status(r) == 1 && shows_text("\nleft = 12, right = 0\n"));
+    LUDO_CHECK(host.flushed == 2);
+    host.flushed = 1;
+    LUDO_CHECK(finish(r) == 1);
+}
+
+/* No frame has run, so there is no state to go on from: a fix starts the program, and every
+   initialiser runs, also those the first one never came to. */
+static void check_a_fault_before_the_first_frame(void) {
+#define LATE(index)                                                                                \
+    "persist early: !i32 = 1\nearly! = 2\n$.print(\"up\")\nthree: [3]i32 = { 1, 2, 3 }\n"          \
+    "fn pick(xs: []i32, i: usize) -> i32\n  xs[i]\nend\n_ = pick(three, " index ")\n"              \
+    "persist late: !f32 = 40.0\nearly! += 1\n$.print(\"on\") if early == 3\n" FRAME(               \
+        "  x: f32 = late\n" DRAW("$.rgb8(1, 0, 0)"))
+    save("main.ludo", LATE("3"));
+    listen();
+    runner *r = play(&compiled);
+    LUDO_CHECK(host.open == 1);
+    turns(r, 5);
+    LUDO_CHECK(heard() == 1 && strstr(told, "\"frame\":0") != NULL);
+    LUDO_CHECK(host.shown == 0 && host.shown_again == 5 && run_status(r) == 1);
+    LUDO_CHECK(shows_text("the index 3 is out of bounds: the length is 3\nindex = 3, length = 3\n"
+                          "pick, called at main.ludo:8\n"));
+    /* One that faults elsewhere, one that does not compile, one that cannot be compiled yet. */
+    listen();
+    save("main.ludo", LATE("4"));
+    turns(r, NOTICED);
+    LUDO_CHECK(heard() == 1 && shows_text("the index 4 is") && !strstr(host.overlay, "index 3"));
+    LUDO_CHECK(shows_text("Paused: save a fix"));
+    listen();
+    save("main.ludo", LATE("true"));
+    turns(r, NOTICED);
+    LUDO_CHECK(heard() == 1 && shows_text("the last save does not play"));
+    LUDO_CHECK(shows_text("the index 4 is"));
+    listen();
+    save("main.ludo", GAME("9") "fn later()\n  defer $.print(\"\")\nend\nlater()\n");
+    turns(r, NOTICED);
+    LUDO_CHECK(heard() == 1 && shows_text("defer") && shows_text("the index 4 is"));
+    LUDO_CHECK(host.shown == 0);
+    save("main.ludo", LATE("0"));
+    turns(r, NOTICED);
+    LUDO_CHECK(host.shown > 0 && host.rect.position.x == 40.0f && host.overlay[0] == '\0');
+    LUDO_CHECK(strcmp(host.printed, "up up up on ") == 0);
+    host.flushed = 0;
+    LUDO_CHECK(finish(r) == 0);
+}
+
+/* ---- F5 (#250) ---------------------------------------------------------------------------- */
+
+static void press_f5(runner *r) {
+    host.f5 = true;
+    turns(r, 1);
+}
+
+static void check_f5_starts_again(void) {
+    save("main.ludo", "persist x: !f32 = 0.0\n$.print(\"top\")\n" FRAME(
+                          "  x! += 1.0\n" DRAW("$.rgb8(1, 0, 0)")));
+    runner *r = play(&compiled);
+    turns(r, 5);
+    LUDO_CHECK(host.rect.position.x == 5.0f && host.restarted == 0);
+    press_f5(r);
+    LUDO_CHECK(host.rect.position.x == 6.0f);
+    turns(r, 1);
+    LUDO_CHECK(host.rect.position.x == 1.0f && host.restarted == 1);
+    LUDO_CHECK(strcmp(host.printed, "top top ") == 0);
+    turns(r, 3); /* held, it is one press */
+    host.f5 = false;
+    turns(r, 3);
+    LUDO_CHECK(host.rect.position.x == 7.0f && host.restarted == 1 && host.shown == 13);
+    LUDO_CHECK(host.open == 1 && host.flushed == 0);
+    LUDO_CHECK(finish(r) == 0);
+}
+
+static void check_f5_after_a_fault(void) {
+    save("main.ludo", SHARE("12 / n"));
+    runner *r = play(&compiled);
+    listen();
+    turns(r, 10);
+    press_f5(r);
+    host.f5 = false;
+    turns(r, 1);
+    LUDO_CHECK(run_status(r) == 0 && host.overlay[0] == '\0' && host.rect.position.x == 1.0f);
+    turns(r, 10); /* and the same fault comes again, on the same frame */
+    LUDO_CHECK(heard() == 2 && run_status(r) == 1 && host.shown == 6);
+    const char *first = strstr(told, "\"frame\":4");
+    LUDO_CHECK(first != NULL && strstr(first + 1, "\"frame\":4") != NULL);
+    /* A save that does not play stays unplayed, and said. */
+    listen();
+    save("main.ludo", "frame(");
+    turns(r, NOTICED);
+    press_f5(r);
+    host.f5 = false;
+    turns(r, 2);
+    LUDO_CHECK(heard() >= 1 && run_status(r) == 0 && host.rect.position.x == 2.0f);
+    LUDO_CHECK(strncmp(host.overlay, "main.ludo:1\n", 12) == 0);
+    host.flushed = 0;
+    LUDO_CHECK(finish(r) == 0);
+}
+
+/* An assert's condition and message, and a text longer than the message has room for. */
+static void check_the_report_is_whole(void) {
+    save("main.ludo",
+         "fn check(n: u8)\n  $.assert(n < 9, \"too many rocks\")\nend\n" FRAME("  check(9)\n"));
+    runner *r = play(&compiled);
+    listen();
+    turns(r, 2);
+    LUDO_CHECK(heard() == 1 && shows_text("\nmain.ludo:2\nassert failed: too many rocks\nn < 9\n"
+                                          "check, called at main.ludo:5\n"));
+    LUDO_CHECK(finish(r) == 1);
+    char text[401];
+    char source[1024];
+    memset(text, 'm', sizeof text - 1);
+    text[sizeof text - 1] = '\0';
+    (void)snprintf(source, sizeof source, FRAME("  $.panic(\"%s\")\n"), text);
+    save("main.ludo", source);
+    r = play(&compiled);
+    listen();
+    turns(r, 2);
+    LUDO_CHECK(heard() == 1 && shows_text("\npanic: mmm") && shows_text(text));
+    LUDO_CHECK(finish(r) == 1);
+    /* A function that calls itself is one line, so that what called it first is seen too. */
+    save("main.ludo",
+         "fn down(n: i32) -> i32\n  return 1 / n if n == 0\n  down(n - 1)\nend\n" FRAME(
+             "  _ = down(3000)\n"));
+    r = play(&compiled);
+    listen();
+    turns(r, 2);
+    (void)heard(); /* longer than told */
+    LUDO_CHECK(shows_text("\ndown, called at main.ludo:3 (3000 times)\n"
+                          "down, called at main.ludo:6\n"));
+    LUDO_CHECK(finish(r) == 1);
+}
+
+static void check_a_frame_limit_and_the_window(void) {
+    save("main.ludo", SHARE("12 / n"));
+    listen();
+    host = (ludo_platform){.now = 5 * SECOND, .shortest = UINT64_MAX};
+    LUDO_CHECK(run(at("main.ludo"), 60, &compiled) == 1);
+    LUDO_CHECK(heard() == 1 && host.shown == 3 && host.shown_again == 0 && !host.keeps_picture);
+    LUDO_CHECK(host.entered == 4 && host.open == 0 && host.flushed == 1);
+    listen();
+    save("main.ludo", LATE("3"));
+    host = (ludo_platform){.now = 5 * SECOND, .shortest = UINT64_MAX};
+    LUDO_CHECK(run(at("main.ludo"), 60, &compiled) == 1);
+    LUDO_CHECK(heard() == 1 && host.shown == 0 && host.entered == 0 && host.shown_again == 0);
+    /* The interpreter has no pause, with no limit either, and no F5. */
+    listen();
+    save("main.ludo", SHARE("12 / n"));
+    runner *r = play(&interpreter);
+    host.f5 = true;
+    turns(r, 3);
+    LUDO_CHECK(!run_turn(r) && host.shown_again == 0 && host.restarted == 0 && !host.keeps_picture);
+    LUDO_CHECK(heard() == 1 && finish(r) == 1);
+    /* Closing the window of a paused program. */
+    listen();
+    r = play(&compiled);
+    turns(r, 10);
+    host.close_requested = true;
+    LUDO_CHECK(!run_turn(r) && !run_turn(r));
+    LUDO_CHECK(heard() == 1 && finish(r) == 1);
+    /* A top level with no frame has no window to leave open. */
+    listen();
+    save("main.ludo", "n: u8 = 255\n_ = n + 1\n");
+    host = (ludo_platform){.now = 5 * SECOND, .shortest = UINT64_MAX, .misused = -1};
+    LUDO_CHECK(run(at("main.ludo"), 0, &compiled) == 1);
+    LUDO_CHECK(heard() == 1 && host.shown_again == 0 && host.open == 0);
 }
 
 /* ---- What `persist` keeps ----------------------------------------------------------------- */
@@ -546,6 +790,9 @@ static void see_slots(const ludo_host_constants *constants, const ludo_checked_p
 }
 
 static const ludo_checked_program *seen;
+static int times_started;
+static bool f5_pressed;
+static bool f5_down;
 
 static ludo_interp_status see_open(const ludo_checked_program *program, void **out) {
     seen = program;
@@ -557,6 +804,7 @@ static ludo_interp_status see_start(void *run, const ludo_host *to,
                                     const ludo_host_constants *constants) {
     (void)run;
     (void)to;
+    times_started++;
     see_slots(constants, seen);
     return LUDO_INTERP_OK;
 }
@@ -571,7 +819,8 @@ static ludo_interp_status see_reload(void *run, const ludo_checked_program *prog
 
 static ludo_interp_status see_frame(void *run, const ludo_frame_input *input) {
     (void)run;
-    (void)input;
+    f5_pressed = input->keys.pressed[LUDO_KEY_F5];
+    f5_down = input->keys.down[LUDO_KEY_F5];
     return LUDO_INTERP_OK;
 }
 
@@ -600,6 +849,23 @@ static void check_slots_are_opened_once(void) {
     frames(r, NOTICED);
     LUDO_CHECK(slots_seen_count == 3 && slots_seen[0] == 3);
     LUDO_CHECK(slots_seen[1] == 2 && slots_seen[2] == 1 && host.slots_opened == 3);
+    LUDO_CHECK(finish(r) == 0);
+}
+
+/* The frame that has the press is still the old run's, as it is without a runner, and the slots
+   that the new run is given are the open ones. */
+static void check_f5_is_the_programs_key_too(void) {
+    times_started = 0;
+    save("main.ludo", "extern storage best\n" FRAME(""));
+    runner *r = play(&seeing);
+    turns(r, 3);
+    LUDO_CHECK(!f5_pressed && times_started == 1);
+    press_f5(r);
+    LUDO_CHECK(f5_pressed && f5_down && times_started == 1);
+    slots_seen_count = 0;
+    turns(r, 1);
+    LUDO_CHECK(!f5_pressed && f5_down && times_started == 2);
+    LUDO_CHECK(slots_seen_count == 1 && slots_seen[0] == 1 && host.slots_opened == 1);
     LUDO_CHECK(finish(r) == 0);
 }
 
@@ -693,11 +959,19 @@ int main(int argc, char **argv) {
     check_a_top_level_that_faults();
     check_a_fault_after_a_reload_is_in_the_new_source();
     check_what_a_fault_keeps_after_a_reload();
+    check_a_fault_pauses_and_a_fix_goes_on();
+    check_a_save_that_is_no_fix();
+    check_a_fault_before_the_first_frame();
+    check_f5_starts_again();
+    check_f5_after_a_fault();
+    check_the_report_is_whole();
+    check_a_frame_limit_and_the_window();
     check_each_declaration_by_name_and_type();
     check_values_of_declared_types();
     check_text_of_earlier_builds();
     check_old_code_goes();
     check_slots_are_opened_once();
+    check_f5_is_the_programs_key_too();
     check_structures();
     if (ludo_test_failures != 0) {
         (void)fprintf(stderr, "%d check(s) failed\n", ludo_test_failures);

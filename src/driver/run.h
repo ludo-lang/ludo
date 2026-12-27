@@ -9,8 +9,10 @@
 #include <stdint.h>
 
 /* Runs the program on the engine until it ends, or its window is closed, or after so many frames
-   if that is not 0. The process's status: 0, or 1 when the program has diagnostics or
-   stopped on a fault, or 2 on a host failure or a program that the engine cannot run. */
+   if that is not 0. A fault leaves the window open, on an engine that can reload and without a
+   limit: a save that mends it plays on, and F5 starts the program again. The process's status: 0,
+   or 1 when the program has diagnostics or stopped on a fault, or 2 on a host failure or a program
+   that the engine cannot run. */
 int run(const char *path, uint64_t frames, const engine *on);
 
 /* The same run in pieces, for a host that calls the program and cannot be waited in, as
@@ -32,7 +34,8 @@ runner *run_open(const char *path, uint64_t frames, run_files files, const engin
    screen is drawn. False once the run is over, and from then on. */
 bool run_turn(runner *r);
 
-/* run's status so far: 0 for a run that goes on, and for one that ended by itself. */
+/* run's status so far: 0 for a run that goes on, and for one that ended by itself. A paused run
+   goes on too, and gives what closing its window now would: 1. */
 int run_status(const runner *r);
 
 /* The reloads so far: a save of any file the program is made of puts its new code into the

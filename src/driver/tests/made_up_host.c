@@ -36,6 +36,7 @@ static void host_fill_rect(void *context, ludo_target_id target, const ludo_rect
 
 bool ludo_platform_open(const ludo_platform_config *config, ludo_platform **out) {
     host.misused += config->windowed ? 0 : 1;
+    host.keeps_picture = config->keeps_picture;
     host.open++;
     *out = &host;
     return true;
@@ -80,11 +81,12 @@ bool ludo_platform_begin_frame(ludo_platform *p, ludo_frame_input *input) {
     *input = (ludo_frame_input){.render_scale = LUDO_RENDER_SCALE_MAX};
     input->players[0].down = p->held | p->tapped;
     p->tapped = 0;
+    input->keys.down[LUDO_KEY_F5] = p->f5;
     p->now += p->work;
     return !p->close_requested;
 }
 
-bool ludo_platform_present(ludo_platform *p, const ludo_overlay *overlay) {
+static void read_overlay(ludo_platform *p, const ludo_overlay *overlay) {
     size_t used = 0;
     p->overlay[0] = '\0';
     for (size_t i = 0; overlay != NULL && i < overlay->count; i++) {
@@ -96,9 +98,22 @@ bool ludo_platform_present(ludo_platform *p, const ludo_overlay *overlay) {
             break;
         }
     }
+}
+
+bool ludo_platform_present(ludo_platform *p, const ludo_overlay *overlay) {
+    read_overlay(p, overlay);
     p->shown++;
     return !p->screen_fails;
 }
+
+bool ludo_platform_present_last(ludo_platform *p, const ludo_overlay *overlay) {
+    p->misused += p->keeps_picture ? 0 : 1;
+    read_overlay(p, overlay);
+    p->shown_again++;
+    return !p->screen_fails;
+}
+
+void ludo_platform_restart(ludo_platform *p) { p->restarted++; }
 
 const char *ludo_platform_unsupported(const ludo_platform *p) {
     (void)p;

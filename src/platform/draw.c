@@ -59,51 +59,70 @@ static void clear(SDL_Renderer *renderer) {
     (void)SDL_RenderClear(renderer);
 }
 
-/* At most one, no larger than the canvas rect (ch6 7.7). */
-static bool raster_ready(ludo_platform *p, const platform_view *view) {
-    if (p->raster != NULL && (p->raster->w != view->right || p->raster->h != view->bottom)) {
-        SDL_DestroyTexture(p->raster);
-        p->raster = NULL;
+/* Makes it as large as the view needs, and the target. At a scale of 1 the pixels are the
+   window's own, with the bars, so that it is copied and not scaled. */
+static bool raster_ready(ludo_platform *p, bool scaled) {
+    platform_picture *raster = &p->raster;
+    const platform_view *view = &p->view;
+    const int width = scaled ? view->right : p->output_width;
+    const int height = scaled ? view->bottom : p->output_height;
+    if (raster->pixels != NULL && (raster->pixels->w != width || raster->pixels->h != height)) {
+        SDL_DestroyTexture(raster->pixels);
+        raster->pixels = NULL;
     }
-    if (p->raster == NULL) {
-        p->raster = SDL_CreateTexture(p->renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET,
-                                      view->right, view->bottom);
+    if (raster->pixels == NULL) {
+        raster->pixels = SDL_CreateTexture(p->renderer, SDL_PIXELFORMAT_RGBA32,
+                                           SDL_TEXTUREACCESS_TARGET, width, height);
     }
-    return p->raster != NULL && SDL_SetTextureBlendMode(p->raster, SDL_BLENDMODE_NONE) &&
-           SDL_SetTextureScaleMode(p->raster, SDL_SCALEMODE_LINEAR) && /* ch6 7.14 */
-           SDL_SetRenderTarget(p->renderer, p->raster);
+    raster->canvas = (SDL_FRect){view->origin.x, view->origin.y, view->scale.x * LUDO_CANVAS_WIDTH,
+                                 view->scale.y * LUDO_CANVAS_HEIGHT};
+    return raster->pixels != NULL && SDL_SetTextureBlendMode(raster->pixels, SDL_BLENDMODE_NONE) &&
+           SDL_SetTextureScaleMode(raster->pixels, scaled ? SDL_SCALEMODE_LINEAR /* ch6 7.14 */
+                                                          : SDL_SCALEMODE_NEAREST) &&
+           SDL_SetRenderTarget(p->renderer, raster->pixels);
+}
+
+static void drop(platform_picture *picture) {
+    SDL_DestroyTexture(picture->pixels);
+    *picture = (platform_picture){0};
 }
 
 void ludo_draw_begin(ludo_platform *p) {
     platform_view window = window_view(p);
     p->view = window;
     p->render_scale = p->wanted_scale;
-    if (p->render_scale < LUDO_RENDER_SCALE_MAX) {
+    const bool scaled = p->render_scale < LUDO_RENDER_SCALE_MAX;
+    if (scaled) {
         p->view = raster_view(&window, p->render_scale);
-        if (!raster_ready(p, &p->view)) {
-            p->render_scale = p->wanted_scale = LUDO_RENDER_SCALE_MAX;
-            p->view = window;
-        }
     }
-    if (p->render_scale == LUDO_RENDER_SCALE_MAX) {
-        SDL_DestroyTexture(p->raster);
-        p->raster = NULL;
+    if (!scaled && !p->config.keeps_picture) {
+        drop(&p->raster); /* at most one, and only if it is needed (ch6 7.7) */
+    } else if (!raster_ready(p, scaled)) {
+        drop(&p->raster);
+        (void)SDL_SetRenderTarget(p->renderer, NULL);
+        p->render_scale = p->wanted_scale = LUDO_RENDER_SCALE_MAX;
+        p->view = window;
     }
     clear(p->renderer); /* the bars too (ch5 9.10) */
     clip_to(p->renderer, &p->view);
     p->drawing = true;
 }
 
-bool ludo_draw_present(ludo_platform *p, const ludo_overlay *overlay) {
+/* A picture, or black, and what is over it. With no picture given, the frame was drawn into the
+   window itself. */
+static bool show(ludo_platform *p, const platform_picture *picture, const ludo_overlay *overlay) {
     const platform_view window = window_view(p);
     p->drawing = false;
-    if (p->raster != NULL) {
-        SDL_FRect canvas = {window.origin.x, window.origin.y, window.scale.x * LUDO_CANVAS_WIDTH,
-                            window.scale.y * LUDO_CANVAS_HEIGHT};
+    if (picture != NULL) {
+        const SDL_FRect canvas = {window.origin.x, window.origin.y,
+                                  window.scale.x * LUDO_CANVAS_WIDTH,
+                                  window.scale.y * LUDO_CANVAS_HEIGHT};
         (void)SDL_SetRenderTarget(p->renderer, NULL);
         clear(p->renderer);
         clip_to(p->renderer, &window);
-        (void)SDL_RenderTexture(p->renderer, p->raster, NULL, &canvas);
+        if (picture->pixels != NULL) {
+            (void)SDL_RenderTexture(p->renderer, picture->pixels, &picture->canvas, &canvas);
+        }
     }
     if (overlay != NULL && overlay->count != 0) {
         ludo_overlay_draw(p, &window, overlay);
@@ -114,6 +133,22 @@ bool ludo_draw_present(ludo_platform *p, const ludo_overlay *overlay) {
     (void)SDL_GetRenderOutputSize(p->renderer, &p->output_width, &p->output_height);
     return shown;
 }
+
+bool ludo_draw_present(ludo_platform *p, const ludo_overlay *overlay) {
+    const bool shown = show(p, p->raster.pixels != NULL ? &p->raster : NULL, overlay);
+    if (p->config.keeps_picture) { /* the next frame is drawn into the other one */
+        const platform_picture other = p->last;
+        p->last = p->raster;
+        p->raster = other;
+    }
+    return shown;
+}
+
+bool ludo_draw_present_last(ludo_platform *p, const ludo_overlay *overlay) {
+    return show(p, &p->last, overlay);
+}
+
+void ludo_draw_forget(ludo_platform *p) { drop(&p->last); }
 
 /* ---- Paint and blend ------------------------------------------------------------- */
 
@@ -589,7 +624,8 @@ void ludo_draw_close(ludo_platform *p) {
         SDL_DestroyTexture(p->images[i].silhouette);
     }
     p->image_count = 0;
-    SDL_DestroyTexture(p->raster);
+    drop(&p->raster);
+    drop(&p->last);
     SDL_DestroyTexture(p->font);
 }
 

@@ -141,10 +141,11 @@ jobs:
         with:
           version: ${{ env.ZIG_VERSION }}
       # Also on a cache hit: SDL loads the X11 libraries at run time.
+      # libxtst6 lets check-play.py press a key.
       # mesa-vulkan-drivers is lavapipe, a Vulkan driver on the CPU: the tests
       # require SDL's gpu renderer, not the one it would fall back to (ADR-0061).
       - name: Install SDL3's build dependencies, Xvfb and a Vulkan driver
-        run: sudo apt-get update && sudo apt-get install -y $(tools/build-sdl3.sh --packages) xvfb mesa-vulkan-drivers
+        run: sudo apt-get update && sudo apt-get install -y $(tools/build-sdl3.sh --packages) xvfb libxtst6 mesa-vulkan-drivers
       # The script is the pin (release, checksum, flags), so its hash is the key.
       # No restore-keys: any other SDL3 is the wrong one.
       - uses: actions/cache@v4

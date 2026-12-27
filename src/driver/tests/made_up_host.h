@@ -16,11 +16,15 @@ struct ludo_platform {
     uint64_t shortest;
     int entered;
     int shown;
+    int shown_again; /* turns of a program that is paused */
+    int restarted;
+    bool keeps_picture; /* was asked to */
     int flushed;
     int open;
     int misused; /* calls that no runner should make */
     uint16_t held;
     uint16_t tapped; /* as the real one: down and up again, until the latch */
+    bool f5;         /* held */
     bool screen_fails;
     bool close_requested;
     bool has_slots; /* else no slot opens, as with no memory */

@@ -60,7 +60,7 @@ DRIVER_SRC = src/driver/main.c src/driver/bindings.c src/driver/engine.c src/dri
 # `ludo FILE.ludo` needs the SDL3 host. The CLI most targets build has this in the
 # runner's place, and `make play` builds the one that plays.
 HEADLESS_SRC = src/driver/run_headless.c
-RUNNER_SRC = src/driver/run.c src/driver/turn.c src/driver/watch.c
+RUNNER_SRC = src/driver/run.c src/driver/shown.c src/driver/turn.c src/driver/watch.c
 DRIVER_HEADERS = $(wildcard src/driver/*.h)
 
 FRONTEND_HEADERS = $(wildcard src/frontend/include/*.h) src/frontend/session.h src/frontend/facades.h \
