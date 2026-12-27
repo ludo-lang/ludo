@@ -33,14 +33,88 @@ bool ludo_check_is_statement(ludo_ast_kind kind) {
            kind == LUDO_AST_FOR || kind == LUDO_AST_UNSAFE || kind == LUDO_AST_MATCH;
 }
 
+size_t ludo_check_table_next(const lookup_table *table, uint64_t hash, size_t *probe) {
+    while (*probe < table->capacity) {
+        const lookup_slot *slot =
+            &table->slots[((size_t)(hash ^ (hash >> 32)) + *probe) & (table->capacity - 1)];
+        (*probe)++;
+        if (slot->item == 0) {
+            break;
+        }
+        if (slot->hash == hash) {
+            return slot->item - 1;
+        }
+    }
+    return SIZE_MAX;
+}
+
+static void place(lookup_table *table, lookup_slot added) {
+    size_t at = (size_t)(added.hash ^ (added.hash >> 32));
+    while (table->slots[at & (table->capacity - 1)].item != 0) {
+        at++;
+    }
+    table->slots[at & (table->capacity - 1)] = added;
+    table->count++;
+}
+
+/* The table is at most half full, so a search is short and ends. */
+void ludo_check_table_add(checker *c, lookup_table *table, uint64_t hash, size_t item) {
+    if (table->count >= table->capacity / 2) {
+        lookup_table wider = {.capacity = table->capacity == 0 ? 64 : table->capacity * 2};
+        wider.slots =
+            wider.capacity > table->capacity && wider.capacity <= SIZE_MAX / sizeof *wider.slots
+                ? ludo_arena_alloc(c->arena, wider.capacity * sizeof *wider.slots)
+                : NULL;
+        if (wider.slots == NULL) {
+            c->exhausted = true;
+            return;
+        }
+        memset(wider.slots, 0, wider.capacity * sizeof *wider.slots);
+        for (size_t i = 0; i < table->capacity; i++) {
+            if (table->slots[i].item != 0) {
+                place(&wider, table->slots[i]);
+            }
+        }
+        *table = wider;
+    }
+    place(table, (lookup_slot){hash, item + 1});
+}
+
+/* A name in one module. Two modules may each declare it. */
+static uint64_t hash_name(const checker *c, const module_scope *scope, ludo_node_id name) {
+    size_t length = 0;
+    const char *text = text_of(c, name, &length);
+    uint64_t hash = hash_with(HASH_START, (uint64_t)(scope - c->scopes));
+    for (size_t i = 0; i < length; i++) {
+        hash = hash_with(hash, (unsigned char)text[i]);
+    }
+    return hash;
+}
+
+/* Declares the name in its module, whose declarations are added together. */
+void ludo_check_add_decl(checker *c, ludo_node_id decl) {
+    module_scope *scope = scope_of(c, decl);
+    ludo_node_id *grown = grow(c, c->decls, c->decl_count, &c->decl_capacity, sizeof *c->decls);
+    if (grown == NULL) {
+        return;
+    }
+    c->decls = grown;
+    ludo_check_table_add(c, &c->decl_names, hash_name(c, scope, decl), c->decl_count);
+    c->decls[c->decl_count++] = decl;
+    scope->decl_end = c->decl_count;
+}
+
 /* The declaration of this name in the module that holds the node `within`. */
 ludo_node_id ludo_check_lookup_in(const checker *c, ludo_node_id within, ludo_node_id name) {
     if (within == 0 || name == 0) {
         return 0;
     }
     const module_scope *scope = scope_of(c, within);
-    for (size_t i = scope->first_decl; i < scope->decl_end; i++) {
-        if (same_name(c, c->decls[i], name)) {
+    const uint64_t hash = hash_name(c, scope, name);
+    size_t probe = 0;
+    for (size_t i = ludo_check_table_next(&c->decl_names, hash, &probe); i != SIZE_MAX;
+         i = ludo_check_table_next(&c->decl_names, hash, &probe)) {
+        if (i >= scope->first_decl && i < scope->decl_end && same_name(c, c->decls[i], name)) {
             return c->decls[i];
         }
     }

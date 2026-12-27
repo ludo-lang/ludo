@@ -18,7 +18,7 @@
      check_views.c       what an expression moves, lends and derives from
      check_moves.c       which locals are still alive
      check_types.c       the type table, and questions about one type
-     check_names.c       what a name denotes
+     check_names.c       what a name denotes, and the tables that find by a hash
      check_report.c      diagnostics, and lines read as one
 
    What comes after the checker (interp/, and a lowering step) reads none of
@@ -138,6 +138,19 @@ typedef struct folded {
     ludo_node_id literal;
 } folded;
 
+/* Finds an item of an array by what it holds, without reading the others: the
+   items' hashes and places, open to the next free slot. */
+typedef struct lookup_slot {
+    uint64_t hash;
+    size_t item; /* 1 + its index in the array, or 0: free */
+} lookup_slot;
+
+typedef struct lookup_table {
+    lookup_slot *slots;
+    size_t capacity; /* a power of two, or 0 */
+    size_t count;
+} lookup_table;
+
 /* What belongs to one module: its names, and what ch1 and ch2 say per file. */
 typedef struct module_scope {
     size_t first_decl; /* its run of decls and of bindings */
@@ -171,6 +184,7 @@ typedef struct checker {
     ludo_type *types;
     size_t type_count;
     size_t type_capacity;
+    lookup_table type_index; /* types, but for the fixed ones */
     ludo_instance *instances;
     size_t instance_count;
     size_t instance_capacity;
@@ -184,7 +198,8 @@ typedef struct checker {
     ludo_node_id *decls; /* named top-level declarations */
     size_t decl_count;
     size_t decl_capacity;
-    ludo_binding *bindings; /* the names `use` lines bind */
+    lookup_table decl_names; /* decls, by module and name */
+    ludo_binding *bindings;  /* the names `use` lines bind */
     size_t binding_count;
     size_t binding_capacity;
 
@@ -237,6 +252,18 @@ static inline void *grow(checker *c, void *items, size_t count, size_t *capacity
     c->exhausted = c->exhausted || room == NULL;
     return room;
 }
+
+#define HASH_START UINT64_C(14695981039346656037)
+
+/* FNV-1a, a value at a time. */
+static inline uint64_t hash_with(uint64_t hash, uint64_t value) {
+    return (hash ^ value) * UINT64_C(1099511628211);
+}
+
+/* The next item that was added with this hash, or SIZE_MAX. *probe starts at 0. An item
+   that has the hash may still be another one, so the caller compares. In check_names.c. */
+size_t ludo_check_table_next(const lookup_table *table, uint64_t hash, size_t *probe);
+void ludo_check_table_add(checker *c, lookup_table *table, uint64_t hash, size_t item);
 
 static inline const ludo_ast_node *at(const checker *c, ludo_node_id id) {
     return &c->ast->nodes[id];
@@ -424,6 +451,7 @@ void ludo_check_report_type(checker *c, ludo_node_id at_node, const char *code, 
 /* ---- Names: check_names.c --------------------------------------------------- */
 
 local *ludo_check_lookup_local(checker *c, ludo_node_id name);
+void ludo_check_add_decl(checker *c, ludo_node_id decl);
 ludo_node_id ludo_check_lookup_in(const checker *c, ludo_node_id within, ludo_node_id name);
 ludo_node_id ludo_check_lookup_decl(const checker *c, ludo_node_id name);
 const ludo_binding *ludo_check_lookup_binding(const checker *c, ludo_node_id name);

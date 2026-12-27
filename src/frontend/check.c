@@ -110,13 +110,7 @@ static void collect(checker *c, const ludo_session *session, size_t index) {
                               it);
             continue;
         }
-        ludo_node_id *grown = grow(c, c->decls, c->decl_count, &c->decl_capacity, sizeof *c->decls);
-        if (grown == NULL) {
-            return;
-        }
-        c->decls = grown;
-        c->decls[c->decl_count++] = it;
-        scope->decl_end = c->decl_count;
+        ludo_check_add_decl(c, it);
     }
 }
 
