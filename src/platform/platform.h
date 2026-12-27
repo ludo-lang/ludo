@@ -107,6 +107,15 @@ struct ludo_platform {
 /* One line on the log: what happened, and why. */
 void ludo_platform_log(ludo_platform *p, const char *what, const char *why);
 
+/* ---- native.c or web.c: the build has the one for its target ----------------------- */
+
+/* For a window that is shown. SDL's error says why it did not open. */
+bool ludo_target_open_renderer(ludo_platform *p);
+/* Whether that renderer needs a window that was made for OpenGL. */
+extern const bool ludo_target_needs_opengl_window;
+/* A failure to keep a file that no write reported; false if there is none. */
+bool ludo_target_storage_failure(char *why, size_t capacity);
+
 /* ---- window.c -------------------------------------------------------------------- */
 
 bool ludo_window_open(ludo_platform *p);

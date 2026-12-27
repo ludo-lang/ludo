@@ -218,9 +218,13 @@ wasm-check:
 # outside $(BUILD) so that `make clean` does not cost an SDL build.
 SDL3_PREFIX ?= .deps/sdl3
 SDL3_STAMP = $(SDL3_PREFIX)/ludo-sdl3.stamp
-PLATFORM_SRC = src/platform/platform.c src/platform/draw.c src/platform/input.c \
-               src/platform/storage.c src/platform/font.c src/platform/audio.c src/platform/window.c \
-               $(MIXER_SRC)
+HOST_SRC = src/platform/platform.c src/platform/draw.c src/platform/input.c \
+           src/platform/storage.c src/platform/font.c src/platform/audio.c src/platform/window.c \
+           $(MIXER_SRC)
+# What differs between a desktop and a browser is a file for each, and not a conditional
+# (ADR-0006 R3).
+PLATFORM_SRC = $(HOST_SRC) src/platform/native.c
+WEB_PLATFORM_SRC = $(HOST_SRC) src/platform/web.c
 PLATFORM_HEADERS = $(wildcard src/platform/include/*.h) src/platform/platform.h src/platform/mixer.h
 # -isystem: our warning set is not SDL's. The libraries are what a static SDL
 # itself needs; X11 and the audio servers are loaded at run time.
@@ -283,10 +287,10 @@ $(WEB_SDL3_STAMP): tools/build-sdl3.sh tools/emscripten.sh
 	tools/build-sdl3.sh $(WEB_SDL3_PREFIX) web
 
 # ludo.wasm is written beside it.
-$(WEB_ENGINE)/ludo.js: $(WEB_SRC) $(DRIVER_HEADERS) $(PLATFORM_SRC) $(PLATFORM_HEADERS) $(LIB_SRC) $(HEADERS) src/web/files.js $(WEB_SDL3_STAMP) | $(BUILD)
+$(WEB_ENGINE)/ludo.js: $(WEB_SRC) $(DRIVER_HEADERS) $(WEB_PLATFORM_SRC) $(PLATFORM_HEADERS) $(LIB_SRC) $(HEADERS) src/web/files.js $(WEB_SDL3_STAMP) | $(BUILD)
 	tools/emscripten.sh check
 	mkdir -p $(WEB_ENGINE)
-	emcc $(WEB_CFLAGS) $(WEB_LDFLAGS) -o $@ $(WEB_SRC) $(PLATFORM_SRC) $(LIB_SRC) $(WEB_SDL3_PREFIX)/lib/libSDL3.a $(LDLIBS)
+	emcc $(WEB_CFLAGS) $(WEB_LDFLAGS) -o $@ $(WEB_SRC) $(WEB_PLATFORM_SRC) $(LIB_SRC) $(WEB_SDL3_PREFIX)/lib/libSDL3.a $(LDLIBS)
 
 # The CLI chooses the files, and refuses a program that would not play. WEB_OUT is the
 # folder to write, for a second game whose entry file has the same name. The two are read

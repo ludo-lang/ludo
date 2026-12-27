@@ -112,7 +112,7 @@ const char *ludo_platform_storage_failure(const ludo_platform *p, ludo_storage_i
 
 static runner *start(void) {
     host = (ludo_platform){.now = 5 * SECOND, .shortest = UINT64_MAX};
-    return run_open(PROGRAM, 0);
+    return run_open(PROGRAM, 0, RUN_FILES_BY_PATH);
 }
 
 static int finish(runner *r) {
@@ -335,7 +335,7 @@ static void check_endings(void) {
     LUDO_CHECK(finish(r) == 2);
 
     host = (ludo_platform){0};
-    r = run_open("src/driver/tests/no-such-file.ludo", 0);
+    r = run_open("src/driver/tests/no-such-file.ludo", 0, RUN_FILES_BY_PATH);
     LUDO_CHECK(!run_turn(r));
     LUDO_CHECK(run_close(r) == 2);
 }

@@ -53,9 +53,10 @@ as before.
 ## 4. What it costs
 
 - **A second toolchain** to pin and upgrade. It is 1.6 GB on disk.
-- **`#ifdef __EMSCRIPTEN__` in three places of the host**, for the renderer's name, for the kind of
-  window it needs and for a save the browser refused later. They are details of SDL and not of the
-  platform API, which stays one shape (R3). The runner has one, for the name of the folder of saves.
+- **One more file of the host for each target.** Three things differ in a browser: which renderer
+  opens, the kind of window it needs, and a save the browser refuses later. The build includes
+  `src/platform/web.c` for them, or `native.c` everywhere else. No code asks which target it is on
+  (ADR-0006 R3), and the platform API stays one shape.
 - **Two functions of IDBFS replaced**, which are not a documented interface. The browser check covers
   both when Emscripten is upgraded.
 - **Size.** Every game's folder carries the whole engine: 1.25 MB of WebAssembly and 160 kB of
@@ -90,7 +91,8 @@ the design, and none of their rules moves.
 - **[ADR-0002](0002-webgpu-model-as-renderer-api.md)** — the web backend is built on WebGL, through
   SDL's 2D API. It is not the WebGPU pass-through this ADR expected.
 - **[ADR-0006](0006-forbidden-and-required-shapes-of-the-platform-layer-api.md)** — the backend its
-  rules kept reachable is built.
+  rules kept reachable is built. R3 holds in its code: the web is chosen by the files the build
+  includes.
 - **[ADR-0020](0020-the-bootstrap-compiler-is-written-in-c.md)** — the `wasm32` target is no longer
   deferred, and `zig cc` is no longer the only build tool: Emscripten builds that target.
 - **[ADR-0037](0037-a-backend-clears-a-floor-and-shaders-are-the-third-rung.md)** — the deferred web

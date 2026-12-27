@@ -58,14 +58,6 @@ static SDL_Point size_in(const memory *last, int width, int height) {
                         : largest_fit(width, height);
 }
 
-/* The browser's renderer needs a window made for OpenGL. Given another, it makes the
-   window again, and the page's size for it is lost. */
-#ifdef __EMSCRIPTEN__
-enum { FOR_OPENGL = true };
-#else
-enum { FOR_OPENGL = false };
-#endif
-
 static bool create(ludo_platform *p, SDL_DisplayID display, SDL_Point size) {
     const int centred = (int)SDL_WINDOWPOS_CENTERED_DISPLAY(display);
     SDL_PropertiesID properties = SDL_CreateProperties();
@@ -78,7 +70,8 @@ static bool create(ludo_platform *p, SDL_DisplayID display, SDL_Point size) {
         SDL_SetBooleanProperty(properties, SDL_PROP_WINDOW_CREATE_RESIZABLE_BOOLEAN, true) &&
         SDL_SetBooleanProperty(properties, SDL_PROP_WINDOW_CREATE_HIGH_PIXEL_DENSITY_BOOLEAN,
                                true) &&
-        SDL_SetBooleanProperty(properties, SDL_PROP_WINDOW_CREATE_OPENGL_BOOLEAN, FOR_OPENGL);
+        SDL_SetBooleanProperty(properties, SDL_PROP_WINDOW_CREATE_OPENGL_BOOLEAN,
+                               ludo_target_needs_opengl_window);
     p->window = set ? SDL_CreateWindowWithProperties(properties) : NULL;
     SDL_DestroyProperties(properties);
     return p->window != NULL;
