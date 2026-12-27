@@ -310,6 +310,9 @@ static load_status scan_libs(loader *l, const char *beside, const char *shown) {
     const char *libs_shown = join_path(arena, shown, "libs", 4);
     const char **names = NULL;
     size_t count = 0;
+    if (libs_shown != NULL && l->observer != NULL) {
+        l->observer->listing(l->observer->context, libs_shown);
+    }
     if (libs == NULL || libs_shown == NULL || !list(l, libs_shown, &names, &count)) {
         return exhausted(l);
     }
@@ -325,6 +328,9 @@ static load_status scan_libs(loader *l, const char *beside, const char *shown) {
             continue; /* a file beside the libraries */
         }
         (void)closedir(directory);
+        if (l->observer != NULL) {
+            l->observer->listing(l->observer->context, name);
+        }
         load_status status = scan(l, path, name);
         if (status != LOAD_OK) {
             return status;

@@ -1,5 +1,6 @@
 #include "made_up_host.h"
 
+#include <dirent.h>
 #include <string.h>
 
 ludo_platform host;
@@ -225,6 +226,15 @@ bool replace_file(const char *path, const char *text) {
 bool remove_file(const char *path) { return remove(path) == 0; }
 
 bool ludo_platform_file_stamp(const char *path, ludo_file_stamp *out) {
+    DIR *directory = opendir(path);
+    if (directory != NULL) { /* another one when what it holds is */
+        *out = (ludo_file_stamp){0};
+        while (readdir(directory) != NULL) {
+            out->modified++;
+        }
+        (void)closedir(directory);
+        return true;
+    }
     FILE *file = fopen(path, "rb");
     if (file == NULL) {
         return false;

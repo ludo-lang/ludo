@@ -17,6 +17,7 @@ typedef struct watch {
     watched *files;
     size_t count;
     size_t capacity;
+    bool folders; /* they count too: set it when a file may be missing from one */
     uint64_t looked;
     bool unsettled; /* the last look found a change */
     uint64_t saved; /* when the newest change was made, by ludo_platform_now's clock */
@@ -29,6 +30,10 @@ void watch_nothing(watch *w);
    not missed. One that is not there counts as saved once it is. The first parameter is a
    watch, for load.h's observer. A file there is no memory for is not watched. */
 void watch_file(void *w, const char *path);
+
+/* The same for a folder, whose time is another when what is in it is. It counts only while
+   `folders` is set, because an editor also puts files there that are none of the program's. */
+void watch_folder(void *w, const char *path);
 
 /* Whether something was saved. True once for a save, and only when a second look finds nothing
    more to have changed, because an editor may still have been writing at the first. Between

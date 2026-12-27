@@ -23,10 +23,12 @@ typedef struct loaded_program {
     const char *path;
 } loaded_program;
 
-/* Is told the path of each file just before it is read, also of one that is then not there.
-   The path is good for the call only. */
+/* Is told the path of each file just before it is read, and of each folder of libraries just
+   before it is listed: `libs/` and those in it. Also of one that is then not there. The path is
+   good for the call only. */
 typedef struct load_observer {
     void (*reading)(void *context, const char *path);
+    void (*listing)(void *context, const char *path);
     void *context;
 } load_observer;
 

@@ -166,6 +166,38 @@ static void check_every_file_counts(void) {
     LUDO_CHECK(finish(r) == 0);
 }
 
+/* ch4 8.1: its folder is made after the save that uses it, with nothing saved after that. */
+static void check_a_library_that_comes_later(void) {
+    char path[512];
+    (void)remove(at("libs/later/later.ludo")); /* what an earlier run left */
+    (void)remove(at("libs/later/notes.txt"));
+    (void)snprintf(path, sizeof path, "%s/libs/later", folder);
+    (void)rmdir(path);
+    (void)snprintf(path, sizeof path, "%s/libs", folder);
+    (void)mkdir(path, 0777);
+    save("main.ludo", GAME("1"));
+    runner *r = play(&compiled);
+    frames(r, 1);
+    listen();
+    save("main.ludo", "use \"later\"\n" GAME("later.RED"));
+    frames(r, NOTICED);
+    LUDO_CHECK(heard() >= 1 && host.rect.paint.color.r == 1);
+    (void)snprintf(path, sizeof path, "%s/libs/later", folder);
+    LUDO_CHECK(mkdir(path, 0777) == 0);
+    listen();
+    frames(r, NOTICED); /* a folder that is empty for a while */
+    (void)heard();
+    save("libs/later/later.ludo", "library later\npub const RED: u8 = 2\n");
+    until_red(r, 2);
+
+    /* Nothing is missing now, so what else goes on in the folders is no save. */
+    const size_t count = run_reloaded(r).count;
+    save("libs/later/notes.txt", "to do");
+    frames(r, NOTICED);
+    LUDO_CHECK(run_reloaded(r).count == count);
+    LUDO_CHECK(finish(r) == 0);
+}
+
 /* The first look finds half a file, and the program is not made of that. */
 static void check_a_save_that_takes_its_time(void) {
     save("main.ludo", GAME("1"));
@@ -1723,6 +1755,7 @@ int main(int argc, char **argv) {
     (void)mkdir(folder, 0777);
     check_an_edit_shows_and_the_state_is_kept();
     check_every_file_counts();
+    check_a_library_that_comes_later();
     check_a_save_that_takes_its_time();
     check_a_reload_is_timed();
     check_what_cannot_play_leaves_the_old();

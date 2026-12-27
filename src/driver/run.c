@@ -408,6 +408,16 @@ static void drop_version(version *v) {
     ludo_arena_destroy(&arena);
 }
 
+/* Its folder may still come. */
+static bool lacks_a_library(const ludo_checked_program *checked) {
+    for (size_t i = 0; i < checked->diagnostic_count; i++) {
+        if (strcmp(checked->diagnostics[i].code, "bootstrap:check-unknown-library") == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /* Reads and checks the program as it is on the disk now, and from here on watches the files
    it came to, whatever becomes of it: one with a mistake may be mended in a file that no
    version before it had. RAN, or what went wrong, which is then reported. */
@@ -420,12 +430,13 @@ static int read_version(runner *r, version **out) {
     }
     *v = (version){.arena = arena};
     watch_nothing(&r->watch);
-    const load_observer observer = {watch_file, &r->watch};
+    const load_observer observer = {watch_file, watch_folder, &r->watch};
     const int result = load_and_check(r->path, r->engine->reload != NULL ? &observer : NULL,
                                       &v->program, &v->checked);
     if (result != 0) {
         return result;
     }
+    r->watch.folders = lacks_a_library(v->checked);
     if (v->checked->diagnostic_count != 0) {
         return print_diagnostics(v->program.session, v->checked->diagnostics,
                                  v->checked->diagnostic_count)
