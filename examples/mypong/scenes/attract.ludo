@@ -1,0 +1,86 @@
+-- Attract mode: a Match without Sound effects between two Adaptive CPU opponents, over which 1 and 2
+-- start their kind of play and anything else goes back to the title. The title goes there when it is
+-- left alone.
+
+use "precise"
+use "../devices/controls.ludo"
+use "../devices/devices.ludo"
+use "../devices/prompts.ludo"
+use "../looks/colours.ludo"
+use "../looks/notice.ludo"
+use "../looks/pen.ludo"
+use "../looks/prompt.ludo"
+use "../looks/view.ludo"
+use "../rules/events.ludo"
+use "../rules/measures.ludo"
+use "../saved.ludo"
+use "../scenes.ludo"
+use "../sounds/effects.ludo"
+use "../sounds/voices.ludo"
+use "./match_end.ludo"
+use "./play.ludo"
+use "./title_rows.ludo"
+
+const RESULT_TIME: f64 = 2.0 -- seconds
+
+const PROMPT_Z:   f64 = 6.0 -- where on the Court
+const PROMPT_PAD: f32 = 6.0 -- pixels
+const PROMPT_H:   f32 = 20.0
+
+const WORDS: usize = 2
+const ITEMS: usize = title_rows.MOST + WORDS
+
+pub type Attract = struct
+  told: bool = false -- who won
+  left: f64 = RESULT_TIME -- seconds for the result to show
+end
+
+-- The Match is over. Leaves once the result has shown for long enough.
+fn show_result(a: !Attract, p: !play.Play, result: events.Finished) -> ?scenes.Scene
+  if not a.told then
+    a!.told = true
+    room: ![notice.LENGTH]u8 = { [_] = 0 }
+    text := format(room!, "{}  {} - {}", match_end.winner_text(p.session.sides, result),
+                   result.points[measures.CYAN], result.points[measures.ORANGE])
+    notice.show(p!.feedback.notice, text, { time = RESULT_TIME })
+  end
+  a!.left -= play.FRAME
+  return scenes.Scene.title if a.left <= 0.0
+  none
+end
+
+-- `setup` is changed to the kind of play that was chosen.
+pub fn update(a: !Attract, p: !play.Play, asked: controls.Asked, happened: !List[events.Event],
+              kept: !saved.Saved, setup: !play.Setup, voices: !voices.Voices) -> ?scenes.Scene
+  if chosen := title_rows.setup_of(asked.menu.choice) then
+    effects.play(voices!, effects.Effect.menu_confirm, {})
+    setup! = chosen
+    return scenes.Scene.play
+  end
+  return scenes.Scene.title if asked.touched
+  _ = play.update(p!, kept!, asked.inputs, happened!, voices!)
+  return show_result(a!, p!, result) if result := p.result
+  none
+end
+
+-- The keys of all that can be played, over the Court that play.ludo draws.
+pub fn draw(screen: !Target, d: devices.Devices)
+  items: ![ITEMS]prompt.Item = { [_] = prompt.Item.words("to play  ") }
+  n: usize = 0
+  for row in title_rows.rows() do
+    if it := row then
+      if _setup := title_rows.setup_of(it.choice) then
+        items![n] = prompt.Item.keys(prompts.or_key(d, it.control))
+        n += 1
+      end
+    end
+  end
+  items![n + 1] = prompt.Item.words("any other key for the title")
+  line := items[0..<n + WORDS]
+  w := prompt.width(line)
+  x, y := view.to_screen(0.0, PROMPT_Z)
+  left := precise.floor((x - w / 2.0 + 0.5) as f64) as f32 -- for sharp letters
+  top := y - PROMPT_H / 2.0
+  pen.faint_rect(screen!, left - PROMPT_PAD, top, w + PROMPT_PAD * 2.0, PROMPT_H, colours.BLACK, 0.5)
+  prompt.draw(screen!, line, left, top + 2.0, colours.WHITE)
+end

@@ -214,6 +214,8 @@ end
 fn each_screen_has_its_song()
   any := session.Kind.a_match
   $.assert(music.wanted(scenes.Scene.title, any) == music.Song.title, "the title")
+  $.assert(music.wanted(scenes.Scene.help, any) == music.Song.title, "the help, where it plays on")
+  $.assert(music.wanted(scenes.Scene.attract, any) == music.Song.title, "Attract mode, where it does too")
   $.assert(music.wanted(scenes.Scene.play, any) == music.Song.rally, "a Match")
   $.assert(music.wanted(scenes.Scene.match_end, any) == music.Song.no_song, "its end screen")
   $.assert(music.wanted(scenes.Scene.play, session.Kind.playground) == music.Song.no_song, "the Playground")

@@ -33,6 +33,7 @@ const POINTER = path.join(ROOT, "examples/pointer/pointer.ludo");
 const REFERENCE = path.join(ROOT, "docs/spec/reference/reference.ludo");
 const ROCK = path.join(ROOT, "docs/spec/reference/art/rock.png");
 const WAIT = 20_000;
+const LONG_WAIT = 120_000; // for what takes a good part of WAIT on an idle machine
 const PATH_WITHOUT_EMSCRIPTEN = process.env.PATH.split(path.delimiter)
   .filter((folder) => !existsSync(path.join(folder, "emcc"))).join(path.delimiter);
 
@@ -198,8 +199,8 @@ class Visit {
     return picture;
   }
 
-  async heard(line) {
-    const end = Date.now() + WAIT;
+  async heard(line, within = WAIT) {
+    const end = Date.now() + within;
     while (!this.lines.includes(line) && Date.now() < end) await sleep(20);
     return this.lines.includes(line);
   }
@@ -379,10 +380,11 @@ async function mypongKeepsWhatAVisitLeft(site) {
   await visit.close();
 }
 
-// The title, a whole Match, its end screen and one against the CPU, by the game's own scripted players.
+// The title, a whole Match, its end screen, one against the CPU, the help, the Playground and Attract
+// mode, by the game's own scripted players.
 async function mypongIsPlayedThrough(site) {
   const visit = await site.play(site.build(MYPONG_THROUGH));
-  check(await visit.heard("PLAYED THROUGH"), "mypong was not played through",
+  check(await visit.heard("PLAYED THROUGH", LONG_WAIT), "mypong was not played through",
         [...visit.lines, ...visit.errors].join("\n"));
   visit.noError("mypong played through");
   await visit.close();

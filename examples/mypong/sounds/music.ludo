@@ -55,6 +55,9 @@ pub fn wanted(scene: scenes.Scene, kind: session.Kind) -> Song
       return Song.rally if kind == session.Kind.a_match
       return Song.no_song
     end
+    attract then
+      return Song.title
+    end
     match_end then
       return Song.no_song
     end
