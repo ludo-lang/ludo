@@ -21,6 +21,8 @@ enum { LUDO_SCREEN = 1, LUDO_DEFAULT_FONT = 1, LUDO_DEBUG_IMAGE = 1 };
 enum { LUDO_FONT_GLYPH_COUNT = 190, LUDO_FONT_BLANK = -1 };
 
 extern const uint8_t ludo_font_glyphs[LUDO_FONT_GLYPH_COUNT][8];
+extern const uint8_t ludo_font_glyphs_6[LUDO_FONT_GLYPH_COUNT][8]; /* 5 wide, 6 high */
+extern const uint8_t ludo_font_glyphs_5[LUDO_FONT_GLYPH_COUNT][8]; /* 4 wide, 5 high */
 
 /* The glyph's index, or LUDO_FONT_BLANK for a space. */
 int ludo_font_glyph(uint32_t codepoint);

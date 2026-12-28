@@ -16,8 +16,8 @@ status: accepted
 > by minting no ordinal; §2's refusal of runner discretion is the precedent §2 there reuses.
 >
 > **Amended by [ADR-0079](0079-small-text-and-thin-strokes-are-drawn-whole.md):** §6's
-> dropped texels are an image's. The default font is never drawn so small that it has
-> to drop one.
+> dropped texels are an image's. The default font has smaller drawings, and so has none
+> to drop.
 
 > **Absorbed by [spec ch5](../spec/05-runner.md):** the chapter is normative; this ADR
 > keeps the argument — the maximal window and its relaunch behaviour are transcribed there.

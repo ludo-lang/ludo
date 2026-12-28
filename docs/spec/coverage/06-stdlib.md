@@ -799,10 +799,10 @@ The repair opens no new hole.
 
 | ADR-0079 clause | Landed |
 |---|---|
-| §1 The default font is never smaller than its own pixels; a stroke one device pixel thick at least | §4.8.6.2, §4.6.1.1 |
+| §1 The smaller drawings and the floor under them; a stroke one device pixel thick at least | §4.8.6.1, §4.8.6.2, §4.8.6.3, §4.6.1.1 |
 | §2 Why ADR-0031 §3 stands | §4.2.3; ch5 §9.9 |
 | §3 The rejected rules | Rationale. **Explicitly dropped** |
-| §4 The cost | §4.8.6.2 |
+| §4 The cost | §4.8.6.3 |
 | §5 No #24 delta | Nothing to transcribe; ch1 §13 does not move |
 
 The repair opens no new hole.

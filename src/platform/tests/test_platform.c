@@ -839,6 +839,12 @@ static void the_font_is_ludo_8x8_version_1(void) {
     sha256_hex(&ludo_font_glyphs[0][0], sizeof ludo_font_glyphs, digest);
     LUDO_CHECK(strcmp(digest, "f4cad27117ce4f183ab71a79951a7140c441b1d879178fcac282387137f411a2") ==
                0);
+    sha256_hex(&ludo_font_glyphs_6[0][0], sizeof ludo_font_glyphs_6, digest);
+    LUDO_CHECK(strcmp(digest, "97c134705b362326392145b1fee82c23cd190de4a37de87b51c4a54dcdb999c8") ==
+               0);
+    sha256_hex(&ludo_font_glyphs_5[0][0], sizeof ludo_font_glyphs_5, digest);
+    LUDO_CHECK(strcmp(digest, "3b72bfec3d0563ae7e8866288b68a544fea2a32a63416aa70d26c45416284eb8") ==
+               0);
 }
 
 /* Whether the 8x8 pixels at (x, y) are the glyph's. */
@@ -909,16 +915,18 @@ static int brightest(const fixture *f, SDL_Rect in) {
     return best;
 }
 
-/* The glyph, pixel for pixel, at this place or beside it: which way half a pixel is rounded is not
-   the test's to say. */
-static bool shows_glyph_near(const fixture *f, float x, float y, int glyph) {
+/* The glyph in the drawing for this many pixels to a character, at this place or beside it: which
+   way half a pixel is rounded is not the test's to say. */
+static bool shows_glyph_near(const fixture *f, float x, float y, float size, int glyph) {
+    const uint8_t *rows = size < 6.0f ? ludo_font_glyphs_5[glyph] : ludo_font_glyphs_6[glyph];
+    const int side = size < 6.0f ? 5 : 6;
     for (int place = 0; place < 9; place++) {
         const int left = (int)roundf(x) + place % 3 - 1;
-        const int top = (int)roundf(y) + place / 3 - 1;
+        const int top = (int)roundf(y + (size - (float)side) / 2.0f) + place / 3 - 1;
         bool is = true;
-        for (int i = 0; i < 64 && is; i++) {
-            const bool set = (ludo_font_glyphs[glyph][i / 8] >> (i % 8) & 1) != 0;
-            is = near_to(pixel_at(f, left + i % 8, top + i / 8), set ? WHITE : BLACK, 1);
+        for (int i = 0; i < side * side && is; i++) { /* with the space after it */
+            const bool set = (rows[i / side] >> (i % side) & 1) != 0;
+            is = near_to(pixel_at(f, left + i % side, top + i / side), set ? WHITE : BLACK, 1);
         }
         if (is) {
             return true;
@@ -954,10 +962,13 @@ static void small_text_and_thin_strokes_are_whole(void) {
             scaled ? 0.0f : ((float)windows[w].height - (float)LUDO_CANVAS_HEIGHT * k) / 2.0f;
         for (int step = 0; step < 16; step++) {
             const float at = 200.0f + (float)step * 0.37f;
+            /* From four pixels to a character to just under eight. */
+            const float font_size = (4.0f + (float)step * 0.26f) / k;
+            const float size = SDL_max(font_size * k, 5.0f);
             begin(&f);
-            ludo_text_desc text = text_of("Eg", 8, at, at);
+            ludo_text_desc text = text_of("Eg", font_size, at, at);
             f.host.fill_text(f.host.context, f.constants.screen, &text);
-            text = text_of("Eg", 8, at + 100.0f, at + 100.0f); /* it grows from its anchor */
+            text = text_of("Eg", font_size, at + 100.0f, at + 100.0f);
             text.anchor = (ludo_vec2){1.0f, 1.0f};
             f.host.fill_text(f.host.context, f.constants.screen, &text);
             const ludo_rect_stroke_desc frame = {.position = {at + 200.0f, at},
@@ -976,12 +987,13 @@ static void small_text_and_thin_strokes_are_whole(void) {
             const int hundred = (int)(100.0f * k);
             const float left = bar_x + at * k;
             const float top = bar_y + at * k;
-            LUDO_CHECK(shows_glyph_near(&f, left, top, 'E' - 0x21));
-            LUDO_CHECK(shows_glyph_near(&f, left + 8.0f, top, 'g' - 0x21));
-            LUDO_CHECK(shows_glyph_near(&f, left + 100.0f * k - 16.0f, top + 100.0f * k - 8.0f,
-                                        'E' - 0x21));
-            LUDO_CHECK(shows_glyph_near(&f, left + 100.0f * k - 8.0f, top + 100.0f * k - 8.0f,
-                                        'g' - 0x21));
+            /* Each letter is where it is measured to be, and grows only under five pixels. */
+            LUDO_CHECK(shows_glyph_near(&f, left, top, size, 'E' - 0x21));
+            LUDO_CHECK(shows_glyph_near(&f, left + size, top, size, 'g' - 0x21));
+            const float right = left + 100.0f * k;
+            const float bottom = top + 100.0f * k;
+            LUDO_CHECK(shows_glyph_near(&f, right - 2.0f * size, bottom - size, size, 'E' - 0x21));
+            LUDO_CHECK(shows_glyph_near(&f, right - size, bottom - size, size, 'g' - 0x21));
             const int near = 4;
             const SDL_Rect sides[] = {
                 {x + hundred * 5 / 2, y - near, 1, 2 * near}, /* the frame's top */

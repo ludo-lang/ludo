@@ -277,7 +277,7 @@ ADR-0009, *the target arrives at the frame entry*.)
 **4.2.3** `crisp` means nearest sampling at **every scale**, not only integer
 ones. Its meaning MUST NOT depend on a window size the program cannot observe.
 (ADR-0031, amending ADR-0005.) The default font has a rule of its own where it is
-drawn small (§4.8.6.2).
+drawn small (§4.8.6.2, §4.8.6.3).
 
 **4.2.4** A `Target` carries a **2D transform** — offset, scale, rotation —
 applied to every call made against it. (ADR-0005, *the draw target*.)
@@ -627,7 +627,7 @@ selection measures substrings. (ADR-0005, *text*.)
 and is reached as `$.graphics.default_font`. A bare name is not sufficient
 identification. (ADR-0005, *text*; ADR-0009, *`measure_text` is pure*.)
 
-**4.8.6.1** **The default font is `ludo-8x8`, version 1.** It is a bitmap font of 190
+**4.8.6.1** **The default font is `ludo-8x8`, version 2.** It is a bitmap font of 190
 glyphs, 8×8 pixels each: `U+0021` to `U+007E`, `U+00A1` to `U+00FF`, then the box that
 stands for any other character. The space and `U+00A0` have no pixels. Written in that
 order, one byte per row from the top, with the leftmost pixel in the lowest bit, the
@@ -638,13 +638,21 @@ Bytes that are not UTF-8 draw as the box. (Authored by repair —
 [#171](https://github.com/ludo-lang/ludo/issues/171),
 [#172](https://github.com/ludo-lang/ludo/issues/172).)
 
-**4.8.6.2** **The default font is never drawn smaller than one device pixel for each
-of its own**, on either style. Text that comes to less is drawn at eight device
-pixels to a character, on whole device pixels, and grows from its `anchor`. So no
-row or column of a glyph is left out in a small window or at a low render scale, and
-none is blurred. `measure_text` answers for the `font_size` that it was given.
-**Named cost: such text takes more room than `measure_text` says**, and can overlap
-what is beside it. ([ADR-0079](../adr/0079-small-text-and-thin-strokes-are-drawn-whole.md).)
+**4.8.6.2** **The font has two smaller drawings of the same glyphs**: one 5 pixels wide
+and 6 high, for six device pixels to a character, and one 4 wide and 5 high, for
+five. Text that comes to fewer than eight device pixels to a character is drawn with
+the largest drawing that fits, one device pixel for each of its own, on either style.
+**Each character stays where `measure_text` has it**, to the nearest device pixel, so
+the text keeps to its bounds. No row or column of a glyph is left out, and none is
+blurred. Written as §4.8.6.1 has it, each glyph filled up to eight rows with empty
+ones, the drawings have the SHA-256
+`97c134705b362326392145b1fee82c23cd190de4a37de87b51c4a54dcdb999c8` and
+`3b72bfec3d0563ae7e8866288b68a544fea2a32a63416aa70d26c45416284eb8`.
+([ADR-0079](../adr/0079-small-text-and-thin-strokes-are-drawn-whole.md).)
+
+**4.8.6.3** **Text that comes to fewer than five device pixels to a character is drawn
+at five**, and grows from its `anchor`. **Named cost: it takes more room than
+`measure_text` says**, and can overlap what is beside it. (ADR-0079.)
 
 **4.8.7** `TextDesc.text` is **`[]u8`**, not `string`: text drawn by a program is
 not necessarily a literal, and `string` is a view into the runner's constant blob

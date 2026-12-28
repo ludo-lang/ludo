@@ -19,20 +19,25 @@ art and accepted it as one of looks. For text it is one of reading: an `E` witho
 
 ## 1. The rule
 
-**The default font is never drawn smaller than one pixel of the window for each of its own.** Text that
-would come to less is drawn at exactly that size, eight pixels to a character, on whole pixels. It
-grows from its `anchor`, so centred text stays centred and right-aligned text ends where it did.
+**The default font has two smaller drawings of the same glyphs**: one for six pixels to a character and
+one for five. Text that comes to fewer than eight pixels of the window to a character is drawn with
+the largest that fits, pixel for pixel. **Each character stays where `measure_text` has it**, so the
+text fits the box that the program made for it.
+
+**Under five pixels to a character, text is drawn at five**, and grows from its `anchor`.
 
 **A stroke is at least one pixel of the window thick**, on either style.
 
-Everything else stays as it was: larger text, images, and filled shapes. `measure_text` still answers
-for the size that the program asked for, because a program cannot see the window.
+Everything else stays as it was: larger text, images, and filled shapes.
 
 ## 2. Why
 
-Eight rows do not fit in fewer than eight pixels. So small text can be whole, sharp or as small as it
-was asked for, and only two of the three. The driving dev chose on 2026-12-28: *keep it crisp and
-whole*. ADR-0031 §3 stands as it was: `crisp` is nearest sampling at every scale.
+Eight rows do not fit in seven pixels, so one drawing cannot be whole, sharp and in its place. A letter
+that is drawn for six pixels can. The driving dev asked for all three on 2026-12-28: *keep it crisp
+and whole*, and then no text that outgrows its box. ADR-0031 §3 stands as it was: `crisp` is nearest
+sampling at every scale.
+
+The floor is at five because an `E` has three bars and two gaps.
 
 ## 3. Rejected
 
@@ -40,15 +45,18 @@ whole*. ADR-0031 §3 stands as it was: `crisp` is nearest sampling at every scal
   choose for the smallest one.
 - **Draw small text by coverage**, softer and at its own size. It was built and turned down: it is not
   crisp.
+- **Never draw a character under eight pixels.** It was built and turned down: in the reference program
+  the score ran over the edge of its box.
 - **Light each pixel of the window that a glyph touches.** It is sharp and has every row, but the gaps
   between the rows fill, and an `E` is a block.
 - **A smallest window size.** ADR-0036 §6 refused it.
 
 ## 4. The cost
 
-In a small window, or at a low render scale, small text takes more room than `measure_text` says. It
-can run past a box that was drawn for it, or into the text beside it. A thin stroke is wider than the
-program wrote, by less than a pixel.
+The font is three tables, and a glyph that is added is drawn three times. The small letters are
+thinner, so text changes its look as a window shrinks past eight and six pixels. Under five pixels to
+a character, text takes more room than `measure_text` says. A thin stroke is wider than the program
+wrote, by less than a pixel.
 
 ## 5. #24 delta
 
