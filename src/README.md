@@ -666,6 +666,9 @@ the declared images and slots, and turn the loop.
 - **The play cursor is derived**: SDL says only how much is queued, which falls a chunk at a
   time, so the cursor follows SDL's clock between two chunks and is held to what the device
   took. `make platform-check` prints its error. What the system buffers past SDL is not in it.
+- **The pointer is latched with the keys** (`input.c`,
+  [#266](https://github.com/ludo-lang/ludo/issues/266)). SDL says where it is in the window's units,
+  and the latch takes the fit out, so a resize moves the position without a move of the mouse.
 - **`driver/` turns the loop over it**, which is the next section.
 
 ## `ludo FILE.ludo` plays the program
@@ -832,6 +835,8 @@ How it plays in the browser:
   silence, and the game goes on from there when the player returns.
 - **The browser keeps F1 to F12 and every key held with Ctrl, Alt or Cmd.** The program sees them
   too. All other keys are the game's, so the arrows and space do not scroll.
+- **The mouse is the game's over the tab**: the wheel does not scroll the page around it, and the
+  right button opens no menu.
 - **Saves are in the player's browser**, and are there before the program starts. They belong to the
   page's address and the entry file's name: **a game moved to a new address, or with its entry file
   renamed, starts its saves over**. An update at the same address keeps them.

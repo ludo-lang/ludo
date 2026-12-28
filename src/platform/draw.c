@@ -22,8 +22,8 @@ static int pixel(float edge, int low, int high) {
     return (int)ceilf(edge - 0.5f);
 }
 
-/* ch5 9.5: one k, centred. */
-static platform_view window_view(const ludo_platform *p) {
+/* One k, centred. */
+platform_view ludo_draw_window_view(const ludo_platform *p) {
     float width = (float)p->output_width;
     float height = (float)p->output_height;
     float k = SDL_min(width / LUDO_CANVAS_WIDTH, height / LUDO_CANVAS_HEIGHT);
@@ -88,7 +88,7 @@ static void drop(platform_picture *picture) {
 }
 
 void ludo_draw_begin(ludo_platform *p) {
-    platform_view window = window_view(p);
+    platform_view window = ludo_draw_window_view(p);
     p->view = window;
     p->render_scale = p->wanted_scale;
     const bool scaled = p->render_scale < LUDO_RENDER_SCALE_MAX;
@@ -111,7 +111,7 @@ void ludo_draw_begin(ludo_platform *p) {
 /* A picture, or black, and what is over it. With no picture given, the frame was drawn into the
    window itself. */
 static bool show(ludo_platform *p, const platform_picture *picture, const ludo_overlay *overlay) {
-    const platform_view window = window_view(p);
+    const platform_view window = ludo_draw_window_view(p);
     p->drawing = false;
     if (picture != NULL) {
         const SDL_FRect canvas = {window.origin.x, window.origin.y,

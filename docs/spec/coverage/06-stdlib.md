@@ -759,6 +759,7 @@ rather than by reading.
 | ADR-0074 | §4.2.4 gives a `Target` a transform and no call sets it; and §4.2.8 names the two mappings and prints no signature | §4.2.9 |
 | [#268](https://github.com/ludo-lang/ludo/issues/268) | §4.9.8 gives `slice_image` a region and says neither in what units, nor what one outside the image does, nor what a slice shows once its image was edited | §4.9.8.1, §4.9.8.2, §4.9.8.3 |
 | [#268](https://github.com/ludo-lang/ludo/issues/268) | §4.9.9 forbids a slice to outlive its parent, and does not say that a declared image has no end to outlive; what a compiler checks for an image of `create_pixel_image`, whose own lifetime no clause gives, stays open | §4.9.9.1 |
+| [#266](https://github.com/ludo-lang/ludo/issues/266) | §6.4 does not say when a press shorter than a frame is released, what `pointer_over` and the position are outside the window, or which way and how far `scroll` counts; and §6.6.3 does not say what uses a device | §6.4.1.1, §6.4.10.1, §6.4.12.1, §6.6.3.1 |
 
 `$.print` is a #24 delta of one root name, which §12.1 asks to be counted at
 chapter 8 §9.3 and is. Every row but #194's, #214's, ADR-0070's and ADR-0074's is repaired in the text without

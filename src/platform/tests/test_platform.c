@@ -1866,6 +1866,160 @@ static void keys_are_named(void) {
     close_host(&f);
 }
 
+static void point_at(float x, float y) {
+    SDL_Event event = {.type = SDL_EVENT_MOUSE_MOTION};
+    event.motion.x = x; /* in the window's own units */
+    event.motion.y = y;
+    event.motion.xrel = 1.0f;
+    LUDO_CHECK(SDL_PushEvent(&event));
+}
+
+static void click(Uint8 button, bool down) {
+    SDL_Event event = {.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP};
+    event.button.button = button;
+    event.button.down = down;
+    LUDO_CHECK(SDL_PushEvent(&event));
+}
+
+static void roll(float x, float y) {
+    SDL_Event event = {.type = SDL_EVENT_MOUSE_WHEEL};
+    event.wheel.x = x;
+    event.wheel.y = y;
+    LUDO_CHECK(SDL_PushEvent(&event));
+}
+
+static void happens(SDL_EventType type) {
+    SDL_Event event = {.type = type};
+    LUDO_CHECK(SDL_PushEvent(&event));
+}
+
+/* The machine's own pointer may be where the window opens, and SDL says so. That is over before a
+   test makes up where it is. */
+static void meet_the_pointer(fixture *f) {
+    (void)SDL_SyncWindow(f->window);
+    turn(f);
+}
+
+/* The machine's own pointer, moved by the window system: the numbers are SDL's and not made up. */
+static void the_real_pointer_is_read(void) {
+    fixture f;
+    if (!open_host(&f, 160, 120)) {
+        return;
+    }
+    meet_the_pointer(&f);
+    SDL_WarpMouseInWindow(f.window, 80.0f, 60.0f);
+    for (int i = 0; i < 400 && !f.input.pointer.over; i++) {
+        SDL_Delay(5);
+        turn(&f);
+    }
+    SDL_WarpMouseInWindow(f.window, 40.0f, 5.0f);
+    for (int i = 0; i < 400 && f.input.pointer.over; i++) {
+        SDL_Delay(5);
+        turn(&f);
+    }
+    LUDO_CHECK(points(f.input.pointer.position, 320, -80) && !f.input.pointer.over);
+    LUDO_CHECK(f.input.source == LUDO_SOURCE_MOUSE);
+    close_host(&f);
+}
+
+/* In canvas points at any window size, and what is drawn there is under the pointer (ch6 6.4.9,
+   6.4.10). */
+static void the_pointer_is_in_canvas_points(void) {
+    static const struct {
+        int width, height;
+        float at_x, at_y; /* in the window */
+        float x, y;       /* on the canvas */
+        bool over;
+    } cases[] = {
+        {160, 90, 80, 45, 640, 360, true},           {160, 90, 0, 0, 0, 0, true},
+        {160, 120, 80, 60, 640, 360, true},          {160, 120, 40, 5, 320, -80, false},
+        {160, 120, 80, 110, 640, 760, false},        {200, 90, 100, 45, 640, 360, true},
+        {200, 90, 10, 45, -80, 360, false},          {200, 90, 185, 45, 1320, 360, false},
+        {640, 360, 639.5f, 359.5f, 1279, 719, true}, {320, 180, 80, 45, 320, 180, true},
+    };
+    for (size_t i = 0; i < SDL_arraysize(cases); i++) {
+        fixture f;
+        if (!open_host(&f, cases[i].width, cases[i].height)) {
+            return;
+        }
+        meet_the_pointer(&f);
+        f.host.set_render_scale(f.host.context, 0.5f); /* which moves nothing (ch6 7.4) */
+        point_at(3, 3);
+        point_at(cases[i].at_x, cases[i].at_y);
+        turn(&f);
+        begin(&f);
+        const ludo_pointer_input *pointer = &f.input.pointer;
+        LUDO_CHECK(points(pointer->position, cases[i].x, cases[i].y)); /* it stays */
+        LUDO_CHECK(pointer->over == cases[i].over);
+        f.host.set_render_scale(f.host.context, 1.0f);
+        present(&f);
+        begin(&f);
+        fill(&f, pointer->position.x - 8, pointer->position.y - 8, 16, 16, WHITE);
+        read_frame(&f);
+        LUDO_CHECK(!cases[i].over || shows(&f, (int)cases[i].at_x, (int)cases[i].at_y, WHITE));
+        close_host(&f);
+    }
+}
+
+static void the_pointer_reaches_the_latch(void) {
+    static const struct {
+        Uint8 button;
+        uint8_t down;
+    } buttons[] = {{SDL_BUTTON_LEFT, 1u << LUDO_POINTER_LEFT},
+                   {SDL_BUTTON_MIDDLE, 1u << LUDO_POINTER_MIDDLE},
+                   {SDL_BUTTON_RIGHT, 1u << LUDO_POINTER_RIGHT},
+                   {SDL_BUTTON_X1, 0}}; /* no PointerButton */
+    fixture f;
+    if (!open_host(&f, 160, 90)) {
+        return;
+    }
+    meet_the_pointer(&f);
+    const ludo_pointer_input *pointer = &f.input.pointer;
+    for (size_t i = 0; i < SDL_arraysize(buttons); i++) {
+        click(buttons[i].button, true);
+        turn(&f);
+        LUDO_CHECK(pointer->down == buttons[i].down);
+        LUDO_CHECK(pointer->pressed == 0 && pointer->released == 0); /* driver/'s */
+        turn(&f);
+        LUDO_CHECK(pointer->down == buttons[i].down);
+        click(buttons[i].button, false);
+        turn(&f);
+        LUDO_CHECK(pointer->down == 0);
+        click(buttons[i].button, true); /* a click between two frames is still one frame's */
+        click(buttons[i].button, false);
+        turn(&f);
+        LUDO_CHECK(pointer->down == buttons[i].down);
+        turn(&f);
+        LUDO_CHECK(pointer->down == 0);
+    }
+
+    roll(0.5f, 1.0f); /* SDL's y is up, and the canvas's down */
+    roll(1.0f, 1.0f);
+    turn(&f);
+    LUDO_CHECK(points(pointer->scroll, 1.5f, -2.0f));
+    turn(&f);
+    LUDO_CHECK(points(pointer->scroll, 0, 0));
+
+    /* Out of the window from the middle of the canvas, with no word of where it went. */
+    point_at(80, 45);
+    turn(&f);
+    LUDO_CHECK(pointer->over);
+    happens(SDL_EVENT_WINDOW_MOUSE_LEAVE);
+    turn(&f);
+    LUDO_CHECK(!pointer->over && points(pointer->position, 640, 360));
+    point_at(80, 46);
+    turn(&f);
+    LUDO_CHECK(pointer->over);
+
+    /* What is let go of in another window is not told to this one. */
+    click(SDL_BUTTON_LEFT, true);
+    turn(&f);
+    happens(SDL_EVENT_WINDOW_FOCUS_LOST);
+    turn(&f);
+    LUDO_CHECK(pointer->down == 0);
+    close_host(&f);
+}
+
 static SDL_JoystickID plug_in(int sticks) {
     SDL_VirtualJoystickDesc desc;
     SDL_INIT_INTERFACE(&desc);
@@ -1888,6 +2042,58 @@ static SDL_JoystickID plug_in(int sticks) {
 
 static void axis(SDL_Joystick *pad, int which, float value) {
     LUDO_CHECK(SDL_SetJoystickVirtualAxis(pad, which, (Sint16)(value * 32767.0f)));
+}
+
+/* ch6 6.6.3. */
+static void the_last_source_is_what_was_used_last(void) {
+    fixture f;
+    if (!open_host(&f, 160, 90)) {
+        return;
+    }
+    meet_the_pointer(&f);
+    const SDL_JoystickID id = plug_in(2);
+    turn(&f);
+    SDL_Joystick *pad = SDL_OpenJoystick(id);
+    LUDO_CHECK(pad != NULL && f.input.source == LUDO_SOURCE_KEYBOARD); /* plugged in, not used */
+    click(SDL_BUTTON_LEFT, true);
+    turn(&f);
+    LUDO_CHECK(f.input.source == LUDO_SOURCE_MOUSE);
+    axis(pad, SDL_GAMEPAD_AXIS_LEFTX, 0.2f);
+    turn(&f);
+    LUDO_CHECK(f.input.source == LUDO_SOURCE_MOUSE); /* in the dead zone it is at rest */
+    axis(pad, SDL_GAMEPAD_AXIS_LEFTX, 0.5f);
+    turn(&f);
+    LUDO_CHECK(f.input.source == LUDO_SOURCE_GAMEPAD);
+    print_key(SDL_SCANCODE_A, SDLK_A, true);
+    turn(&f);
+    LUDO_CHECK(f.input.source == LUDO_SOURCE_KEYBOARD);
+    LUDO_CHECK(SDL_SetJoystickVirtualButton(pad, SDL_GAMEPAD_BUTTON_SOUTH, true));
+    turn(&f);
+    LUDO_CHECK(f.input.source == LUDO_SOURCE_GAMEPAD);
+    print_key(SDL_SCANCODE_A, SDLK_A, false); /* letting go is not using */
+    click(SDL_BUTTON_LEFT, false);
+    turn(&f);
+    LUDO_CHECK(f.input.source == LUDO_SOURCE_GAMEPAD);
+    roll(0, 1);
+    turn(&f);
+    LUDO_CHECK(f.input.source == LUDO_SOURCE_MOUSE);
+    axis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 1.0f);
+    turn(&f);
+    LUDO_CHECK(f.input.source == LUDO_SOURCE_GAMEPAD);
+    point_at(10, 10);
+    turn(&f);
+    LUDO_CHECK(f.input.source == LUDO_SOURCE_MOUSE);
+    print_key(SDL_SCANCODE_MUTE, SDLK_MUTE, true); /* a key no program sees (ch6 6.5.2) */
+    turn(&f);
+    LUDO_CHECK(f.input.source == LUDO_SOURCE_MOUSE);
+    print_key(SDL_SCANCODE_F1, SDLK_F1, true);
+    turn(&f);
+    SDL_Event still = {.type = SDL_EVENT_MOUSE_MOTION}; /* the window came to be under it */
+    LUDO_CHECK(SDL_PushEvent(&still));
+    turn(&f);
+    LUDO_CHECK(f.input.source == LUDO_SOURCE_KEYBOARD);
+    SDL_CloseJoystick(pad);
+    close_host(&f);
 }
 
 static void gamepads_take_slots_and_reach_the_latch(void) {
@@ -2474,6 +2680,10 @@ int main(int argc, char **argv) {
     each_frame_has_a_first_unsupported_request();
     keys_reach_the_latch();
     keys_are_named();
+    the_real_pointer_is_read();
+    the_pointer_is_in_canvas_points();
+    the_pointer_reaches_the_latch();
+    the_last_source_is_what_was_used_last();
     gamepads_take_slots_and_reach_the_latch();
     the_cursor_follows_the_device();
     the_cursor_goes_through_an_underrun();

@@ -114,7 +114,11 @@ static bool needs_a_frame(uint32_t call) {
     return call == LUDO_FACADE_DIRECTION || call == LUDO_FACADE_BUTTON_DOWN ||
            call == LUDO_FACADE_BUTTON_PRESSED || call == LUDO_FACADE_BUTTON_RELEASED ||
            call == LUDO_FACADE_KEY_DOWN || call == LUDO_FACADE_KEY_PRESSED ||
-           call == LUDO_FACADE_KEY_RELEASED || call == LUDO_FACADE_RENDER_SCALE;
+           call == LUDO_FACADE_KEY_RELEASED || call == LUDO_FACADE_LAST_SOURCE ||
+           call == LUDO_FACADE_POINTER_POSITION || call == LUDO_FACADE_POINTER_OVER ||
+           call == LUDO_FACADE_POINTER_DOWN || call == LUDO_FACADE_POINTER_PRESSED ||
+           call == LUDO_FACADE_POINTER_RELEASED || call == LUDO_FACADE_SCROLL ||
+           call == LUDO_FACADE_RENDER_SCALE;
 }
 
 static void report_read(walk *w, ludo_node_id callee) {

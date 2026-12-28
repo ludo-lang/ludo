@@ -33,6 +33,10 @@
     }
   }, true);
 
+  // The right button is the game's, and so is its press: no menu over the canvas.
+  document.getElementById("canvas")
+    .addEventListener("contextmenu", (event) => event.preventDefault());
+
   // Whatever stops the game arrives here as an exception, and is shown. The first is the
   // reason, and any other comes of it.
   const play = document.getElementById("play");

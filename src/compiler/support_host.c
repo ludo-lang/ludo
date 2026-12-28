@@ -301,6 +301,60 @@ bool ludo_support_key_released(ludo_compiled *run, uint64_t *cells) {
     return key(run, cells, ludo_input_key_released);
 }
 
+bool ludo_support_last_source(ludo_compiled *run, uint64_t *cells) {
+    if (!has_latch(run, cells[0])) {
+        return false;
+    }
+    cells[0] = (uint64_t)run->input->source;
+    return true;
+}
+
+bool ludo_support_pointer_position(ludo_compiled *run, uint64_t *cells) {
+    if (!has_latch(run, cells[1])) {
+        return false;
+    }
+    *(ludo_vec2 *)ludo_cell_address(cells[0]) = run->input->pointer.position;
+    return true;
+}
+
+bool ludo_support_scroll(ludo_compiled *run, uint64_t *cells) {
+    if (!has_latch(run, cells[1])) {
+        return false;
+    }
+    *(ludo_vec2 *)ludo_cell_address(cells[0]) = run->input->pointer.scroll;
+    return true;
+}
+
+bool ludo_support_pointer_over(ludo_compiled *run, uint64_t *cells) {
+    if (!has_latch(run, cells[0])) {
+        return false;
+    }
+    cells[0] = run->input->pointer.over;
+    return true;
+}
+
+typedef bool read_pointer(const ludo_frame_input *input, ludo_pointer_button button);
+
+static bool pointer(ludo_compiled *run, uint64_t *cells, read_pointer *reads) {
+    if (!has_latch(run, cells[1])) {
+        return false;
+    }
+    cells[0] = reads(run->input, (ludo_pointer_button)cells[0]);
+    return true;
+}
+
+bool ludo_support_pointer_down(ludo_compiled *run, uint64_t *cells) {
+    return pointer(run, cells, ludo_input_pointer_down);
+}
+
+bool ludo_support_pointer_pressed(ludo_compiled *run, uint64_t *cells) {
+    return pointer(run, cells, ludo_input_pointer_pressed);
+}
+
+bool ludo_support_pointer_released(ludo_compiled *run, uint64_t *cells) {
+    return pointer(run, cells, ludo_input_pointer_released);
+}
+
 bool ludo_support_render_scale(ludo_compiled *run, uint64_t *cells) {
     if (!has_latch(run, cells[0])) {
         return false;

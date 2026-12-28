@@ -115,6 +115,58 @@ static void check_input(void) {
     subject_close(&program);
 }
 
+/* Every read of the pointer, and of what was used last (ch6 6.6.1). */
+static void check_the_pointer(void) {
+    static const char source[] =
+        PUT_AT "fn told(what: string, n: i32)\n"
+               "  text: ![32]u8 = { [_] = 0 }\n"
+               "  $.print(format(text!, \"{} {}\", what, n))\nend\n"
+               "persist was: !$.input.Source = $.input.Source.keyboard\n" FRAME(
+                   "  at := $.input.pointer_position()\n  put_at(screen!, at.x, at.y)\n"
+                   "  turned := $.input.scroll()\n  put_at(screen!, turned.x, turned.y)\n"
+                   "  $.print(\"over\") if $.input.pointer_over()\n"
+                   "  buttons: [3]$.input.PointerButton = { $.input.PointerButton.left,\n"
+                   "    $.input.PointerButton.middle, $.input.PointerButton.right }\n"
+                   "  n: i32 = 0\n"
+                   "  for b in buttons do\n"
+                   "    told(\"down\", n) if $.input.pointer_down(b)\n"
+                   "    told(\"pressed\", n) if $.input.pointer_pressed(b)\n"
+                   "    told(\"released\", n) if $.input.pointer_released(b)\n"
+                   "    n += 1\n"
+                   "  end\n"
+                   "  now := $.input.last_source()\n"
+                   "  $.print(\"keyboard\") if now == $.input.Source.keyboard\n"
+                   "  $.print(\"mouse\") if now == $.input.Source.mouse\n"
+                   "  $.print(\"gamepad\") if now == $.input.Source.gamepad\n"
+                   "  $.print(\"another\") if now != was\n"
+                   "  was! = now\n");
+    enum { LEFT = 1u << LUDO_POINTER_LEFT, RIGHT = 1u << LUDO_POINTER_RIGHT };
+    static const held hands[] = {
+        {.frames = 1, .pointer = {.position = {12.5f, 700.25f}, .over = true}},
+        {.frames = 2,
+         .pointer = {.position = {-40.0f, 1.0f}, .scroll = {0.5f, -3.0f}, .down = LEFT | RIGHT},
+         .source = LUDO_SOURCE_MOUSE},
+        {.frames = 1,
+         .pointer = {.down = 1u << LUDO_POINTER_MIDDLE},
+         .source = LUDO_SOURCE_GAMEPAD}};
+    static const char *const shows[] = {
+        "position.x=-40 ",  "position.y=700.25 ", "position.x=0.5 ",   "line='over'",
+        "line='pressed 2'", "line='released 0'",  "line='released 1'", "line='keyboard'",
+        "line='mouse'",     "line='gamepad'",     "line='another'"};
+    subject program;
+    LUDO_CHECK(subject_from_source(&program, "pointer.ludo", source));
+    if (program.checked != NULL) {
+        const play how = {
+            .frames = 6, .script = hands, .script_count = 3, .shows = shows, .show_count = 11};
+        LUDO_CHECK(plays_the_same(&program, &interpreter, &compiled, &how));
+        for (size_t t = 0; t < LUDO_STUB_TABLE_COUNT; t++) {
+            const play table = {.frames = 2, .answers = ludo_stub_tables[t]};
+            LUDO_CHECK(plays_the_same(&program, &interpreter, &compiled, &table));
+        }
+    }
+    subject_close(&program);
+}
+
 /* What one engine saved, the other loads (#248). The count goes on from what was stored. */
 static void check_saves_cross(void) {
     static const char source[] =
@@ -141,6 +193,33 @@ static void check_the_rectangle(void) {
         LUDO_CHECK(plays_the_same(&rectangle, &interpreter, &compiled, &how));
     }
     subject_close(&rectangle);
+}
+
+/* Its mark is where the pointer is, in each button's colour, and larger by the wheel. */
+static void check_the_pointer_example(void) {
+    static const held moves[] = {
+        {.frames = 2, .pointer = {.position = {100.0f, 200.0f}, .over = true}},
+        {.frames = 1,
+         .pointer = {.position = {300.0f, 200.0f},
+                     .scroll = {0.0f, -2.0f},
+                     .over = true,
+                     .down = 1u << LUDO_POINTER_LEFT},
+         .source = LUDO_SOURCE_MOUSE},
+        {.frames = 2,
+         .pointer = {.position = {300.0f, 200.0f}, .over = true, .down = 1u << LUDO_POINTER_RIGHT},
+         .source = LUDO_SOURCE_MOUSE},
+        {.frames = 40, .pointer = {.position = {-9.0f, 200.0f}}, .source = LUDO_SOURCE_GAMEPAD}};
+    static const char *const shows[] = {"position.x=76 ",  "position.x=268 ", "size.x=64 ",
+                                        "paint.r=230",     "paint.b=240",     "stroke_rect",
+                                        "text='keyboard'", "text='mouse'",    "text='gamepad'"};
+    subject pointer;
+    LUDO_CHECK(subject_open(&pointer, "examples/pointer/pointer.ludo"));
+    if (pointer.checked != NULL) {
+        const play how = {
+            .frames = 45, .script = moves, .script_count = 4, .shows = shows, .show_count = 9};
+        LUDO_CHECK(plays_the_same(&pointer, &interpreter, &compiled, &how));
+    }
+    subject_close(&pointer);
 }
 
 #define REFERENCE "docs/spec/reference/reference.ludo"
@@ -1062,7 +1141,9 @@ static void check_what_plays(const char *folder) {
     check_under_every_host(&programs_host);
     check_saves_cross();
     check_input();
+    check_the_pointer();
     check_the_rectangle();
+    check_the_pointer_example();
     check_the_reference_program();
     check_every_function_of_the_reference_program(folder);
     check_the_invaders();
