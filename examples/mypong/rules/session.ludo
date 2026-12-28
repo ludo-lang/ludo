@@ -24,6 +24,7 @@ const SMASH_HITSTOP: f64 = 0.03
 pub type Kind = enum
   a_match    -- `match` is a word of ludo's
   playground -- end Walls, a speed set by hand, no Points and no end
+  attract    -- a Match that two CPU opponents show
 end
 
 -- Who plays a side.
@@ -123,9 +124,13 @@ fn ball_left(s: !Session, side: f64, happened: !List[events.Event])
   end
 end
 
+pub fn is_one_player_match(s: !Session) -> bool
+  s.kind == Kind.a_match and s.sides[measures.CYAN] != s.sides[measures.ORANGE]
+end
+
 -- The player of a one-player Match, or none for any other Session.
-fn only_player(s: !Session) -> ?usize
-  return none if s.kind != Kind.a_match or s.sides[measures.CYAN] == s.sides[measures.ORANGE]
+pub fn only_player(s: !Session) -> ?usize
+  return none unless is_one_player_match(s!)
   return measures.CYAN if s.sides[measures.CYAN] == Side.player
   return measures.ORANGE
 end

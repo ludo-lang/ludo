@@ -7,6 +7,7 @@
 
 use "./replay/names.ludo"
 use "./replay/recording.ludo"
+use "./rules/adaptive.ludo"
 use "./rules/cpu_sides.ludo"
 use "./rules/events.ludo"
 use "./rules/measures.ludo"
@@ -39,11 +40,28 @@ fn load() -> Replay
   sides: [2]session.Side = {
     side_of(r.values[names.CYAN].word), side_of(r.values[names.ORANGE].word),
   }
+  random: !mulberry.Random = mulberry.seeded(seed)
+  -- The level is 0 without a CPU opponent.
+  cpus: !cpu_sides.CpuSides =
+    cpu_sides.at_level(r.values[names.LEVEL].number as usize, known_at_start(r))
+  cpus! = cpu_sides.for_attract(random!) if kind == session.Kind.attract
+  return { recording = r, session = session.start(kind, sides, random), cpus = cpus }
+end
+
+fn count_at(r: recording.Recording, tries: usize, misses: usize) -> adaptive.Count
+  return { tries = r.values[tries].number as u32, misses = r.values[misses].number as u32 }
+end
+
+-- What an Adaptive CPU opponent knew when the recording began.
+fn known_at_start(r: recording.Recording) -> adaptive.Learnt
   return {
-    recording = r,
-    session   = session.start(kind, sides, mulberry.seeded(seed)),
-    -- 0 without a CPU opponent.
-    cpus      = cpu_sides.at_level(r.values[names.LEVEL].number as usize),
+    skill    = r.values[names.CPU_SKILL].number,
+    plain    = count_at(r, names.CPU_PLAIN_TRIES, names.CPU_PLAIN_MISSES),
+    smash    = count_at(r, names.CPU_SMASH_TRIES, names.CPU_SMASH_MISSES),
+    place    = count_at(r, names.CPU_PLACE_TRIES, names.CPU_PLACE_MISSES),
+    ricochet = count_at(r, names.CPU_RICOCHET_TRIES, names.CPU_RICOCHET_MISSES),
+    up       = count_at(r, names.CPU_UP_TRIES, names.CPU_UP_MISSES),
+    down     = count_at(r, names.CPU_DOWN_TRIES, names.CPU_DOWN_MISSES),
   }
 end
 
@@ -55,7 +73,8 @@ end
 
 fn kind_of(name: usize) -> session.Kind
   return session.Kind.playground if name == names.PLAYGROUND
-  $.assert(name == names.MATCH, "only a Match and the Playground are ported yet")
+  return session.Kind.attract if name == names.ATTRACT
+  $.assert(name == names.MATCH, "a Session is a Match, the Playground or Attract mode")
   session.Kind.a_match
 end
 
@@ -118,6 +137,38 @@ fn state_of(s: !session.Session, state: ![names.STATE]recording.Value)
     state![names.CYAN_POINTS].number = s.points.points[measures.CYAN] as f64
     state![names.ORANGE_POINTS].number = s.points.points[measures.ORANGE] as f64
   end
+end
+
+fn count_state(state: ![names.STATE]recording.Value, tries: usize, misses: usize, count: adaptive.Count)
+  state![tries] = recording.number(count.tries as f64)
+  state![misses] = recording.number(count.misses as f64)
+end
+
+-- What the CPU opponent that learns, if there is one, knows by now. In Attract mode, both skills.
+fn learnt_state(r: !Replay, state: ![names.STATE]recording.Value)
+  if r.session.kind == session.Kind.attract then
+    state![names.CYAN_SKILL] = recording.number(r.cpus.cpus[measures.CYAN].adaptive.learnt.skill)
+    state![names.ORANGE_SKILL] = recording.number(r.cpus.cpus[measures.ORANGE].adaptive.learnt.skill)
+  end
+  return unless learnt := cpu_sides.learnt(r!.cpus, r!.session)
+  state![names.CPU_SKILL] = recording.number(learnt.skill)
+  count_state(state!, names.CPU_PLAIN_TRIES, names.CPU_PLAIN_MISSES, learnt.plain)
+  count_state(state!, names.CPU_SMASH_TRIES, names.CPU_SMASH_MISSES, learnt.smash)
+  count_state(state!, names.CPU_PLACE_TRIES, names.CPU_PLACE_MISSES, learnt.place)
+  count_state(state!, names.CPU_RICOCHET_TRIES, names.CPU_RICOCHET_MISSES, learnt.ricochet)
+  count_state(state!, names.CPU_UP_TRIES, names.CPU_UP_MISSES, learnt.up)
+  count_state(state!, names.CPU_DOWN_TRIES, names.CPU_DOWN_MISSES, learnt.down)
+end
+
+-- Before the first step: a Session where nothing is learnt says so by none.
+fn blank_state() -> [names.STATE]recording.Value
+  state: ![names.STATE]recording.Value = { [_] = {} }
+  for what in names.CPU_DOWN_MISSES..<names.CPU_UP_TRIES + 1 do
+    state![what] = recording.word(names.NONE)
+  end
+  state![names.CYAN_SKILL] = recording.word(names.NONE)
+  state![names.ORANGE_SKILL] = recording.word(names.NONE)
+  state
 end
 
 -- The recordings count players from 1.
@@ -345,11 +396,12 @@ fn decided(name: []u8, step: u32, what: usize, got: recording.Value, values: []r
 end
 
 persist replay:   !Replay = load()
-persist state:    ![names.STATE]recording.Value = { [_] = {} }
+persist state:    ![names.STATE]recording.Value = blank_state()
 persist happened: !List[events.Event] = List.from(heap, {})
 
 fn compare(r: !Replay, got: ![names.STATE]recording.Value)
   state_of(r!.session, got!)
+  learnt_state(r!, got!)
   compare_state(r.recording.name[0..<r.recording.name_length], r.recording.at, got, r.recording.values)
 end
 
@@ -366,7 +418,7 @@ fn control(r: !Replay, name: usize)
   elseif name == names.ORANGE_SIDE then
     switch_side(r!, measures.ORANGE)
   elseif name == names.CPU_LEVEL then
-    r!.cpus = cpu_sides.at_level(r.cpus.level + 1)
+    r!.cpus = cpu_sides.at_level(r.cpus.fresh.level + 1, {})
   else
     $.panic("a control that is not ported")
   end
@@ -415,6 +467,7 @@ fn play(r: !Replay, bytes: []u8, got: ![names.STATE]recording.Value, happened: !
                     r.recording.values)
   happened!.truncate(0)
   session.step(r!.session, inputs, measures.DT, happened!)
+  _ = cpu_sides.react(r!.cpus, r!.session, happened!)
   compare_events(r!.recording, happened!)
   compare(r!, got!)
 end

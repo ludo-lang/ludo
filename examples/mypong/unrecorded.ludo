@@ -2,6 +2,8 @@
 -- stops the program. `make check` runs it, interpreted and compiled, with the recordings
 -- (src/driver/tests/test_recordings.c).
 
+use "./rules/adaptive.ludo"
+use "./rules/cpu.ludo"
 use "./rules/cpu_levels.ludo"
 use "./rules/cpu_plan.ludo"
 use "./rules/cpu_sides.ludo"
@@ -162,8 +164,8 @@ fn smashes_planned(x: f64) -> u32
   smashes: u32 = 0
   for seed in 1..<31 as u32 do
     random: !mulberry.Random = mulberry.seeded(seed)
-    plan := cpu_plan.of(view, cpu_levels.LEVELS[cpu_levels.CHAMPION], random!, measures.DT)
-    smashes += 1 if plan.shot == cpu_plan.Shot.smash
+    plan := cpu_plan.of(view, cpu_levels.LEVELS[cpu_levels.CHAMPION], {}, random!, measures.DT)
+    smashes += 1 if plan.shot == cpu_levels.Shot.smash
   end
   smashes
 end
@@ -175,10 +177,227 @@ end
 
 fn a_players_side_keeps_their_input(happened: !List[events.Event])
   s: !session.Session = in_rally(session.Kind.a_match, session.Side.player, session.Side.cpu, happened!)
-  cpus: !cpu_sides.CpuSides = cpu_sides.at_level(cpu_levels.ROOKIE)
+  cpus: !cpu_sides.CpuSides = cpu_sides.at_level(cpu_levels.ROOKIE, {})
   all := cpu_sides.inputs(cpus!, s!, { [_] = TWIST_DOWN }, measures.DT)
   $.assert(all[measures.CYAN].fire, "cyan is a player's")
   $.assert(not all[measures.ORANGE].fire, "orange's comes from the CPU opponent")
+end
+
+-- ---------------------------------------------------------------------------
+-- The Adaptive CPU level
+-- ---------------------------------------------------------------------------
+
+fn is_count(count: adaptive.Count, tries: u32, misses: u32) -> bool
+  count.tries == tries and count.misses == misses
+end
+
+fn close(a: f64, b: f64) -> bool
+  a - b < 1.0e-12 and b - a < 1.0e-12
+end
+
+fn an_ace_moves_its_skill_further_and_it_stays_among_the_levels()
+  a: !adaptive.Adaptive = {}
+  adaptive.rally_ended(a!, true, false)
+  $.assert(a.learnt.skill == 1.25, "it steps up when it Misses")
+  adaptive.rally_ended(a!, false, true)
+  $.assert(a.learnt.skill == 0.875, "it eases off further when it Aces")
+  for _ in 0..<4 as u32 do
+    adaptive.rally_ended(a!, false, false)
+  end
+  $.assert(a.learnt.skill == 0.0, "no weaker than a Rookie")
+  for _ in 0..<20 as u32 do
+    adaptive.rally_ended(a!, true, false)
+  end
+  $.assert(a.learnt.skill == 3.0, "no stronger than a Champion")
+  $.assert(adaptive.nearest(a.learnt) == cpu_levels.CHAMPION, "and it is one")
+  $.assert(close(adaptive.strength(a.learnt).react, 0.09), "with a Champion's numbers")
+end
+
+fn between_two_levels_it_plays_between_them()
+  $.assert(adaptive.nearest({ skill = 1.25 }) == cpu_levels.CLUB, "nearer to Club")
+  $.assert(adaptive.nearest({ skill = 1.5 }) == cpu_levels.PRO, "nearer to Pro")
+  -- A quarter of the way from a Club's 0.2 to a Pro's 0.14.
+  $.assert(close(adaptive.strength({ skill = 1.25 }).react, 0.185), "it blends the two")
+end
+
+fn only_the_last_shot_of_a_rally_is_credited_and_once()
+  a: !adaptive.Adaptive = {}
+  adaptive.sent(a!, cpu_levels.Shot.smash, 1.0)
+  adaptive.sent(a!, cpu_levels.Shot.ricochet, -1.0)
+  adaptive.rally_ended(a!, false, false)
+  adaptive.rally_ended(a!, false, false)
+  $.assert(is_count(a.learnt.smash, 1, 0) and is_count(a.learnt.down, 1, 0), "the Smash came back")
+  $.assert(is_count(a.learnt.ricochet, 1, 1) and is_count(a.learnt.up, 1, 1), "the Ricochet worked")
+  adaptive.sent(a!, cpu_levels.Shot.place, 1.0)
+  adaptive.rally_ended(a!, false, true)
+  $.assert(is_count(a.learnt.place, 1, 0), "an Ace credits no Shot")
+end
+
+fn it_leans_within_bounds()
+  $.assert(adaptive.shot_lean({}, cpu_levels.Shot.smash) == 1.0, "no lean before it knows anything")
+  $.assert(adaptive.side_lean({}, -1.0) == 0.0, "nor to a side")
+  learnt: adaptive.Learnt = {
+    plain = { tries = 60 }, smash = { tries = 60, misses = 60 }, place = { tries = 60 },
+    ricochet = { tries = 60 }, down = { tries = 4, misses = 3 },
+  }
+  $.assert(adaptive.shot_lean(learnt, cpu_levels.Shot.smash) == 2.0, "at most twice as often")
+  $.assert(adaptive.shot_lean(learnt, cpu_levels.Shot.plain) == 0.5, "at least half as often")
+  -- 4 of 8 below against 1 of 4 above, times 0.6.
+  $.assert(close(adaptive.side_lean(learnt, 1.0), 0.15), "towards the side below")
+  $.assert(close(adaptive.side_lean(learnt, -1.0), -0.15), "and away from the one above")
+end
+
+fn what_is_damaged_starts_afresh_on_its_own()
+  kept := adaptive.sound({
+    skill = 2.5, plain = { tries = 2, misses = 3 }, smash = { tries = 3, misses = 1 },
+    place = { tries = 4294967295 }, ricochet = { tries = 20, misses = 20 },
+    down = { tries = 5, misses = 4 },
+  })
+  $.assert(kept.skill == 2.5, "a sound skill is kept")
+  $.assert(is_count(kept.plain, 0, 0), "more Misses than tries")
+  $.assert(is_count(kept.smash, 3, 1) and is_count(kept.ricochet, 20, 20), "the rest is kept")
+  $.assert(is_count(kept.place, 0, 0), "a count that could not go on")
+  $.assert(is_count(kept.up, 0, 0) and is_count(kept.down, 5, 4), "by side too")
+
+  zero: f64 = 0.0
+  damages: [3]f64 = { 0.0 / zero, 1.0 / zero, -1.0 / zero }
+  for damaged in damages do
+    again := adaptive.sound({ skill = damaged, smash = { tries = 3, misses = 1 } })
+    $.assert(again.skill == 1.0, "a skill that is no number is Club's")
+    $.assert(is_count(again.smash, 3, 1), "and the counts are kept")
+  end
+  $.assert(adaptive.sound({ skill = 9.0 }).skill == 3.0, "above the strongest")
+  $.assert(adaptive.sound({ skill = -2.0 }).skill == 0.0, "below the weakest")
+end
+
+-- A Block and a wound-up Smash, as a CPU opponent that planned a Placed shot met the Ball.
+fn a_shot_counts_as_it_met_the_ball()
+  c: !cpu.Cpu = { level = cpu_levels.ADAPTIVE, plan = { shot = cpu_levels.Shot.place } }
+  $.assert(touched_with(c!, events.ReturnKind.plain) == cpu_levels.Shot.place, "as planned")
+  $.assert(touched_with(c!, events.ReturnKind.block) == cpu_levels.Shot.plain, "a Block is a Plain Return")
+  $.assert(touched_with(c!, events.ReturnKind.smash) == cpu_levels.Shot.smash, "a Smash is one")
+  c!.plan.shot = cpu_levels.Shot.smash
+  $.assert(touched_with(c!, events.ReturnKind.plain) == cpu_levels.Shot.plain, "wound up too late")
+end
+
+fn touched_with(c: !cpu.Cpu, kind: events.ReturnKind) -> cpu_levels.Shot
+  cpu.returned(c!, kind)
+  if shot := c.touch then
+    return shot
+  end
+  $.panic("it touched the Ball")
+end
+
+-- A Ball comes at orange's CPU opponent, what `happened` meets it, and it goes back.
+fn one_approach(cpus: !cpu_sides.CpuSides, s: !session.Session, happened: !List[events.Event])
+  s!.ball = { vx = 7.5 }
+  _ = cpu_sides.inputs(cpus!, s!, { [_] = {} }, measures.DT)
+  _ = cpu_sides.react(cpus!, s!, happened!)
+  s!.ball.vx = -7.5
+  _ = cpu_sides.inputs(cpus!, s!, { [_] = {} }, measures.DT)
+  happened!.truncate(0)
+end
+
+fn side_touch(first: bool) -> events.Event
+  events.Event.side_touch({
+    player = measures.ORANGE, first = first, x = 0.0, z = 0.0, nx = 0.0, nz = 1.0,
+  })
+end
+
+fn an_approach_counts_one_shot_at_most(happened: !List[events.Event])
+  s: !session.Session = in_rally(session.Kind.a_match, session.Side.player, session.Side.cpu, happened!)
+  cpus: !cpu_sides.CpuSides = cpu_sides.at_level(cpu_levels.ADAPTIVE, {})
+  smash := events.Event.returned({
+    player = measures.ORANGE, kind = events.ReturnKind.smash, wound = 1, x = 0.0, z = 0.0,
+  })
+  _ = happened!.push(side_touch(true))
+  _ = happened!.push(smash)
+  _ = happened!.push(side_touch(false))
+  one_approach(cpus!, s!, happened!)
+  first := cpus.cpus[measures.ORANGE].adaptive.learnt
+  $.assert(is_count(first.smash, 1, 0) and is_count(first.ricochet, 0, 0), "the Smash that came last")
+  one_approach(cpus!, s!, happened!)
+  second := cpus.cpus[measures.ORANGE].adaptive.learnt
+  $.assert(second.up.tries + second.down.tries == 1, "a Ball that something else turned is no Shot")
+  _ = happened!.push(side_touch(true))
+  one_approach(cpus!, s!, happened!)
+  $.assert(is_count(cpus.cpus[measures.ORANGE].adaptive.learnt.ricochet, 1, 0), "a Side touch is a Ricochet")
+end
+
+fn has_learnt(cpus: !cpu_sides.CpuSides, s: !session.Session) -> bool
+  if learnt := cpu_sides.learnt(cpus!, s!) then
+    return learnt.skill >= 0.0
+  end
+  false
+end
+
+-- `player` Misses until the CPU opponents' level changes, three times at most.
+fn told_of_misses(cpus: !cpu_sides.CpuSides, s: !session.Session, player: usize,
+                  happened: !List[events.Event]) -> [2]?cpu_sides.Change
+  happened!.truncate(0)
+  _ = happened!.push(events.Event.extra_serve)
+  _ = happened!.push(events.Event.miss({ player = player, side = 1.0, z = 0.0, earned = { [_] = 0 } }))
+  last: ![2]?cpu_sides.Change = { [_] = none }
+  for _ in 0..<3 as u32 do
+    changes := cpu_sides.react(cpus!, s!, happened!)
+    for i in 0..<changes.len do
+      if it := changes[i] then
+        last![i] = it
+      end
+    end
+  end
+  happened!.truncate(0)
+  last
+end
+
+fn it_tells_when_it_nears_another_level(happened: !List[events.Event])
+  s: !session.Session = in_rally(session.Kind.a_match, session.Side.cpu, session.Side.player, happened!)
+  cpus: !cpu_sides.CpuSides = cpu_sides.at_level(cpu_levels.ADAPTIVE, {})
+  changes := told_of_misses(cpus!, s!, measures.CYAN, happened!)
+  if up := changes[measures.CYAN] then
+    $.assert(up.level == cpu_levels.PRO and up.steps_up, "it Missed, so it steps up to Pro")
+  else
+    $.panic("it is nearer to another level")
+  end
+  if _it := changes[measures.ORANGE] then
+    $.panic("a player has no CPU level")
+  end
+  if learnt := cpu_sides.learnt(cpus!, s!) then
+    $.assert(learnt.skill == 1.75, "three Misses")
+    again: !cpu_sides.CpuSides = cpu_sides.at_level(cpu_levels.ADAPTIVE, learnt)
+    more := told_of_misses(again!, s!, measures.ORANGE, happened!)
+    if down := more[measures.CYAN] then
+      $.assert(down.level == cpu_levels.CLUB and not down.steps_up, "given back, it eases off from there")
+    else
+      $.panic("it goes on from what it had learnt")
+    end
+  else
+    $.panic("there is something to keep")
+  end
+end
+
+fn it_learns_only_in_a_one_player_match(happened: !List[events.Event])
+  learnt: adaptive.Learnt = { skill = 1.4 }
+  s: !session.Session = playground(session.Side.player, session.Side.cpu, happened!)
+  cpus: !cpu_sides.CpuSides = cpu_sides.at_level(cpu_levels.ADAPTIVE, learnt)
+  _ = told_of_misses(cpus!, s!, measures.ORANGE, happened!)
+  $.assert(cpus.cpus[measures.ORANGE].adaptive.learnt.skill == 1.4, "the Playground teaches nothing")
+  $.assert(not has_learnt(cpus!, s!), "and leaves nothing to keep")
+  cpu_sides.change_hands(cpus!, s!, measures.CYAN, session.Side.cpu)
+  $.assert(cpus.cpus[measures.CYAN].adaptive.learnt.skill == 1.4, "a new one there plays as it had learnt")
+
+  s! = in_rally(session.Kind.a_match, session.Side.cpu, session.Side.cpu, happened!)
+  _ = told_of_misses(cpus!, s!, measures.ORANGE, happened!)
+  $.assert(cpus.cpus[measures.ORANGE].adaptive.learnt.skill == 1.4, "nor does a Match without a player")
+  $.assert(not has_learnt(cpus!, s!), "which leaves nothing to keep")
+
+  s! = in_rally(session.Kind.a_match, session.Side.player, session.Side.cpu, happened!)
+  cpus! = cpu_sides.at_level(cpu_levels.PRO, learnt)
+  changes := told_of_misses(cpus!, s!, measures.ORANGE, happened!)
+  if _it := changes[measures.ORANGE] then
+    $.panic("a fixed level stays the same")
+  end
+  $.assert(not has_learnt(cpus!, s!), "a fixed level keeps nothing")
 end
 
 persist happened: !List[events.Event] = List.from(heap, {})
@@ -190,6 +409,15 @@ fire_held_from_before_a_match_is_no_press(happened!)
 only_a_one_player_match_has_a_highscore(happened!)
 a_smash_takes_time_to_wind_up()
 a_players_side_keeps_their_input(happened!)
+an_ace_moves_its_skill_further_and_it_stays_among_the_levels()
+between_two_levels_it_plays_between_them()
+only_the_last_shot_of_a_rally_is_credited_and_once()
+it_leans_within_bounds()
+what_is_damaged_starts_afresh_on_its_own()
+a_shot_counts_as_it_met_the_ball()
+an_approach_counts_one_shot_at_most(happened!)
+it_tells_when_it_nears_another_level(happened!)
+it_learns_only_in_a_one_player_match(happened!)
 $.print("the unrecorded rules hold")
 
 frame(screen: !Target, scratch: !Scratch)

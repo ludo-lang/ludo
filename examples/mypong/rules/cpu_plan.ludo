@@ -4,6 +4,7 @@
 -- The random numbers, and the arithmetic, keep the original's order.
 
 use "precise"
+use "./adaptive.ludo"
 use "./court.ludo"
 use "./cpu_levels.ludo"
 use "./measures.ludo"
@@ -33,15 +34,8 @@ pub type View = struct
   in_rally: bool
 end
 
-pub type Shot = enum
-  plain
-  smash
-  place
-  ricochet
-end
-
 pub type Plan = struct
-  shot:     Shot = Shot.plain
+  shot:     cpu_levels.Shot = cpu_levels.Shot.plain
   tight:    f64 = 0.0    -- how close to its spot it settles
   hustle:   f64 = 1.0    -- its share of the top speed moving there
   react:    f64 = 0.0    -- seconds left before it moves
@@ -95,9 +89,17 @@ pub fn ricochet_spot(way: f64, z: f64, face_z: f64) -> f64
   line - way * (measures.PADDLE_HALF_H + measures.BALL_R + RICOCHET_GAP)
 end
 
+-- Which side of the opponent's Paddle the Ball reaches its face on: -1 above it, 1 below.
+pub fn side_reached(opponent: paddle.Paddle, ball: court.Ball) -> f64
+  flight := 2.0 * MEETS_FACE / precise.abs(ball.vx)
+  return -1.0 if fold_z(ball.z + ball.vz * flight) < opponent.z
+  1.0
+end
+
 -- What the planning of one Ball works on.
 type Approach = struct
   view:      View
+  learnt:    adaptive.Learnt
   aim:       f64 -- the level's
   dt:        f64
   face_z:    f64 -- where the Ball reaches the face, as read
@@ -116,7 +118,7 @@ fn plan_smash(plan: !Plan, a: Approach, random: !mulberry.Random)
   up      := in_reach(a.face_z + quarter)
   down    := in_reach(a.face_z - quarter)
   return if not (up or down) or a.time_left <= TWIST_LEAD
-  plan!.shot = Shot.smash
+  plan!.shot = cpu_levels.Shot.smash
   plan!.twist_to = one_way(up, down, random!)
 end
 
@@ -133,8 +135,9 @@ const PLACINGS: usize = SEGMENTS * WAYS
 
 -- Every segment, with the Paddle still or driving up or down through the Ball, that it has the time
 -- to reach: the best first, and equals in the order they were tried. Each is scored by how far it
--- would send the Ball from the opponent, for the time they have, and a little less for the face's
--- end segments, the easiest to miss with. Returns how many there are.
+-- would send the Ball from the opponent, for the time they have, towards the side an Adaptive one has
+-- seen them Miss on more, and a little less for the face's end segments, the easiest to miss with.
+-- Returns how many there are.
 fn placings(a: Approach, best: ![PLACINGS]Placing) -> usize
   speed  := a.view.rally.speed
   flight := 2.0 * MEETS_FACE / speed
@@ -155,7 +158,9 @@ fn placings(a: Approach, best: ![PLACINGS]Placing) -> usize
       vz    := rally.return_vz(speed, rally.english_on_face(segment, way * paddle.SPEED), 0.0)
       away  := fold_z(a.face_z + vz * flight) - a.view.opponent.z
       run   := precise.max(0.0, precise.abs(away) - measures.PADDLE_HALF_H * 0.8)
-      score := run / (paddle.SPEED * flight) - edge
+      side: f64 = 1.0
+      side = -1.0 if away < 0.0
+      score := run / (paddle.SPEED * flight) + adaptive.side_lean(a.learnt, side) - edge
       at: usize = count
       while at > 0 and best[at - 1].score < score do
         best![at] = best[at - 1]
@@ -177,7 +182,7 @@ fn plan_place(plan: !Plan, a: Approach, random: !mulberry.Random)
   if mulberry.next(random!) >= a.aim then
     pick = (mulberry.next(random!) * ((count + 1) / 2) as f64) as usize
   end
-  plan!.shot = Shot.place
+  plan!.shot = cpu_levels.Shot.place
   plan!.rel = best[pick].rel
   plan!.drive = best[pick].drive
 end
@@ -194,14 +199,18 @@ fn plan_ricochet(plan: !Plan, a: Approach, random: !mulberry.Random)
   up   := can_ricochet(a, -1.0, z)
   down := can_ricochet(a, 1.0, z)
   return unless up or down
-  plan!.shot = Shot.ricochet
+  plan!.shot = cpu_levels.Shot.ricochet
   plan!.drive = one_way(up, down, random!)
 end
 
 -- Each Shot's chance against this Ball, in the order they're picked from: a Smash's, a Placed
--- shot's and a Ricochet's.
-fn chances_of(r: rally.Rally, level: cpu_levels.Level) -> [3]f64
-  chances: ![3]f64 = { level.smash, level.place, level.ricochet }
+-- shot's and a Ricochet's. An Adaptive one leans them by what it has learnt.
+fn chances_of(r: rally.Rally, level: cpu_levels.Level, learnt: adaptive.Learnt) -> [3]f64
+  chances: ![3]f64 = {
+    level.smash * adaptive.shot_lean(learnt, cpu_levels.Shot.smash),
+    level.place * adaptive.shot_lean(learnt, cpu_levels.Shot.place),
+    level.ricochet * adaptive.shot_lean(learnt, cpu_levels.Shot.ricochet),
+  }
   chances! = { level.counter, 0.0, 0.0 } if rally.staggers(r)
   total: f64 = 0.0
   for chance in chances do
@@ -215,27 +224,29 @@ fn chances_of(r: rally.Rally, level: cpu_levels.Level) -> [3]f64
   chances
 end
 
-fn pick_shot(chances: [3]f64, roll: f64) -> Shot
+fn pick_shot(chances: [3]f64, roll: f64) -> cpu_levels.Shot
   left: f64 = roll
-  return Shot.smash if left < chances[0]
+  return cpu_levels.Shot.smash if left < chances[0]
   left -= chances[0]
-  return Shot.place if left < chances[1]
+  return cpu_levels.Shot.place if left < chances[1]
   left -= chances[1]
-  return Shot.ricochet if left < chances[2]
-  Shot.plain
+  return cpu_levels.Shot.ricochet if left < chances[2]
+  cpu_levels.Shot.plain
 end
 
--- A plan for the Ball now coming at `view.me`, at `level`. A picked Shot that it can't play leaves
--- the Plain Return.
-pub fn of(view: View, level: cpu_levels.Level, random: !mulberry.Random, dt: f64) -> Plan
+-- A plan for the Ball now coming at `view.me`, at `level`, leaning by what it has `learnt`: {} for no
+-- lean. A picked Shot that it can't play leaves the Plain Return.
+pub fn of(view: View, level: cpu_levels.Level, learnt: adaptive.Learnt, random: !mulberry.Random,
+          dt: f64) -> Plan
   plan: !Plan = { tight = level.tight, hustle = level.hustle, react = level.react }
   plan!.foresees = mulberry.next(random!) < level.foresee
   plan!.misread = (mulberry.next(random!) * 2.0 - 1.0) * level.misread
   t, face_z := arrival_at_face(plan, view.ball, view.me.side)
   approach: Approach = {
-    view = view, aim = level.aim, dt = dt, face_z = face_z, time_left = t - level.react,
+    view = view, learnt = learnt, aim = level.aim, dt = dt, face_z = face_z,
+    time_left = t - level.react,
   }
-  match pick_shot(chances_of(view.rally, level), mulberry.next(random!)) do
+  match pick_shot(chances_of(view.rally, level, learnt), mulberry.next(random!)) do
     plain then
       return plan
     end

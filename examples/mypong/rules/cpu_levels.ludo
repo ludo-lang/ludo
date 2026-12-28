@@ -1,6 +1,13 @@
 -- The fixed CPU levels, from the weakest to the strongest. Each is at least as good as the one
 -- before at every number.
 
+pub type Shot = enum
+  plain -- a Plain Return
+  smash
+  place
+  ricochet
+end
+
 pub type Level = struct
   name:     string
   hustle:   f64 -- its share of the top speed moving to its spot; a drive into the Ball is always flat out
@@ -21,6 +28,8 @@ pub const ROOKIE:   usize = 0
 pub const CLUB:     usize = 1
 pub const PRO:      usize = 2
 pub const CHAMPION: usize = 3
+-- After the fixed ones in what a player picks from. It has no row in LEVELS: see adaptive.ludo.
+pub const ADAPTIVE: usize = 4
 
 pub const LEVELS: [4]Level = {
   {
