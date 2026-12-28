@@ -1,0 +1,181 @@
+-- The names in a recording. Each has a number, so that a step is compared without reading text.
+-- A new name takes a constant and a row, both in their group, and the numbers after it move on.
+
+-- How things stand, in the order in which it is compared.
+pub const BALL_VX:        usize = 0
+pub const BALL_VZ:        usize = 1
+pub const BALL_X:         usize = 2
+pub const BALL_Z:         usize = 3
+pub const CYAN_POINTS:    usize = 4
+pub const CYAN_RETURNS:   usize = 5
+pub const CYAN_ROT:       usize = 6
+pub const CYAN_VZ:        usize = 7
+pub const CYAN_Z:         usize = 8
+pub const FROZEN:         usize = 9
+pub const ORANGE_POINTS:  usize = 10
+pub const ORANGE_RETURNS: usize = 11
+pub const ORANGE_ROT:     usize = 12
+pub const ORANGE_VZ:      usize = 13
+pub const ORANGE_Z:       usize = 14
+pub const PATTERN:        usize = 15
+pub const PHASE:          usize = 16
+pub const RALLY_BLOCKED:  usize = 17
+pub const RALLY_LENGTH:   usize = 18
+pub const RALLY_SMASHED:  usize = 19
+pub const RALLY_STEPS:    usize = 20
+pub const SERVE_TO:       usize = 21
+pub const SERVES_LEFT:    usize = 22
+-- How many of them there are.
+pub const STATE:          usize = 23
+
+-- The players' inputs.
+pub const CYAN_DIR:       usize = 23
+pub const CYAN_FIRE:      usize = 24
+pub const CYAN_AIM:       usize = 25
+pub const CYAN_HUSTLE:    usize = 26
+pub const ORANGE_DIR:     usize = 27
+pub const ORANGE_FIRE:    usize = 28
+pub const ORANGE_AIM:     usize = 29
+pub const ORANGE_HUSTLE:  usize = 30
+
+-- What it was recorded with. `kind` is a Return's too.
+pub const KIND:           usize = 31
+pub const CYAN:           usize = 32
+pub const ORANGE:         usize = 33
+pub const SEED:           usize = 34
+pub const STEPS:          usize = 35
+
+-- An event's fields. `player` is also who plays a side.
+pub const CYAN_EARNED:    usize = 36
+pub const ORANGE_EARNED:  usize = 37
+pub const PADDLE:         usize = 38
+pub const PLAYER:         usize = 39
+pub const SIDE:           usize = 40
+pub const WOUND:          usize = 41
+pub const X:              usize = 42
+pub const Z:              usize = 43
+
+-- Events.
+pub const ACE:            usize = 44
+pub const BALL_IN:        usize = 45
+pub const MISS:           usize = 46
+pub const PADDLES_IN:     usize = 47
+pub const RETURNED:       usize = 48
+pub const SERVED:         usize = 49
+pub const SERVES_IN:      usize = 50
+pub const WALL:           usize = 51
+
+-- Words.
+pub const NONE:           usize = 52
+pub const TRUE:           usize = 53
+pub const FALSE:          usize = 54
+pub const MATCH:          usize = 55
+pub const OPENING:        usize = 56
+pub const SERVE:          usize = 57
+pub const RALLY:          usize = 58
+pub const OUT:            usize = 59
+pub const PLAIN:          usize = 60
+const COUNT: usize = 61
+
+type Name = struct
+  at:      usize
+  text:    string
+  measure: bool = false -- compared within the tolerance: a position, a speed or a turn
+end
+
+const NAMES: [COUNT]Name = {
+  -- How things stand, in the order in which it is compared.
+  { at = BALL_VX, text = "ball.vx", measure = true },
+  { at = BALL_VZ, text = "ball.vz", measure = true },
+  { at = BALL_X, text = "ball.x", measure = true },
+  { at = BALL_Z, text = "ball.z", measure = true },
+  { at = CYAN_POINTS, text = "cyan.points" },
+  { at = CYAN_RETURNS, text = "cyan.returns" },
+  { at = CYAN_ROT, text = "cyan.rot", measure = true },
+  { at = CYAN_VZ, text = "cyan.vz", measure = true },
+  { at = CYAN_Z, text = "cyan.z", measure = true },
+  { at = FROZEN, text = "frozen" },
+  { at = ORANGE_POINTS, text = "orange.points" },
+  { at = ORANGE_RETURNS, text = "orange.returns" },
+  { at = ORANGE_ROT, text = "orange.rot", measure = true },
+  { at = ORANGE_VZ, text = "orange.vz", measure = true },
+  { at = ORANGE_Z, text = "orange.z", measure = true },
+  { at = PATTERN, text = "pattern" },
+  { at = PHASE, text = "phase" },
+  { at = RALLY_BLOCKED, text = "rally.blocked" },
+  { at = RALLY_LENGTH, text = "rally.length" },
+  { at = RALLY_SMASHED, text = "rally.smashed" },
+  { at = RALLY_STEPS, text = "rally.steps" },
+  { at = SERVE_TO, text = "serve_to" },
+  { at = SERVES_LEFT, text = "serves_left" },
+  -- The players' inputs.
+  { at = CYAN_DIR, text = "in1.dir" },
+  { at = CYAN_FIRE, text = "in1.fire" },
+  { at = CYAN_AIM, text = "in1.aim" },
+  { at = CYAN_HUSTLE, text = "in1.hustle" },
+  { at = ORANGE_DIR, text = "in2.dir" },
+  { at = ORANGE_FIRE, text = "in2.fire" },
+  { at = ORANGE_AIM, text = "in2.aim" },
+  { at = ORANGE_HUSTLE, text = "in2.hustle" },
+  -- What it was recorded with. `kind` is a Return's too.
+  { at = KIND, text = "kind" },
+  { at = CYAN, text = "cyan" },
+  { at = ORANGE, text = "orange" },
+  { at = SEED, text = "seed" },
+  { at = STEPS, text = "steps" },
+  -- An event's fields. `player` is also who plays a side.
+  { at = CYAN_EARNED, text = "cyan.earned" },
+  { at = ORANGE_EARNED, text = "orange.earned" },
+  { at = PADDLE, text = "paddle" },
+  { at = PLAYER, text = "player" },
+  { at = SIDE, text = "side" },
+  { at = WOUND, text = "wound" },
+  { at = X, text = "x", measure = true },
+  { at = Z, text = "z", measure = true },
+  -- Events.
+  { at = ACE, text = "ace" },
+  { at = BALL_IN, text = "ball_in" },
+  { at = MISS, text = "miss" },
+  { at = PADDLES_IN, text = "paddles_in" },
+  { at = RETURNED, text = "return" },
+  { at = SERVED, text = "served" },
+  { at = SERVES_IN, text = "serves_in" },
+  { at = WALL, text = "wall" },
+  -- Words.
+  { at = NONE, text = "none" },
+  { at = TRUE, text = "true" },
+  { at = FALSE, text = "false" },
+  { at = MATCH, text = "match" },
+  { at = OPENING, text = "opening" },
+  { at = SERVE, text = "serve" },
+  { at = RALLY, text = "rally" },
+  { at = OUT, text = "out" },
+  { at = PLAIN, text = "plain" },
+}
+
+-- The number of the name that these bytes spell.
+pub fn number_of(text: []u8) -> usize
+  for i in 0..<COUNT do
+    $.assert(NAMES[i].at == i, "names.ludo: a name is not in the place of its number")
+    return i if same(text, NAMES[i].text)
+  end
+  said: ![96]u8 = { [_] = 0 }
+  $.print(format(said!, "names.ludo has no `{}`, which the recording uses", text))
+  $.panic("a name that is not in names.ludo")
+end
+
+pub fn text_of(name: usize) -> string
+  NAMES[name].text
+end
+
+pub fn is_measure(name: usize) -> bool
+  NAMES[name].measure
+end
+
+fn same(a: []u8, b: []u8) -> bool
+  return false if a.len != b.len
+  for i in 0..<a.len do
+    return false if a[i] != b[i]
+  end
+  true
+end
