@@ -221,7 +221,7 @@ fn miss(g: !game.Game, side: f64, happened: !List[events.Event])
 end
 
 fn news_is(g: game.Game, words: []u8) -> bool
-  is_text(g.play.notice.text[0..<g.play.notice.length], words)
+  is_text(g.play.feedback.notice.text[0..<g.play.feedback.notice.len], words)
 end
 
 fn label_is(g: game.Game, words: []u8) -> bool
@@ -234,7 +234,7 @@ fn adaptive_tells_of_its_steps_and_is_kept(happened: !List[events.Event])
   $.assert(label_is(g, "CPU ADAPTIVE: CLUB 1.4"), "its label")
   miss(g!, measures.RIGHT, happened!)
   $.assert(news_is(g, "CPU STEPS UP: PRO"), "it steps up")
-  $.assert(g.play.notice.wait > 0.0, "once the Points have been seen")
+  $.assert(g.play.feedback.notice.wait > 0.0, "once the Points have been seen")
   $.assert(label_is(g, "CPU ADAPTIVE: PRO 1.6"), "its new label")
   $.assert(g.saved.learnt.skill == 1.625 and g.saved.saves == 1, "what it learnt is kept at once")
   miss(g!, measures.LEFT, happened!)
@@ -248,7 +248,7 @@ fn a_fixed_level_keeps_what_adaptive_had_learnt(happened: !List[events.Event])
   choose(g!, controls.Choice.one_player, happened!)
   $.assert(label_is(g, "CPU PRO"), "its label")
   miss(g!, measures.RIGHT, happened!)
-  $.assert(g.play.notice.length == 0 and g.saved.saves == 0, "nothing to tell or to save")
+  $.assert(g.play.feedback.notice.len == 0 and g.saved.saves == 0, "nothing to tell or to save")
   $.assert(g.saved.learnt.skill == 2.25, "it is still there for Adaptive")
 end
 

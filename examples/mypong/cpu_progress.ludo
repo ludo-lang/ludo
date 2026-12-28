@@ -32,7 +32,7 @@ fn tell(n: !notice.Notice, change: cpu_sides.Change)
   room: ![32]u8 = { [_] = 0 }
   what: string = "EASES OFF"
   what = "STEPS UP" if change.steps_up
-  notice.show(n!, format(room!, "CPU {}: {}", what, cpu_label.name(change.level)), NEWS_DELAY)
+  notice.show(n!, format(room!, "CPU {}: {}", what, cpu_label.name(change.level)), { delay = NEWS_DELAY })
 end
 
 -- Passes one step's events on to the CPU opponents, once a step, and tells and saves what they change.

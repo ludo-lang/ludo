@@ -560,6 +560,11 @@ static void check_the_keys_of_mypong(void) {
         "frame 97, fill_text\ttarget=3\ttext='P1'",
         "frame 262, storage_write", /* the seed of the second Match */
         "frame 358, fill_text\ttarget=3\ttext='P1'",
+        /* Its sounds (#279): the Paddles arrive, and each one's Twist comes from its place. */
+        "frame 97, play\twaveform=1\tfrequency=523.2",
+        "frame 161, play\twaveform=2\tfrequency=233.0",
+        "amplitude=0.400000006 (0x3ecccccd)\tpan=-0.875",
+        "amplitude=0.400000006 (0x3ecccccd)\tpan=0.875",
     };
     const play how = {.frames = 360,
                       .script = moves,
@@ -609,13 +614,42 @@ static void check_the_visits_of_mypong(void) {
     check_plays(MYPONG "visits.ludo", &how);
 }
 
+/* Every Sound effect of mypong (#279), by the soundboard's keys: every ten frames the next one,
+   then the first again, and back to the last. */
+static void check_the_soundboard_of_mypong(void) {
+    enum { EFFECTS = 27 };
+    static const ludo_key down[] = {LUDO_KEY_DOWN};
+    static const ludo_key up[] = {LUDO_KEY_UP};
+    static const char *const shows[] = {
+        "frame 1, fill_text\ttarget=3\ttext='SOUND EFFECTS'",
+        "frame 1, play\twaveform=2\tfrequency=165 ",
+        "frame 260, play\twaveform=1\tfrequency=587.", /* back in a menu */
+        "frame 263, play\twaveform=1\tfrequency=392 ", /* and a fifth down, 50 ms later */
+        "frame 270, play\twaveform=2\tfrequency=165 ",
+        "frame 280, play\twaveform=1\tfrequency=587.",
+    };
+    held keys[2 * (EFFECTS + 1)];
+    for (size_t i = 0; i <= EFFECTS; i++) {
+        keys[2 * i] = (held){.frames = 9};
+        keys[2 * i + 1] = (held){.frames = 1, .keys = i < EFFECTS ? down : up, .key_count = 1};
+    }
+    const play how = {.frames = 290,
+                      .script = keys,
+                      .script_count = sizeof keys / sizeof keys[0],
+                      .shows = shows,
+                      .show_count = sizeof shows / sizeof shows[0]};
+    check_plays(MYPONG "soundboard.ludo", &how);
+}
+
 /* A whole Match, the end of one against the CPU, and its start once more, by its own scripted
    players. */
 static void check_mypong_from_start_to_end(void) {
-    static const char *const shows[] = {
-        "line='an Extra Serve: 130 to 130, 0 Serves left'", "line='CYAN WINS, 180 to 130'",
-        "line='CPU WINS, 30 to 150'", "line='Highscore 30, the CPU at 0.0 after 6 saves'",
-        "line='PLAYED THROUGH'"};
+    static const char *const shows[] = {"line='an Extra Serve: 130 to 130, 0 Serves left'",
+                                        "line='CYAN WINS, 180 to 130'",
+                                        "line='CPU WINS, 30 to 150'",
+                                        "line='Highscore 30, the CPU at 0.0 after 6 saves'",
+                                        "line='PLAYED THROUGH'",
+                                        "text='EXTRA SERVE'"};
     const play how = {.frames = 300, .shows = shows, .show_count = sizeof shows / sizeof shows[0]};
     check_plays(MYPONG "play_through.ludo", &how);
 }
@@ -1311,6 +1345,7 @@ static void check_what_plays(const char *folder) {
     check_the_keys_of_mypong();
     check_the_keys_of_a_lone_player();
     check_the_visits_of_mypong();
+    check_the_soundboard_of_mypong();
     check_mypong_from_start_to_end();
     check_the_project_libraries(folder);
     check_a_missing_image();

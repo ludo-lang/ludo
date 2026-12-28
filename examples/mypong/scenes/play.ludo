@@ -6,6 +6,7 @@ use "../cpu_progress.ludo"
 use "../looks/backdrop.ludo"
 use "../looks/colours.ludo"
 use "../looks/cpu_label.ludo"
+use "../looks/feedback.ludo"
 use "../looks/hud.ludo"
 use "../looks/letters.ludo"
 use "../looks/notice.ludo"
@@ -18,6 +19,7 @@ use "../rules/paddle.ludo"
 use "../rules/session.ludo"
 use "../saved.ludo"
 use "../scenes.ludo"
+use "../sounds/voices.ludo"
 
 const STEPS: u32 = 2 -- in a frame
 pub const FRAME: f64 = STEPS as f64 * measures.DT
@@ -47,7 +49,7 @@ pub type Play = struct
   session:       session.Session
   cpus:          cpu_sides.CpuSides
   hud:           hud.Hud = {}
-  notice:        notice.Notice = {}
+  feedback:      feedback.Feedback = {}
   result:        ?events.Finished = none -- once the Match is over
   new_highscore: bool = false
 end
@@ -61,8 +63,9 @@ pub fn enter(setup: Setup, kept: saved.Saved, seed: u32) -> Play
 end
 
 -- What a step told, read before the next step.
-fn react(p: !Play, kept: !saved.Saved, happened: !List[events.Event])
-  cpu_progress.react(p!.cpus, p!.session, kept!, p!.notice, happened!)
+fn react(p: !Play, kept: !saved.Saved, happened: !List[events.Event], voices: !voices.Voices)
+  feedback.react(p!.feedback, happened!, p.session, voices!)
+  cpu_progress.react(p!.cpus, p!.session, kept!, p!.feedback.notice, happened!)
   for i in 0..<happened.len do
     match happened[i] do
       finished(it) then
@@ -78,13 +81,13 @@ end
 
 -- One frame. Both its steps are given the same input: the first one sees what changed, and to the
 -- second it has been so for a step.
-pub fn update(p: !Play, kept: !saved.Saved, inputs: [2]paddle.Input,
-              happened: !List[events.Event]) -> ?scenes.Scene
+pub fn update(p: !Play, kept: !saved.Saved, inputs: [2]paddle.Input, happened: !List[events.Event],
+              voices: !voices.Voices) -> ?scenes.Scene
   for _ in 0..<STEPS do
     happened!.truncate(0)
     all := cpu_sides.inputs(p!.cpus, p!.session, inputs, measures.DT)
     session.step(p!.session, all, measures.DT, happened!)
-    react(p!, kept!, happened!)
+    react(p!, kept!, happened!, voices!)
   end
   hud.update(p!.hud, p.session, FRAME)
   linger(p!)
@@ -94,7 +97,7 @@ end
 
 -- What goes on for a frame when the Match is over too, under the end screen.
 pub fn linger(p: !Play)
-  notice.update(p!.notice, FRAME)
+  feedback.update(p!.feedback, FRAME)
 end
 
 -- From the back to the front. `time` is how long the game has run.
@@ -103,7 +106,7 @@ pub fn draw(p: Play, screen: !Target, time: f64)
   view.draw_net(screen!, p.session.rally.length)
   hud.draw_on_floor(screen!, p.session)
   view.draw_pieces(screen!, p.session, BLEND, time)
-  notice.draw(screen!, p.notice)
+  notice.draw(screen!, p.feedback.notice)
   hud.draw_over(screen!, p.hud, p.session, BLEND)
   cpu_label.draw(screen!, p.cpus, p.session.sides)
   if p.session.phase == session.Phase.opening then

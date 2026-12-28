@@ -1,0 +1,91 @@
+-- The soundboard: plays every Sound effect, one after another, and names it. For whoever changes
+-- one in sounds/effects.ludo, or wants to tell them apart by ear.
+--
+--     build/play/ludo examples/mypong/soundboard.ludo
+--
+-- Up and down choose another one and Space plays it again: from then on it waits for you.
+
+use "./looks/colours.ludo"
+use "./looks/letters.ludo"
+use "./scenes/play.ludo"
+use "./sounds/effects.ludo"
+use "./sounds/voices.ludo"
+
+const EACH:   u32 = 90 -- frames
+const COLUMN: usize = 14
+const LINE:   f32 = 17.0
+
+type Row = struct
+  name:   string
+  effect: effects.Effect
+  how:    effects.How = {}
+end
+
+fn rows() -> [27]Row
+  return {
+    { name = "PLAIN RETURN",              effect = effects.Effect.plain_return },
+    { name = "PLAIN RETURN, 3 STEPS",     effect = effects.Effect.plain_return, how = { speed_steps = 3.0 } },
+    { name = "PLAIN RETURN, 6 STEPS",     effect = effects.Effect.plain_return, how = { speed_steps = 6.0 } },
+    { name = "PLAIN RETURN, 12 STEPS",    effect = effects.Effect.plain_return, how = { speed_steps = 12.0 } },
+    { name = "SMASH 1",                   effect = effects.Effect.smash,        how = { wind_up = 1 } },
+    { name = "SMASH 2",                   effect = effects.Effect.smash,        how = { wind_up = 2 } },
+    { name = "SMASH 3",                   effect = effects.Effect.smash,        how = { wind_up = 3 } },
+    { name = "BLOCK",                     effect = effects.Effect.block },
+    { name = "SIDE TOUCH",                effect = effects.Effect.side_touch },
+    { name = "WALL BOUNCE",               effect = effects.Effect.wall_bounce },
+    { name = "TWIST 1",                   effect = effects.Effect.twist,        how = { wind_up = 1 } },
+    { name = "TWIST 2",                   effect = effects.Effect.twist,        how = { wind_up = 2 } },
+    { name = "TWIST 3",                   effect = effects.Effect.twist,        how = { wind_up = 3 } },
+    { name = "SWING",                     effect = effects.Effect.swing },
+    { name = "STAGGER",                   effect = effects.Effect.stagger },
+    { name = "SERVE",                     effect = effects.Effect.serve },
+    { name = "MISS",                      effect = effects.Effect.miss },
+    { name = "RALLY WON",                 effect = effects.Effect.rally_won },
+    { name = "ACE",                       effect = effects.Effect.ace },
+    { name = "POINTS",                    effect = effects.Effect.points },
+    { name = "OPENING: SERVES LEFT",      effect = effects.Effect.opening,      how = { arrival = 1 } },
+    { name = "OPENING: PADDLES",          effect = effects.Effect.opening,      how = { arrival = 2 } },
+    { name = "OPENING: BALL",             effect = effects.Effect.opening,      how = { arrival = 3 } },
+    { name = "END OF A MATCH",            effect = effects.Effect.match_end },
+    { name = "MENU: MOVE",                effect = effects.Effect.menu_move },
+    { name = "MENU: CONFIRM",             effect = effects.Effect.menu_confirm },
+    { name = "MENU: BACK",                effect = effects.Effect.menu_back },
+  }
+end
+
+$.graphics.set_canvas($.graphics.Style.crisp)
+
+persist board:   ![27]Row = rows()
+persist at:      !usize = 0
+persist left:    !u32 = 0 -- frames until the next one
+persist by_hand: !bool = false
+persist heard:   !voices.Voices = {}
+
+frame(screen: !Target, scratch: !Scratch)
+  goes_down := $.input.key_pressed($.input.Key.down)
+  goes_up   := $.input.key_pressed($.input.Key.up)
+  again     := $.input.key_pressed($.input.Key.space)
+  plays: bool = goes_down or goes_up or again
+  by_hand! = true if plays
+  if by_hand then
+    at! = (at + 1) % board.len if goes_down
+    at! = (at + board.len - 1) % board.len if goes_up
+  else
+    plays = left == 0
+    left! = EACH if plays
+    left! -= 1
+  end
+  effects.play(heard!, board[at].effect, board[at].how) if plays
+  voices.update(heard!, play.FRAME)
+
+  letters.write(screen!, "SOUND EFFECTS", 12.0, 8.0, 1.0, colours.WALL)
+  for i in 0..<board.len do
+    x: f32 = 12.0
+    x = 250.0 if i >= COLUMN
+    colour: colours.Colour = colours.WALL_DARK
+    colour = colours.YELLOW if i == at
+    letters.write(screen!, board[i].name, x, 26.0 + (i % COLUMN) as f32 * LINE, 1.0, colour)
+  end
+  -- The next one, once this one has been heard.
+  at! = (at + 1) % board.len if not by_hand and left == 0
+end

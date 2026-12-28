@@ -1,7 +1,7 @@
 /* mypong's recorded Matches (#271): each is played by examples/mypong/replay.ludo, interpreted
    and compiled, which compares every step with what the original did.
 
-     build/test_recordings                  all of them, unrecorded.ludo and changed rules
+     build/test_recordings                  all, then unrecorded.ludo, heard.ludo, changed rules
      build/test_recordings plain_returns    one or some
 
    A recording is text (examples/mypong/recordings/README.md) and is never edited. The program
@@ -238,13 +238,13 @@ static void check_recordings(const char *const *names, size_t count) {
     subject_close(&program);
 }
 
-/* The rules that no recording shows assert themselves, in a program of their own. */
-static void check_unrecorded(void) {
-    static const char *const shows[] = {"line='the unrecorded rules hold'"};
+/* What no recording shows asserts itself, in a program of its own, which says so at its end. */
+static void check_assertions(const char *path, const char *says) {
+    const char *const shows[] = {says};
     const engine *second = ludo_compiler_runs_here() ? &compiled : &interpreter;
     const play how = {.frames = 1, .shows = shows, .show_count = 1};
     subject program;
-    LUDO_CHECK(subject_open(&program, MYPONG "unrecorded.ludo"));
+    LUDO_CHECK(subject_open(&program, path));
     LUDO_CHECK(program.checked != NULL && plays_the_same(&program, &interpreter, second, &how));
     subject_close(&program);
 }
@@ -430,7 +430,8 @@ int main(int argc, char **argv) {
         (void)snprintf(folder, sizeof folder, "%s.files",
                        argc > 0 ? argv[0] : "build/test_recordings");
         check_recordings(recordings, sizeof recordings / sizeof recordings[0]);
-        check_unrecorded();
+        check_assertions(MYPONG "unrecorded.ludo", "line='the unrecorded rules hold'");
+        check_assertions(MYPONG "heard.ludo", "line='every event is heard as it should be'");
         check_shown();
         check_changed_rules(folder);
     }
