@@ -7,7 +7,9 @@ use "./colours.ludo"
 -- One of the original's pixels, in canvas units.
 pub const PIXEL: f32 = 8.0 / 3.0
 
-extern image dot = "../art/dot.png" -- one white pixel
+-- 256 white pixels in a row, from one that cannot be seen to a solid one: what is see-through is
+-- drawn with one of them, as a colour has no alpha.
+extern image veil = "../art/veil.png"
 
 pub fn at(x: f32, y: f32) -> $.vec2
   $.vec2(x * PIXEL, y * PIXEL)
@@ -31,15 +33,52 @@ pub fn capsule(screen: !Target, ax: f32, ay: f32, bx: f32, by: f32, r: f32, colo
   })
 end
 
--- A line `w` wide that ends flat at both ends. Only a sprite can be turned, so it is one.
+-- What is `w` by `h` around (x, y) before it is turned by `angle`, clockwise. `alpha` is from 0 to 1.
+-- Only a sprite can be turned or see-through, so it is one.
+pub fn turned(screen: !Target, x: f32, y: f32, w: f32, h: f32, angle: f32, colour: colours.Colour,
+              alpha: f32)
+  column := (alpha * 255.0 + 0.5) as u32 as f32
+  screen!.fill_sprite({
+    image    = veil.slice_image({ position = $.vec2(column, 0.0), size = $.vec2(1.0, 1.0) }),
+    position = at(x, y),
+    size     = at(w, h),
+    angle    = angle as $.Radians,
+    paint    = colours.paint(colour),
+  })
+end
+
+-- A `rect` that is see-through.
+pub fn faint_rect(screen: !Target, x: f32, y: f32, w: f32, h: f32, colour: colours.Colour, alpha: f32)
+  turned(screen!, x + w * 0.5, y + h * 0.5, w, h, 0.0, colour, alpha)
+end
+
+-- A line `w` wide that ends flat at both ends.
 pub fn bar(screen: !Target, ax: f32, ay: f32, bx: f32, by: f32, w: f32, colour: colours.Colour)
   dx := (bx - ax) as f64
   dy := (by - ay) as f64
+  turned(screen!, (ax + bx) * 0.5, (ay + by) * 0.5, w, precise.hypot(dx, dy) as f32,
+         precise.atan2(-dx, dy) as f32, colour, 1.0)
+end
+
+-- A disc that is see-through, on the Court's floor.
+pub fn faint_disc(screen: !Target, x: f32, y: f32, r: f32, colour: colours.Colour, alpha: f32)
+  screen!.fill_ellipse({
+    position = at(x - r, y - r), size = at(2.0 * r, 2.0 * r),
+    paint = colours.paint(colours.light(colours.FLOOR, colour, alpha)),
+    blend = $.graphics.Blend.additive,
+  })
+end
+
+-- A white image on the Court's floor, in a colour and see-through, from its top left. Its own alpha
+-- counts too.
+pub fn faint_image(screen: !Target, image: $.graphics.Image, x: f32, y: f32, w: f32, h: f32,
+                   colour: colours.Colour, alpha: f32)
   screen!.fill_sprite({
-    image    = dot,
-    position = at((ax + bx) * 0.5, (ay + by) * 0.5),
-    size     = at(w, precise.hypot(dx, dy) as f32),
-    angle    = precise.atan2(-dx, dy) as f32 as $.Radians,
-    paint    = colours.paint(colour),
+    image    = image,
+    position = at(x, y),
+    size     = at(w, h),
+    anchor   = $.vec2(0.0, 0.0),
+    paint    = colours.paint(colours.light(colours.FLOOR, colour, alpha)),
+    blend    = $.graphics.Blend.additive,
   })
 end

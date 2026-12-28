@@ -3,6 +3,7 @@
 use "../looks/backdrop.ludo"
 use "../looks/colours.ludo"
 use "../looks/hud.ludo"
+use "../looks/impact.ludo"
 use "../looks/letters.ludo"
 use "../looks/view.ludo"
 use "../rules/events.ludo"
@@ -21,13 +22,18 @@ const BLEND: f64 = 1.0
 const AGAIN_Y: f32 = 93.0 -- where the original's notices are
 
 pub type Play = struct
-  session: session.Session
-  hud:     hud.Hud = {}
+  session:  session.Session
+  hud:      hud.Hud = {}
+  impact:   impact.Impact = {}
+  backdrop: backdrop.Backdrop
 end
 
 pub fn enter(seed: u32) -> Play
   sides: [2]session.Side = { [_] = session.Side.player }
-  { session = session.start(session.Kind.a_match, sides, mulberry.seeded(seed)) }
+  return {
+    session  = session.start(session.Kind.a_match, sides, mulberry.seeded(seed)),
+    backdrop = backdrop.start(),
+  }
 end
 
 -- One frame. Both its steps are given the same input: the first one sees what changed, and to the
@@ -36,16 +42,22 @@ pub fn update(p: !Play, inputs: [2]paddle.Input, happened: !List[events.Event])
   for _ in 0..<STEPS do
     happened!.truncate(0)
     session.step(p!.session, inputs, measures.DT, happened!)
+    impact.react(p!.impact, happened, p.session)
   end
+  impact.update(p!.impact, FRAME)
+  backdrop.update(p!.backdrop, p.session, FRAME)
   hud.update(p!.hud, p.session, FRAME)
 end
 
 -- From the back to the front. `time` is how long the game has run.
-pub fn draw(p: Play, screen: !Target, time: f64)
-  backdrop.draw(screen!)
+pub fn draw(p: !Play, screen: !Target, time: f64)
+  impact.shake_the_picture(p!.impact, screen!)
+  backdrop.draw(p!.backdrop, screen!, time)
   view.draw_net(screen!, p.session.rally.length)
   hud.draw_on_floor(screen!, p.session)
-  view.draw_pieces(screen!, p.session, BLEND, time)
+  impact.draw_under(p!.impact, screen!, time)
+  view.draw_pieces(screen!, p.session, p.impact.paddles, BLEND, time)
+  impact.draw_over(p!.impact, screen!)
   hud.draw_over(screen!, p.hud, p.session, BLEND)
   if p.session.finished then
     letters.centred(screen!, "PRESS 2 TO PLAY AGAIN", view.WIDTH / 2.0, AGAIN_Y, 2.0, colours.YELLOW)

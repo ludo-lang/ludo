@@ -26,5 +26,5 @@ frame(screen: !Target, scratch: !Scratch)
     kept! = state.chance.seed
     _ = $.storage.write(last_seed, chance.to_bytes(state.chance))
   end
-  game.draw(state, screen!)
+  game.draw(state!, screen!)
 end

@@ -33,6 +33,7 @@ pub fn update(g: !Game, asked: controls.Asked, happened: !List[events.Event])
   play.update(g!.play, asked.inputs, happened!)
 end
 
-pub fn draw(g: Game, screen: !Target)
-  play.draw(g.play, screen!, g.time)
+-- Changes nothing: `g` is lent because it is large.
+pub fn draw(g: !Game, screen: !Target)
+  play.draw(g!.play, screen!, g.time)
 end

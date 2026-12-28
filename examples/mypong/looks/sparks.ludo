@@ -1,0 +1,129 @@
+-- Sparks: short-lived bits of light thrown from a point of the Court. They only decorate, and their
+-- random numbers are the looks' own, never the Session's.
+
+use "precise"
+use "../rules/mulberry.ludo"
+use "./colours.ludo"
+use "./pen.ludo"
+use "./view.ludo"
+
+pub const MOST: usize = 220 -- at once: past it the oldest make way
+
+const STREAK:    f32 = 0.022 -- how many seconds of its flight a spark draws behind it
+const FADE:      f32 = 0.4 -- the share of its life a spark fades over
+const SIZE:      f32 = 2.0
+const DRAG_LEFT: f32 = 0.9200444 -- of its speed, a frame later: e^(-5 / 60)
+
+-- In pixels, on the screen.
+type Spark = struct
+  x:      f32 = 0.0
+  y:      f32 = 0.0
+  vx:     f32 = 0.0
+  vy:     f32 = 0.0
+  speed:  f32 = 0.0 -- how long (vx, vy) is
+  angle:  f32 = 0.0 -- a streak's along it: a spark slows and never turns
+  left:   f32 = 0.0 -- seconds
+  life:   f32 = 1.0
+  colour: colours.Colour = colours.WHITE
+end
+
+pub type Sparks = struct
+  sparks: [MOST]Spark = { [_] = {} } -- the oldest first
+  count:  usize = 0
+end
+
+-- In Court units.
+pub type Burst = struct
+  x:       f64 -- where on the Court
+  z:       f64
+  count:   usize
+  speed:   f64 -- the fastest one's, a second
+  life:    f64 -- the longest one's, in seconds
+  towards: f64 = 0.0 -- the angle they are thrown at: 0 to the right, a quarter turn is down
+  spread:  f64 = precise.PI -- how far either side of it
+  drift_x: f64 = 0.0 -- added to each one's speed
+  drift_z: f64 = 0.0
+end
+
+fn new_spark(b: Burst, palette: []colours.Colour, random: !mulberry.Random) -> Spark
+  angle := b.towards + (mulberry.next(random!) * 2.0 - 1.0) * b.spread
+  speed := b.speed * (0.25 + 0.75 * mulberry.next(random!))
+  life  := (b.life * (0.4 + 0.6 * mulberry.next(random!))) as f32
+  x, y  := view.to_screen(b.x, b.z)
+  scale := view.SCALE as f64
+  vx    := (precise.cos(angle) * speed + b.drift_x) * scale
+  vy    := (precise.sin(angle) * speed + b.drift_z) * scale
+  -- Thrown with no drift, it flies along `angle`. Working that out from (vx, vy) is slow.
+  flight: f64 = speed * scale
+  turned: f64 = angle - precise.PI / 2.0
+  if b.drift_x != 0.0 or b.drift_z != 0.0 then
+    flight = precise.hypot(vx, vy)
+    turned = precise.atan2(-vx, vy)
+  end
+  return {
+    x = x, y = y, vx = vx as f32, vy = vy as f32, speed = flight as f32, angle = turned as f32,
+    left = life, life = life,
+    colour = palette[(mulberry.next(random!) * palette.len as f64) as usize],
+  }
+end
+
+-- The oldest go, so that `more` fit.
+fn make_room(s: !Sparks, more: usize)
+  return if s.count + more <= MOST
+  gone := s.count + more - MOST
+  for i in gone..<s.count do
+    s!.sparks[i - gone] = s.sparks[i]
+  end
+  s!.count -= gone
+end
+
+-- Each takes one of the `palette`'s colours, `MOST` of them at most.
+pub fn throw(s: !Sparks, b: Burst, palette: []colours.Colour, random: !mulberry.Random)
+  make_room(s!, b.count)
+  for _ in 0..<b.count do
+    s!.sparks[s.count] = new_spark(b, palette, random!)
+    s!.count += 1
+  end
+end
+
+-- One frame of `dt`, a sixtieth of a second.
+pub fn update(s: !Sparks, dt: f32)
+  kept: usize = 0
+  for i in 0..<s.count do
+    spark: !Spark = s.sparks[i]
+    spark!.left -= dt
+    if spark.left > 0.0 then
+      spark!.x += spark.vx * dt
+      spark!.y += spark.vy * dt
+      spark!.vx = spark.vx * DRAG_LEFT
+      spark!.vy = spark.vy * DRAG_LEFT
+      spark!.speed = spark.speed * DRAG_LEFT
+      s!.sparks[kept] = spark
+      kept += 1
+    end
+  end
+  s!.count = kept
+end
+
+-- How many seconds of its flight fit between the Walls.
+fn streak_of(spark: Spark) -> f32
+  tail := spark.y - spark.vy * STREAK
+  return (spark.y - view.TOP) / spark.vy if tail < view.TOP
+  return (spark.y - view.BOTTOM) / spark.vy if tail > view.BOTTOM
+  return STREAK
+end
+
+-- Each is a streak along its flight that ends as a dot. None shows past the Walls.
+pub fn draw(s: !Sparks, screen: !Target)
+  for i in 0..<s.count do
+    spark := s.sparks[i]
+    if spark.y >= view.TOP and spark.y <= view.BOTTOM then
+      alpha: f32 = spark.left / (spark.life * FADE)
+      alpha = 1.0 if alpha > 1.0
+      streak := streak_of(spark)
+      pen.turned(screen!, spark.x - spark.vx * streak * 0.5, spark.y - spark.vy * streak * 0.5,
+                 1.0, spark.speed * streak, spark.angle, spark.colour, alpha)
+      pen.faint_rect(screen!, spark.x, spark.y, SIZE, SIZE, spark.colour, alpha)
+    end
+  end
+end

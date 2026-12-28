@@ -705,6 +705,9 @@ typedef struct {
     /* ch6 6.4.11: what comes of a request for the lock. */
     bool grants_lock;
 
+    /* Of every whole image, in pixels, for a program that takes slices; 0 by 0 is 64 by 64. */
+    ludo_vec2 image_size;
+
     /* What every slot held before the run; NULL, a slot never written (ch6 8.6). */
     const uint8_t *storage_bytes;
     size_t storage_length;
