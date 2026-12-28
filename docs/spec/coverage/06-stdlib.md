@@ -20,7 +20,7 @@ types: `$.vec2` is a `$.`-rooted stdlib type, not a facade.
 
 ---
 
-**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070.
+**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -756,13 +756,14 @@ rather than by reading.
 | [#200](https://github.com/ludo-lang/ludo/issues/200) | §5.2.8 gives the envelopes and the loop flag defaults and no names, and §5.7.8 says nothing of a bad number in them | §5.2.8.1, §5.7.8.2 |
 | [#214](https://github.com/ludo-lang/ludo/issues/214), ADR-0066 | §5.3.4 made an LFO *a `sin` computed in the frame entry*, and §12.1 closes a root that has no `sin` | §5.3.4 |
 | ADR-0070 | §6.7.1 put `one` … `four` under the hand that holds `WASD`; and no clause said what a button with two keys does | §6.7.1, §6.7.1.1 |
+| ADR-0074 | §4.2.4 gives a `Target` a transform and no call sets it; and §4.2.8 names the two mappings and prints no signature | §4.2.9 |
 
 `$.print` is a #24 delta of one root name, which §12.1 asks to be counted at
-chapter 8 §9.3 and is. Every row but #194's, #214's and ADR-0070's is repaired in the text without
+chapter 8 §9.3 and is. Every row but #194's, #214's, ADR-0070's and ADR-0074's is repaired in the text without
 an ADR (ADR-0044 §6). #194 changes a decision ADR-0009 and ADR-0010 made, so it has one,
 and it opens no new hole. #214 decides what a library this project publishes is, so it has
 one too, and it opens no new hole either. ADR-0070 changes a table ADR-0011 made, and opens
-none. ADR-0052 §5's snippet prints an element of a vector column, which
+none. ADR-0074 gives ADR-0005's transform its call, and opens none. ADR-0052 §5's snippet prints an element of a vector column, which
 §12.6.3 does not admit; the snippet illustrates a view's death and decides no
 signature.
 

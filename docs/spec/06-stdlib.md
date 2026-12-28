@@ -240,8 +240,9 @@ omission. (ADR-0016 §1.)
 **4.1.1** The coordinate system is **top-left origin, Y-down**, and is **not
 configurable**. There is no origin mode. (ADR-0005, *coordinate system*.)
 
-**4.1.2** Centre-origin is reached by the target's transform (§4.2.3) —
-mathematically `translate(w/2, h/2)`. An implementation MUST NOT provide a global
+**4.1.2** Centre-origin is reached by the target's transform (§4.2.4) —
+mathematically `translate(w/2, h/2)`, which is
+`screen!.set_camera({ position = $.vec2(0, 0) })` (§4.2.9). An implementation MUST NOT provide a global
 origin mode of any kind. (ADR-0005, *coordinate system*.)
 
 **4.1.3** A transform does not buy Y-up: a negative Y scale flips a sprite's
@@ -304,6 +305,48 @@ coordinates, and inverting a `Target`'s transform. **`to_world` lives in
 `Target` operation and giving it two owners would give one computation two
 spellings. Their semantics are **chapter 5's** (ADR-0013 §8, ADR-0030 §4).
 (ADR-0011, *the mandated set*; ADR-0033 §9.)
+
+**4.2.9 One call sets the transform, and it is a camera.**
+
+```
+$.graphics.set_camera(target: !Target, desc: CameraDesc)
+$.graphics.to_world(target: Target, point: Vec2) -> Vec2
+$.graphics.to_logical(target: Target, point: Vec2) -> Vec2
+
+CameraDesc { position: Vec2, zoom: f32, angle: Radians }
+```
+
+Every field has a default: `position` is the centre of the logical canvas,
+`zoom` is 1 and `angle` is zero. `set_camera({})` is therefore the identity,
+which is also what a frame starts with (ch5 §3.8). (ADR-0074 §1.)
+
+**4.2.9.1** With `centre` the centre of the logical canvas, a world point `p` is
+drawn at the canvas point
+
+```
+centre + zoom * rotate(p - position, -angle)
+```
+
+where `rotate` by a positive angle turns the way a sprite's `angle` does.
+`position` is thus the world point at the centre of the screen, a `zoom` of 2
+shows things twice as large, and a positive `angle` turns the **camera**, so
+the world appears to turn the other way. (ADR-0074 §1.)
+
+**4.2.9.2 A call replaces the camera and never adds to it.** It applies to every
+drawing call that follows it in the frame, text and stroke thickness included,
+and changes nothing already drawn. (ADR-0074 §1.)
+
+**4.2.9.3** `to_logical` maps a world point to the canvas by §4.2.9.1, under the
+camera set at that moment, and `to_world` is its inverse.
+`$.input.pointer_position()` is a canvas point (§6.4.9), so
+`screen.to_world($.input.pointer_position())` is what the pointer points at.
+(ADR-0074 §1; ADR-0013 §8.)
+
+**4.2.9.4** A `zoom` that is not greater than zero, and a NaN or an infinity in
+any field, is a **bug** and faults as `$.assert` does. (ADR-0074 §1.)
+
+**4.2.9.5** `measure_text` does not see the camera: it answers in world units.
+(ADR-0074 §1.)
 
 ### 4.3 `Paint`
 
@@ -472,7 +515,7 @@ stroke is forbidden by §1.1.6. (ADR-0010, *the mandated set*.)
 *descriptors*.)
 
 **4.5.8** **A descriptor field has a default only where this chapter gives one.**
-Those are `blend` (§4.5.3), and in the two sprite descriptors `anchor` and
+Those are every field of `CameraDesc` (§4.2.9), `blend` (§4.5.3), and in the two sprite descriptors `anchor` and
 `rotation_anchor` (§4.7.1), `paint` (§4.7.3), `angle`, which is zero, and the two
 flips, which are `false`. A literal that leaves out any other field is a compile
 error naming it (ch2 §9.6), `paint` on the other descriptors included. (Authored by repair, Band 6 —

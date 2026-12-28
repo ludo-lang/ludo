@@ -31,6 +31,9 @@ status: accepted
 > one rule governing the parameter list is unchanged and gains a member: only the runner
 > can supply memory it resets at a boundary it alone controls.
 
+> **Amended by [ADR-0074](0074-a-camera-is-the-one-way-to-set-a-targets-transform.md):**
+> §6's camera and §8's two mappings get the call that sets the transform they speak of.
+>
 > **Absorbed by [spec ch5](../spec/05-runner.md):** the chapter is normative; this ADR
 > keeps the argument — the entry, the fresh target and the top-level declaration site are transcribed there.
 

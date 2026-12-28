@@ -816,7 +816,7 @@ figure, not a grammar figure. (#24 call 5's second consequence; ch1 §13.11.)
 
 | Root name | Kind | Contents |
 |---|---|---:|
-| `$.graphics` | module | 19 functions, 3 values, 21 types |
+| `$.graphics` | module | 20 functions, 3 values, 22 types |
 | `$.audio` | module | 12 functions, 6 types |
 | `$.input` | module | 22 functions, 5 types |
 | `$.video` | module | 4 functions, 0 types |
@@ -832,8 +832,8 @@ figure, not a grammar figure. (#24 call 5's second consequence; ch1 §13.11.)
 | `Radians` `Seconds` `SampleFrames` | types | the shipped quantities |
 | `Color` | type | `distinct`, from #28 |
 
-**Functions under the five modules total 59.** (ADR-0033 §9's reconciled base of
-55 across four modules, plus ADR-0038's `$.video` at 4; ch6 §4–§8, §3.2, §1.4.)
+**Functions under the five modules total 60.** (ADR-0033 §9's reconciled base of
+55 across four modules, plus ADR-0038's `$.video` at 4 and ADR-0074's `set_camera`; ch6 §4–§8, §3.2, §1.4.)
 
 **9.3.1.1 The figure moved from 13 to 31 when the root was first enumerated**
 ([#119](https://github.com/ludo-lang/ludo/issues/119); ch6 §12). `+18`: the two
