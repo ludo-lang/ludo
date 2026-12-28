@@ -1,0 +1,138 @@
+-- What is kept from one visit to the next. An entry that is missing or damaged falls back to its
+-- default, and the rest is kept. Only the entry file can read and write a slot: it hands the bytes
+-- to `from_bytes`, and writes those of `to_bytes` when `saves` has moved on (mypong.ludo).
+--
+-- To keep something more, give it a field with its default, the next number below, a `put` and a
+-- `read`. Never change what a number stands for: players have it in their slots.
+
+use "./rules/adaptive.ludo"
+use "./rules/cpu_levels.ludo"
+
+const HIGHSCORE: usize = 0
+const CPU_LEVEL: usize = 1
+const SKILL:     usize = 2
+const PLAIN:     usize = 3
+const SMASH:     usize = 4
+const PLACE:     usize = 5
+const RICOCHET:  usize = 6
+const UP:        usize = 7
+const DOWN:      usize = 8
+const ENTRIES:   usize = 9 -- how many there are
+
+-- An entry is two numbers of four bytes, the lowest first, then a byte that checks them.
+pub const ENTRY: usize = 9
+pub const SIZE:  usize = ENTRIES * ENTRY
+
+const EIGHTHS: f64 = 8.0 -- a skill moves by eighths, so as a number of them it is whole
+const SKILLS:  u32 = 24 -- the highest
+
+pub type Saved = struct
+  highscore: u32 = 0 -- 0 until there is one
+  cpu_level: usize = cpu_levels.CLUB -- in cpu_levels.ludo, ADAPTIVE too
+  learnt:    adaptive.Learnt = {}
+  saves:     u32 = 0 -- how often `save` was asked for, in this visit
+end
+
+-- Has the entry file write it all at the end of the frame.
+pub fn save(s: !Saved)
+  s!.saves += 1
+end
+
+-- Any one byte that changes gives another check, and so does an entry in another's place.
+fn check_of(bytes: []u8, entry: usize) -> u8
+  sum := entry as u32 + 1
+  for byte in bytes do
+    sum = (sum * 31 + byte as u32) % 256
+  end
+  sum as u8
+end
+
+fn put(bytes: ![SIZE]u8, entry: usize, first: u32, second: u32)
+  from := entry * ENTRY
+  numbers: [2]u32 = { first, second }
+  for i in 0..<numbers.len do
+    left := numbers[i]
+    for place in 0 as usize..<4 do
+      bytes![from + i * 4 + place] = (left % 256) as u8
+      left = left / 256
+    end
+  end
+  bytes![from + ENTRY - 1] = check_of(bytes[from..<from + ENTRY - 1], entry)
+end
+
+-- Its two numbers, or none if it is missing or damaged.
+fn read(bytes: []u8, entry: usize) -> ?[2]u32
+  from := entry * ENTRY
+  return none if bytes.len < from + ENTRY
+  body := bytes[from..<from + ENTRY - 1]
+  return none if bytes[from + ENTRY - 1] != check_of(body, entry)
+  numbers: ![2]u32 = { [_] = 0 }
+  for at in body.len>..0 do
+    numbers![at / 4] = numbers[at / 4] * 256 + body[at] as u32
+  end
+  numbers
+end
+
+fn put_count(bytes: ![SIZE]u8, entry: usize, count: adaptive.Count)
+  put(bytes!, entry, count.tries, count.misses)
+end
+
+fn read_count(bytes: []u8, entry: usize) -> adaptive.Count
+  return {} unless numbers := read(bytes, entry)
+  return { tries = numbers[0], misses = numbers[1] }
+end
+
+pub fn to_bytes(s: Saved) -> [SIZE]u8
+  bytes: ![SIZE]u8 = { [_] = 0 }
+  put(bytes!, HIGHSCORE, s.highscore, 0)
+  put(bytes!, CPU_LEVEL, s.cpu_level as u32, 0)
+  put(bytes!, SKILL, (s.learnt.skill * EIGHTHS) as u32, 0)
+  put_count(bytes!, PLAIN, s.learnt.plain)
+  put_count(bytes!, SMASH, s.learnt.smash)
+  put_count(bytes!, PLACE, s.learnt.place)
+  put_count(bytes!, RICOCHET, s.learnt.ricochet)
+  put_count(bytes!, UP, s.learnt.up)
+  put_count(bytes!, DOWN, s.learnt.down)
+  bytes
+end
+
+fn read_learnt(bytes: []u8) -> adaptive.Learnt
+  learnt: !adaptive.Learnt = {
+    plain = read_count(bytes, PLAIN), smash = read_count(bytes, SMASH),
+    place = read_count(bytes, PLACE), ricochet = read_count(bytes, RICOCHET),
+    up = read_count(bytes, UP), down = read_count(bytes, DOWN),
+  }
+  if skill := read(bytes, SKILL) then
+    learnt!.skill = skill[0] as f64 / EIGHTHS if skill[0] <= SKILLS
+  end
+  adaptive.sound(learnt)
+end
+
+-- What a slot held, whatever it is; none for a first visit.
+pub fn from_bytes(kept: ?[]u8) -> Saved
+  return {} unless bytes := kept
+  s: !Saved = { learnt = read_learnt(bytes) }
+  if highscore := read(bytes, HIGHSCORE) then
+    s!.highscore = highscore[0]
+  end
+  if level := read(bytes, CPU_LEVEL) then
+    s!.cpu_level = level[0] as usize if level[0] as usize <= cpu_levels.ADAPTIVE
+  end
+  s
+end
+
+-- The next CPU level, round from Adaptive to the weakest.
+pub fn change_cpu_level(s: !Saved)
+  s!.cpu_level = (s.cpu_level + 1) % (cpu_levels.ADAPTIVE + 1)
+  save(s!)
+end
+
+-- Takes a finished Match's `highscore`, none unless it was a one-player Match. Returns whether it is
+-- a new Highscore.
+pub fn beat_highscore(s: !Saved, points: ?u32) -> bool
+  return false unless earned := points
+  return false if earned <= s.highscore
+  s!.highscore = earned
+  save(s!)
+  true
+end

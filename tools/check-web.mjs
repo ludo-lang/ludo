@@ -291,7 +291,32 @@ async function mypongPlaysWithTwoPlayers(site) {
   await visit.close();
 }
 
-// A whole Match and the start of another, by the game's own scripted players.
+// What a visit left is there after a reload (#276): the Highscore, the CPU level and what Adaptive
+// has learnt.
+async function mypongKeepsWhatAVisitLeft(site) {
+  const folder = path.join(site.scratch, "kept");
+  await cp(path.dirname(MYPONG), folder, { recursive: true });
+  const entry = path.join(folder, "mypong.ludo");
+  const source = await readFile(entry, "utf8");
+  const [before, frame] = source.split("\nframe(");
+  const lastServe = await readFile(path.join(ROOT, "tools/mypong-last-serve.ludo"), "utf8");
+  await writeFile(entry, 'use "./rules/cpu_levels.ludo"\nuse "./rules/session.ludo"\n' +
+    `${before}\n${lastServe}\nframe(${frame}`);
+  const visit = await site.play(site.build(entry, "kept"));
+  check(await visit.heard("level 1, highscore 0, skill 1.0, tries 0"), "mypong's first visit found something",
+        [...visit.lines, ...visit.errors].join("\n"));
+  // The end screen, whose frame is in the winner's colour. The browser writes a save after its turn.
+  const ended = (picture) => shows(picture, { at: [640, 148], colour: [0x75, 0xce, 0xc8] });
+  check(ended(await visit.until(ended)), "mypong's Match has no end screen", visit.errors.join("\n"));
+  await sleep(500);
+  await visit.again();
+  check(await visit.heard("level 4, highscore 70, skill 1.25, tries 1"), "mypong forgot after a reload",
+        [...visit.lines, ...visit.errors].join("\n"));
+  visit.noError("mypong's second visit");
+  await visit.close();
+}
+
+// A whole Match, its end screen and one against the CPU, by the game's own scripted players.
 async function mypongIsPlayedThrough(site) {
   const visit = await site.play(site.build(MYPONG_THROUGH));
   check(await visit.heard("PLAYED THROUGH"), "mypong was not played through",
@@ -1114,6 +1139,7 @@ const CASES = [
   invadersPlays,
   aPadStartsTheGame,
   mypongPlaysWithTwoPlayers,
+  mypongKeepsWhatAVisitLeft,
   mypongIsPlayedThrough,
   thePictureFillsTheTab,
   theGameDoesNotScrollThePage,
