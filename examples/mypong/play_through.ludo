@@ -6,8 +6,9 @@
 -- It goes through the title's menu to a whole Match of two players, from the Opening to its last
 -- Serve and the Extra Serves after it, back to the title, then to the last three Serves of one
 -- against the CPU at the Adaptive level, plays that again from its end screen, and goes back to the
--- title once more. From there it turns every page of the help, and uses each of the Playground's
--- controls. Then no one touches the title, so Attract mode comes, plays the last three Serves of a
+-- title once more. From there it turns every page of the help and uses each of the Playground's
+-- controls, which it leaves by the pause menu, where it is asked whether to clear the saved data and
+-- says no. Then no one touches the title, so Attract mode comes, plays the last three Serves of a
 -- Match and goes back to it. It stops the program if it does not get there. It keeps nothing.
 
 use "precise"
@@ -59,12 +60,17 @@ type Stage = enum
   over
 end
 
+type Seen = struct
+  pressed: usize = 0 -- of the Playground's controls
+  asked:   bool = false -- whether to clear the saved data
+end
+
 $.graphics.set_canvas($.graphics.Style.crisp)
 
 persist state:    !game.Game = game.start({ seed = SEED }, { cpu_level = cpu_levels.ADAPTIVE })
 persist happened: !List[events.Event] = List.from(heap, {})
 persist stage:    !Stage = Stage.the_title
-persist pressed:  !usize = 0
+persist seen:     !Seen = {}
 
 -- A player who goes to the Ball once it is near, and winds up for every third Return: well enough
 -- for Rallies, and badly enough for a short Match.
@@ -100,34 +106,44 @@ fn say_learnt(g: game.Game)
                  learnt.skill, g.saved.saves))
 end
 
--- In the pause menu, a row at a time to the one that leaves for the title.
-fn leave_by_the_menu(g: game.Game) -> controls.Asked
+-- In the pause menu, a row at a time to the last, whose question is answered with no, and back to the
+-- row that leaves for the title.
+fn leave_by_the_menu(g: game.Game, was_asked: !bool) -> controls.Asked
   return {} if g.frames % SPEED != 0
-  return { menu = { confirm = true } } if pause_menu.row_at(g.pause_menu) == pause_menu.Row.title
+  row := pause_menu.row_at(g.pause_menu)
+  if row == pause_menu.Row.keep then
+    was_asked! = true
+    return { menu = { confirm = true } }
+  end
+  if was_asked then
+    return { menu = { confirm = true } } if row == pause_menu.Row.title
+    return { menu = { move = -1 } }
+  end
+  return { menu = { confirm = true } } if row == pause_menu.Row.clear
   return { menu = { move = 1 } }
 end
 
 -- Each of the Playground's controls in turn, two seconds of play after each, and then a pause.
-fn play_around(g: !game.Game, at: !Stage, pressed: !usize) -> controls.Asked
+fn play_around(g: !game.Game, at: !Stage, seen: !Seen) -> controls.Asked
   presses: [9]playground.Pressed = {
     { hitboxes = true }, { faster = true }, { cyan_side = true }, { serve_again = true }, { cpu_level = true },
     { slower = true }, { cyan_side = true }, { orange_side = true }, { cyan_side = true },
   }
   if g.scene == scenes.Scene.title then
     $.assert(g.hitboxes and g.saved.cpu_level == cpu_levels.ROOKIE, "the Playground's controls do nothing")
+    $.assert(seen.asked, "the pause menu does not ask before it clears")
     at! = Stage.the_title_left_alone
     return {}
   end
-  return leave_by_the_menu(g) if g.paused
+  return leave_by_the_menu(g, seen!.asked) if g.paused
   return {} if g.frames % 120 != 0
-  return { pause = { opens = true } } if pressed == presses.len
-  pressed! += 1
-  return { playground = presses[pressed - 1] }
+  return { pause = { opens = true } } if seen.pressed == presses.len
+  seen!.pressed += 1
+  return { playground = presses[seen.pressed - 1] }
 end
 
--- Where it has got to, and what it asks for but the players' own inputs. `pressed` is how many of the
--- Playground's controls were.
-fn go_on(g: !game.Game, at: !Stage, pressed: !usize) -> controls.Asked
+-- Where it has got to, and what it asks for but the players' own inputs.
+fn go_on(g: !game.Game, at: !Stage, seen: !Seen) -> controls.Asked
   s := g.play.session
   match at do
     the_title then
@@ -206,7 +222,7 @@ fn go_on(g: !game.Game, at: !Stage, pressed: !usize) -> controls.Asked
       end
     end
     the_playground then
-      return play_around(g!, at!, pressed!)
+      return play_around(g!, at!, seen!)
     end
     the_title_left_alone then
       at! = Stage.attract_mode if g.scene == scenes.Scene.attract
@@ -230,8 +246,8 @@ fn go_on(g: !game.Game, at: !Stage, pressed: !usize) -> controls.Asked
   return {}
 end
 
-fn play_on(g: !game.Game, at: !Stage, pressed: !usize, room: !List[events.Event])
-  asked: !controls.Asked = go_on(g!, at!, pressed!)
+fn play_on(g: !game.Game, at: !Stage, seen: !Seen, room: !List[events.Event])
+  asked: !controls.Asked = go_on(g!, at!, seen!)
   for player in 0..<asked.inputs.len do
     asked!.inputs[player] = follow(g.play.session, player)
   end
@@ -241,7 +257,7 @@ end
 
 frame(screen: !Target, scratch: !Scratch)
   for _ in 0..<SPEED do
-    play_on(state!, stage!, pressed!, happened!) if stage != Stage.over
+    play_on(state!, stage!, seen!, happened!) if stage != Stage.over
   end
   game.draw(state!, screen!)
 end

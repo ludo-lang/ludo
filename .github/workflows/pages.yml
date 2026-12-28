@@ -1,18 +1,19 @@
 name: pages
 
-# Publishes Invaders at https://ludo-lang.github.io/ludo/invaders/ (#231). Only a push to
-# main triggers it, so a pull request and the merge queue never do; build.yml has already
-# played the game in a browser by then. The filter is on the trigger, unlike build.yml's,
+# Publishes Invaders at https://ludo-lang.github.io/ludo/invaders/ (#231) and mypong at
+# https://ludo-lang.github.io/ludo/mypong/ (#287). Only a push to main triggers it, so a pull
+# request and the merge queue never do; build.yml has already played the games in a browser by then. The filter is on the trigger, unlike build.yml's,
 # because nothing here is a required check.
 on:
   push:
     branches: [main]
-    # What the site is made of. The game has its own copies of its libraries.
+    # What the site is made of. Each game has its own copies of its libraries.
     paths:
       - "src/**"
       - "!src/**/tests/**"
       - "!src/**/*.md"
       - "examples/invaders/**"
+      - "examples/mypong/**"
       - "Makefile"
       - "tools/build-sdl3.sh"
       - "tools/emscripten.sh"

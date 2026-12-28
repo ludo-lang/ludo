@@ -115,8 +115,8 @@ is implemented in `src/` like every other normative surface.
   `libs/` ([ADR-0066](adr/0066-a-project-library-is-optional-and-a-game-copies-it.md)).
   They get repositories of their own when there is an installer
   ([#211](https://github.com/ludo-lang/ludo/issues/211)) or contributors from
-  outside. `examples/invaders/libs/` holds copies, and `tools/check-play.py` fails
-  when one differs from its original.
+  outside. The games' own `libs/`, such as `examples/invaders/libs/`, hold copies, and
+  `tools/check-play.py` fails when one differs from its original.
 - **Conformance harness and corpus** — the spec owes the assertions (issue #19),
   the follow-on effort owes the harness and the corpus. It cannot be written
   before there is a compiler to run it against. Issue #49's completion test is a

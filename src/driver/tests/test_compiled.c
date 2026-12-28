@@ -1112,13 +1112,13 @@ static void check_who_plays_mypong(void) {
 }
 
 /* The title, a whole Match, the title again, one against the CPU twice, the title once more, the
-   help, the Playground and Attract mode, by its own scripted players. */
+   help, the Playground, the pause menu and Attract mode, by its own scripted players. */
 static void check_mypong_from_start_to_end(void) {
     static const char *const shows[] = {"line='an Extra Serve: 175 to 175, 0 Serves left'",
                                         "line='ORANGE WINS, 175 to 180'",
                                         "line='CPU WINS, 25 to 50'",
                                         "line='Highscore 25, the CPU at 0.25 after 4 saves'",
-                                        "line='ORANGE WINS, 290 to 300'",
+                                        "line='CYAN WINS, 260 to 125'",
                                         "line='PLAYED THROUGH'",
                                         "text='EXTRA SERVE'"};
     const ludo_stub_answers answers = answers_for_mypong();
