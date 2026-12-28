@@ -23,8 +23,10 @@ jobs:
       # No sanitizers: Valgrind and ASan do not coexist. zig cc targets the
       # host CPU, and on an AVX-512 runner that emits instructions Valgrind
       # cannot decode, so it dies with SIGILL (#155): build for baseline x86-64.
+      # LUDO_UNDER_VALGRIND leaves out the two checks that Valgrind itself fails
+      # (#290); every other build of the suite has them.
       - name: Build the suite unsanitized
-        run: make test EXTRA=-mcpu=baseline
+        run: make test EXTRA="-mcpu=baseline -DLUDO_UNDER_VALGRIND"
       - name: Valgrind over the suite
         run: |
           set -e

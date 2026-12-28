@@ -90,7 +90,9 @@ static const compiled_program items[] = {
     SHOWS("u64", HIGH_U64),
     SHOWS("usize", "9223372036854775809"),
     GIVES("i64", "f64", "9007199254740993", "9007199254740992.0"),
+#ifndef LUDO_UNDER_VALGRIND /* which does round them twice: its cvtsi2ss goes through an f64 */
     GIVES("u64", "f32", "9223372586610589697", "9223373136366403584.0"),
+#endif
     GIVES("u64", "f64", HIGH_U64, "18446744073709551616.0"),
 
     /* 2.9.4 */
