@@ -420,7 +420,7 @@ fn control(r: !Replay, name: usize)
   elseif name == names.CPU_LEVEL then
     r!.cpus = cpu_sides.at_level(r.cpus.fresh.level + 1, {})
   else
-    $.panic("a control that is not ported")
+    $.panic("a recording has a control that this does not know")
   end
 end
 

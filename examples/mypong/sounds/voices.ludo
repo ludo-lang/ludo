@@ -3,6 +3,8 @@
 -- sees to it. It also knows every voice that may still sound, so that a pause can stop them all.
 -- This is the only file that plays a voice.
 
+use "../rules/measures.ludo"
+
 pub const MOST: usize = 32 -- waiting or held at a time
 
 const SEMITONE: [13]f64 = {
@@ -33,7 +35,7 @@ end
 const SHAKES: f64 = 18.0
 
 -- What starts or ends within half a frame does so now.
-const NOW: f64 = 1.0 / 120.0
+const NOW: f64 = measures.FRAME / 2.0
 
 const STOPPING: f64 = 1.0 / 60.0 -- what a voice takes to fall silent, once it is stopped
 
@@ -42,7 +44,7 @@ const RETURNS: f64 = 0.04 -- how long a held note takes to swell again after a p
 const FADES:   usize = 24 -- held notes that fade at a time
 const RECENTS: usize = 64 -- voices that decay by themselves, the last ones
 
-pub type Playing = struct
+pub type Sounding = struct
   note:  Note = {}
   voice: ?$.audio.Voice = none -- none while it waits
   left:  f64 = 0.0             -- until it starts, then until it is let go
@@ -58,7 +60,7 @@ type Fade = struct
 end
 
 pub type Voices = struct
-  playing: [MOST]Playing = { [_] = {} }
+  playing: [MOST]Sounding = { [_] = {} }
   count:   usize = 0
   volume:  f32 = 1.0 -- of all the notes that start from now on
   fades:   [FADES]Fade = { [_] = {} }
@@ -153,7 +155,7 @@ fn fade(f: !Fade, dt: f64)
 end
 
 -- One frame of a note. Whether there is more to see to: a note without a hold decays by itself.
-fn go_on(v: !Voices, p: !Playing, dt: f64) -> bool
+fn go_on(v: !Voices, p: !Sounding, dt: f64) -> bool
   note := p.note
   lasts: f64 = note.attack + note.hold
   lasts = note.decay if note.shake > 0.0
@@ -184,7 +186,7 @@ end
 pub fn update(v: !Voices, dt: f64)
   kept: usize = 0
   for i in 0..<v.count do
-    p: !Playing = v.playing[i]
+    p: !Sounding = v.playing[i]
     if go_on(v!, p!, dt) then
       v!.playing[kept] = p
       kept += 1
@@ -208,7 +210,7 @@ pub fn silence(v: !Voices)
 end
 
 -- What is left of a note that sounds, as one that is about to start.
-fn rest_of(p: Playing) -> Playing
+fn rest_of(p: Sounding) -> Sounding
   note: !Note = p.note
   note!.after = 0.0
   note!.joins = false

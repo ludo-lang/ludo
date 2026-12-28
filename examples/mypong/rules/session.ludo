@@ -3,7 +3,6 @@
 --
 -- The order of the work in a step, and of the random numbers drawn, is the original's.
 
-use "precise"
 use "./court.ludo"
 use "./events.ludo"
 use "./matches.ludo"

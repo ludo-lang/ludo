@@ -19,8 +19,7 @@ pub type Song = enum
   rally -- the Match's
 end
 
-const FRAME: f64 = 2.0 * measures.DT
-const NOW:   f64 = FRAME / 2.0 -- what is due within half a frame plays in it
+const NOW: f64 = measures.FRAME / 2.0 -- what is due within half a frame plays in it
 
 -- Under the Sound effects: sounds/instruments.ludo has the songs' own balance.
 pub const VOLUME: f32 = 0.55
@@ -69,16 +68,16 @@ end
 pub fn due(p: !Pace, now: f64) -> f64
   if last := p.last then
     passed := now - last
-    p!.behind = p.behind + passed - FRAME if passed >= 0.0 and passed < PAUSE
+    p!.behind = p.behind + passed - measures.FRAME if passed >= 0.0 and passed < PAUSE
   end
   p!.last = now
   -- Many frames in no time, as a script plays them, are not made up for later.
   p!.behind = -PAUSE if p.behind < -PAUSE
-  if p.behind >= FRAME then
-    p!.behind -= FRAME
-    return 2.0 * FRAME
+  if p.behind >= measures.FRAME then
+    p!.behind -= measures.FRAME
+    return 2.0 * measures.FRAME
   end
-  FRAME
+  measures.FRAME
 end
 
 fn play_next(m: !Music)

@@ -49,6 +49,11 @@ fn two(first: Cap, second: Cap) -> Keys
   return { caps = { first, second }, count = 2 }
 end
 
+-- One key of two.
+pub fn one_of(keys: Keys, i: usize) -> Keys
+  return { caps = { [_] = keys.caps[i] }, count = 1 }
+end
+
 -- A control that only a gamepad has shows the key that does the same.
 pub fn on_keyboard(control: Control) -> Keys
   match control do

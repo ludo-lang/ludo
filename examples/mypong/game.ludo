@@ -12,6 +12,7 @@ use "./looks/playground_hud.ludo"
 use "./looks/spare_keys.ludo"
 use "./looks/view.ludo"
 use "./playground.ludo"
+use "./rules/measures.ludo"
 use "./rules/paddle.ludo"
 use "./rules/events.ludo"
 use "./rules/session.ludo"
@@ -105,7 +106,7 @@ end
 fn play_by_hand(g: !Game, asked: controls.Asked) -> ?scenes.Scene
   playground.use_controls(g!.play.session, g!.play.cpus, g!.saved, g!.hitboxes, g!.play.feedback.notice,
                           asked.playground)
-  playground_hud.update(g!.play.playground, g.play.session, play.FRAME)
+  playground_hud.update(g!.play.playground, g.play.session, measures.FRAME)
   return none unless wanted := asked.menu.choice
   return none if wanted != controls.Choice.title
   effects.play(g!.voices, effects.Effect.menu_back, {})
@@ -201,8 +202,8 @@ end
 fn play_on(g: !Game, asked: controls.Asked, happened: !List[events.Event])
   touched: bool = asked.touched or g.is_back
   g!.is_back = false
-  g!.time += play.FRAME
-  g!.sound_sign -= play.FRAME if g.sound_sign > 0.0
+  g!.time += measures.FRAME
+  g!.sound_sign -= measures.FRAME if g.sound_sign > 0.0
   sides  := g.play.session.sides
   stands: ?f64 = none
   stands = mouse.standing(g.mouse, g.play.session.paddles) if g.scene == scenes.Scene.play
@@ -210,11 +211,11 @@ fn play_on(g: !Game, asked: controls.Asked, happened: !List[events.Event])
   next: ?scenes.Scene = none
   match g.scene do
     title then
-      empty_court.update(g!.empty_court, play.FRAME)
+      empty_court.update(g!.empty_court, measures.FRAME)
       next = title.update(g!.title, asked.menu, touched, g!.saved, g!.setup, g!.voices)
     end
     help then
-      empty_court.update(g!.empty_court, play.FRAME)
+      empty_court.update(g!.empty_court, measures.FRAME)
       next = help.update(g!.help, asked.menu, g!.voices)
     end
     play then
@@ -222,7 +223,8 @@ fn play_on(g: !Game, asked: controls.Asked, happened: !List[events.Event])
       next = play_by_hand(g!, asked) if g.play.session.kind == session.Kind.playground
     end
     attract then
-      next = attract.update(g!.attract, g!.play, asked.menu.choice, touched, asked.inputs, happened!, g!.saved, g!.setup, g!.voices)
+      next = attract.update(g!.attract, g!.play, asked, touched, happened!, g!.saved, g!.setup,
+                            g!.voices)
     end
     match_end then
       clicked := asked.hand.pressed and mouse.has_side(g.mouse, sides)
@@ -235,7 +237,7 @@ fn play_on(g: !Game, asked: controls.Asked, happened: !List[events.Event])
   end
   volumes.set(g!.voices, g!.music, g.saved)
   music.update(g!.music, music.wanted(g.scene, g.setup.kind))
-  voices.update(g!.voices, play.FRAME)
+  voices.update(g!.voices, measures.FRAME)
 end
 
 -- Changes nothing: `g` is lent because it is large.

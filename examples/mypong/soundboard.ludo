@@ -7,7 +7,7 @@
 
 use "./looks/colours.ludo"
 use "./looks/letters.ludo"
-use "./scenes/play.ludo"
+use "./rules/measures.ludo"
 use "./sounds/effects.ludo"
 use "./sounds/voices.ludo"
 
@@ -76,7 +76,7 @@ frame(screen: !Target, scratch: !Scratch)
     left! -= 1
   end
   effects.play(heard!, board[at].effect, board[at].how) if plays
-  voices.update(heard!, play.FRAME)
+  voices.update(heard!, measures.FRAME)
 
   letters.write(screen!, "SOUND EFFECTS", 12.0, 8.0, 1.0, colours.WALL)
   for i in 0..<board.len do

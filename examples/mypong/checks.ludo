@@ -1,0 +1,15 @@
+-- What more than one of the test programs asks.
+
+use "./rules/adaptive.ludo"
+
+pub fn is_text(text: []u8, words: []u8) -> bool
+  return false if text.len != words.len
+  for i in 0..<text.len do
+    return false if text[i] != words[i]
+  end
+  true
+end
+
+pub fn is_count(count: adaptive.Count, tries: u32, misses: u32) -> bool
+  count.tries == tries and count.misses == misses
+end

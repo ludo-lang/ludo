@@ -2,6 +2,7 @@
 -- stops the program. `make check` runs it, interpreted and compiled, with the recordings
 -- (src/driver/tests/test_recordings.c).
 
+use "./checks.ludo"
 use "./devices/flick.ludo"
 use "./devices/mouse.ludo"
 use "./rules/adaptive.ludo"
@@ -9,7 +10,6 @@ use "./rules/cpu.ludo"
 use "./rules/cpu_levels.ludo"
 use "./rules/cpu_plan.ludo"
 use "./rules/cpu_sides.ludo"
-use "./rules/court.ludo"
 use "./rules/events.ludo"
 use "./rules/measures.ludo"
 use "./rules/mulberry.ludo"
@@ -194,10 +194,6 @@ end
 -- The Adaptive CPU level
 -- ---------------------------------------------------------------------------
 
-fn is_count(count: adaptive.Count, tries: u32, misses: u32) -> bool
-  count.tries == tries and count.misses == misses
-end
-
 fn close(a: f64, b: f64) -> bool
   a - b < 1.0e-12 and b - a < 1.0e-12
 end
@@ -233,11 +229,11 @@ fn only_the_last_shot_of_a_rally_is_credited_and_once()
   adaptive.sent(a!, cpu_levels.Shot.ricochet, -1.0)
   adaptive.rally_ended(a!, false, false)
   adaptive.rally_ended(a!, false, false)
-  $.assert(is_count(a.learnt.smash, 1, 0) and is_count(a.learnt.down, 1, 0), "the Smash came back")
-  $.assert(is_count(a.learnt.ricochet, 1, 1) and is_count(a.learnt.up, 1, 1), "the Ricochet worked")
+  $.assert(checks.is_count(a.learnt.smash, 1, 0) and checks.is_count(a.learnt.down, 1, 0), "the Smash came back")
+  $.assert(checks.is_count(a.learnt.ricochet, 1, 1) and checks.is_count(a.learnt.up, 1, 1), "the Ricochet worked")
   adaptive.sent(a!, cpu_levels.Shot.place, 1.0)
   adaptive.rally_ended(a!, false, true)
-  $.assert(is_count(a.learnt.place, 1, 0), "an Ace credits no Shot")
+  $.assert(checks.is_count(a.learnt.place, 1, 0), "an Ace credits no Shot")
 end
 
 fn it_leans_within_bounds()
@@ -261,17 +257,17 @@ fn what_is_damaged_starts_afresh_on_its_own()
     down = { tries = 5, misses = 4 },
   })
   $.assert(kept.skill == 2.5, "a sound skill is kept")
-  $.assert(is_count(kept.plain, 0, 0), "more Misses than tries")
-  $.assert(is_count(kept.smash, 3, 1) and is_count(kept.ricochet, 20, 20), "the rest is kept")
-  $.assert(is_count(kept.place, 0, 0), "a count that could not go on")
-  $.assert(is_count(kept.up, 0, 0) and is_count(kept.down, 5, 4), "by side too")
+  $.assert(checks.is_count(kept.plain, 0, 0), "more Misses than tries")
+  $.assert(checks.is_count(kept.smash, 3, 1) and checks.is_count(kept.ricochet, 20, 20), "the rest is kept")
+  $.assert(checks.is_count(kept.place, 0, 0), "a count that could not go on")
+  $.assert(checks.is_count(kept.up, 0, 0) and checks.is_count(kept.down, 5, 4), "by side too")
 
   zero: f64 = 0.0
   damages: [3]f64 = { 0.0 / zero, 1.0 / zero, -1.0 / zero }
   for damaged in damages do
     again := adaptive.sound({ skill = damaged, smash = { tries = 3, misses = 1 } })
     $.assert(again.skill == 1.0, "a skill that is no number is Club's")
-    $.assert(is_count(again.smash, 3, 1), "and the counts are kept")
+    $.assert(checks.is_count(again.smash, 3, 1), "and the counts are kept")
   end
   $.assert(adaptive.sound({ skill = 9.0 }).skill == 3.0, "above the strongest")
   $.assert(adaptive.sound({ skill = -2.0 }).skill == 0.0, "below the weakest")
@@ -322,13 +318,13 @@ fn an_approach_counts_one_shot_at_most(happened: !List[events.Event])
   _ = happened!.push(side_touch(false))
   one_approach(cpus!, s!, happened!)
   first := cpus.cpus[measures.ORANGE].adaptive.learnt
-  $.assert(is_count(first.smash, 1, 0) and is_count(first.ricochet, 0, 0), "the Smash that came last")
+  $.assert(checks.is_count(first.smash, 1, 0) and checks.is_count(first.ricochet, 0, 0), "the Smash that came last")
   one_approach(cpus!, s!, happened!)
   second := cpus.cpus[measures.ORANGE].adaptive.learnt
   $.assert(second.up.tries + second.down.tries == 1, "a Ball that something else turned is no Shot")
   _ = happened!.push(side_touch(true))
   one_approach(cpus!, s!, happened!)
-  $.assert(is_count(cpus.cpus[measures.ORANGE].adaptive.learnt.ricochet, 1, 0), "a Side touch is a Ricochet")
+  $.assert(checks.is_count(cpus.cpus[measures.ORANGE].adaptive.learnt.ricochet, 1, 0), "a Side touch is a Ricochet")
 end
 
 fn has_learnt(cpus: !cpu_sides.CpuSides, s: !session.Session) -> bool

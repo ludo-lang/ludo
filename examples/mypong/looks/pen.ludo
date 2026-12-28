@@ -73,23 +73,20 @@ pub fn faint_rect(screen: !Target, x: f32, y: f32, w: f32, h: f32, colour: colou
 end
 
 -- A line `w` wide that ends flat at both ends.
-pub fn bar(screen: !Target, ax: f32, ay: f32, bx: f32, by: f32, w: f32, colour: colours.Colour)
+pub fn bar(screen: !Target, ax: f32, ay: f32, bx: f32, by: f32, w: f32, colour: colours.Colour, alpha: f32)
   dx := (bx - ax) as f64
   dy := (by - ay) as f64
   turned(screen!, (ax + bx) * 0.5, (ay + by) * 0.5, w, precise.hypot(dx, dy) as f32,
-         precise.atan2(-dx, dy) as f32, colour, 1.0)
+         precise.atan2(-dx, dy) as f32, colour, alpha)
 end
 
 -- A line one pixel thick.
 pub fn line(screen: !Target, ax: f32, ay: f32, bx: f32, by: f32, colour: colours.Colour, alpha: f32)
   if alpha == 1.0 then
     capsule(screen!, ax, ay, bx, by, 0.5, colour) -- its round ends close the corners of a shape
-    return
+  else
+    bar(screen!, ax, ay, bx, by, 1.0, colour, alpha)
   end
-  dx := (bx - ax) as f64
-  dy := (by - ay) as f64
-  turned(screen!, (ax + bx) * 0.5, (ay + by) * 0.5, 1.0, precise.hypot(dx, dy) as f32,
-         precise.atan2(-dx, dy) as f32, colour, alpha)
 end
 
 -- A disc that is see-through, on the Court's floor.

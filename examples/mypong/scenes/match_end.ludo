@@ -40,7 +40,7 @@ end
 -- `setup` is what was played, and is changed to the kind of play that was chosen.
 pub fn update(m: !MatchEnd, p: !play.Play, choice: ?controls.Choice, fire_pressed: bool,
               setup: !play.Setup, voices: !voices.Voices) -> ?scenes.Scene
-  m!.shown += play.FRAME
+  m!.shown += measures.FRAME
   play.linger(p!)
   if chosen := title_rows.setup_of(choice) then
     setup! = chosen

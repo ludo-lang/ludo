@@ -12,7 +12,6 @@
 -- Match and goes back to it. It stops the program if it does not get there. It keeps nothing.
 
 use "precise"
-use "./chance.ludo"
 use "./devices/controls.ludo"
 use "./game.ludo"
 use "./help/pages.ludo"

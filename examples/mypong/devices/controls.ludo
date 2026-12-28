@@ -6,7 +6,6 @@ use "../playground.ludo"
 use "../rules/measures.ludo"
 use "../rules/paddle.ludo"
 use "../rules/session.ludo"
-use "../scenes/play.ludo"
 use "./anyone.ludo"
 use "./devices.ludo"
 use "./gamepads.ludo"
@@ -212,7 +211,7 @@ end
 
 -- Once a frame, for the players of these sides. It brings `d` up to date first.
 pub fn read(d: !devices.Devices, sides: [2]session.Side) -> Asked
-  devices.update(d!, gamepads.read(d.pads), read_keyboard(), play.FRAME)
+  devices.update(d!, gamepads.read(d.pads), read_keyboard(), measures.FRAME)
   hand := mouse.look()
   asked: !Asked = {
     hand = hand, fire_pressed = is_fire_pressed(d, sides), menu = read_menu(d.pads),

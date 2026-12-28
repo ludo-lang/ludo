@@ -1,7 +1,9 @@
 -- What is kept from one visit to the next, and the screens around a Match, as assertions on the
--- game itself. The checks run it with the recordings; the original's are tests/saved.lua,
--- tests/title_menu.lua, tests/playground.lua, tests/match_end.lua and tests/attract_scene.lua.
+-- game itself. `make check` runs it, interpreted and compiled
+-- (src/driver/tests/test_compiled.c); the original's are tests/saved.lua, tests/title_menu.lua,
+-- tests/playground.lua, tests/match_end.lua and tests/attract_scene.lua.
 
+use "./checks.ludo"
 use "./devices/controls.ludo"
 use "./devices/devices.ludo"
 use "./devices/mouse.ludo"
@@ -11,7 +13,6 @@ use "./help/lines.ludo"
 use "./help/pages.ludo"
 use "./looks/cpu_label.ludo"
 use "./playground.ludo"
-use "./rules/adaptive.ludo"
 use "./rules/cpu_levels.ludo"
 use "./rules/events.ludo"
 use "./rules/measures.ludo"
@@ -38,13 +39,9 @@ fn some_saved() -> saved.Saved
   }
 end
 
-fn is_count(count: adaptive.Count, tries: u32, misses: u32) -> bool
-  count.tries == tries and count.misses == misses
-end
-
 fn is_a_first_visit(kept: saved.Saved) -> bool
   kept.highscore == 0 and kept.cpu_level == cpu_levels.CLUB and kept.learnt.skill == 1.0
-    and is_count(kept.learnt.plain, 0, 0) and is_count(kept.learnt.down, 0, 0)
+    and checks.is_count(kept.learnt.plain, 0, 0) and checks.is_count(kept.learnt.down, 0, 0)
     and saved.number_of(kept.mouse_player) == 0 and kept.sound_on
     and kept.music_volume == saved.FULL_VOLUME and kept.effects_volume == saved.FULL_VOLUME
 end
@@ -55,12 +52,12 @@ fn came_back(kept: saved.Saved) -> u32
   n += 1 if kept.highscore == 70235
   n += 1 if kept.cpu_level == cpu_levels.ADAPTIVE
   n += 1 if kept.learnt.skill == 2.375
-  n += 1 if is_count(kept.learnt.plain, 90000, 300)
-  n += 1 if is_count(kept.learnt.smash, 4, 3)
-  n += 1 if is_count(kept.learnt.place, 2, 0)
-  n += 1 if is_count(kept.learnt.ricochet, 0, 0)
-  n += 1 if is_count(kept.learnt.up, 8, 1)
-  n += 1 if is_count(kept.learnt.down, 7, 3)
+  n += 1 if checks.is_count(kept.learnt.plain, 90000, 300)
+  n += 1 if checks.is_count(kept.learnt.smash, 4, 3)
+  n += 1 if checks.is_count(kept.learnt.place, 2, 0)
+  n += 1 if checks.is_count(kept.learnt.ricochet, 0, 0)
+  n += 1 if checks.is_count(kept.learnt.up, 8, 1)
+  n += 1 if checks.is_count(kept.learnt.down, 7, 3)
   n += 1 if saved.number_of(kept.mouse_player) == 2
   n += 1 if kept.music_volume == 3
   n += 1 if kept.effects_volume == 0
@@ -116,8 +113,8 @@ fn what_no_game_would_save_is_damage()
   $.assert(kept.cpu_level == cpu_levels.CLUB, "there is no such CPU level")
   $.assert(saved.number_of(kept.mouse_player) == 0, "nor a third player")
   $.assert(kept.music_volume == saved.FULL_VOLUME, "nor a louder volume")
-  $.assert(is_count(kept.learnt.smash, 0, 0), "more Misses than tries")
-  $.assert(kept.highscore == 70235 and is_count(kept.learnt.plain, 90000, 300), "the rest is kept")
+  $.assert(checks.is_count(kept.learnt.smash, 0, 0), "more Misses than tries")
+  $.assert(kept.highscore == 70235 and checks.is_count(kept.learnt.plain, 90000, 300), "the rest is kept")
 end
 
 fn only_more_points_set_a_highscore()
@@ -171,15 +168,7 @@ end
 
 fn winner_is(g: game.Game, words: []u8) -> bool
   return false unless result := g.play.result
-  is_text(match_end.winner_text(g.play.session.sides, result), words)
-end
-
-fn is_text(text: []u8, words: []u8) -> bool
-  return false if text.len != words.len
-  for i in 0..<text.len do
-    return false if text[i] != words[i]
-  end
-  true
+  checks.is_text(match_end.winner_text(g.play.session.sides, result), words)
 end
 
 fn the_end_screen_says_who_won(happened: !List[events.Event])
@@ -382,11 +371,11 @@ end
 -- A key by its name, or an arrow's.
 fn is_cap(cap: prompts.Cap, name: []u8) -> bool
   match cap do
-    up then return is_text("up", name) end
-    down then return is_text("down", name) end
-    left then return is_text("left", name) end
-    right then return is_text("right", name) end
-    label(words) then return is_text(words, name) end
+    up then return checks.is_text("up", name) end
+    down then return checks.is_text("down", name) end
+    left then return checks.is_text("left", name) end
+    right then return checks.is_text("right", name) end
+    label(words) then return checks.is_text(words, name) end
   end
 end
 
@@ -577,7 +566,7 @@ fn adaptive_plays_as_it_had_learnt_and_learns_nothing_there(happened: !List[even
   frames(g!, 1200, {}, happened!)
   $.assert(g.play.session.rally.length > 0, "they play")
   $.assert(g.play.cpus.cpus[measures.ORANGE].adaptive.learnt.skill == 2.5, "it learns nothing")
-  $.assert(is_count(g.play.cpus.cpus[measures.ORANGE].adaptive.learnt.plain, 0, 0), "of any shot")
+  $.assert(checks.is_count(g.play.cpus.cpus[measures.ORANGE].adaptive.learnt.plain, 0, 0), "of any shot")
   $.assert(g.saved.saves == 1, "only the level was kept")
   press(g!, { cpu_level = true }, happened!)
   $.assert(news_is(g, "CPU: ROOKIE"), "and round")
@@ -789,12 +778,12 @@ fn miss(g: !game.Game, side: f64, happened: !List[events.Event])
 end
 
 fn news_is(g: game.Game, words: []u8) -> bool
-  is_text(g.play.feedback.notice.text[0..<g.play.feedback.notice.len], words)
+  checks.is_text(g.play.feedback.notice.text[0..<g.play.feedback.notice.len], words)
 end
 
 fn label_is(g: game.Game, words: []u8) -> bool
   room: ![40]u8 = { [_] = 0 }
-  is_text(cpu_label.label_of(room!, g.play.cpus.cpus[measures.ORANGE]), words)
+  checks.is_text(cpu_label.label_of(room!, g.play.cpus.cpus[measures.ORANGE]), words)
 end
 
 fn adaptive_tells_of_its_steps_and_is_kept(happened: !List[events.Event])

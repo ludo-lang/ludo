@@ -1,9 +1,10 @@
 -- What the looks promise, tried on Sessions of their own with nothing drawn: how the Backdrop moves,
 -- that the sparks, ripples and shake change nothing of a Match and end, and what the Playground shows
--- of its own. An assertion that fails
--- stops the program. `make check` runs it, interpreted and compiled (src/driver/tests/test_compiled.c).
+-- of its own. An assertion that fails stops the program. `make check` runs it, interpreted and compiled
+-- (src/driver/tests/test_compiled.c).
 
 use "precise"
+use "./checks.ludo"
 use "./looks/backdrop.ludo"
 use "./looks/colours.ludo"
 use "./looks/hitboxes.ludo"
@@ -17,8 +18,6 @@ use "./rules/mulberry.ludo"
 use "./rules/paddle.ludo"
 use "./rules/rally.ludo"
 use "./rules/session.ludo"
-
-const FRAME: f64 = 1.0 / 60.0
 
 fn new_match(seed: u32) -> session.Session
   session.start(session.Kind.a_match, { [_] = session.Side.player }, mulberry.seeded(seed))
@@ -38,7 +37,7 @@ fn play_until(phase: session.Phase, s: !session.Session, b: !backdrop.Backdrop,
     return if s.phase == phase
     session.step(s!, { [_] = {} }, measures.DT, happened!)
     session.step(s!, { [_] = {} }, measures.DT, happened!)
-    backdrop.update(b!, s, FRAME)
+    backdrop.update(b!, s, measures.FRAME)
   end
   $.panic("the phase never came")
 end
@@ -48,7 +47,7 @@ fn tiles_in(frames: u32, b: !backdrop.Backdrop, s: session.Session) -> f64
   gone: f64 = 0.0
   for _ in 0..<frames do
     before := b.tile
-    backdrop.update(b!, s, FRAME)
+    backdrop.update(b!, s, measures.FRAME)
     gone += (b.tile - before + backdrop.FRAMES) % backdrop.FRAMES
   end
   gone
@@ -159,7 +158,7 @@ fn the_looks_never_change_how_a_match_plays(happened: !List[events.Event])
       see(seen!, happened[k])
     end
     impact.react(i!, happened, shown)
-    impact.update(i!, FRAME) if n % 2 == 1
+    impact.update(i!, measures.FRAME) if n % 2 == 1
     $.assert(plain.ball.x == shown.ball.x and plain.ball.z == shown.ball.z, "the Ball is elsewhere")
     $.assert(plain.random.seed == shown.random.seed, "a random number of the rules was taken")
   end
@@ -187,15 +186,15 @@ fn a_shake_ends_and_leaves_nothing_displaced(happened: !List[events.Event])
   tell(i!, missed(), happened!)
   furthest: f32 = 0.0
   for _ in 0..<21 as u32 do -- 0.35 seconds
-    impact.update(i!, FRAME)
+    impact.update(i!, measures.FRAME)
     furthest = i.shake.x if i.shake.x > furthest
     $.assert(i.shake.x <= 12.0 and i.shake.x >= -12.0, "4.5 of the original's pixels at most")
   end
   $.assert(furthest > 0.0, "it shakes")
-  impact.update(i!, FRAME)
+  impact.update(i!, measures.FRAME)
   $.assert(i.shake.x == 0.0 and i.shake.y == 0.0, "the picture is back")
   for _ in 0..<60 as u32 do
-    impact.update(i!, FRAME)
+    impact.update(i!, measures.FRAME)
   end
   $.assert(i.sparks.count == 0 and i.ripples.count == 0, "and nothing is left of it")
 end
@@ -206,7 +205,7 @@ fn a_weaker_shake_does_not_calm_a_harder_one(happened: !List[events.Event])
   tell(i!, smashed(1), happened!)
   $.assert(i.shake.most == 4.5, "still the Miss's")
   for _ in 0..<15 as u32 do
-    impact.update(i!, FRAME)
+    impact.update(i!, measures.FRAME)
   end
   tell(i!, smashed(1), happened!)
   $.assert(i.shake.most == 2.0, "the Smash's, once that is weaker")
@@ -218,7 +217,7 @@ fn a_paddle_squashes_and_comes_back(happened: !List[events.Event])
   $.assert(near(i.paddles[measures.CYAN].squash, 1.3, 1.0e-9), "a hard Smash squashes it most")
   $.assert(i.paddles[measures.ORANGE].squash == 0.0, "the other is as it was")
   for _ in 0..<16 as u32 do
-    impact.update(i!, FRAME)
+    impact.update(i!, measures.FRAME)
   end
   $.assert(i.paddles[measures.CYAN].squash == 0.0, "it has its shape back")
 end
@@ -232,7 +231,7 @@ fn sparks_never_pile_up_past_their_most()
   end
   $.assert(s.count == sparks.MOST, "as many as there may be")
   for _ in 0..<60 as u32 do
-    sparks.update(s!, FRAME as f32)
+    sparks.update(s!, measures.FRAME as f32)
   end
   $.assert(s.count == 0, "none a second later")
 end
@@ -344,25 +343,17 @@ fn a_turned_faces_halves_are_told_apart(happened: !List[events.Event])
   $.assert(down[0].forward and not down[1].forward, "and turned down, the top one")
 end
 
-fn is_text(text: []u8, words: []u8) -> bool
-  return false if text.len != words.len
-  for i in 0..<text.len do
-    return false if text[i] != words[i]
-  end
-  true
-end
-
 fn the_playground_tells_the_balls_speed()
   room: ![48]u8 = { [_] = 0 }
-  $.assert(is_text(playground_hud.speed_of(room!, {}), "BALL"), "none before it flies")
-  $.assert(is_text(playground_hud.speed_of(room!, { speed = 7.5 }), "BALL 7.5"), "a Serve's")
-  $.assert(is_text(playground_hud.speed_of(room!, { speed = 11.96 }), "BALL 12.0"), "to a decimal")
-  $.assert(is_text(playground_hud.detail_of(room!, {}, { steps = 1.0, speed = 11.25 }),
+  $.assert(checks.is_text(playground_hud.speed_of(room!, {}), "BALL"), "none before it flies")
+  $.assert(checks.is_text(playground_hud.speed_of(room!, { speed = 7.5 }), "BALL 7.5"), "a Serve's")
+  $.assert(checks.is_text(playground_hud.speed_of(room!, { speed = 11.96 }), "BALL 12.0"), "to a decimal")
+  $.assert(checks.is_text(playground_hud.detail_of(room!, {}, { steps = 1.0, speed = 11.25 }),
                    "x1.50 a Serve's    Speed steps: 1"), "the Rally's, while no Ball flies")
-  $.assert(is_text(playground_hud.detail_of(room!, { speed = 7.8 }, { steps = 1.5, speed = 13.125 }),
+  $.assert(checks.is_text(playground_hud.detail_of(room!, { speed = 7.8 }, { steps = 1.5, speed = 13.125 }),
                    "x1.04 a Serve's    Speed steps: 1.5"), "the Ball's, slowed by a Block")
-  $.assert(is_text(playground_hud.mark_of(room!, { change = 3.75 }), "+3.8"), "faster")
-  $.assert(is_text(playground_hud.mark_of(room!, { change = -0.5 }), "-0.5"), "slower")
+  $.assert(checks.is_text(playground_hud.mark_of(room!, { change = 3.75 }), "+3.8"), "faster")
+  $.assert(checks.is_text(playground_hud.mark_of(room!, { change = -0.5 }), "-0.5"), "slower")
 end
 
 fn the_playground_marks_what_changes_a_ball_in_flight(happened: !List[events.Event])
@@ -371,14 +362,14 @@ fn the_playground_marks_what_changes_a_ball_in_flight(happened: !List[events.Eve
   h: !playground_hud.PlaygroundHud = {}
   for _ in 0..<600 as u32 do
     session.step(s!, { [_] = {} }, measures.DT, happened!) if s.phase != session.Phase.rally
-    playground_hud.update(h!, s, FRAME)
+    playground_hud.update(h!, s, measures.FRAME)
   end
   $.assert(s.phase == session.Phase.rally and h.mark_left <= 0.0, "a Serve is no change")
   session.set_steps(s!, 1.0)
-  playground_hud.update(h!, s, FRAME)
+  playground_hud.update(h!, s, measures.FRAME)
   $.assert(near(h.change, 3.75, 1.0e-9) and h.mark_left > 0.0, "a Speed step is")
   for _ in 0..<73 as u32 do
-    playground_hud.update(h!, s, FRAME)
+    playground_hud.update(h!, s, measures.FRAME)
   end
   $.assert(h.mark_left <= 0.0, "and it goes after 1.2 seconds")
 end

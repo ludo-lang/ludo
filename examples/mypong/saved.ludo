@@ -5,6 +5,7 @@
 -- To keep something more, give it a field with its default, the next number below, a `put` and a
 -- `read`. Never change what a number stands for: players have it in their slots.
 
+use "./ring.ludo"
 use "./rules/adaptive.ludo"
 use "./rules/cpu_levels.ludo"
 
@@ -163,21 +164,15 @@ pub fn from_bytes(kept: ?[]u8) -> Saved
   s
 end
 
--- `n` moved by 1 or -1, going round from `last` to 0.
-fn round(n: usize, by: i32, last: usize) -> usize
-  count := last as i32 + 1
-  return ((n as i32 + by + count) % count) as usize
-end
-
 -- The next CPU level for 1 and the one before for -1, round from Adaptive to the weakest.
 pub fn change_cpu_level(s: !Saved, by: i32)
-  s!.cpu_level = round(s.cpu_level, by, cpu_levels.ADAPTIVE)
+  s!.cpu_level = ring.moved(s.cpu_level, by, cpu_levels.ADAPTIVE + 1)
   save(s!)
 end
 
 -- The mouse goes from no one to player 1, then player 2, and round.
 pub fn change_mouse_player(s: !Saved, by: i32)
-  s!.mouse_player = player_of(round(number_of(s.mouse_player) as usize, by, 2) as u32)
+  s!.mouse_player = player_of(ring.moved(number_of(s.mouse_player) as usize, by, 3) as u32)
   save(s!)
 end
 

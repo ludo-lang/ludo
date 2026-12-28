@@ -7,6 +7,7 @@ use "../devices/prompts.ludo"
 use "../looks/colours.ludo"
 use "../looks/letters.ludo"
 use "../looks/logo.ludo"
+use "../looks/menu_cursor.ludo"
 use "../looks/pen.ludo"
 use "../looks/prompt.ludo"
 use "../looks/view.ludo"
@@ -59,17 +60,16 @@ end
 -- `setup` is changed to the kind of play that was chosen. `touched` says whether anyone is there.
 pub fn update(t: !Title, asked: controls.Menu, touched: bool, kept: !saved.Saved, setup: !play.Setup,
               voices: !voices.Voices) -> ?scenes.Scene
-  t!.age += play.FRAME
+  t!.age += measures.FRAME
   outcome := title_menu.step(t!.at, asked, kept!)
-  to := t.at as f32
-  t!.cursor = to + (t.cursor - to) * view.CURSOR_LEFT
+  t!.cursor = menu_cursor.eased(t.cursor, t.at)
   if sound := outcome.sound then
     effects.play(voices!, sound, {})
   end
   if chosen := outcome.setup then
     setup! = chosen
   end
-  t!.alone += play.FRAME
+  t!.alone += measures.FRAME
   t!.alone = 0.0 if touched
   return scenes.Scene.attract if t.alone >= ATTRACT_WAIT and is_staying(outcome.scene)
   outcome.scene
@@ -88,24 +88,15 @@ fn draw_rules(screen: !Target)
   letters.centred(screen!, words, X, RULES_Y + 6.0, 1.0, colours.WHITE)
 end
 
--- Two small Paddles, either side of the row, and a faint light over it.
-fn draw_cursor(screen: !Target, y: f32)
-  pen.faint_rect(screen!, LEFT, y - 1.0, MENU_W, ROW_H, colours.WHITE, 0.08)
-  pen.capsule(screen!, LEFT + 3.0, y + 2.0, LEFT + 3.0, y + 10.0, 2.0, colours.PADDLES[measures.CYAN])
-  pen.capsule(screen!, LEFT + MENU_W - 4.0, y + 2.0, LEFT + MENU_W - 4.0, y + 10.0, 2.0,
-              colours.PADDLES[measures.ORANGE])
-end
-
-fn one_of(keys: prompts.Keys, i: usize) -> prompt.Item
-  prompt.Item.keys({ caps = { [_] = keys.caps[i] }, count = 1 })
-end
-
 fn draw_setting(screen: !Target, setting: title_rows.Setting, y: f32, is_at: bool, kept: saved.Saved,
                 d: devices.Devices)
   value := title_rows.value_of(setting, kept)
   if is_at then
     arrows := prompts.or_key(d, prompts.Control.menu_change)
-    items: [3]prompt.Item = { one_of(arrows, 0), prompt.Item.words(value), one_of(arrows, 1) }
+    items: [3]prompt.Item = {
+      prompt.Item.keys(prompts.one_of(arrows, 0)), prompt.Item.words(value),
+      prompt.Item.keys(prompts.one_of(arrows, 1)),
+    }
     prompt.draw(screen!, items, RIGHT - prompt.width(items), y, colours.YELLOW)
   else
     letters.write(screen!, value, RIGHT - letters.width(value, 1.0), y, 1.0, colours.WHITE)
@@ -141,7 +132,7 @@ fn draw_menu(screen: !Target, t: !Title, kept: saved.Saved, d: devices.Devices)
   top := precise.floor((MENU_Y - h / 2.0 + 0.5) as f64) as f32 -- for sharp letters
   pen.faint_rect(screen!, LEFT - 4.0, top - 5.0, MENU_W + 8.0, h + 8.0, colours.BLACK, 0.75)
   pen.outline(screen!, LEFT - 4.0, top - 5.0, MENU_W + 8.0, h + 8.0, colours.WALL_DARK)
-  draw_cursor(screen!, top + t.cursor * ROW_H)
+  menu_cursor.draw(screen!, LEFT, top + t.cursor * ROW_H, MENU_W, ROW_H)
   for i in 0..<all.len do
     if row := all[i] then
       draw_row(screen!, row, top + i as f32 * ROW_H, i == t.at, kept, d)

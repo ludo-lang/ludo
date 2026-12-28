@@ -2,6 +2,7 @@
 -- gamepads. An assertion that fails stops the program. `make check` runs it, interpreted and compiled,
 -- and plays the game with gamepads and keys (src/driver/tests/test_compiled.c).
 
+use "./checks.ludo"
 use "./devices/controls.ludo"
 use "./devices/devices.ludo"
 use "./devices/gamepads.ludo"
@@ -10,8 +11,6 @@ use "./looks/colours.ludo"
 use "./looks/prompt.ludo"
 use "./rules/measures.ludo"
 use "./rules/session.ludo"
-
-const FRAME: f64 = 1.0 / 60.0
 
 type Keys = enum
   nothing
@@ -41,7 +40,7 @@ fn a_frame(d: !devices.Devices, pressed: []usize, keyboard: devices.Keyboard, dt
 end
 
 fn press(d: !devices.Devices, slots: []usize)
-  a_frame(d!, slots, {}, FRAME)
+  a_frame(d!, slots, {}, measures.FRAME)
 end
 
 fn expect(d: devices.Devices, who: [2]session.Side, player: usize, keys: Keys, slots: []usize)
@@ -101,7 +100,7 @@ fn a_gamepad_left_alone_gives_its_side_back_for_a_key()
   expect_two(d, Keys.nothing, { 1 }, Keys.nothing, { 0 })
   a_frame(d!, {}, {}, 5.0)
   expect_two(d, Keys.nothing, { 1 }, Keys.nothing, { 0 })
-  a_frame(d!, {}, of_orange, FRAME)
+  a_frame(d!, {}, of_orange, measures.FRAME)
   expect_two(d, Keys.nothing, { 1 }, Keys.side, {})
   press(d!, { 3 })
   expect_two(d, Keys.nothing, { 1 }, Keys.nothing, { 3 })
@@ -118,17 +117,9 @@ fn a_lone_player_has_everything()
   expect(d, other, measures.ORANGE, Keys.whole, { 0, 2 })
 end
 
-fn same(a: []u8, b: []u8) -> bool
-  return false if a.len != b.len
-  for i in 0..<a.len do
-    return false if a[i] != b[i]
-  end
-  true
-end
-
 fn is_label(cap: prompts.Cap, name: string) -> bool
   match cap do
-    label(said) then return same(said, name) end
+    label(said) then return checks.is_text(said, name) end
     _ then return false end
   end
 end
@@ -147,7 +138,7 @@ fn prompts_name_the_device_used_last()
   $.assert(is_label(prompts.or_key(d, again).caps[0], "R"), "so its key")
   a_frame(d!, {}, {}, 9.0)
   $.assert(is_label(prompts.or_key(d, fire).caps[0], "A"), "while nothing is pressed")
-  a_frame(d!, {}, { used_last = true }, FRAME)
+  a_frame(d!, {}, { used_last = true }, measures.FRAME)
   $.assert(is_label(prompts.or_key(d, fire).caps[0], "Space"), "a key after a key")
 end
 
