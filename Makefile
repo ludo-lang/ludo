@@ -40,6 +40,7 @@ CHECKER_SRC = src/frontend/check.c src/frontend/check_decl.c src/frontend/check_
               src/frontend/check_views.c src/frontend/check_moves.c src/frontend/check_types.c \
               src/frontend/check_names.c src/frontend/check_report.c \
               src/frontend/check_pending.c \
+              src/frontend/check_early.c \
               src/frontend/instance_types.c
 INTERP_SRC = src/interp/interp.c src/interp/stub_host.c src/interp/eval.c src/interp/text.c \
              src/interp/coverage.c src/interp/fault.c src/interp/voice.c src/interp/stack.c

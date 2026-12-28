@@ -676,6 +676,10 @@ or not below the type's width, is integer overflow**, for `<<` and `>>` alike.
 **Named cost: `<<` used as a multiplication does not catch an overflow**; `*`
 does. ([ADR-0075](../adr/0075-a-shift-to-the-left-drops-the-bits-that-do-not-fit.md).)
 
+**8.3.2** **The remainder of a signed type's lowest value and -1 is 0**, at every
+width: the remainder fits, though the quotient does not. The quotient is integer
+overflow. (Authored by repair, [#262](https://github.com/ludo-lang/ludo/issues/262).)
+
 **8.4** **A stale handle is not a bug.** `pool.get(h)` yields `?Entity`, so a
 dead handle is an **absence** (§9). Only an `unsafe` dereference of a dead handle
 is a bug. (#10 Q1; #9.)

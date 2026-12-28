@@ -979,6 +979,32 @@ static void check_a_changed_struct_keeps_its_fields(void) {
     LUDO_CHECK(finish(r) == 0);
 }
 
+/* ch5 5.7.5: a type is what it is made of. Its name is not part of it, and a field that is of
+   another struct now has what the two share. */
+static void check_a_type_is_what_it_is_made_of(void) {
+    save("main.ludo", "type Gun = struct\n  heat: f32\n  shots: i32\nend\n"
+                      "type Ship = struct\n  gun: Gun\n  hp: i32\nend\n"
+                      "persist gun: !Gun = { heat = 1.0, shots = 1 }\n"
+                      "persist ship: !Ship = { gun = gun, hp = 1 }\n" FRAME(
+                          "  gun! = { heat = 2.0, shots = 3 }\n  ship! = { gun = gun, hp = 4 }\n"
+                          "  x: f32 = 0.0\n" DRAW("$.rgb8(1, 0, 0)")));
+    runner *r = play(&compiled);
+    frames(r, 2);
+    save("main.ludo",
+         "type Laser = struct\n  heat: f32\n  shots: i32\nend\n"
+         "type Beam = struct\n  width: f32\n  heat: f32\nend\n"
+         "type Ship = struct\n  gun: Beam\n  hp: i32\nend\n"
+         "fn laser() -> Laser\n  $.print(\"built\")\n  { heat = 0.0, shots = 0 }\nend\n"
+         "persist gun: !Laser = laser()\n"
+         "persist ship: !Ship = { gun = { width = 9.0, heat = 9.0 }, hp = 9 }\n"
+         "$.print(\"renamed\") if gun.heat == 2.0 and gun.shots == 3\n"
+         "$.print(\"shared\") if ship.gun.heat == 2.0 and ship.gun.width == 9.0 and ship.hp == "
+         "4\n" FRAME("  x: f32 = 0.0\n" DRAW("$.rgb8(2, 0, 0)")));
+    until_red(r, 2);
+    LUDO_CHECK(printed_is("renamed shared "));
+    LUDO_CHECK(finish(r) == 0);
+}
+
 /* An array or a TextBuf of which any part changed is fresh, whole, and one of which none did goes
    on, also in a struct that changed. */
 static void check_what_is_taken_whole(void) {
@@ -1008,6 +1034,25 @@ static void check_what_is_taken_whole(void) {
     until_red(r, 2);
     LUDO_CHECK(printed_is("array text array text kept "));
     LUDO_CHECK(finish(r) == 0);
+}
+
+/* ch5 5.7.6: of which only the length changed, too. */
+static void check_another_length_is_fresh(void) {
+#define LENGTHS(array, text, start)                                                                \
+    "persist cells: ![" array "]i32 = { [_] = " start " }\n"                                       \
+    "persist name: !TextBuf[" text "] = {}\n"                                                      \
+    "$.print(\"cells\") if cells[0] == " start "\n$.print(\"name\") if name.len == 0\n"
+    save("main.ludo", LENGTHS("3", "8", "1") FRAME(
+                          "  cells![0] = 5\n  name!.clear()\n"
+                          "  name!.append(\"six\")\n  x: f32 = 0.0\n" DRAW("$.rgb8(1, 0, 0)")));
+    runner *r = play(&compiled);
+    frames(r, 2);
+    LUDO_CHECK(printed_is("cells name "));
+    save("main.ludo", LENGTHS("4", "9", "7") FRAME("  x: f32 = 0.0\n" DRAW("$.rgb8(2, 0, 0)")));
+    until_red(r, 2);
+    LUDO_CHECK(printed_is("cells name cells name "));
+    LUDO_CHECK(finish(r) == 0);
+#undef LENGTHS
 }
 
 /* ---- Lists and sum types whose type changed (#258, ch5 5.7.1 to 5.7.4) --------------------- */
@@ -1601,6 +1646,27 @@ static void check_a_compiled_slot_after_a_reload(void) {
 #undef TELL
 }
 
+/* ch5 6.2.6.2: a top level that faulted is undone in `persist`, and what it wrote to a slot is
+   written. */
+static void check_a_slot_is_not_undone(void) {
+    save("main.ludo", "extern storage best\npersist n: !i32 = 1\n" FRAME(""));
+    runner *r = play(&compiled);
+    ludo_arena kept = {0};
+    host.stub.memory = &kept;
+    frames(r, 1);
+    listen();
+    save("main.ludo", "extern storage best\npersist n: !i32 = 1\nn! = 2\n"
+                      "_ = $.storage.write(best, \"B\")\n$.panic(\"no\")\n" FRAME(""));
+    frames(r, NOTICED);
+    LUDO_CHECK(heard() == 1 && strstr(told, "\"kind\":\"panic\"") != NULL);
+    save("main.ludo", "extern storage best\npersist n: !i32 = 1\n$.print(\"one\") if n == 1\n"
+                      "if was := $.storage.read(best) then\n  $.print(was)\nend\n" FRAME(""));
+    frames(r, NOTICED);
+    LUDO_CHECK(printed_is("one B "));
+    LUDO_CHECK(finish(r) == 0);
+    ludo_arena_destroy(&kept);
+}
+
 /* The frame that has the press is still the old run's, as it is without a runner, and the slots
    that the new run is given are the open ones. */
 static void check_f5_is_the_programs_key_too(void) {
@@ -1679,6 +1745,24 @@ static void check_a_broken_image_keeps_the_last_good_one(void) {
     save("rock.png", PICTURE "red");
     frames(r, NOTICED);
     LUDO_CHECK(heard() == 0 && draws("red") && host.overlay[0] == '\0');
+    LUDO_CHECK(finish(r) == 0);
+}
+
+/* ch5 8.7.1: the last good picture is the runner's, so a restart has it too. */
+static void check_a_restart_keeps_the_last_good_image(void) {
+    save("rock.png", PICTURE "grey");
+    save("main.ludo", ROCK_IMAGE FRAME(MOVES SPRITE("rock")));
+    runner *r = play(&compiled);
+    frames(r, 3);
+    listen();
+    LUDO_CHECK(remove_file(at("rock.png")));
+    frames(r, NOTICED);
+    LUDO_CHECK(heard() == 1 && draws("grey"));
+    press_f5(r);
+    host.f5 = false;
+    frames(r, 1);
+    LUDO_CHECK(host.sprite_position.x <= 2.0f && run_status(r) == 0); /* it began again */
+    LUDO_CHECK(draws("grey") && banner_is("rock.png", STAYS));
     LUDO_CHECK(finish(r) == 0);
 }
 
@@ -2072,7 +2156,9 @@ int main(int argc, char **argv) {
     check_a_top_level_that_faults_in_the_middle_of_lists();
     check_a_fix_goes_on_with_lists();
     check_a_changed_struct_keeps_its_fields();
+    check_a_type_is_what_it_is_made_of();
     check_what_is_taken_whole();
+    check_another_length_is_fresh();
     check_a_list_keeps_its_items();
     check_an_enum_keeps_its_value();
     check_an_optional_keeps_its_value();
@@ -2089,9 +2175,11 @@ int main(int argc, char **argv) {
     check_old_code_goes();
     check_slots_are_opened_once();
     check_a_compiled_slot_after_a_reload();
+    check_a_slot_is_not_undone();
     check_f5_is_the_programs_key_too();
     check_an_edited_image_shows();
     check_a_broken_image_keeps_the_last_good_one();
+    check_a_restart_keeps_the_last_good_image();
     check_an_image_that_takes_its_time();
     check_an_image_that_an_edit_declares();
     check_an_image_that_no_save_wants_any_more();

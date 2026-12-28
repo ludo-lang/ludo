@@ -20,7 +20,7 @@ types: `$.vec2` is a `$.`-rooted stdlib type, not a facade.
 
 ---
 
-**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070.
+**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0078.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -769,8 +769,8 @@ signature.
 [#148](https://github.com/ludo-lang/ludo/issues/148) also corrected the reference program, which declared `elapsed: Seconds` in
 the bare spelling §12.4.3 refuses. It opened no new hole here and leaves these to
 a ticket: §12.4.2 writes the math types `$.Vec2` while ADR-0016 §1 and the
-reference program write `$.vec2`; no clause spells a `Color` with alpha, or
-says what the latch reads while top level runs. Two more it left, when a one-shot
+reference program write `$.vec2`; no clause spells a `Color` with alpha. What
+the latch reads while top level runs was a third, and ADR-0078 closes it below. Two more it left, when a one-shot
 oscillator voice ends and whether a NaN amplitude is §5.7.8's bug, are repaired by
 [#173](https://github.com/ludo-lang/ludo/issues/173).
 
@@ -778,3 +778,17 @@ oscillator voice ends and whether a NaN amplitude is §5.7.8's bug, are repaired
 loop. It now calls `$.audio.stop` (§5.2.1) and draws sprites both with their own image
 (§4.7.3) and, for the ship's hit flash, under a colour (§4.7.4). It read `direction`'s
 `y` as Y-down, as §4.1.1 has the canvas, which no clause said until §6.3.1.1.
+
+**No clause said what top level reads of the input** ([#262](https://github.com/ludo-lang/ludo/issues/262)).
+§6.8.2 latches it before the frame entry, and top level runs before the first. Three answers were
+possible, so the choice has an ADR.
+
+| ADR-0078 clause | Landed |
+|---|---|
+| §1 The compile error, and what top level reaches | §6.8.2.1, §7.9.1 |
+| §2 Why | Rationale. **Explicitly dropped** |
+| §3 The rejected answers | Rationale. **Explicitly dropped** |
+| §4 The cost | §6.8.2.1 |
+| §5 No #24 delta | Nothing to transcribe; ch1 §13 does not move |
+
+The repair opens no new hole.

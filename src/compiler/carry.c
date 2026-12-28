@@ -106,8 +106,8 @@ static bool carry_fields(carrying *c, const meeting *of, const uint8_t *from, ui
         if (filled) {
             memcpy(to + it->offset, defaults + it->offset, it->shape->size);
         }
-        whole = (was != NULL && carry(c, was->shape, from + was->offset, it->shape,
-                                      to + it->offset, is_fresh || filled)) ||
+        whole = (was != NULL && carry(c, was->shape, from + was->offset, it->shape, to + it->offset,
+                                      is_fresh || filled)) ||
                 is_fresh || filled;
         if (!whole && c->missing == NULL) {
             c->missing = it;
@@ -259,7 +259,8 @@ static void add_notice(const carrying *c, const ir_global *of) {
     (void)snprintf(text, sizeof text, "%s`%.80s` starts %s: %s%.80s%s",
                    c->list_is_empty && !is_the_list ? "a List in " : "", name,
                    c->list_is_empty ? "empty" : "fresh",
-                   field != NULL ? "the field `" : "an item holds a variant that is gone or changed",
+                   field != NULL ? "the field `"
+                                 : "an item holds a variant that is gone or changed",
                    field != NULL ? field : "",
                    field != NULL ? "` has no value from before and no default" : "");
     persist_notice *made = ludo_arena_alloc(&it->arena, sizeof *made);
@@ -296,9 +297,8 @@ bool ludo_support_persist_defaults(ludo_compiled *run, uint64_t *cells) {
         run->status = LUDO_INTERP_OUT_OF_MEMORY;
         return false;
     }
-    *made = (persist_defaults){.type = (ludo_type_id)cells[0],
-                               .bytes = ludo_cell_address(cells[1]),
-                               .next = it->defaults};
+    *made = (persist_defaults){
+        .type = (ludo_type_id)cells[0], .bytes = ludo_cell_address(cells[1]), .next = it->defaults};
     it->defaults = made;
     return true;
 }
@@ -309,8 +309,7 @@ bool ludo_support_persist_made(ludo_compiled *run, uint64_t *cells) {
     if (of->was == NULL) {
         return true;
     }
-    carrying c = {
-        .run = run, .old = it->before->list.checked, .now = it->list.checked};
+    carrying c = {.run = run, .old = it->before->list.checked, .now = it->list.checked};
     (void)carry(&c, of->was->shape, it->before->places[of->was->at.which], of->now->shape,
                 it->places[cells[0]], true);
     if (c.missing != NULL || c.list_is_empty) {

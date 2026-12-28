@@ -3233,6 +3233,53 @@ static void check_joined_lines(void) {
                    ONLY, "more-errors");
 }
 
+#define EARLY "bootstrap:check-before-frame"
+#define HELD "fn held() -> bool\n  $.input.key_down($.input.Key.a)\nend\n"
+#define RANKS                                                                                      \
+    "type Ranked[T] = interface\n  fn rank(v: T) -> f32\nend\n"                                    \
+    "fn rank(v: Rock) -> f32\n  v.radius * $.video.render_scale()\nend\nimpl Rock: Ranked[Rock]\n" \
+    "fn of[T: Ranked[T]](v: T) -> f32\n  rank(v)\nend\n"                                           \
+    "fn far[T: Ranked[T]](v: T) -> f32\n  of(v)\nend\n"
+#define FRAME_OF(body) "frame(screen: !Target, scratch: !Scratch)\n" body "end\n"
+
+/* ch6 6.8.2.1, 7.9.1: neither the input nor the render scale is read before the first frame. */
+static void check_reads_before_the_first_frame(void) {
+    static const char *const reads[] = {"$.input.direction()",
+                                        "$.input.button_down($.input.Button.one)",
+                                        "$.input.button_pressed($.input.Button.one)",
+                                        "$.input.button_released($.input.Button.one)",
+                                        "$.input.key_down($.input.Key.a)",
+                                        "$.input.key_pressed($.input.Key.a)",
+                                        "$.input.key_released($.input.Key.a)",
+                                        "$.video.render_scale()"};
+    for (size_t i = 0; i < sizeof reads / sizeof reads[0]; i++) {
+        char body[256];
+        (void)snprintf(body, sizeof body, "_ = %s\n", reads[i]);
+        expect_second(body, EARLY, 0);
+        (void)snprintf(body, sizeof body, FRAME_OF("  _ = %s\n"), reads[i]);
+        expect_only(body, "");
+    }
+    expect_second("persist on: !bool = $.input.key_down($.input.Key.a)\n", EARLY, 0);
+    /* by way of functions, called or only named */
+    expect_second(HELD "fn on() -> bool\n  held()\nend\nx := on()\n", EARLY, 'o');
+    expect_second(HELD "act := held\n", EARLY, 'h');
+    expect_only(HELD "fn on() -> bool\n  held()\nend\n" FRAME_OF("  _ = on()\n"), "");
+    /* a field's default is evaluated where the literal leaves the field out */
+    expect_second("type Keys = struct\n  a: bool = $.input.key_down($.input.Key.a)\nend\n"
+                  "k: Keys = {}\n",
+                  EARLY, '{');
+    expect_only("type Keys = struct\n  a: bool = $.input.key_down($.input.Key.a)\nend\n"
+                "k: Keys = { a = true }\n",
+                "");
+    /* a constraint's member is the function that its type argument names */
+    expect_second("type Rock = struct\n  radius: f32\nend\n" RANKS
+                  "r: Rock = { radius = 1.0 }\nx := far(r)\n",
+                  EARLY, 'f');
+    expect_only(RANKS "r: Rock = { radius = 1.0 }\n" FRAME_OF("  _ = far(r)\n"), "");
+    /* what sets the scale reads nothing */
+    expect_only("$.video.set_render_scale(0.5)\n", "");
+}
+
 /* Seconds to check `count` copies of a declaration, which holds each of its %d for the number
    of the copy. */
 static double seconds_to_check(const char *declaration, int count) {
@@ -3330,6 +3377,7 @@ LUDO_TEST_MAIN({
     check_binding_conditions();
     check_enum_comparisons();
     check_joined_lines();
+    check_reads_before_the_first_frame();
 
     /* ch2 9.10: ?T is never used where T is required. */
     expect("fn f(x: ?Rock) -> f32\n  x.radius\nend\n", "bootstrap:check-optional-as-value");

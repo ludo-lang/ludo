@@ -17,12 +17,12 @@ static const ir_part *parts_of(lowering *l, ludo_type_id type, ludo_node_id pare
         if (!more(l, made)) {
             break;
         }
-        *made = (ir_part){.node = it,
-                          .offset = variant ? ludo_lower_payload_offset(l, type, parent, it)
-                                            : ludo_lower_field_offset(l, type, it),
-                          .has_default =
-                              !variant && ludo_lower_next(l, ludo_lower_first(l, it)) != 0,
-                          .shape = ludo_lower_persist_shape(l, l->facts[it].type, node)};
+        *made =
+            (ir_part){.node = it,
+                      .offset = variant ? ludo_lower_payload_offset(l, type, parent, it)
+                                        : ludo_lower_field_offset(l, type, it),
+                      .has_default = !variant && ludo_lower_next(l, ludo_lower_first(l, it)) != 0,
+                      .shape = ludo_lower_persist_shape(l, l->facts[it].type, node)};
         *link = made;
         link = &made->next;
     }
@@ -137,8 +137,7 @@ static void find_unfilled(search *s, const ir_shape *shape, bool inside) {
 }
 
 static void fill_in(lowering *l, const ir_shape *shape) {
-    const ir_address at =
-        ludo_lower_slot(l, (layout){.size = shape->size, .align = shape->align});
+    const ir_address at = ludo_lower_slot(l, (layout){.size = shape->size, .align = shape->align});
     for (const ir_part *it = shape->parts; it != NULL; it = it->next) {
         if (it->has_default) {
             ludo_lower_into(l, ludo_lower_next(l, ludo_lower_first(l, it->node)),

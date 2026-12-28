@@ -592,6 +592,12 @@ boundary. A niche rule is additive later if measurement justifies it and is
 and are laid out by §8.5. (#25 §10, which names #9's, #10's and #11's sum types
 as one mechanism.)
 
+**8.5.3** **The payloads of a sum type all begin at one offset**: the tag's size,
+rounded up to the largest alignment that any of the payloads has. A payload of
+several values is laid out from there as a struct of them would be. So an enum of a
+`u8` payload and an `i64` one has both at offset 8, and reading a payload needs no
+look at the tag. (Authored by repair, [#262](https://github.com/ludo-lang/ludo/issues/262).)
+
 **8.6** **All of §8.1–§8.5 is C-ABI-visible.** This chapter fixes the layout;
 the **boundary** — calling convention, view and string marshalling, the packed
 -header escape, and how a sum type's always-present tag appears to C — is #29's.

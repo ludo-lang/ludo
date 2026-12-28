@@ -1367,6 +1367,14 @@ query within one frame observes the same snapshot, so two calls cannot disagree.
 There is no ambient *state*, only an ambient *constant*. (ADR-0011, *how input
 reaches the frame*; *conformance*.)
 
+**6.8.2.1** **Top level reads no input.** It runs before the first frame, so
+nothing is latched. A query under `$.input` that top level reaches is a **compile
+error**, which names the call, and where the call is in a function also the place at
+top level that leads to it. **Top level reaches each function that it names, called
+or not**, each that those name in turn, and each constant and field default that it
+uses. **Named cost: a top-level binding cannot hold a function that reads input.**
+([ADR-0078](../adr/0078-top-level-reads-no-input-and-no-render-scale.md).)
+
 **6.8.3** §6.8.1 does not extend to `Target`, which is delivered at the entry
 (§4.2.6). (ADR-0011, *how input reaches the frame*; the conflict it raised
 resolved by ADR-0013.)
@@ -1419,6 +1427,9 @@ and **the program may set it** through its own menu. (ADR-0038 §5; ADR-0025 §3
 **7.9 The scale is not the program's to cache.** The runner may change it without
 telling the program; a program reads it when it needs it. The same discipline
 binds the fullscreen pair. (ADR-0038 §5, §10; ADR-0025 §3.)
+
+**7.9.1** **Top level does not read the scale.** `$.video.render_scale()` is under
+§6.8.2.1's rule, with the same error. Setting the scale there is legal. (ADR-0078.)
 
 **7.10** **Runner-adaptive scaling is refused.** A conforming runner MUST NOT
 lower the render scale on its own initiative. Adaptive behaviour is expressible in

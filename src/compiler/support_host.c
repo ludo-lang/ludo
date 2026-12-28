@@ -217,7 +217,8 @@ bool ludo_support_seconds(ludo_compiled *run, uint64_t *cells) {
 
 /* ---- The latch (ch6 6.8.1) -------------------------------------------------------------- */
 
-/* No clause says what top level reads, which runs before there is one. */
+/* The checker refuses a read before the first frame (ch6 6.8.2.1), but for what it leaves to the
+   engines (check_early.c). */
 static bool has_latch(ludo_compiled *run, uint64_t node) {
     if (run->input == NULL) {
         ludo_run_refuse(run, (ludo_node_id)node,

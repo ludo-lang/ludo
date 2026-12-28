@@ -133,35 +133,6 @@ static void check_saves_cross(void) {
     subject_close(&program);
 }
 
-/* No clause says what top level reads before the first latch, so neither engine runs it. The
-   compiled one can say where, and only a call that is made counts. */
-static void check_input_before_the_first_frame(void) {
-    static const char source[] =
-        "fn held() -> bool\n  $.input.key_down($.input.Key.a)\nend\n"
-        "$.print(\"up\")\n_ = held() if $.graphics.canvas_size.x > 1.0\n" FRAME("  _ = held()\n");
-    static const engine *const engines[] = {&interpreter, &compiled};
-    subject program;
-    LUDO_CHECK(subject_from_source(&program, "early.ludo", source));
-    for (size_t i = 0; program.checked != NULL && i < 2; i++) {
-        void *run = NULL;
-        made_up on;
-        ludo_diagnostic found = {0};
-        make_up(&on);
-        LUDO_CHECK(engines[i]->open(program.checked, &run) == LUDO_INTERP_OK);
-        LUDO_CHECK(engines[i]->start(run, &on.host, &on.constants) == LUDO_INTERP_UNCHECKED);
-        if (engines[i] == &compiled) {
-            LUDO_CHECK(compiled.report(run, &found));
-            LUDO_CHECK(strcmp(found.entity, "held") == 0 &&
-                       strncmp(source + found.primary.offset, "$.input.key_down(", 17) == 0);
-            LUDO_CHECK(strcmp(found.message,
-                              "compiled code cannot do this yet: a read of the "
-                              "input or the render scale before the first frame") == 0);
-        }
-        engines[i]->stop(run);
-    }
-    subject_close(&program);
-}
-
 static void check_the_rectangle(void) {
     subject rectangle;
     LUDO_CHECK(subject_open(&rectangle, "examples/rectangle/rectangle.ludo"));
@@ -786,9 +757,13 @@ static void check_layouts(void) {
         "fn mix() -> Mixed\n  { a = 11, b = 0.0, c = true, d = 12, at = $.vec2(1.0, 1.0), e = 13 "
         "}\n"
         "end\n"
+        "fn round() -> Shape\n  Shape.circle(1.0)\nend\n"
+        "fn tiled() -> Shape\n  Shape.tile(21, 22, true)\nend\n"
+        "fn one() -> Small\n  Small.one(5)\nend\n"
         "mixed := mix()\nnested: Nested = { on = true, inner = { [_] = mix() }, tail = { 1, 2, 3 } "
         "}\n"
         "kind := Kind.b\nshape := Shape.tile(21, 22, true)\nsmall := Small.two(true, 5)\n"
+        "_ = round()\n_ = tiled()\n_ = one()\n"
         "wide: [3]Wide = { [_] = Wide.a }\n"
         "aligned: Aligned = { x = 1.0 }\nholder: Holder = { n = 1, it = aligned }\n"
         "small_one: ?bool = true\nabsent: ?Mixed = none\nfunction := mix\n"
@@ -871,6 +846,16 @@ static void check_layouts(void) {
             (void)snprintf(write, sizeof write, "store %s [%%1 + %zu] =", writes[i].type,
                            writes[i].offset);
             LUDO_CHECK(strstr(mix, write) != NULL);
+        }
+        /* ch3 8.5.3: where the payloads of an enum begin is one place, whatever a payload needs. */
+        static const char *const begins[][2] = {{"\nfn round\n", "store f32 [%1 + 8] ="},
+                                                {"\nfn tiled\n", "store u8 [%1 + 8] ="},
+                                                {"\nfn one\n", "store u8 [%1 + 1] ="}};
+        for (size_t i = 0; i < sizeof begins / sizeof begins[0]; i++) {
+            const char *body = strstr(text, begins[i][0]);
+            const char *write = body != NULL ? strstr(body, begins[i][1]) : NULL;
+            const char *after = body != NULL ? strstr(body + 1, "\nfn ") : NULL;
+            LUDO_CHECK(write != NULL && (after == NULL || write < after));
         }
     }
     ludo_arena_destroy(&arena);
@@ -1076,7 +1061,6 @@ static void check_what_plays(const char *folder) {
     check_under_every_host(&programs_host);
     check_saves_cross();
     check_input();
-    check_input_before_the_first_frame();
     check_the_rectangle();
     check_the_reference_program();
     check_every_function_of_the_reference_program(folder);

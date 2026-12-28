@@ -279,6 +279,10 @@ ludo_frontend_status ludo_check_program(ludo_session *session, const ludo_parsed
     checked->instance_count = c.instance_count;
     checked->impls = c.impls;
     checked->impl_count = c.impl_count;
+    ludo_check_before_the_frame(&c, checked);
+    if (c.exhausted) {
+        return LUDO_FRONTEND_OUT_OF_MEMORY;
+    }
     checked->waiting = c.waiting;
     checked->waiting_count = c.waiting_count;
     checked->diagnostics = c.diagnostics;

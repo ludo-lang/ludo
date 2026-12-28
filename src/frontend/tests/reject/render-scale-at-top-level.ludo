@@ -1,0 +1,5 @@
+-- rejects: ch6 §7.9.1
+-- The runner has given no scale before the first frame.
+-- expect: bootstrap:check-before-frame 5:10-5:30 render_scale
+
+scale := $.video.render_scale()

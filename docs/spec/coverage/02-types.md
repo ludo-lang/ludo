@@ -490,3 +490,7 @@ The repair opens no new hole.
 compound assignments follow. §10.6.1 refused one signature with `T` and `E` alike, and did not
 reach a generic call that makes them so. §3.2.1 and §10.6.1.1 say it. Neither reverses a clause, so
 there is no ADR (ADR-0044 §6), and the repair opens no new hole.
+
+**§8.3 makes an integer overflow a bug, and does not say whether the remainder of the lowest value
+and -1 is one** ([#262](https://github.com/ludo-lang/ludo/issues/262)). Its quotient is. §8.3.2 says that the
+remainder is 0. It reverses no clause, so there is no ADR, and the repair opens no new hole.

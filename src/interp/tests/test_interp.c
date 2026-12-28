@@ -3007,31 +3007,6 @@ static void check_no_frame(void) {
     ludo_session_destroy(session);
 }
 
-/* Nothing is latched while top level runs, and nothing is made up for it. */
-static void check_no_latch(void) {
-    static const char *const reads[] = {
-        "_ = $.input.direction()\n",
-        "_ = $.input.button_pressed($.input.Button.one)\n",
-        "_ = $.video.render_scale()\n",
-    };
-    for (size_t i = 0; i < sizeof reads / sizeof reads[0]; i++) {
-        const test_file program[] = {{"main.ludo", reads[i], 0}};
-        recorder out;
-        ludo_stub_state state;
-        ludo_host host;
-        ludo_host_constants constants;
-        ludo_session *session = NULL;
-        const ludo_checked_program *checked = NULL;
-        ludo_interp *in = NULL;
-        recording_host(&out, &state, &host, &ludo_stub_answers_active);
-        ludo_stub_constants(&constants);
-        LUDO_CHECK(start(&session, program, 1, &host, &constants, &checked, &in) ==
-                   LUDO_INTERP_UNCHECKED);
-        ludo_interp_destroy(in);
-        ludo_session_destroy(session);
-    }
-}
-
 /* The entry file's own top level, statements, persists and extern items: every
    node of it ran, whichever table was behind it. */
 static void check_top_level_reached(const ludo_checked_program *checked, const bool *executed,
@@ -3663,7 +3638,6 @@ LUDO_TEST_MAIN({
     check_moved_between_persists();
     check_moved_list();
     check_no_frame();
-    check_no_latch();
     check_math_library();
     check_random_library();
 })

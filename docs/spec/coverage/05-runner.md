@@ -545,3 +545,19 @@ the state that a reload is for. What to do instead is a decision, so it has an A
 | §5 No #24 delta | Nothing to transcribe; ch1 §13 does not move |
 
 The repair opens no new hole.
+
+**What a save does when it compiles and cannot play, and what a reload compares, was nowhere**
+([#262](https://github.com/ludo-lang/ludo/issues/262)). The keeper compiler had to do
+something at each of these, and the driving dev accepted what it did on 2026-12-27.
+
+| What was not said | Landed |
+|---|---|
+| §5.6 covers a build that does not compile, and not one without a frame entry, with another canvas style or with a top level that faults | §5.6.1 |
+| §5.7 compares a *structural hash* and does not say whether a type's name is in it | §5.7.5 |
+| §5.7 takes an array fresh when its element type changed, and does not name its length, nor a `TextBuf` | §5.7.6 |
+| §6.2.6 says that a fault at the start leaves the simulation unstarted, and not what the mending save then does | §6.2.6.1 |
+| §6.2.6 said that a failed top level *never reached* `persist`. It runs with `persist` in scope and may write it, and it may write a storage slot | §6.2.6, §6.2.6.2 |
+| §6.5.1 has a frame number in every report, and does not say where the count starts, or what a fault at top level has | §6.5.1.2 |
+| §8.7 keeps the last good asset when a file breaks, and does not name a file that is deleted, or a restart | §8.7.1 |
+
+None reverses a decision, so there is no ADR (ADR-0044 §6), and the repair opens no new hole.

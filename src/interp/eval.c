@@ -1618,8 +1618,8 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
         return result == FLOW_NORMAL ? optional(in, type, &view, out) : result;
     }
     }
-    /* A read of the latch before the first frame. ch6 6.8.1 latches it before
-       the frame entry, and no clause says what top level reads. */
+    /* A read of the latch before the first frame, which the checker refuses (ch6 6.8.2.1) but for
+       what it leaves to the engines (check_early.c). */
     return stop(in, LUDO_INTERP_UNCHECKED);
 }
 

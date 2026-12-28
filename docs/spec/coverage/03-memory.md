@@ -800,6 +800,7 @@ place. None reverses a clause or moves a budget, so none has an ADR (ADR-0044
 | §6.5 checks a returned view, and a view written through a `!` parameter leaves the function too ([#129](https://github.com/ludo-lang/ludo/issues/129)) | §7.1.3 |
 | §7.3 kills a bound view at a call; it did not say that an unbound one beside its container handed on whole dies too ([#129](https://github.com/ludo-lang/ludo/issues/129)) | §7.3.1 |
 | §5 gives `{...}` its meaning from the expected type, and §6 did not say what it means where a view is expected ([#216](https://github.com/ludo-lang/ludo/issues/216)) | §6.3.4 |
+| §8.5 has a sum type as its tag and then the payload, and did not say whether each payload begins where its own alignment lets it, or all at one offset ([#262](https://github.com/ludo-lang/ludo/issues/262)) | §8.5.3 |
 
 Open, and left to a ticket: no clause says what `for x in xs` binds when an element is move-only
 (§3.1 has it neither copied nor moved out of a borrowed list); the

@@ -386,6 +386,12 @@ effects therefore happen again on every reload.** (#17 §9.)
 **5.6 A build that fails to compile never touches `persist`**, and the program
 keeps running the old code. (#17 §9.)
 
+**5.6.1** **So does a build that compiles and cannot take over.** There are three:
+one with no frame entry, one whose `set_canvas` gives another style than the window
+has (§9.4), and one whose top level faults (§6.2.6). The program goes on with the
+old code and the old state. The runner MUST tell the developer why.
+(Authored by repair, [#262](https://github.com/ludo-lang/ludo/issues/262).)
+
 **5.7 Type drift is resolved by field path.** Where a `persist` declaration's
 type changed between builds, the runner evaluates that declaration's initialiser
 in the new build to produce a fresh value, then walks the old and new types
@@ -420,6 +426,17 @@ in it is matched by the rules for `T`, as an item of a List is. (ADR-0077.)
 so when a field needs a value and has no default. A `?T` in that state takes the
 fresh value. The runner MUST tell the developer, and name the field.
 (ADR-0077 §2.)
+
+**5.7.5** **A type is compared by its structure, and its own name is no part of
+that.** A struct's structure is its fields' names and types, an enum's its variants'
+names and payloads. A `persist` whose type was only renamed has not changed. A
+field that is of another struct type now is walked, and keeps the fields that both
+types have. The name that §5.7 matches is the field's. (Authored by repair,
+[#262](https://github.com/ludo-lang/ludo/issues/262).)
+
+**5.7.6** **A length is part of the type**, so an array or a `TextBuf` of which only
+the length changed is type-changed, and taken fresh. (Authored by repair,
+[#262](https://github.com/ludo-lang/ludo/issues/262).)
 
 **5.8** Two consequences of §5.7 are stated rather than left to be discovered:
 matching is by name plus structural hash, so **a renamed field reads as
@@ -536,7 +553,16 @@ behaviour, that component is broken. The caller has voided nothing, and
 **6.2.6 A fault before any frame runs.** Top level can fault — on cold start, or
 on §5.5's re-run during a reload. There is no frame to abandon and **the
 simulation never starts**. On a reload re-run the previous `persist` is
-untouched, because the failed top level never reached it. (#18 §10.)
+as it was before that re-run, and the old code goes on (§5.6.1). (#18 §10.)
+
+**6.2.6.1** **On cold start there is no state to go on from**, so the build that
+mends such a fault starts the program from its beginning, and every `persist`
+initialiser runs. (Authored by repair, [#262](https://github.com/ludo-lang/ludo/issues/262).)
+
+**6.2.6.2** **What a failed re-run wrote to `persist` is undone. What it did
+outside the program is not**: a storage slot that it wrote stays written, and a line
+that it printed stays printed. (Authored by repair,
+[#262](https://github.com/ludo-lang/ludo/issues/262).)
 
 ### 6.3 What the process does next
 
@@ -629,6 +655,11 @@ harness may assert about the presentation of a dump. (#18 §7, which routes it.)
 no other kind's may. It then keeps both ends, and says how many calls are left out
 and where: the inner end shows which calls repeat, and the outer one what began
 them. ([ADR-0076](../adr/0076-a-call-with-no-memory-left-to-start-is-a-fault.md).)
+
+**6.5.1.2** **The first frame has the number 1, and a fault at top level has 0**,
+on a reload's re-run too. A reload does not start the count again: the first frame
+of the new code has the number after the last one of the old. (Authored by repair,
+[#262](https://github.com/ludo-lang/ludo/issues/262).)
 
 **6.5.2** **The call chain is guaranteed in both modes.** An implementation MUST
 NOT emit a chain in dev only. The price is a native price on a native target
@@ -726,6 +757,11 @@ optional. (ADR-0015 §8.)
 does not fault.** The asymmetry with §8.4 is deliberate: missing at startup is a
 program that cannot run, and broken at reload is a program already running fine.
 (ADR-0015 §8.)
+
+**8.7.1** **A file that is deleted while the program runs is a failed re-decode.**
+The last-good asset is the runner's, so a restart of the program within one run of
+the runner uses it as well. A declaration that never had a good one is §8.4's.
+(Authored by repair, [#262](https://github.com/ludo-lang/ludo/issues/262).)
 
 **8.8** The declared set is **runner-owned memory the program never names**, and
 it outlives a reload the way §4.5.9's constant blob does. (ADR-0015 §5.)

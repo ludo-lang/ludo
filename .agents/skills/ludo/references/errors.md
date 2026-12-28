@@ -298,6 +298,7 @@ payload as `on(Shape.point)`, where a misspelling is an error.
 |---|---|---|
 | `bootstrap:check-frame-parameters` — the frame entry takes exactly `screen: !Target, scratch: !Scratch` | A parameter missing, added, renamed, reordered or without its `!` (ch5 §3.4). | `frame(screen: !Target, scratch: !Scratch)` |
 | `bootstrap:check-duplicate` — a program declares one frame entry | A second `frame` (ch5 §3.2). `secondary` is the first. | Merge the two bodies. |
+| `bootstrap:check-before-frame` — top level runs before the first frame, and this is read in a frame | A query under `$.input`, or `$.video.render_scale()`, at top level or in a function, constant or default that top level names, called or not (ch6 §6.8.2.1, §7.9.1). `secondary` is where top level names it. | Read it in the frame: `skip := held()` inside `frame … end`. |
 | `bootstrap:check-module-frame` — only the entry file declares the frame entry | `frame` in a file reached through `use` (ch5 §3.3). | A `pub fn` the entry file's frame calls: `hud.draw(screen!)` |
 | `bootstrap:check-immutable` — a top-level binding is a constant in the frame: keep what changes in a `persist` | `n = 1` or `n!` in the frame, where `n` is a top-level binding (ch5 §2.6). | `persist n: !i32 = 0`, then `n! += 1` |
 | `bootstrap:check-stored-scratch` — the frame's arena is never stored: take it as a parameter | A `Scratch` in a struct field, a payload, a container or a `persist` (ch3 §9.7). | `fn build(scratch: !Scratch)` |

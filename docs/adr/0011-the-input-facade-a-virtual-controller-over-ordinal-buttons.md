@@ -2,6 +2,9 @@
 status: accepted
 ---
 
+> **Amended by [ADR-0078](0078-top-level-reads-no-input-and-no-render-scale.md):** the ambient
+> constant exists in a frame. Top level, which runs before the first, may not read it.
+>
 > **Amended by [ADR-0013](0013-the-drawing-entry-takes-the-screen-target.md):** the
 > ADR-0009 / #26 frame-entry conflict this ADR raises and leaves open is **resolved** —
 > the drawing entry takes `screen: !Target`.
