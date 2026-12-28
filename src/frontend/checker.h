@@ -19,6 +19,7 @@
      check_moves.c       which locals are still alive
      check_types.c       the type table, and questions about one type
      check_names.c       what a name denotes, and the tables that find by a hash
+     check_early.c       what top level reads that only a frame has
      check_report.c      diagnostics, and lines read as one
 
    What comes after the checker (interp/, and a lowering step) reads none of
@@ -408,10 +409,14 @@ static inline bool is_numeric(const checker *c, ludo_type_id id) {
     return is_integer(c, id) || is_float(c, id);
 }
 
+/* A quantity (ch2 3.2), of the program or of the language (ch6 3.7.1), over a number. */
 static inline bool is_numeric_distinct(const checker *c, ludo_type_id id) {
     const ludo_type *t = type_at(c, id);
-    return t->kind == LUDO_TYPE_DISTINCT &&
-           (t->decl == 0 || (at(c, t->decl)->flags & LUDO_AST_NUMERIC) != 0); /* ch6 3.7.1 */
+    if (t->kind != LUDO_TYPE_DISTINCT || !is_numeric(c, t->inner)) {
+        return false;
+    }
+    const ludo_node_id body = child_of_kind(c, t->decl, LUDO_AST_DISTINCT);
+    return t->decl == 0 || (at(c, body)->flags & LUDO_AST_NUMERIC) != 0;
 }
 
 /* A type with elements in place: what indexes, slices and iterates. */
@@ -615,6 +620,7 @@ ludo_type_id ludo_check_literal(checker *c, ludo_node_id id, ludo_type_id expect
 ludo_type_id ludo_check_binary(checker *c, ludo_node_id id, ludo_type_id expected);
 ludo_type_id ludo_check_unary(checker *c, ludo_node_id id, ludo_type_id expected);
 ludo_type_id ludo_check_cast(checker *c, ludo_node_id id);
+ludo_type_id ludo_check_scalar_of(const checker *c, ludo_type_id type);
 ludo_type_id ludo_check_arithmetic(checker *c, ludo_node_id at_node, ludo_token_kind op,
                                    ludo_type_id left, ludo_type_id right);
 bool ludo_check_is_numeric_literal(const checker *c, ludo_node_id id);
@@ -670,6 +676,8 @@ ludo_type_id ludo_check_constant(checker *c, ludo_node_id id, ludo_type_id expec
 folded ludo_check_fold_constant(checker *c, ludo_node_id id, ludo_node_id decl);
 bool ludo_check_foldable(checker *c, ludo_node_id id);
 void ludo_check_default(checker *c, ludo_node_id field, ludo_node_id value);
+ludo_node_id ludo_check_default_taken(const checker *c, ludo_node_id literal, ludo_node_id field);
+ludo_node_id ludo_check_fields_built(const checker *c, ludo_node_id literal);
 progress ludo_check_demand(checker *c, ludo_node_id decl);
 ludo_type_id ludo_check_demand_values(checker *c, ludo_type_id type);
 void ludo_check_cycles(checker *c, ludo_ast_kind of);
@@ -697,5 +705,9 @@ void ludo_check_type_decl(checker *c, ludo_node_id id, pass which);
 void ludo_check_signature(checker *c, ludo_node_id id);
 void ludo_check_generic_params(checker *c, ludo_node_id generics);
 void ludo_check_top_level(checker *c);
+
+/* ---- What top level may not read: check_early.c ------------------------------ */
+
+void ludo_check_before_the_frame(checker *c, const ludo_checked_program *program);
 
 #endif /* LUDO_CHECKER_H */

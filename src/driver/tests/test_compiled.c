@@ -133,35 +133,6 @@ static void check_saves_cross(void) {
     subject_close(&program);
 }
 
-/* No clause says what top level reads before the first latch, so neither engine runs it. The
-   compiled one can say where, and only a call that is made counts. */
-static void check_input_before_the_first_frame(void) {
-    static const char source[] =
-        "fn held() -> bool\n  $.input.key_down($.input.Key.a)\nend\n"
-        "$.print(\"up\")\n_ = held() if $.graphics.canvas_size.x > 1.0\n" FRAME("  _ = held()\n");
-    static const engine *const engines[] = {&interpreter, &compiled};
-    subject program;
-    LUDO_CHECK(subject_from_source(&program, "early.ludo", source));
-    for (size_t i = 0; program.checked != NULL && i < 2; i++) {
-        void *run = NULL;
-        made_up on;
-        ludo_diagnostic found = {0};
-        make_up(&on);
-        LUDO_CHECK(engines[i]->open(program.checked, &run) == LUDO_INTERP_OK);
-        LUDO_CHECK(engines[i]->start(run, &on.host, &on.constants) == LUDO_INTERP_UNCHECKED);
-        if (engines[i] == &compiled) {
-            LUDO_CHECK(compiled.report(run, &found));
-            LUDO_CHECK(strcmp(found.entity, "held") == 0 &&
-                       strncmp(source + found.primary.offset, "$.input.key_down(", 17) == 0);
-            LUDO_CHECK(strcmp(found.message,
-                              "compiled code cannot do this yet: a read of the "
-                              "input or the render scale before the first frame") == 0);
-        }
-        engines[i]->stop(run);
-    }
-    subject_close(&program);
-}
-
 static void check_the_rectangle(void) {
     subject rectangle;
     LUDO_CHECK(subject_open(&rectangle, "examples/rectangle/rectangle.ludo"));
@@ -786,9 +757,13 @@ static void check_layouts(void) {
         "fn mix() -> Mixed\n  { a = 11, b = 0.0, c = true, d = 12, at = $.vec2(1.0, 1.0), e = 13 "
         "}\n"
         "end\n"
+        "fn round() -> Shape\n  Shape.circle(1.0)\nend\n"
+        "fn tiled() -> Shape\n  Shape.tile(21, 22, true)\nend\n"
+        "fn one() -> Small\n  Small.one(5)\nend\n"
         "mixed := mix()\nnested: Nested = { on = true, inner = { [_] = mix() }, tail = { 1, 2, 3 } "
         "}\n"
         "kind := Kind.b\nshape := Shape.tile(21, 22, true)\nsmall := Small.two(true, 5)\n"
+        "_ = round()\n_ = tiled()\n_ = one()\n"
         "wide: [3]Wide = { [_] = Wide.a }\n"
         "aligned: Aligned = { x = 1.0 }\nholder: Holder = { n = 1, it = aligned }\n"
         "small_one: ?bool = true\nabsent: ?Mixed = none\nfunction := mix\n"
@@ -872,6 +847,16 @@ static void check_layouts(void) {
                            writes[i].offset);
             LUDO_CHECK(strstr(mix, write) != NULL);
         }
+        /* ch3 8.5.3: where the payloads of an enum begin is one place, whatever a payload needs. */
+        static const char *const begins[][2] = {{"\nfn round\n", "store f32 [%1 + 8] ="},
+                                                {"\nfn tiled\n", "store u8 [%1 + 8] ="},
+                                                {"\nfn one\n", "store u8 [%1 + 1] ="}};
+        for (size_t i = 0; i < sizeof begins / sizeof begins[0]; i++) {
+            const char *body = strstr(text, begins[i][0]);
+            const char *write = body != NULL ? strstr(body, begins[i][1]) : NULL;
+            const char *after = body != NULL ? strstr(body + 1, "\nfn ") : NULL;
+            LUDO_CHECK(write != NULL && (after == NULL || write < after));
+        }
     }
     ludo_arena_destroy(&arena);
     subject_close(&program);
@@ -906,24 +891,34 @@ static void check_no_memory_is_open_to_both(void) {
     subject_close(&program);
 }
 
-/* No clause has a kind for it, so this is not compared: the interpreter overflows its own stack.
-   Compiled code stops without writing over anything. */
-static void check_endless_recursion(const char *source) {
+static ludo_fault_report turn_that_faults(const engine *with, void *run, const made_up *on) {
+    ludo_diagnostic found = {0};
+    LUDO_CHECK(with->frame(run, ludo_stub_frame(&on->state)) == LUDO_INTERP_FAULT);
+    const bool told = with->report(run, &found) && found.fault != NULL;
+    LUDO_CHECK(told);
+    return told ? *found.fault : (ludo_fault_report){.kind = ""};
+}
+
+/* ch5 6.1.9, on one engine: programs_faults.c compares the two. Nothing is written over, and the
+   second turn finds the memory of the first given back. */
+static void check_endless_recursion(const engine *with, const char *source) {
     subject program;
     void *run = NULL;
     made_up on;
-    ludo_diagnostic none;
     make_up(&on);
     LUDO_CHECK(subject_from_source(&program, "endless.ludo", source));
-    LUDO_CHECK(compiled.open(program.checked, &run) == LUDO_INTERP_OK);
-    LUDO_CHECK(compiled.start(run, &on.host, &on.constants) == LUDO_INTERP_OK);
-    for (int i = 0; i < 2; i++) { /* the second finds the memory of the first given back */
-        LUDO_CHECK(compiled.frame(run, ludo_stub_frame(&on.state)) == LUDO_INTERP_OUT_OF_MEMORY);
-        LUDO_CHECK(!compiled.report(run, &none));
+    LUDO_CHECK(with->open(program.checked, &run) == LUDO_INTERP_OK);
+    LUDO_CHECK(with->start(run, &on.host, &on.constants) == LUDO_INTERP_OK);
+    for (int i = 0; i < 2; i++) {
+        const ludo_fault_report found = turn_that_faults(with, run, &on);
+        LUDO_CHECK(strcmp(found.kind, "call-depth") == 0 && strcmp(found.callee, "on") == 0);
+        LUDO_CHECK(found.call_count > 1 && found.call_count <= 16);
     }
-    compiled.stop(run);
+    with->stop(run);
     subject_close(&program);
 }
+
+#define ON_AND_ON "fn on(n: u64) -> u64\n  on(n) + 1\nend\n" FRAME("  _ = on(0)\n")
 
 /* However little stack the system gives. What the stack once grew to stays, so this comes before
    anything that goes deeper. */
@@ -936,7 +931,8 @@ static void check_endless_recursion_on_a_small_stack(void) {
         struct rlimit small = whole;
         small.rlim_cur = sizes[i] < whole.rlim_max ? sizes[i] : whole.rlim_max;
         LUDO_CHECK(setrlimit(RLIMIT_STACK, &small) == 0);
-        check_endless_recursion("fn on(n: u64) -> u64\n  on(n) + 1\nend\n" FRAME("  _ = on(0)\n"));
+        check_endless_recursion(&compiled, ON_AND_ON);
+        check_endless_recursion(&interpreter, ON_AND_ON);
         LUDO_CHECK(setrlimit(RLIMIT_STACK, &whole) == 0);
     }
 #endif
@@ -962,14 +958,6 @@ static void check_a_long_chain(const engine *with) {
     LUDO_CHECK(with->frame(run, ludo_stub_frame(&on.state)) == LUDO_INTERP_OK);
     with->stop(run);
     subject_close(&program);
-}
-
-static ludo_fault_report turn_that_faults(const engine *with, void *run, const made_up *on) {
-    ludo_diagnostic found = {0};
-    LUDO_CHECK(with->frame(run, ludo_stub_frame(&on->state)) == LUDO_INTERP_FAULT);
-    const bool told = with->report(run, &found) && found.fault != NULL;
-    LUDO_CHECK(told);
-    return told ? *found.fault : (ludo_fault_report){.kind = ""};
 }
 
 /* ch5 6.2.3: `persist` is as the broken frame left it, half way through its work. No engine is
@@ -1053,6 +1041,7 @@ static void check_what_plays(const char *folder) {
     check_programs(&programs_numbers);
     check_programs(&programs_integers);
     check_programs(&programs_casts);
+    check_programs(&programs_quantities);
     check_programs(&programs_faults);
     check_programs(&programs_functions);
     check_programs(&programs_globals);
@@ -1072,7 +1061,6 @@ static void check_what_plays(const char *folder) {
     check_under_every_host(&programs_host);
     check_saves_cross();
     check_input();
-    check_input_before_the_first_frame();
     check_the_rectangle();
     check_the_reference_program();
     check_every_function_of_the_reference_program(folder);
@@ -1081,9 +1069,8 @@ static void check_what_plays(const char *folder) {
     check_the_libraries_of_the_invaders(folder);
     check_a_missing_image();
     check_no_memory_is_open_to_both();
-    check_endless_recursion("fn on(n: u64) -> u64\n  on(n) + 1\nend\n" FRAME("  _ = on(0)\n"));
-    check_endless_recursion(
-        "fn on(xs: [10000000]u64) -> u64\n  on(xs) + 1\nend\n" FRAME("  _ = on({ [_] = 0 })\n"));
+    check_endless_recursion(&compiled, "fn on(xs: [10000000]u64) -> u64\n  on(xs) + 1\nend\n" FRAME(
+                                           "  _ = on({ [_] = 0 })\n"));
     check_persist_after_a_fault(&interpreter);
     check_a_long_chain(&compiled);
     check_a_long_chain(&interpreter);

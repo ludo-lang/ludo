@@ -387,6 +387,12 @@ effects therefore happen again on every reload.** (#17 §9.)
 **5.6 A build that fails to compile never touches `persist`**, and the program
 keeps running the old code. (#17 §9.)
 
+**5.6.1** **So does a build that compiles and cannot take over.** There are three:
+one with no frame entry, one whose `set_canvas` gives another style than the window
+has (§9.4), and one whose top level faults (§6.2.6). The program goes on with the
+old code and the old state. The runner MUST tell the developer why.
+(Authored by repair, [#262](https://github.com/ludo-lang/ludo/issues/262).)
+
 **5.7 Type drift is resolved by field path.** Where a `persist` declaration's
 type changed between builds, the runner evaluates that declaration's initialiser
 in the new build to produce a fresh value, then walks the old and new types
@@ -400,6 +406,38 @@ together, field path by field path:
   runs for it.
 
 (#17 §8.)
+
+**5.7.1** **A `List` whose item type changed keeps its items**, in their order,
+and each is rebuilt by §5.7's walk, in the Lists inside it too. An item has no
+fresh value to fall back on, so a field that is new, renamed or type-changed takes
+**its default** (ch3 §5.7). Each default is evaluated once for the reload, and
+every item has a copy. Where old and new item are not both structs, both enums,
+both optionals or both Lists, there is nothing to walk, and the List is type-changed
+as a whole. ([ADR-0077](../adr/0077-a-reload-rebuilds-the-items-of-a-list-and-keeps-a-variant-that-is-still-there.md).)
+
+**5.7.2** **An enum whose type changed keeps its value when the variant it holds
+is still there**: one of the same name, whose payload matches by structural hash.
+Where that variant stands among the others does not count. Otherwise the enum is
+type-changed. (ADR-0077.)
+
+**5.7.3** **A `?T` whose `T` changed stays `none` when it is `none`**, and a value
+in it is matched by the rules for `T`, as an item of a List is. (ADR-0077.)
+
+**5.7.4** **A List with an item that cannot be made whole starts empty.** That is
+so when a field needs a value and has no default. A `?T` in that state takes the
+fresh value. The runner MUST tell the developer, and name the field.
+(ADR-0077 §2.)
+
+**5.7.5** **A type is compared by its structure, and its own name is no part of
+that.** A struct's structure is its fields' names and types, an enum's its variants'
+names and payloads. A `persist` whose type was only renamed has not changed. A
+field that is of another struct type now is walked, and keeps the fields that both
+types have. The name that §5.7 matches is the field's. (Authored by repair,
+[#262](https://github.com/ludo-lang/ludo/issues/262).)
+
+**5.7.6** **A length is part of the type**, so an array or a `TextBuf` of which only
+the length changed is type-changed, and taken fresh. (Authored by repair,
+[#262](https://github.com/ludo-lang/ludo/issues/262).)
 
 **5.8** Two consequences of §5.7 are stated rather than left to be discovered:
 matching is by name plus structural hash, so **a renamed field reads as
@@ -445,11 +483,11 @@ infinity**, which are ordinary values. (#18 §1.)
 (ADR-0048 §7.)
 
 **6.1.6** §6.1.4 and §6.1.5 each add a kind to a list #18 §8 published as
-**closed**, and only the first says so. **The enum is still closed, and its
-membership is now seven** — #18 §8's five, plus asset resolution failure and
-allocation failure. **§6.5.1 is the authoritative list**; #18 §8's five are a
-superseded prefix of it. An implementation MUST report each of the two added
-kinds as itself, and MUST NOT report either under one of #18 §8's five.
+**closed**, and only the first says so. §6.1.9 adds a third. **The enum is still
+closed, and its membership is now eight** — #18 §8's five, plus asset resolution
+failure, allocation failure and call depth. **§6.5.1 is the authoritative list**; #18 §8's five are a
+superseded prefix of it. An implementation MUST report each of the three added
+kinds as itself, and MUST NOT report any of them under one of #18 §8's five.
 (#18 §8; ADR-0015 §4; ADR-0048 §7;
 [#113](https://github.com/ludo-lang/ludo/issues/113).)
 
@@ -468,6 +506,15 @@ every guarantee for it: it is a bug that is **not detected**, so no conforming
 report can name it and it is absent from §6.5.1 by construction. The enum is the
 list of **detected** bugs, and that is why it is exhaustively handleable.
 (#18 §3; ch2 §8.3; §6.2.5.)
+
+**6.1.9 A call that cannot start because no memory is left for it is a fault** of
+kind **call depth** (§6.5.1, item 8). Recursion without an end comes to it, and so
+does one that would have ended, only deeper than there is room for. The fault is
+the caller's, at the call. An implementation MUST detect it before it writes over
+any other memory or is ended by the host, whatever limit the host sets on the
+stack. **How deep calls may go is the implementation's**, and two need not agree.
+**Named cost: a program may run on one and fault on another.**
+([ADR-0076](../adr/0076-a-call-with-no-memory-left-to-start-is-a-fault.md).)
 
 ### 6.2 What a fault does
 
@@ -507,7 +554,16 @@ behaviour, that component is broken. The caller has voided nothing, and
 **6.2.6 A fault before any frame runs.** Top level can fault — on cold start, or
 on §5.5's re-run during a reload. There is no frame to abandon and **the
 simulation never starts**. On a reload re-run the previous `persist` is
-untouched, because the failed top level never reached it. (#18 §10.)
+as it was before that re-run, and the old code goes on (§5.6.1). (#18 §10.)
+
+**6.2.6.1** **On cold start there is no state to go on from**, so the build that
+mends such a fault starts the program from its beginning, and every `persist`
+initialiser runs. (Authored by repair, [#262](https://github.com/ludo-lang/ludo/issues/262).)
+
+**6.2.6.2** **What a failed re-run wrote to `persist` is undone. What it did
+outside the program is not**: a storage slot that it wrote stays written, and a line
+that it printed stays printed. (Authored by repair,
+[#262](https://github.com/ludo-lang/ludo/issues/262).)
 
 ### 6.3 What the process does next
 
@@ -562,7 +618,7 @@ harness may assert about the presentation of a dump. (#18 §7, which routes it.)
 
 - the **fault kind**, drawn from a **closed enum fixed by the spec** — closed so
   that an agent can handle it exhaustively and a new kind is a spec change
-  rather than a surprise. **The membership is this list, and it is seven**:
+  rather than a surprise. **The membership is this list, and it is eight**:
 
   1. **out-of-bounds** — an index outside a container's bounds;
   2. **assert** — a failed `$.assert` (ch2 §8.5);
@@ -580,6 +636,8 @@ harness may assert about the presentation of a dump. (#18 §7, which routes it.)
      report carrying it therefore always names a `persist` declaration of the
      entry file, which is what lets an agent locate it without seeing the
      runner;
+  8. **call depth** — a call for which no memory is left (§6.1.9; ADR-0076),
+     carrying **the function that could not start**;
 
   The **concrete identifier strings** are no more this chapter's than the
   diagnostic code strings are chapter 7's (ch7 §5.7); what is fixed here is the
@@ -593,6 +651,16 @@ harness may assert about the presentation of a dump. (#18 §7, which routes it.)
 - the **names and types of the entry file's `persist` declarations**.
 
 (#18 §8.)
+
+**6.5.1.1** **The call chain of a call-depth fault MAY leave out its middle**, and
+no other kind's may. It then keeps both ends, and says how many calls are left out
+and where: the inner end shows which calls repeat, and the outer one what began
+them. ([ADR-0076](../adr/0076-a-call-with-no-memory-left-to-start-is-a-fault.md).)
+
+**6.5.1.2** **The first frame has the number 1, and a fault at top level has 0**,
+on a reload's re-run too. A reload does not start the count again: the first frame
+of the new code has the number after the last one of the old. (Authored by repair,
+[#262](https://github.com/ludo-lang/ludo/issues/262).)
 
 **6.5.2** **The call chain is guaranteed in both modes.** An implementation MUST
 NOT emit a chain in dev only. The price is a native price on a native target
@@ -691,6 +759,11 @@ does not fault.** The asymmetry with §8.4 is deliberate: missing at startup is 
 program that cannot run, and broken at reload is a program already running fine.
 (ADR-0015 §8.)
 
+**8.7.1** **A file that is deleted while the program runs is a failed re-decode.**
+The last-good asset is the runner's, so a restart of the program within one run of
+the runner uses it as well. A declaration that never had a good one is §8.4's.
+(Authored by repair, [#262](https://github.com/ludo-lang/ludo/issues/262).)
+
 **8.8** The declared set is **runner-owned memory the program never names**, and
 it outlives a reload the way §4.5.9's constant blob does. (ADR-0015 §5.)
 
@@ -756,7 +829,8 @@ to launch. (ADR-0031 §2; ADR-0036 §6.)
 **9.9** **`crisp` is nearest sampling at every scale**, integer or not. A style
 token MUST NOT mean different things on different monitors. The stated cost is
 that at `k < 1` a `crisp` target drops texels rather than blurring them.
-(ADR-0031 §3; ADR-0036 §6.)
+(ADR-0031 §3; ADR-0036 §6.) **That is said of images.** Small text and thin strokes are
+drawn whole, on either style (ch6 §4.6.1.1, §4.8.6.2).
 
 **9.10** **The device pixels outside the canvas rect are the bars.** They are
 **opaque black**, spec-fixed and not implementation-defined. (ADR-0030 §4, §6.)
@@ -937,7 +1011,8 @@ is never detected. Mapping the `persist` fault onto an existing kind was
 rejected: no existing kind can carry a declaration's name and type, and folding
 it into **explicit panic** would report a bug the program never wrote, which
 §6.5.1's concrete-values rule forbids and which costs an agent the one field
-that locates the failure.
+that locates the failure. An eighth member, **call depth**, came later by that
+rule (§6.1.9).
 
 **13.2** ~~**There is no spelling for a zero-filled fixed array.**~~
 **Closed.** [#116](https://github.com/ludo-lang/ludo/issues/116) resolved in

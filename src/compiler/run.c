@@ -153,6 +153,7 @@ static void retire(build *old, const build *by) {
 /* ---- Running it ------------------------------------------------------------------------- */
 
 static void stopped(ludo_compiled *run, const void *frame);
+static void unstarted(ludo_compiled *run, const void *frame);
 
 static void use(ludo_compiled *run, build *it) {
     run->build = it;
@@ -162,6 +163,7 @@ static void use(ludo_compiled *run, build *it) {
                                      .literals = it->literals->bytes,
                                      .support = ludo_support,
                                      .stopped = stopped,
+                                     .unstarted = unstarted,
                                      .stack_low = run->stack_low};
 }
 
@@ -454,12 +456,9 @@ static ludo_node_id callee_of(const build *of, const x64_site *site, const void 
 }
 
 /* The chain of calls, read off the frames while they are still there. frame is the innermost
-   function's rbp, or NULL when a function found no stack to start on. */
+   function's rbp. */
 static void stopped(ludo_compiled *run, const void *frame) {
     fault_state *of = &run->build->fault;
-    if (frame == NULL) {
-        run->status = LUDO_INTERP_OUT_OF_MEMORY;
-    }
     while (frame != NULL) {
         const void *words[2]; /* the caller's rbp, and where the call returns to */
         memcpy(words, frame, sizeof words);
@@ -477,6 +476,23 @@ static void stopped(ludo_compiled *run, const void *frame) {
     }
 }
 
+/* A function has no memory for its frame, of which it has made only the first two words. The fault
+   is the call's, in its caller (ch5 6.1.9). What the run itself starts with is called by no call.
+ */
+static void unstarted(ludo_compiled *run, const void *frame) {
+    const void *words[2];
+    memcpy(words, frame, sizeof words);
+    const x64_site *site = site_at(run, words[1]);
+    if (site == NULL) {
+        run->status = LUDO_INTERP_OUT_OF_MEMORY;
+        return;
+    }
+    ludo_run_fault(run, &(fault_state){.kind = LUDO_FAULT_CALL_DEPTH,
+                                       .node = site->call,
+                                       .callee = callee_of(run->build, site, frame)});
+    stopped(run, words[0]);
+}
+
 static bool report_of(build *it, uint64_t frame, ludo_diagnostic *out) {
     if (!it->reported && it->fault.kind != LUDO_FAULT_NONE) {
         it->reported = ludo_fault_diagnose(it->list.checked, it->constants, &it->fault, frame,
@@ -484,6 +500,17 @@ static bool report_of(build *it, uint64_t frame, ludo_diagnostic *out) {
     }
     *out = it->report;
     return it->reported;
+}
+
+bool ludo_compiled_notice(const ludo_compiled *run, size_t index, ludo_diagnostic *out) {
+    const persist_notice *it = run->build->notices;
+    for (; it != NULL && index != 0; index--) {
+        it = it->next;
+    }
+    if (it != NULL) {
+        *out = it->told;
+    }
+    return it != NULL;
 }
 
 ludo_node_id ludo_compiled_host_call(const ludo_compiled *run) { return run->host_call; }

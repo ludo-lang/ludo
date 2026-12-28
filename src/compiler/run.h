@@ -6,6 +6,7 @@
 #include "code_memory.h"
 #include "heap.h"
 #include "interp/fault.h"
+#include "interp/stack.h"
 #include "interp/text.h"
 #include "ludo_compiler.h"
 #include "persist.h"
@@ -24,6 +25,7 @@ typedef struct machine_context {
     const uint8_t *literals;
     const support_row *support;
     void (*stopped)(ludo_compiled *run, const void *frame);
+    void (*unstarted)(ludo_compiled *run, const void *frame);
 } machine_context;
 
 /* The text of a build's literals. Every one that a build has played with is kept until the run
@@ -42,6 +44,19 @@ typedef struct changed_persist {
     const ir_global *now;
 } changed_persist;
 
+/* A struct of this type with its defaults in it. The fields that have none are not to be read. */
+typedef struct persist_defaults {
+    ludo_type_id type;
+    const uint8_t *bytes;
+    struct persist_defaults *next;
+} persist_defaults;
+
+/* What a reload could not keep, for the developer to know. */
+typedef struct persist_notice {
+    ludo_diagnostic told;
+    struct persist_notice *next;
+} persist_notice;
+
 /* One program, compiled. Its code and its globals go with it. Its literals and its `persist`
    values are the run's: of these it has only the addresses. */
 typedef struct build {
@@ -57,6 +72,8 @@ typedef struct build {
     uint8_t **places;           /* where the value of each is, for the code */
     bool *kept;                 /* whether it is the value of the build before */
     changed_persist *changed;   /* by the same index */
+    persist_defaults *defaults; /* good while a reload runs top level */
+    persist_notice *notices;
     const struct build *before; /* while a reload runs this one's top level, or NULL */
     fault_state fault;
     ludo_diagnostic report; /* the refusal's or the fault's, once `reported` */

@@ -19,6 +19,10 @@ status: accepted
 > player preference is **refused**, along with a zoom-and-crop variant §4 never named. §4's
 > three passing tests all hold; what refuses it is §4's own similarity-transform grounding,
 > which §4 stated and did not apply to the player case.
+>
+> **Amended by [ADR-0079](0079-small-text-and-thin-strokes-are-drawn-whole.md):** §3's
+> dropped texels are an image's. The default font has smaller drawings, and so has none
+> to drop.
 
 > **Absorbed by [spec ch5](../spec/05-runner.md):** the chapter is normative; this ADR
 > keeps the argument — the single `k` and unconditional `crisp` are transcribed there.

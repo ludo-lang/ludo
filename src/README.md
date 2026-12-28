@@ -168,6 +168,11 @@ Both options at once are a usage error. The web build has no options, and interp
   `interp/fault.c` writes the report. A check that holds costs a compare and a jump. One that fails
   jumps to code at the function's end, which hands over the values. The chain of calls is then read
   off the stack, by a table of the addresses that calls return to.
+- **Calls without an end are a fault** ([#259](https://github.com/ludo-lang/ludo/issues/259), ch5
+  §6.1.9). Each function compares its frame with the lowest address the run may use, and the
+  interpreter does the same before a call (`interp/stack.h`). That is 4 MiB down, or half of what
+  the system gives if that is less. A browser's stack cannot be measured, so there the interpreter counts
+  how deeply its own calls are nested. The two engines stop at different depths.
 
 ## Not yet decided
 
@@ -713,7 +718,12 @@ Built by [#243](https://github.com/ludo-lang/ludo/issues/243), for compiled prog
 - **A struct whose type changed keeps the fields that did not**
   ([#251](https://github.com/ludo-lang/ludo/issues/251), ch5 §5.7), in nested structs too. Top level
   runs the initialiser into fresh memory and then calls `persist_made`, which copies them over. An
-  array, a `List`, an enum, a `?T` or a `TextBuf` whose type changed in any part is fresh, whole.
+  array or a `TextBuf` whose type changed in any part is fresh, whole.
+- **A `List` keeps its items, and an enum its variant**
+  ([#258](https://github.com/ludo-lang/ludo/issues/258), ch5 §5.7.1). `compiler/carry.c` rebuilds each
+  item in new memory, by the shapes of both types (`ir_shape`). The defaults that new fields take are
+  worked out by the new top level, once, before `persist_made`. When an item cannot be made whole the
+  List starts empty: a warning says so in the terminal, and the banner until the next save that plays.
 - **What is kept of an old build is the text of its literals**, until the run ends, because a
   `string` in a `persist` may point there (ch5 §4.5.9). Text that is the same as an earlier build's
   is kept once. Code, globals and the checked program are given back at the swap.
@@ -721,7 +731,8 @@ Built by [#243](https://github.com/ludo-lang/ludo/issues/243), for compiled prog
   plays. The runner gives it to `ludo_platform_present`, never to the program's host, and
   `platform/overlay.c` draws it over the finished picture: in device pixels, inside the canvas, and
   opaque, so the window's size, the render scale and the game's colours do not matter to it. A path
-  loses its start when it is too long, and a message its end.
+  loses its start when it is too long. A message goes on to a second row, and loses what does
+  not fit there.
 - **A fault pauses the window** ([#250](https://github.com/ludo-lang/ludo/issues/250), ch5 §6.3.2):
   the last picture stays, with the report over it, and the sound ends once what is queued has
   played. A save that plays goes on from there with `persist` as the faulting frame left it, and one

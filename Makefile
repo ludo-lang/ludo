@@ -40,9 +40,10 @@ CHECKER_SRC = src/frontend/check.c src/frontend/check_decl.c src/frontend/check_
               src/frontend/check_views.c src/frontend/check_moves.c src/frontend/check_types.c \
               src/frontend/check_names.c src/frontend/check_report.c \
               src/frontend/check_pending.c \
+              src/frontend/check_early.c \
               src/frontend/instance_types.c
 INTERP_SRC = src/interp/interp.c src/interp/stub_host.c src/interp/eval.c src/interp/text.c \
-             src/interp/coverage.c src/interp/fault.c src/interp/voice.c
+             src/interp/coverage.c src/interp/fault.c src/interp/voice.c src/interp/stack.c
 # The keeper compiler (ADR-0071): lower.h and x64.h say which file has what. Apart from LIB_SRC,
 # because the web build interprets only.
 COMPILER_SRC = src/compiler/run.c src/compiler/ir.c src/compiler/print.c src/compiler/text_out.c \
@@ -52,6 +53,7 @@ COMPILER_SRC = src/compiler/run.c src/compiler/ir.c src/compiler/print.c src/com
                src/compiler/lower_expr.c src/compiler/lower_numbers.c src/compiler/lower_calls.c \
                src/compiler/lower_facade.c src/compiler/lower_refuse.c \
                src/compiler/lower_lists.c src/compiler/lower_text.c src/compiler/lower_owned.c \
+               src/compiler/lower_shapes.c src/compiler/carry.c \
                src/compiler/x64.c src/compiler/x64_frames.c src/compiler/x64_encode.c src/compiler/x64_memory.c \
                src/compiler/x64_numbers.c src/compiler/x64_calls.c src/compiler/code_memory.c \
                src/compiler/support.c src/compiler/support_numbers.c src/compiler/support_host.c \
@@ -69,7 +71,7 @@ DRIVER_HEADERS = $(wildcard src/driver/*.h)
 
 FRONTEND_HEADERS = $(wildcard src/frontend/include/*.h) src/frontend/session.h src/frontend/facades.h \
                    src/frontend/checker.h
-HEADERS = $(FRONTEND_HEADERS) $(wildcard src/interp/include/*.h) src/interp/text.h src/interp/fault.h src/interp/voice.h src/test.h src/test_program.h
+HEADERS = $(FRONTEND_HEADERS) $(wildcard src/interp/include/*.h) src/interp/text.h src/interp/fault.h src/interp/voice.h src/interp/stack.h src/test.h src/test_program.h
 
 LIB_SRC = $(FRONTEND_SRC) $(INTERP_SRC)
 

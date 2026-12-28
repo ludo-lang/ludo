@@ -1,0 +1,15 @@
+-- rejects: ch2 §10.6.1
+-- The type argument makes `T` the error set, so a returned `Bad` could be either side.
+-- expect: bootstrap:check-ambiguous-fallible 14:3-14:22 Bad
+
+type Bad = enum
+  no
+end
+
+fn keep[T](x: T, ok: bool) -> T rescue Bad
+  return Bad.no unless ok
+  x
+end
+fn f() -> Bad
+  keep(Bad.no, false) rescue Bad.no
+end

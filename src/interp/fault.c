@@ -61,18 +61,27 @@ static const char *literal_of(const ludo_checked_program *program, ludo_arena *a
     return (const char *)bytes;
 }
 
+/* Where too many calls are the fault, the ones in the middle are left out (ch5 6.5.1.1): there are
+   thousands, and the two ends tell which calls go round and what began them. */
 static bool list_calls(const ludo_checked_program *program, const fault_state *fault,
                        ludo_arena *arena, ludo_fault_report *report) {
-    ludo_fault_call *calls = ludo_arena_alloc(arena, (fault->call_count + 1) * sizeof *calls);
-    for (size_t i = 0; calls != NULL && i < fault->call_count; i++) {
-        calls[i] = (ludo_fault_call){.span = program->ast.nodes[fault->calls[i].node].span,
-                                     .callee = name_of(program, arena, fault->calls[i].callee)};
+    enum { END = 8 };
+    const size_t left_out = fault->kind == LUDO_FAULT_CALL_DEPTH && fault->call_count > 2 * END
+                                ? fault->call_count - 2 * END
+                                : 0;
+    const size_t count = fault->call_count - left_out;
+    ludo_fault_call *calls = ludo_arena_alloc(arena, (count + 1) * sizeof *calls);
+    for (size_t i = 0; calls != NULL && i < count; i++) {
+        const fault_call *from = &fault->calls[i < END ? i : i + left_out];
+        calls[i] = (ludo_fault_call){.span = program->ast.nodes[from->node].span,
+                                     .callee = name_of(program, arena, from->callee),
+                                     .left_out = i == END - 1 ? left_out : 0};
         if (calls[i].callee == NULL) {
             return false;
         }
     }
     report->calls = calls;
-    report->call_count = fault->call_count;
+    report->call_count = count;
     return calls != NULL;
 }
 
@@ -199,6 +208,16 @@ static bool explain(const ludo_checked_program *program, const ludo_host_constan
         report->type = type_of(program, arena, fault->node);
         say(message, "no memory for this persist");
         return out->entity != NULL && report->type != NULL;
+    case LUDO_FAULT_CALL_DEPTH:
+        report->kind = "call-depth";
+        out->code = "bootstrap:fault-call-depth";
+        report->callee = name_of(program, arena, fault->callee);
+        say(message, "no memory is left to call ");
+        say(message, report->callee != NULL ? report->callee : "a function");
+        say(message, ": ");
+        say_value(message, &(ludo_fault_value){.bits = fault->call_count});
+        say(message, " calls have not returned");
+        return report->callee != NULL;
     }
     return false;
 }

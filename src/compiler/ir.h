@@ -58,7 +58,7 @@ typedef enum ir_op {
     IR_FUNCTION,   /* to = the address of the function at index bits, which is good for one build */
     IR_ELEMENT,    /* to = the address `at` + b * bits, b a u64 and bits below 2^31 */
     IR_COPY_BYTES, /* bits bytes, from `from` to `at`; the same place, or two that do not overlap */
-    /* On an integer, ADD to DIVIDE and the shifts go to label when the result does not fit the
+    /* On an integer, ADD to DIVIDE go to label when the result does not fit the
        type, and to has then no meaning. On a float label is 0, and on an integer it is where the
        lowering knows that the result fits. */
     IR_ADD,
@@ -69,8 +69,8 @@ typedef enum ir_op {
     IR_AND,
     IR_OR,
     IR_XOR,
-    /* To label too when b is below 0, or not below the type's width. A shift to the left that
-       loses bits goes there from 32 bits and fewer, and not from 64 (#213 is open). */
+    /* To label when b is below 0, or not below the type's width. The bits that a shift to the left
+       pushes out are gone (ch2 8.3.1). */
     IR_SHIFT_LEFT,
     IR_SHIFT_RIGHT,
     IR_NEGATE, /* floats: the sign bit, a NaN's too */
@@ -173,14 +173,37 @@ typedef struct ir_owned {
     const ir_owned_part *parts;
 } ir_owned;
 
-/* Where a struct has its fields, for a reload to find each again in another build (persist.h). */
-typedef struct ir_field {
-    ludo_node_id node; /* its declaration, which has its name and its type */
+/* How the type of a `persist` is made, for a reload to find each part of the value again in another
+   build (persist.h). The items of a List may be of the shape that the List is in. */
+typedef enum ir_shape_kind {
+    IR_SHAPE_WHOLE, /* kept as it is, or not at all */
+    IR_SHAPE_STRUCT,
+    IR_SHAPE_ENUM,
+    IR_SHAPE_OPTIONAL,
+    IR_SHAPE_LIST
+} ir_shape_kind;
+
+/* A field, a variant, or one of the values that a variant holds. */
+typedef struct ir_part {
+    ludo_node_id node; /* its declaration, which has its name */
     uint32_t offset;
+    bool has_default;
+    const struct ir_shape *shape;
+    const struct ir_part *parts; /* a variant's, which has no shape */
+    const struct ir_part *next;
+} ir_part;
+
+typedef struct ir_shape {
+    ir_shape_kind kind;
+    ludo_type_id type;
     uint32_t size;
-    const struct ir_field *fields; /* its own, where it is a struct */
-    const struct ir_field *next;
-} ir_field;
+    uint32_t align;
+    uint32_t tag_size;            /* an ENUM's and an OPTIONAL's, at its start */
+    const ir_part *parts;         /* a STRUCT's fields, an ENUM's variants */
+    const struct ir_shape *inner; /* a LIST's item, or what an OPTIONAL may hold */
+    uint32_t inner_at;            /* and where that is in it */
+    const struct ir_shape *next;  /* the list of all of them, which only lowering reads */
+} ir_shape;
 
 /* A constant or a top-level binding, and where it is in its area; or a `persist`, which has
    memory of its own. */
@@ -190,8 +213,8 @@ typedef struct ir_global {
     ir_address at;
     uint32_t size;
     uint32_t align;
-    const ir_owned *owned;  /* or NULL */
-    const ir_field *fields; /* a `persist` struct's, or NULL */
+    const ir_owned *owned; /* or NULL */
+    const ir_shape *shape; /* a `persist`'s, or NULL */
 } ir_global;
 
 typedef struct ir_area {

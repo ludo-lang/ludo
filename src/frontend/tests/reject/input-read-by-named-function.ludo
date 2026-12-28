@@ -1,0 +1,10 @@
+-- rejects: ch6 §6.8.2.1
+-- A function that is a value can be called where no check follows it.
+-- expect: bootstrap:check-before-frame 7:3-7:19 key_down
+-- second: 10:8-10:12
+
+fn held() -> bool
+  $.input.key_down($.input.Key.a)
+end
+
+ask := held

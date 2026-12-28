@@ -24,10 +24,11 @@ typedef struct shown_source {
                           terminal has the whole path */
 } shown_source;
 
-/* What stays over the picture until a save mends it. Either may be of nothing. */
+/* What stays over the picture until the next save that plays. Each may be of nothing. */
 typedef struct shown_wrongs {
     shown_text refusal;  /* why the last save does not play (#244) */
     shown_text pictures; /* which images could not be read again (#252) */
+    shown_text lost;     /* what the last reload could not keep of `persist` (#258) */
 } shown_wrongs;
 
 /* Good until the text is changed. */
@@ -51,7 +52,12 @@ void show_banner(shown_text *shown, const shown_wrongs *wrongs);
 void show_pause(shown_text *shown, const shown_wrongs *wrongs, shown_source from,
                 const ludo_diagnostic *why);
 
-/* And this one adds to it: an image whose file cannot be read, so that it is drawn as it was. */
+/* These add to it. */
+
+/* What a reload could not keep, and where. */
+void add_lost(shown_text *shown, shown_source from, const ludo_diagnostic *what);
+
+/* An image whose file cannot be read, so that it is drawn as it was. */
 void add_picture(shown_text *shown, const char *entry, const char *path, const char *problem);
 
 #endif

@@ -401,6 +401,15 @@ def a_fault_reports_the_same_compiled(r):
               == (interpreted.returncode, interpreted.stdout, interpreted.stderr),
               f"the program that {name} ends otherwise compiled",
               interpreted.stderr + compiled.stderr)
+    path = r.program("recurses", "fn up(n: i32) -> i32\n  up(n + 1) + 1\nend\n" + FRAME
+                     + "  _ = up(0)\nend\n")
+    for engine in ("--interpreted", "--compiled"):  # #259: each has its own depth
+        result = r.run(path, engine, "--frames", "60")
+        got = messages(result)
+        check(result.returncode == 1 and len(got) == 1
+              and got[0]["fault"]["kind"] == "call-depth" and got[0]["fault"]["callee"] == "up"
+              and len(got[0]["fault"]["calls"]) == 16,
+              f"calls without an end, {engine}", result.stderr)
 
 
 class XImage(ctypes.Structure):

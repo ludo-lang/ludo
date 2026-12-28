@@ -75,7 +75,7 @@ static void banner(shown_text *shown, const char *place, const char *message) {
     if (place != NULL) {
         add(shown, place, LUDO_OVERLAY_CUT_START, HEADING);
     }
-    add(shown, message, LUDO_OVERLAY_CUT_END, place == NULL);
+    add(shown, message, LUDO_OVERLAY_TWO_ROWS, place == NULL);
 }
 
 void show_text(shown_text *shown, const char *entry, const char *path, const char *message) {
@@ -88,6 +88,10 @@ void show_refusal(shown_text *shown, shown_source from, const ludo_diagnostic *w
     banner(shown, place_of(&shown->arena, from, why->primary), why->message);
 }
 
+void add_lost(shown_text *shown, shown_source from, const ludo_diagnostic *what) {
+    banner(shown, place_of(&shown->arena, from, what->primary), what->message);
+}
+
 void add_picture(shown_text *shown, const char *entry, const char *path, const char *problem) {
     banner(shown, from_entry(entry, path),
            joined(&shown->arena, "the last good picture stays: ", problem));
@@ -97,6 +101,7 @@ void show_banner(shown_text *shown, const shown_wrongs *wrongs) {
     show_nothing(shown);
     add_lines(shown, &wrongs->refusal);
     add_lines(shown, &wrongs->pictures);
+    add_lines(shown, &wrongs->lost);
 }
 
 /* ---- Why it is paused (#250) -------------------------------------------------------------- */
@@ -136,7 +141,8 @@ static const char *message_of(ludo_arena *arena, const ludo_diagnostic *fault) {
 static size_t times_called(const ludo_fault_report *fault, size_t from) {
     const ludo_fault_call *first = &fault->calls[from];
     size_t count = 1;
-    for (size_t i = from + 1; i < fault->call_count; i++, count++) {
+    for (size_t i = from + 1; i < fault->call_count && fault->calls[i - 1].left_out == 0;
+         i++, count++) {
         const ludo_fault_call *call = &fault->calls[i];
         if (call->span.file != first->span.file || call->span.offset != first->span.offset ||
             strcmp(call->callee, first->callee) != 0) {
@@ -157,6 +163,11 @@ static void add_calls(shown_text *to, shown_source from, const ludo_fault_report
         const char *line = joined(&to->arena, fault->calls[i].callee, ", called at ");
         line = joined(&to->arena, line, place_of(&to->arena, from, fault->calls[i].span));
         add(to, joined(&to->arena, line, again), LUDO_OVERLAY_WRAP, PLAIN);
+        const size_t left_out = fault->calls[i + times - 1].left_out;
+        if (left_out != 0) {
+            (void)snprintf(again, sizeof again, "%zu more calls", left_out);
+            add(to, joined(&to->arena, again, ""), LUDO_OVERLAY_WRAP, PLAIN);
+        }
     }
 }
 
@@ -190,7 +201,8 @@ void show_pause(shown_text *shown, const shown_wrongs *wrongs, shown_source from
     }
     add_wrapped(shown, &wrongs->refusal);
     add_wrapped(shown, &wrongs->pictures);
-    if (wrongs->refusal.count + wrongs->pictures.count != 0) {
+    add_wrapped(shown, &wrongs->lost);
+    if (wrongs->refusal.count + wrongs->pictures.count + wrongs->lost.count != 0) {
         add(shown, "", LUDO_OVERLAY_WRAP, PLAIN);
     }
     add_why(shown, from, why);

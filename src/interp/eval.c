@@ -15,6 +15,7 @@
 #include "fault.h"
 #include "ludo_arena.h"
 #include "ludo_interp.h"
+#include "stack.h"
 #include "text.h"
 #include "voice.h"
 
@@ -74,6 +75,9 @@ struct ludo_interp {
     size_t allocations;     /* the program's allocating calls so far (ch3 11.6) */
     ludo_node_id persist;   /* the persist whose initialiser is running, or 0 */
     ludo_node_id host_call; /* the call under `$.` that is being made, or 0 */
+    const void *stack_low;  /* stack.h */
+    uintptr_t stack_end;
+    size_t nesting;                /* the expressions and statements that are being evaluated */
     const ludo_frame_input *input; /* this turn's latch (ch6 6.8.1); NULL outside a frame */
 };
 
@@ -147,6 +151,7 @@ static flow refuse(ludo_interp *in, const char *reason) {
 static void begin_run(ludo_interp *in) {
     in->status = LUDO_INTERP_OK;
     in->fault = (fault_state){0};
+    in->stack_end = ludo_stack_end(in->stack_low);
 }
 
 /* The first node to see a fault pass is the innermost one. */
@@ -1613,8 +1618,8 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
         return result == FLOW_NORMAL ? optional(in, type, &view, out) : result;
     }
     }
-    /* A read of the latch before the first frame. ch6 6.8.1 latches it before
-       the frame entry, and no clause says what top level reads. */
+    /* A read of the latch before the first frame, which the checker refuses (ch6 6.8.2.1) but for
+       what it leaves to the engines (check_early.c). */
     return stop(in, LUDO_INTERP_UNCHECKED);
 }
 
@@ -1740,6 +1745,10 @@ static flow eval_call(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *ou
                             carries_view(in, in->facts[id].type), &args, &count);
     if (result != FLOW_NORMAL) {
         return result;
+    }
+    if (ludo_stack_is_used_up(in->stack_end, in->nesting)) {
+        in->fault.callee = decl;
+        return fault(in, LUDO_FAULT_CALL_DEPTH);
     }
     result = call(in, decl, type_args, args, count, out);
     if (result == FLOW_STOP && in->status == LUDO_INTERP_FAULT) {
@@ -2078,7 +2087,10 @@ static flow eval_kind(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *ou
 
 static flow eval(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *out) {
     in->executed[id] = true;
-    return blame(in, id, eval_kind(in, f, id, out));
+    in->nesting++;
+    const flow result = blame(in, id, eval_kind(in, f, id, out));
+    in->nesting--;
+    return result;
 }
 
 /* ---- Statements ----------------------------------------------------------------- */
@@ -2447,7 +2459,10 @@ static flow exec_kind(ludo_interp *in, frame *f, ludo_node_id id) {
 
 static flow exec(ludo_interp *in, frame *f, ludo_node_id id) {
     in->executed[id] = true;
-    return blame(in, id, exec_kind(in, f, id));
+    in->nesting++;
+    const flow result = blame(in, id, exec_kind(in, f, id));
+    in->nesting--;
+    return result;
 }
 
 static flow exec_block(ludo_interp *in, frame *f, ludo_node_id block) {
@@ -2665,6 +2680,8 @@ ludo_interp_status ludo_interp_create(const ludo_checked_program *program, const
     memset(in->executed, 0, nodes * sizeof *in->executed);
     in->program = &in->instances.program;
     memset(in->globals, 0, nodes * sizeof *in->globals);
+    in->stack_low = ludo_stack_low();
+    in->stack_end = ludo_stack_end(in->stack_low);
     if (load(in) == FLOW_STOP) {
         ludo_interp_status status = in->status;
         *out = in; /* a fault keeps the interpreter readable: fault and bits */

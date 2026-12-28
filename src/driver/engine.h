@@ -35,6 +35,10 @@ typedef struct engine {
     ludo_interp_status (*reload)(void *run, const ludo_checked_program *program,
                                  const ludo_host_constants *constants, ludo_diagnostic *why);
 
+    /* After a reload that went well: what it could not keep of `persist`, by index from 0, and
+       false past the last (ch5 5.7). Good until the next reload. NULL where reload is. */
+    bool (*notice)(void *run, size_t index, ludo_diagnostic *out);
+
     /* What there is to tell of the FAULT (ch5 6.5.1) or the UNCHECKED that a member above has
        just given. It changes nothing the program can see, so it may be asked for again. What
        *out points at is the run's, and its places are in the program the run was opened with.

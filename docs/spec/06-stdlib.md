@@ -276,7 +276,8 @@ ADR-0009, *the target arrives at the frame entry*.)
 
 **4.2.3** `crisp` means nearest sampling at **every scale**, not only integer
 ones. Its meaning MUST NOT depend on a window size the program cannot observe.
-(ADR-0031, amending ADR-0005.)
+(ADR-0031, amending ADR-0005.) The default font has a rule of its own where it is
+drawn small (§4.8.6.2, §4.8.6.3).
 
 **4.2.4** A `Target` carries a **2D transform** — offset, scale, rotation —
 applied to every call made against it. (ADR-0005, *the draw target*.)
@@ -528,6 +529,11 @@ shape grown by `thickness / 2` minus the shape shrunk by `thickness / 2`. For an
 **open** path the ends are **round caps**. (ADR-0010, *`stroke_` generalises*;
 demoting ADR-0009's shape-minus-inset-shape definition to a consequence.)
 
+**4.6.1.1** **A stroke is at least one device pixel thick**, on either style. Where
+`thickness` comes to less, the stroke is drawn as one that is one device pixel
+thick on the same path. A `thickness` that is not above zero draws nothing.
+([ADR-0079](../adr/0079-small-text-and-thin-strokes-are-drawn-whole.md).)
+
 **4.6.2** Where the inner shape degenerates — a negative radius, an inverted
 inset — the result is the filled shape. (ADR-0009, *stroke for every shape*.)
 
@@ -621,7 +627,7 @@ selection measures substrings. (ADR-0005, *text*.)
 and is reached as `$.graphics.default_font`. A bare name is not sufficient
 identification. (ADR-0005, *text*; ADR-0009, *`measure_text` is pure*.)
 
-**4.8.6.1** **The default font is `ludo-8x8`, version 1.** It is a bitmap font of 190
+**4.8.6.1** **The default font is `ludo-8x8`, version 2.** It is a bitmap font of 190
 glyphs, 8×8 pixels each: `U+0021` to `U+007E`, `U+00A1` to `U+00FF`, then the box that
 stands for any other character. The space and `U+00A0` have no pixels. Written in that
 order, one byte per row from the top, with the leftmost pixel in the lowest bit, the
@@ -631,6 +637,22 @@ glyphs have the SHA-256
 Bytes that are not UTF-8 draw as the box. (Authored by repair —
 [#171](https://github.com/ludo-lang/ludo/issues/171),
 [#172](https://github.com/ludo-lang/ludo/issues/172).)
+
+**4.8.6.2** **The font has two smaller drawings of the same glyphs**: one 5 pixels wide
+and 6 high, for six device pixels to a character, and one 4 wide and 5 high, for
+five. Text that comes to fewer than eight device pixels to a character is drawn with
+the largest drawing that fits, one device pixel for each of its own, on either style.
+**Each character stays where `measure_text` has it**, to the nearest device pixel, so
+the text keeps to its bounds. No row or column of a glyph is left out, and none is
+blurred. Written as §4.8.6.1 has it, each glyph filled up to eight rows with empty
+ones, the drawings have the SHA-256
+`97c134705b362326392145b1fee82c23cd190de4a37de87b51c4a54dcdb999c8` and
+`3b72bfec3d0563ae7e8866288b68a544fea2a32a63416aa70d26c45416284eb8`.
+([ADR-0079](../adr/0079-small-text-and-thin-strokes-are-drawn-whole.md).)
+
+**4.8.6.3** **Text that comes to fewer than five device pixels to a character is drawn
+at five**, and grows from its `anchor`. **Named cost: it takes more room than
+`measure_text` says**, and can overlap what is beside it. (ADR-0079.)
 
 **4.8.7** `TextDesc.text` is **`[]u8`**, not `string`: text drawn by a program is
 not necessarily a literal, and `string` is a view into the runner's constant blob
@@ -1410,6 +1432,14 @@ query within one frame observes the same snapshot, so two calls cannot disagree.
 There is no ambient *state*, only an ambient *constant*. (ADR-0011, *how input
 reaches the frame*; *conformance*.)
 
+**6.8.2.1** **Top level reads no input.** It runs before the first frame, so
+nothing is latched. A query under `$.input` that top level reaches is a **compile
+error**, which names the call, and where the call is in a function also the place at
+top level that leads to it. **Top level reaches each function that it names, called
+or not**, each that those name in turn, and each constant and field default that it
+uses. **Named cost: a top-level binding cannot hold a function that reads input.**
+([ADR-0078](../adr/0078-top-level-reads-no-input-and-no-render-scale.md).)
+
 **6.8.3** §6.8.1 does not extend to `Target`, which is delivered at the entry
 (§4.2.6). (ADR-0011, *how input reaches the frame*; the conflict it raised
 resolved by ADR-0013.)
@@ -1462,6 +1492,9 @@ and **the program may set it** through its own menu. (ADR-0038 §5; ADR-0025 §3
 **7.9 The scale is not the program's to cache.** The runner may change it without
 telling the program; a program reads it when it needs it. The same discipline
 binds the fullscreen pair. (ADR-0038 §5, §10; ADR-0025 §3.)
+
+**7.9.1** **Top level does not read the scale.** `$.video.render_scale()` is under
+§6.8.2.1's rule, with the same error. Setting the scale there is legal. (ADR-0078.)
 
 **7.10** **Runner-adaptive scaling is refused.** A conforming runner MUST NOT
 lower the render scale on its own initiative. Adaptive behaviour is expressible in

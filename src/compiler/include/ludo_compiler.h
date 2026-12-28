@@ -41,6 +41,10 @@ ludo_interp_status ludo_compiled_frame(ludo_compiled *run, const ludo_frame_inpu
 ludo_interp_status ludo_compiled_reload(ludo_compiled *run, const ludo_checked_program *program,
                                         const ludo_host_constants *constants, ludo_diagnostic *why);
 
+/* What the last reload, which went well, could not keep of `persist`: a warning for each, by index
+   from 0. False past the last. What *out points at is the run's, until the next reload. */
+bool ludo_compiled_notice(const ludo_compiled *run, size_t index, ludo_diagnostic *out);
+
 /* What stopped the run: a refusal of open's, or a fault's report (ch5 6.5.1). What *out points
    at is the run's. False when there is neither, or no memory. */
 bool ludo_compiled_report(ludo_compiled *run, ludo_diagnostic *out);

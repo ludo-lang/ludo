@@ -3007,31 +3007,6 @@ static void check_no_frame(void) {
     ludo_session_destroy(session);
 }
 
-/* Nothing is latched while top level runs, and nothing is made up for it. */
-static void check_no_latch(void) {
-    static const char *const reads[] = {
-        "_ = $.input.direction()\n",
-        "_ = $.input.button_pressed($.input.Button.one)\n",
-        "_ = $.video.render_scale()\n",
-    };
-    for (size_t i = 0; i < sizeof reads / sizeof reads[0]; i++) {
-        const test_file program[] = {{"main.ludo", reads[i], 0}};
-        recorder out;
-        ludo_stub_state state;
-        ludo_host host;
-        ludo_host_constants constants;
-        ludo_session *session = NULL;
-        const ludo_checked_program *checked = NULL;
-        ludo_interp *in = NULL;
-        recording_host(&out, &state, &host, &ludo_stub_answers_active);
-        ludo_stub_constants(&constants);
-        LUDO_CHECK(start(&session, program, 1, &host, &constants, &checked, &in) ==
-                   LUDO_INTERP_UNCHECKED);
-        ludo_interp_destroy(in);
-        ludo_session_destroy(session);
-    }
-}
-
 /* The entry file's own top level, statements, persists and extern items: every
    node of it ran, whichever table was behind it. */
 static void check_top_level_reached(const ludo_checked_program *checked, const bool *executed,
@@ -3321,7 +3296,78 @@ static void expect_report(const ludo_diagnostic *of, const char *source, const c
     LUDO_CHECK(strcmp(line, want) == 0);
 }
 
-/* ch5 6.5.1: what each of the seven kinds carries, as the stream has it. The part before
+/* ch5 6.1.9: calls without an end are a fault of the call that cannot start, twice over because
+   the first gives back all that it took. How deep that is, the host decides. */
+static void check_calls_without_an_end(void) {
+    static const struct {
+        const char *source;
+        const char *callee;    /* that cannot start; NULL where two of them take turns */
+        const char *outermost; /* the call that began it */
+    } cases[] = {
+        {"fn up(n: i32) -> i32\n  up(n + 1) + 1\nend\n"
+         "frame(screen: !Target, scratch: !Scratch)\n  _ = up(0)\nend\n",
+         "up", "up(0)"},
+        {"fn ping(n: i32) -> i32\n  pong(n)\nend\nfn pong(n: i32) -> i32\n  if n > 0 then\n"
+         "    return ping(n)\n  end\n  0\nend\n"
+         "frame(screen: !Target, scratch: !Scratch)\n  _ = ping(1)\nend\n",
+         NULL, "ping(1)"},
+        {"fn again(of: fn(i32) -> i32, n: i32) -> i32\n  of(n)\nend\n"
+         "fn on(n: i32) -> i32\n  again(on, n)\nend\n"
+         "frame(screen: !Target, scratch: !Scratch)\n  _ = on(1)\nend\n",
+         NULL, "on(1)"},
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        const test_file program[] = {{.path = "test.ludo", .source = cases[i].source}};
+        ludo_session *session = NULL;
+        ludo_interp *in = NULL;
+        ludo_stub_state state;
+        ludo_host host;
+        ludo_host_constants constants;
+        test_program files;
+        ludo_stub_host(&state, &host, &ludo_stub_answers_quiet);
+        ludo_stub_constants(&constants);
+        LUDO_CHECK(ludo_session_create(&session) == LUDO_FRONTEND_OK);
+        const ludo_checked_program *checked = test_program_check(session, program, 1, &files);
+        const bool fine = checked != NULL && checked->diagnostic_count == 0 &&
+                          ludo_interp_create(checked, &host, &constants, &in) == LUDO_INTERP_OK;
+        LUDO_CHECK(fine);
+        for (int turn = 1; fine && turn <= 2; turn++) {
+            ludo_diagnostic report = {0};
+            LUDO_CHECK(ludo_interp_frame(in, ludo_stub_frame(&state)) == LUDO_INTERP_FAULT);
+            LUDO_CHECK(ludo_interp_fault_report(in, &report) && report.fault != NULL);
+            const ludo_fault_report *it = report.fault;
+            if (it == NULL) {
+                continue;
+            }
+            LUDO_CHECK(strcmp(it->kind, "call-depth") == 0 && it->frame == (uint64_t)turn);
+            LUDO_CHECK(cases[i].callee == NULL || strcmp(it->callee, cases[i].callee) == 0);
+            /* A chain of two ends, and how many calls are between them. */
+            LUDO_CHECK(it->call_count == 16 && it->calls[7].left_out > 50);
+            LUDO_CHECK(it->calls[6].left_out == 0 && it->calls[8].left_out == 0);
+            char message[160];
+            (void)snprintf(message, sizeof message,
+                           "no memory is left to call %s: %zu calls have not returned", it->callee,
+                           it->calls[7].left_out + 16);
+            LUDO_CHECK(strcmp(report.message, message) == 0);
+            const ludo_span began = it->calls[15].span;
+            LUDO_CHECK(strncmp(cases[i].source + began.offset, cases[i].outermost, began.length) ==
+                       0);
+            char json[4096];
+            const size_t length = ludo_diagnostic_json(session, &report, json, sizeof json - 1);
+            LUDO_CHECK(length < sizeof json);
+            json[length < sizeof json ? length : 0] = '\0';
+            (void)snprintf(message, sizeof message, ",\"left_out\":%zu}", it->calls[7].left_out);
+            LUDO_CHECK(strstr(json, message) != NULL);
+            (void)snprintf(message, sizeof message, "\"frame\":%d,\"callee\":\"%s\"", turn,
+                           it->callee);
+            LUDO_CHECK(strstr(json, message) != NULL);
+        }
+        ludo_interp_destroy(in);
+        ludo_session_destroy(session);
+    }
+}
+
+/* ch5 6.5.1: what each of the other seven kinds carries, as the stream has it. The part before
    the entity is the envelope's, which test_parser reads. */
 static void check_fault_reports(void) {
     static const struct {
@@ -3581,6 +3627,7 @@ LUDO_TEST_MAIN({
     check_top_level_run();
     check_top_level_fault();
     check_fault_reports();
+    check_calls_without_an_end();
     check_module_assets();
     check_can_start();
     check_program_style();
@@ -3591,7 +3638,6 @@ LUDO_TEST_MAIN({
     check_moved_between_persists();
     check_moved_list();
     check_no_frame();
-    check_no_latch();
     check_math_library();
     check_random_library();
 })

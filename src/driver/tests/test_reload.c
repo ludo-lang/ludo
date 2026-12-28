@@ -487,6 +487,30 @@ static void check_a_fault_pauses_and_a_fix_goes_on(void) {
     LUDO_CHECK(finish(r) == 0);
 }
 
+/* ch5 6.1.9: a pause like any other, whose chain is short enough to read. */
+static void check_calls_without_an_end_pause(void) {
+#define STEPS(end)                                                                                 \
+    "persist x: !f32 = 0.0\nfn step(n: i32) -> i32\n  return n if " end                            \
+    "\n  step(n + 1)\nend\n" FRAME("  x! += 1.0\n  _ = step(0)\n" DRAW("$.rgb8(1, 0, 0)"))
+    save("main.ludo", STEPS("n < 0"));
+    runner *r = play(&compiled);
+    listen();
+    turns(r, 5);
+    LUDO_CHECK(heard() == 1 && strstr(told, "\"kind\":\"call-depth\",\"frame\":1") != NULL);
+    LUDO_CHECK(shows_text("\nmain.ludo:4\nno memory is left to call step: "));
+    LUDO_CHECK(shows_text("\nstep, called at main.ludo:4 (8 times)\n"));
+    LUDO_CHECK(shows_text(" more calls\nstep, called at main.ludo:4 (7 times)\n"
+                          "step, called at main.ludo:8\n"));
+    LUDO_CHECK(host.shown == 0 && run_status(r) == 1);
+    save("main.ludo", STEPS("n == 9"));
+    turns(r, NOTICED);
+    LUDO_CHECK(host.overlay[0] == '\0' && run_status(r) == 0 && host.shown > 0);
+    LUDO_CHECK(host.rect.position.x == 1.0f + (float)host.shown);
+    host.flushed = 0;
+    LUDO_CHECK(finish(r) == 0);
+#undef STEPS
+}
+
 /* Each save that is no fix leaves the pause and the state of the fault as they were, also one whose
    top level wrote `persist` before it faulted (ch5 6.2.6). */
 static void check_a_save_that_is_no_fix(void) {
@@ -955,46 +979,350 @@ static void check_a_changed_struct_keeps_its_fields(void) {
     LUDO_CHECK(finish(r) == 0);
 }
 
-/* What is not a struct is taken whole: an array, a List, a sum type or a TextBuf of which any part
-   changed is fresh, and one of which none did goes on, also in a struct that changed. */
+/* ch5 5.7.5: a type is what it is made of. Its name is not part of it, and a field that is of
+   another struct now has what the two share. */
+static void check_a_type_is_what_it_is_made_of(void) {
+    save("main.ludo", "type Gun = struct\n  heat: f32\n  shots: i32\nend\n"
+                      "type Ship = struct\n  gun: Gun\n  hp: i32\nend\n"
+                      "persist gun: !Gun = { heat = 1.0, shots = 1 }\n"
+                      "persist ship: !Ship = { gun = gun, hp = 1 }\n" FRAME(
+                          "  gun! = { heat = 2.0, shots = 3 }\n  ship! = { gun = gun, hp = 4 }\n"
+                          "  x: f32 = 0.0\n" DRAW("$.rgb8(1, 0, 0)")));
+    runner *r = play(&compiled);
+    frames(r, 2);
+    save("main.ludo",
+         "type Laser = struct\n  heat: f32\n  shots: i32\nend\n"
+         "type Beam = struct\n  width: f32\n  heat: f32\nend\n"
+         "type Ship = struct\n  gun: Beam\n  hp: i32\nend\n"
+         "fn laser() -> Laser\n  $.print(\"built\")\n  { heat = 0.0, shots = 0 }\nend\n"
+         "persist gun: !Laser = laser()\n"
+         "persist ship: !Ship = { gun = { width = 9.0, heat = 9.0 }, hp = 9 }\n"
+         "$.print(\"renamed\") if gun.heat == 2.0 and gun.shots == 3\n"
+         "$.print(\"shared\") if ship.gun.heat == 2.0 and ship.gun.width == 9.0 and ship.hp == "
+         "4\n" FRAME("  x: f32 = 0.0\n" DRAW("$.rgb8(2, 0, 0)")));
+    until_red(r, 2);
+    LUDO_CHECK(printed_is("renamed shared "));
+    LUDO_CHECK(finish(r) == 0);
+}
+
+/* An array or a TextBuf of which any part changed is fresh, whole, and one of which none did goes
+   on, also in a struct that changed. */
 static void check_what_is_taken_whole(void) {
-#define WHOLE(field, more, size)                                                                   \
+#define WHOLE(field, size)                                                                         \
     "type Rock = struct\n  hp: i32\n" field "end\n"                                                \
-    "type Phase = enum\n  title\n  over(i32)\n" more "end\n"                                       \
-    "type World = struct\n  rocks: [2]Rock\n  list: List[Rock]\n  phase: Phase\n  maybe: ?Rock\n"  \
-    "  name: TextBuf[" size "]\n  same: [2]i32\n  numbers: List[i32]\n  other: ?i32\nend\n"
+    "type World = struct\n  rocks: [2]Rock\n  name: TextBuf[" size "]\n  same: [2]i32\n"           \
+    "  numbers: List[i32]\n  other: ?i32\nend\n"
 #define IS_WHOLE(rock, hp)                                                                         \
-    "persist world: !World = { rocks = { [_] = " rock " }, list = List.from(heap, { " rock " }), " \
-    "phase = Phase.title, maybe = none, name = {}, same = { 0, 0 }, numbers = List.from(heap, "    \
-    "{ 0 }), other = none }\npersist rocks: ![2]Rock = { [_] = " rock " }\n"                       \
-    "persist list: !List[Rock] = List.from(heap, { " rock " })\n"                                  \
-    "fn seen(phase: Phase) -> i32\n  match phase do\n    over(n) then\n      return n\n    end\n"  \
-    "    _ then\n      return 0\n    end\n  end\nend\n"                                            \
-    "fn held(maybe: ?Rock) -> i32\n  if it := maybe then\n    return it.hp\n  end\n  0\nend\n"     \
+    "persist world: !World = { rocks = { [_] = " rock " }, name = {}, same = { 0, 0 }, "           \
+    "numbers = List.from(heap, { 0 }), other = none }\n"                                           \
+    "persist rocks: ![2]Rock = { [_] = " rock " }\n"                                               \
     "$.print(\"array\") if world.rocks[1].hp == " hp " and rocks[1].hp == " hp "\n"                \
-    "$.print(\"list\") if world.list.len == 1 and world.list[0].hp == " hp " and list.len == 1\n"  \
-    "$.print(\"sum\") if seen(world.phase) == 0 and held(world.maybe) == 0\n"                      \
     "$.print(\"text\") if world.name.len == 0\n"                                                   \
     "$.print(\"kept\") if world.same[1] == 8 and world.numbers.len == 2 and "                      \
     "world.numbers[1] == 9 and (world.other or 0) == 10\n"
     save("main.ludo",
-         WHOLE("", "", "8") IS_WHOLE("{ hp = 1 }", "1")
-             FRAME("  world!.rocks[1].hp = 2\n  rocks![1].hp = 2\n  world!.list[0].hp = 3\n"
-                   "  world!.phase = Phase.over(4)\n  world!.maybe = some({ hp = 5 })\n"
+         WHOLE("", "8") IS_WHOLE("{ hp = 1 }", "1")
+             FRAME("  world!.rocks[1].hp = 2\n  rocks![1].hp = 2\n"
                    "  world!.name.clear()\n  world!.name.append(\"six\")\n  world!.same[1] = 8\n"
                    "  if world.numbers.len == 1 then\n    world!.numbers.push(9) rescue return\n"
-                   "    list!.push({ hp = 3 }) rescue return\n    world!.list.push({ hp = 3 }) "
-                   "rescue return\n"
                    "  end\n  world!.other = some(10)\n  x: f32 = 0.0\n" DRAW("$.rgb8(1, 0, 0)")));
     runner *r = play(&compiled);
     frames(r, 2);
-    LUDO_CHECK(printed_is("array list sum text "));
-    save("main.ludo",
-         WHOLE("  spin: f32\n", "  paused\n", "9") IS_WHOLE("{ hp = 7, spin = 0.0 }", "7")
-             FRAME("  x: f32 = 0.0\n" DRAW("$.rgb8(2, 0, 0)")));
+    LUDO_CHECK(printed_is("array text "));
+    save("main.ludo", WHOLE("  spin: f32 = 0.0\n", "9") IS_WHOLE("{ hp = 7 }", "7")
+                          FRAME("  x: f32 = 0.0\n" DRAW("$.rgb8(2, 0, 0)")));
     until_red(r, 2);
-    LUDO_CHECK(printed_is("array list sum text array list sum text kept "));
+    LUDO_CHECK(printed_is("array text array text kept "));
     LUDO_CHECK(finish(r) == 0);
+}
+
+/* ch5 5.7.6: of which only the length changed, too. */
+static void check_another_length_is_fresh(void) {
+#define LENGTHS(array, text, start)                                                                \
+    "persist cells: ![" array "]i32 = { [_] = " start " }\n"                                       \
+    "persist name: !TextBuf[" text "] = {}\n"                                                      \
+    "$.print(\"cells\") if cells[0] == " start "\n$.print(\"name\") if name.len == 0\n"
+    save("main.ludo", LENGTHS("3", "8", "1") FRAME(
+                          "  cells![0] = 5\n  name!.clear()\n"
+                          "  name!.append(\"six\")\n  x: f32 = 0.0\n" DRAW("$.rgb8(1, 0, 0)")));
+    runner *r = play(&compiled);
+    frames(r, 2);
+    LUDO_CHECK(printed_is("cells name "));
+    save("main.ludo", LENGTHS("4", "9", "7") FRAME("  x: f32 = 0.0\n" DRAW("$.rgb8(2, 0, 0)")));
+    until_red(r, 2);
+    LUDO_CHECK(printed_is("cells name cells name "));
+    LUDO_CHECK(finish(r) == 0);
+#undef LENGTHS
+}
+
+/* ---- Lists and sum types whose type changed (#258, ch5 5.7.1 to 5.7.4) --------------------- */
+
+/* Plays the first source for some frames and then the second, whose top level prints. */
+static runner *change(const char *was, const char *now) {
+    save("main.ludo", was);
+    runner *r = play(&compiled);
+    frames(r, 3);
+    (void)memset(host.printed, 0, sizeof host.printed);
+    save("main.ludo", now);
+    until_red(r, 2);
+    return r;
+}
+
+#define RED(red) FRAME("  x: f32 = 0.0\n" DRAW("$.rgb8(" red ", 0, 0)"))
+
+/* Each item is rebuilt by the rules for a struct's fields, and the Lists in it too. */
+static void check_a_list_keeps_its_items(void) {
+    runner *r = change(
+        "type Kid = struct\n  n: i32\nend\ntype Gun = struct\n  heat: f32\n  shots: i32\nend\n"
+        "type Rock = struct\n  hp: i32\n  old: i32\n  speed: f32\n  gone: u64\n  gun: Gun\n"
+        "  kids: List[Kid]\n  same: List[i32]\nend\n"
+        "persist rocks: !List[Rock] = List.from(heap, {})\npersist turn: !i32 = 0\n"
+        "fn grow(rocks: !List[Rock], rock: Rock)\n  rocks!.push(rock) rescue return\nend\n"
+        "persist more: !List[Rock] = List.from(heap, { "
+        "{ hp = 1, old = 2, speed = 3.0, gone = 4, gun = { heat = 5.0, shots = 6 }, "
+        "kids = List.from(heap, { { n = 7 }, { n = 8 } }), same = List.from(heap, { 9 }) }, "
+        "{ hp = 11, old = 12, speed = 13.0, gone = 14, gun = { heat = 15.0, shots = 16 }, "
+        "kids = List.from(heap, {}), same = List.from(heap, { 18, 19 }) } })\n" FRAME(
+            "  if more.len > 0 then\n    grow(rocks!, more!.swap_remove(0))\n  end\n"
+            "  x: f32 = 0.0\n" DRAW("$.rgb8(1, 0, 0)")),
+        "type Kid = struct\n  m: u8 = 70\n  n: i32\nend\n"
+        "type Gun = struct\n  shots: i32\n  more: u64 = 50\n  heat: f64 = 51.0\nend\n"
+        "fn sixty() -> i32\n  $.print(\"once\")\n  60\nend\n"
+        "type Rock = struct\n  same: List[i32]\n  spin: i32 = sixty()\n  kids: List[Kid]\n"
+        "  new: i32 = 61\n  gun: Gun\n  speed: i32 = 62\n  hp: i32\nend\n"
+        "persist rocks: !List[Rock] = List.from(heap, {})\n"
+        "fn tell(rocks: []Rock, i: usize)\n  out: ![160]u8 = { [_] = 0 }\n"
+        "  hp := rocks[i].hp\n  gun := rocks[i].gun\n"
+        "  $.print(format(out!, \"{} {} {} {} |\", hp, rocks[i].new, rocks[i].speed, "
+        "rocks[i].spin))\n"
+        "  $.print(format(out!, \"{} {} {} |\", gun.shots, gun.more, gun.heat))\n"
+        "  for kid in rocks[i].kids do\n    $.print(format(out!, \"{} {},\", kid.n, kid.m))\n"
+        "  end\n  for n in rocks[i].same do\n    $.print(format(out!, \"{};\", n))\n  end\nend\n"
+        "for i in 0..<rocks.len do\n  tell(rocks, i)\nend\n"
+        "rocks![0].kids.push({ n = 1 }) rescue $.panic(\"no\")\n"
+        "rocks!.push(rocks!.swap_remove(0)) rescue $.panic(\"no\")\n" RED("2"));
+    LUDO_CHECK(printed_is("once 1 61 62 60 | 6 50 51.0 | 7 70, 8 70, 9; "
+                          "11 61 62 60 | 16 50 51.0 | 18; 19; "));
+    LUDO_CHECK(host.overlay[0] == '\0');
+    frames(r, 100);
+    LUDO_CHECK(finish(r) == 0);
+}
+
+/* The variant that is held is found again by its name, wherever it and its payload are now. */
+static void check_an_enum_keeps_its_value(void) {
+#define PHASES                                                                                     \
+    "fn number(phase: Phase) -> i32\n  match phase do\n    over(n) then\n      return n\n    "     \
+    "end\n"                                                                                        \
+    "    _ then\n      return -1\n    end\n  end\nend\n"                                           \
+    "persist phase: !Phase = Phase.title\npersist other: !Phase = Phase.title\n"                   \
+    "persist plain: !Phase = Phase.over(3)\n"                                                      \
+    "persist all: !List[Phase] = List.from(heap, {})\n"
+    static const char was[] =
+        "type Phase = enum\n  title\n  over(i32)\n  won(u8)\nend\n" PHASES FRAME(
+            "  phase! = Phase.over(4)\n  other! = Phase.won(5)\n  plain! = Phase.title\n"
+            "  if all.len < 2 then\n    all!.push(Phase.over(6)) rescue return\n"
+            "    all!.push(Phase.title) rescue return\n  end\n"
+            "  x: f32 = 0.0\n" DRAW("$.rgb8(1, 0, 0)"));
+    static const char tells[] =
+        "fn tell(what: Phase)\n  out: ![32]u8 = { [_] = 0 }\n"
+        "  $.print(format(out!, \"{}\", number(what)))\nend\n"
+        "tell(phase)\ntell(other)\ntell(plain)\nfor it in all do\n  tell(it)\nend\n";
+    static const struct {
+        const char *type;
+        const char *print;
+    } cases[] = {
+        /* At the end; in the middle, with a wider payload, so that all of them move. */
+        {"  title\n  over(i32)\n  won(u8)\n  paused\n", "4 -1 -1 6 -1 "},
+        {"  wide(u64)\n  won(u8)\n  title\n  paused\n  over(i32)\n", "4 -1 -1 6 -1 "},
+        /* What is held has gone: fresh. What is not held does not count. */
+        {"  over(i32)\n  title\n", "4 -1 -1 6 -1 "},
+        /* And its payload changed. A List has nothing to take its place. */
+        {"  title\n  over(i32, i32)\n  won(u8)\n", "-1 -1 -1 "},
+    };
+    char source[2048];
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        const bool last = i == 3;
+        (void)snprintf(source, sizeof source, "type Phase = enum\n%send\n%s%s" RED("2"),
+                       cases[i].type,
+                       last ? "fn number(phase: Phase) -> i32\n  -1\nend\n"
+                              "persist phase: !Phase = Phase.title\n"
+                              "persist other: !Phase = Phase.title\n"
+                              "persist plain: !Phase = Phase.over(3, 3)\n"
+                              "persist all: !List[Phase] = List.from(heap, {})\n"
+                            : PHASES,
+                       tells);
+        listen();
+        runner *r = change(was, source);
+        LUDO_CHECK(heard() == (last ? 1 : 0) && printed_is(cases[i].print));
+        LUDO_CHECK(!last || shows_text("`all` starts empty: an item holds a variant that is gone"));
+        LUDO_CHECK(finish(r) == 0);
+    }
+}
+
+/* `none` stays, and what is there follows the rules for its own type. */
+static void check_an_optional_keeps_its_value(void) {
+#define BOSS(fields, value)                                                                        \
+    "type Boss = struct\n" fields "end\ntype World = struct\n  near: ?Boss\n  far: ?Boss\nend\n"   \
+    "persist boss: !?Boss = none\npersist nobody: !?Boss = some(" value ")\n"                      \
+    "persist world: !World = { near = none, far = some(" value ") }\n"
+    static const char was[] = BOSS("  hp: i32\n", "{ hp = 1 }")
+        FRAME("  boss! = some({ hp = 2 })\n  nobody! = none\n"
+              "  world! = { near = some({ hp = 3 }), far = none }\n"
+              "  x: f32 = 0.0\n" DRAW("$.rgb8(1, 0, 0)"));
+#define TELL_BOSSES                                                                                \
+    "fn tell(it: ?Boss)\n  out: ![32]u8 = { [_] = 0 }\n  if boss := it then\n"                     \
+    "    $.print(format(out!, \"{} {}\", boss.hp, boss.age))\n  else\n    $.print(\"none\")\n"     \
+    "  end\nend\ntell(boss)\ntell(nobody)\ntell(world.near)\ntell(world.far)\n"
+    listen();
+    runner *r = change(was, BOSS("  age: u8 = 9\n  hp: i32\n", "{ hp = 1 }") TELL_BOSSES RED("2"));
+    LUDO_CHECK(heard() == 0 && printed_is("2 9 none 3 9 none "));
+    LUDO_CHECK(finish(r) == 0);
+    /* Nothing gives the field a value: fresh, and it is told. */
+    listen();
+    r = change(was, BOSS("  age: u8\n  hp: i32\n", "{ hp = 1, age = 8 }") TELL_BOSSES RED("2"));
+    LUDO_CHECK(heard() == 2 && printed_is("none none none none "));
+    LUDO_CHECK(shows_text("main.ludo:2\n`boss` starts fresh: the field `age` has no value from "
+                          "before and no default\n"));
+    LUDO_CHECK(shows_text("`world` starts fresh: "));
+    LUDO_CHECK(finish(r) == 0);
+}
+
+/* An item gained a field that nothing gives a value: the List starts empty, whatever its
+   initialiser says, and a message names the field until the next save that plays. */
+static void check_a_field_without_a_default(void) {
+#define NEW_ROCKS(field, more, red)                                                                \
+    "type Rock = struct\n  hp: i32\n" field "end\n"                                                \
+    "type Cave = struct\n  depth: i32\n  rocks: List[Rock]\nend\n"                                 \
+    "persist rocks: !List[Rock] = List.from(heap, { { hp = 1" more " } })\n"                       \
+    "persist cave: !Cave = { depth = 0, rocks = List.from(heap, { { hp = 1" more " } }) }\n"       \
+    "persist unused: !List[Rock] = List.from(heap, { { hp = 1" more " } })\n"                      \
+    "fn tell(n: usize)\n  out: ![32]u8 = { [_] = 0 }\n  $.print(format(out!, \"{}\", n))\nend\n"   \
+    "tell(rocks.len)\ntell(cave.rocks.len)\ntell(unused.len)\ntell(cave.depth as usize)\n" FRAME(  \
+        "  cave!.depth = 5\n  unused!.truncate(0)\n  x := rocks.len as f32\n" DRAW("$.rgb8(" red   \
+                                                                                   ", 0, 0)"))
+    listen();
+    runner *r = change(NEW_ROCKS("", "", "1"), NEW_ROCKS("  spin: f32\n", ", spin = 0.0", "2"));
+    LUDO_CHECK(printed_is("0 0 0 5 "));
+    LUDO_CHECK(heard() == 2 && strstr(told, "\"severity\":\"warning\"") != NULL &&
+               strstr(told, "\"code\":\"bootstrap:run-not-kept\"") != NULL &&
+               strstr(told, "\"entity\":\"rocks\"") != NULL);
+    LUDO_CHECK(shows_text("main.ludo:3\n`rocks` starts empty: the field `spin` has no value from "
+                          "before and no default\n"));
+    LUDO_CHECK(shows_text("a List in `cave` starts empty: the field `spin`"));
+    LUDO_CHECK(run_status(r) == 0);
+    /* The game goes on under it, also under a save that does not play, and one that does ends it.
+     */
+    listen();
+    save("main.ludo", "none := 1\n");
+    frames(r, NOTICED);
+    LUDO_CHECK(heard() != 0 && shows_text("starts empty"));
+    save("main.ludo", NEW_ROCKS("  spin: f32\n", ", spin = 0.0", "3"));
+    until_red(r, 3);
+    LUDO_CHECK(host.overlay[0] == '\0' && finish(r) == 0);
+}
+
+/* A type that has a List of itself, over and over: what each reload makes is given back once. */
+static void check_a_tree_changes_again_and_again(void) {
+#define TREE(fields, red)                                                                          \
+    "type Node = struct\n" fields "  kids: List[Node]\nend\n"                                      \
+    "persist tree: !List[Node] = List.from(heap, { { n = 1, kids = List.from(heap, { "             \
+    "{ n = 2, kids = List.from(heap, { { n = 3, kids = List.from(heap, {}) } }) }, "               \
+    "{ n = 4, kids = List.from(heap, {}) } }) } })\n"                                              \
+    "fn sum(nodes: []Node) -> i32\n  total: !i32 = 0\n  for i in 0..<nodes.len do\n"               \
+    "    total! += nodes[i].n + sum(nodes[i].kids)\n  end\n  total\nend\n" FRAME(                  \
+        "  tree![0].kids[1].n += 1\n  x := sum(tree) as f32\n" DRAW("$.rgb8(" red ", 0, 0)"))
+    save("main.ludo", TREE("  n: i32\n", "1"));
+    runner *r = play(&compiled);
+    frames(r, 2);
+    for (int i = 0; i < 8; i++) {
+        save("main.ludo",
+             i % 2 == 0 ? TREE("  more: u64 = 5\n  n: i32\n", "2") : TREE("  n: i32\n", "1"));
+        until_red(r, i % 2 == 0 ? 2 : 1);
+        frames(r, 50);
+    }
+    LUDO_CHECK(host.rect.position.x == (float)(10 + host.shown));
+    LUDO_CHECK(finish(r) == 0);
+}
+
+/* ch5 6.2.6: a top level that rebuilt Lists, wrote in what they share with the old ones and then
+   faulted. The old values are as they were. */
+static void check_lists_that_were_rebuilt_for_nothing(void) {
+#define PACKS(fields, top, red)                                                                    \
+    "type Pack = struct\n" fields "  xs: List[i32]\nend\n"                                         \
+    "persist packs: !List[Pack] = List.from(heap, { { n = 1, xs = List.from(heap, { 0 }) } "       \
+    "})\n" top FRAME(                                                                              \
+        "  n := packs[0].xs.len as i32\n  packs![0].xs.push(n) rescue return\n"                    \
+        "  same: !bool = true\n  for i in 0..<packs[0].xs.len do\n"                                \
+        "    same! = same and packs[0].xs[i] == i as i32\n  end\n"                                 \
+        "  x: !f32 = 0.0\n  x! = packs[0].xs.len as f32 if same\n" DRAW("$.rgb8(" red ", 0, 0)"))
+    save("main.ludo", PACKS("  n: i32\n", "", "1"));
+    runner *r = play(&compiled);
+    frames(r, 20);
+    for (int i = 0; i < 3; i++) {
+        listen();
+        save("main.ludo", PACKS("  more: u8 = 1\n  n: i32\n",
+                                "packs![0].xs[1] = 77\npacks![0].xs.push(5) rescue $.panic(\"\")\n"
+                                "packs!.truncate(0)\n$.panic(\"late\")\n",
+                                "9"));
+        frames(r, NOTICED);
+        LUDO_CHECK(heard() == 1 && shows_text("late") && host.rect.paint.color.r == 1);
+        LUDO_CHECK(host.rect.position.x == (float)(host.shown + 1));
+    }
+    save("main.ludo", PACKS("  more: u8 = 1\n  n: i32\n", "", "2"));
+    until_red(r, 2);
+    LUDO_CHECK(host.rect.position.x == (float)(host.shown + 1));
+    LUDO_CHECK(finish(r) == 0);
+}
+
+/* A text file of the reference program's, for the test to change. */
+static const char *read_reference(const char *name) {
+    static char text[1 << 17];
+    char path[128];
+    (void)snprintf(path, sizeof path, "docs/spec/reference/%s", name);
+    FILE *file = fopen(path, "rb");
+    LUDO_CHECK(file != NULL);
+    text[file != NULL ? fread(text, 1, sizeof text - 1, file) : 0] = '\0';
+    if (file != NULL) {
+        (void)fclose(file);
+    }
+    return text;
+}
+
+/* The rocks of the reference program fly on where they were when a Rock gains a field: the game
+   draws all that it would have. */
+static void check_the_reference_program_keeps_its_rocks(void) {
+    static const char *const beside[] = {"hud.ludo", "libs/vec-utils/vec-utils.ludo",
+                                         "libs/vec-utils/scale.ludo"};
+    static const char ROCK[] = "type Rock = struct\n";
+    static char changed[1 << 17];
+    uint64_t asked[3] = {0};
+    (void)mkdir(at("libs"), 0777);
+    (void)mkdir(at("libs/vec-utils"), 0777);
+    (void)mkdir(at("art"), 0777);
+    for (size_t i = 0; i < sizeof beside / sizeof beside[0]; i++) {
+        save(beside[i], read_reference(beside[i]));
+    }
+    save("art/rock.png", PICTURE "rock");
+    const char *source = read_reference("reference.ludo");
+    const char *rock = strstr(source, ROCK);
+    LUDO_CHECK(rock != NULL);
+    for (int i = 0; rock != NULL && i < 3; i++) {
+        const int before = (int)(rock - source) + (int)strlen(ROCK);
+        (void)snprintf(changed, sizeof changed, "%.*s%s%s%s", before, source,
+                       i == 0 ? "  -- the same\n" : "  spin: f32 = 0.5\n", source + before,
+                       i == 2 ? "rocks!.truncate(0)\n" : "");
+        save("main.ludo", source);
+        runner *r = play(&compiled);
+        frames(r, 90);
+        save("main.ludo", changed);
+        frames(r, 60);
+        LUDO_CHECK(run_reloaded(r).count == 1 && host.overlay[0] == '\0');
+        asked[i] = host.asked;
+        host.flushed = 0; /* the game saves as it plays, and draws what this host does not have */
+        host.misused = 0;
+        LUDO_CHECK(finish(r) == 0);
+    }
+    LUDO_CHECK(asked[0] == asked[1] && asked[0] != asked[2]); /* the last lost its rocks */
 }
 
 /* ch5 4.4.3: an initialiser runs for a type that changed and for a new declaration, in source
@@ -1256,6 +1584,13 @@ static ludo_interp_status see_reload(void *run, const ludo_checked_program *prog
     return LUDO_INTERP_OK;
 }
 
+static bool see_notice(void *run, size_t index, ludo_diagnostic *out) {
+    (void)run;
+    (void)index;
+    (void)out;
+    return false;
+}
+
 static ludo_interp_status see_frame(void *run, const ludo_frame_input *input) {
     (void)run;
     f5_pressed = input->keys.pressed[LUDO_KEY_F5];
@@ -1276,6 +1611,7 @@ static const engine seeing = {.name = "seeing",
                               .start = see_start,
                               .frame = see_frame,
                               .reload = see_reload,
+                              .notice = see_notice,
                               .report = see_report,
                               .stop = see_stop};
 
@@ -1308,6 +1644,27 @@ static void check_a_compiled_slot_after_a_reload(void) {
     LUDO_CHECK(finish(r) == 0);
     ludo_arena_destroy(&kept);
 #undef TELL
+}
+
+/* ch5 6.2.6.2: a top level that faulted is undone in `persist`, and what it wrote to a slot is
+   written. */
+static void check_a_slot_is_not_undone(void) {
+    save("main.ludo", "extern storage best\npersist n: !i32 = 1\n" FRAME(""));
+    runner *r = play(&compiled);
+    ludo_arena kept = {0};
+    host.stub.memory = &kept;
+    frames(r, 1);
+    listen();
+    save("main.ludo", "extern storage best\npersist n: !i32 = 1\nn! = 2\n"
+                      "_ = $.storage.write(best, \"B\")\n$.panic(\"no\")\n" FRAME(""));
+    frames(r, NOTICED);
+    LUDO_CHECK(heard() == 1 && strstr(told, "\"kind\":\"panic\"") != NULL);
+    save("main.ludo", "extern storage best\npersist n: !i32 = 1\n$.print(\"one\") if n == 1\n"
+                      "if was := $.storage.read(best) then\n  $.print(was)\nend\n" FRAME(""));
+    frames(r, NOTICED);
+    LUDO_CHECK(printed_is("one B "));
+    LUDO_CHECK(finish(r) == 0);
+    ludo_arena_destroy(&kept);
 }
 
 /* The frame that has the press is still the old run's, as it is without a runner, and the slots
@@ -1388,6 +1745,24 @@ static void check_a_broken_image_keeps_the_last_good_one(void) {
     save("rock.png", PICTURE "red");
     frames(r, NOTICED);
     LUDO_CHECK(heard() == 0 && draws("red") && host.overlay[0] == '\0');
+    LUDO_CHECK(finish(r) == 0);
+}
+
+/* ch5 8.7.1: the last good picture is the runner's, so a restart has it too. */
+static void check_a_restart_keeps_the_last_good_image(void) {
+    save("rock.png", PICTURE "grey");
+    save("main.ludo", ROCK_IMAGE FRAME(MOVES SPRITE("rock")));
+    runner *r = play(&compiled);
+    frames(r, 3);
+    listen();
+    LUDO_CHECK(remove_file(at("rock.png")));
+    frames(r, NOTICED);
+    LUDO_CHECK(heard() == 1 && draws("grey"));
+    press_f5(r);
+    host.f5 = false;
+    frames(r, 1);
+    LUDO_CHECK(host.sprite_position.x <= 2.0f && run_status(r) == 0); /* it began again */
+    LUDO_CHECK(draws("grey") && banner_is("rock.png", STAYS));
     LUDO_CHECK(finish(r) == 0);
 }
 
@@ -1766,6 +2141,7 @@ int main(int argc, char **argv) {
     check_a_fault_after_a_reload_is_in_the_new_source();
     check_what_a_fault_keeps_after_a_reload();
     check_a_fault_pauses_and_a_fix_goes_on();
+    check_calls_without_an_end_pause();
     check_a_save_that_is_no_fix();
     check_a_fault_before_the_first_frame();
     check_f5_starts_again();
@@ -1780,7 +2156,16 @@ int main(int argc, char **argv) {
     check_a_top_level_that_faults_in_the_middle_of_lists();
     check_a_fix_goes_on_with_lists();
     check_a_changed_struct_keeps_its_fields();
+    check_a_type_is_what_it_is_made_of();
     check_what_is_taken_whole();
+    check_another_length_is_fresh();
+    check_a_list_keeps_its_items();
+    check_an_enum_keeps_its_value();
+    check_an_optional_keeps_its_value();
+    check_a_field_without_a_default();
+    check_a_tree_changes_again_and_again();
+    check_lists_that_were_rebuilt_for_nothing();
+    check_the_reference_program_keeps_its_rocks();
     check_type_after_type();
     check_a_distinct_struct();
     check_a_kept_list_lives_on();
@@ -1790,9 +2175,11 @@ int main(int argc, char **argv) {
     check_old_code_goes();
     check_slots_are_opened_once();
     check_a_compiled_slot_after_a_reload();
+    check_a_slot_is_not_undone();
     check_f5_is_the_programs_key_too();
     check_an_edited_image_shows();
     check_a_broken_image_keeps_the_last_good_one();
+    check_a_restart_keeps_the_last_good_image();
     check_an_image_that_takes_its_time();
     check_an_image_that_an_edit_declares();
     check_an_image_that_no_save_wants_any_more();

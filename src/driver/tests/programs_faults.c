@@ -55,6 +55,24 @@ static const compiled_program items[] = {
             "  stop(x, n - 1)\nend\n" FRAME("  v := $.vec2(1.0, 2.0)\n  n: i64 = 7\n"
                                             "  _ = stop(n, 0) if v.x > 1.5\n"
                                             "  _ = stop(v, 3)\n")),
+    ENDS_IN("a function that calls itself without an end", "call-depth",
+            "persist n: !i32 = 2\nfn on(n: i32) -> i32\n  on(n) + 1\nend\n" FRAME(
+                "  n! -= 1\n  $.print(\"turn\")\n  _ = on(n) if n == 0\n")),
+    ENDS_IN("two functions that call each other without an end", "call-depth",
+            "fn ping(n: i32) -> i32\n  pong(n)\nend\nfn pong(n: i32) -> i32\n  if n > 0 then\n"
+            "    return ping(n)\n  end\n  0\nend\n"
+            "fn begin(n: i32) -> i32\n  ping(n)\nend\n" FRAME("  _ = begin(1)\n")),
+    ENDS_IN("calls of a function value without an end", "call-depth",
+            "fn again(of: fn(i32) -> i32, n: i32) -> i32\n  of(n)\nend\n"
+            "fn on(n: i32) -> i32\n  again(on, n)\nend\n" FRAME("  _ = on(1)\n")),
+    ENDS_IN("generic calls without an end", "call-depth",
+            "fn on[T](x: T) -> T\n  on(x)\nend\n" FRAME("  _ = on($.vec2(1.0, 2.0))\n")),
+    ENDS_IN("calls without an end in a persist's initialiser", "call-depth",
+            "fn on(n: i32) -> i32\n  on(n) + 1\nend\npersist n: !i32 = on(1)\n" FRAME("")),
+    {.name = "a recursion that is deep, and ends",
+     .source = "fn sum(n: i32) -> i32\n  if n == 0 then\n    return 0\n  end\n"
+               "  sum(n - 1) + n\nend\n" FRAME("  $.assert(sum(500) == 125250, \"wrong\")\n"),
+     .frames = 2},
 };
 
 const compiled_programs programs_faults = {items, sizeof items / sizeof items[0]};

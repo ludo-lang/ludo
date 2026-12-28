@@ -225,6 +225,7 @@ int run_close(runner *r) {
     images_end(&r->images);
     show_nothing(&r->wrongs.refusal);
     show_nothing(&r->wrongs.pictures);
+    show_nothing(&r->wrongs.lost);
     show_nothing(&r->banner);
     show_nothing(&r->pause);
     /* The runner itself lives in this arena. Do not touch it after release. */

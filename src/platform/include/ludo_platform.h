@@ -121,8 +121,9 @@ void ludo_platform_event(ludo_platform *platform, const union SDL_Event *event);
    program came to stop. The program cannot find out that it is there. The text is UTF-8, and
    good for the call only. */
 typedef enum ludo_overlay_fit {
-    LUDO_OVERLAY_CUT_END,   /* a line too long for the canvas loses its end, */
-    LUDO_OVERLAY_CUT_START, /* or its start: for a place, */
+    LUDO_OVERLAY_TWO_ROWS,  /* a line too long for the canvas goes on in one more row, and loses
+                               what that has no room for, */
+    LUDO_OVERLAY_CUT_START, /* or loses its start: for a place, */
     LUDO_OVERLAY_WRAP       /* or goes on in the next row; a newline in it does so too */
 } ludo_overlay_fit;
 

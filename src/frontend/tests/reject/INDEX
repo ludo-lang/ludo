@@ -170,7 +170,7 @@ ch2 10.4    none        what a callee's change may do; a rule for implementation
 ch2 10.5    case        universal-error-type.ludo
 ch2 10.6    case        elided-set-ambiguous.ludo
 ch2 10.6.0a case        elided-set-missing.ludo rescue-names-another-modules-set
-ch2 10.6.1  case        success-is-error-type.ludo
+ch2 10.6.1  case        success-is-error-type.ludo generic-success-is-error-type.ludo
 ch2 10.7    case        propagate-other-set.ludo
 ch2 10.8    case        rescue-default-type.ludo rescue-handler-falls-through.ludo
 ch2 10.8.1  case        rescue-return-without-value.ludo
@@ -375,8 +375,10 @@ ch6 6.4.6   none        a rule for implementations, not programs
 ch6 6.4.10  none        a rule for implementations, not programs
 ch6 6.5.8   none        a rule for implementations, not programs
 ch6 6.5.9   none        a rule for implementations, not programs
+ch6 6.8.2.1 case        input-read-by-top-level.ludo input-read-by-named-function.ludo
 ch6 7.5     none        an out-of-range scale is clamped silently (§7.12), a constant one included
 ch6 7.7     none        a rule for implementations, not programs
+ch6 7.9.1   case        render-scale-at-top-level.ludo
 ch6 7.10    none        a rule for implementations, not programs
 ch6 7.22    none        names the stdlib does not have; using one is the unknown name of ch1 §2.6
 ch6 8.2     case        storage-with-path.ludo

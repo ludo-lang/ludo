@@ -344,6 +344,21 @@ static bool check_bound_places(checker *c, ludo_node_id call, arguments args, lu
     return true;
 }
 
+/* ch2 10.6.1: the type that succeeds and fails alike somewhere in a signature, or 0. */
+static ludo_type_id same_both_ways(const checker *c, ludo_type_id type) {
+    const ludo_type *t = type_at(c, type);
+    if (t->kind == LUDO_TYPE_FALLIBLE && t->inner == t->error) {
+        return t->error;
+    }
+    const bool holds = one_inner(t->kind) || t->kind == LUDO_TYPE_FALLIBLE;
+    ludo_type_id found =
+        t->inner != 0 && (holds || t->kind == LUDO_TYPE_FN) ? same_both_ways(c, t->inner) : 0;
+    for (size_t i = 0; i < t->param_count && found == 0; i++) {
+        found = same_both_ways(c, t->params[i]);
+    }
+    return found;
+}
+
 /* ch3 3.3.1: a generic body copies a T, so no T stands for a type that moves.
    The rule reads the type arguments and never the body. */
 static bool check_type_arguments(checker *c, ludo_node_id call, const ludo_type_id *bound,
@@ -583,6 +598,14 @@ ludo_type_id ludo_check_generic_call(checker *c, ludo_node_id call, arguments ar
         }
     }
     ludo_type_id signature = substitute(c, c->facts[decl].type, generics, bound);
+    const ludo_type_id ambiguous = same_both_ways(c, signature);
+    if (ambiguous != 0) {
+        ludo_check_report_type(c, call, "bootstrap:check-ambiguous-fallible",
+                               "this call makes the success and error types the same, so what it "
+                               "returns is ambiguous",
+                               ambiguous);
+        return simple(LUDO_TYPE_INVALID);
+    }
     if (!check_bound_places(c, call, args, decl, signature, bound)) {
         return simple(LUDO_TYPE_INVALID);
     }

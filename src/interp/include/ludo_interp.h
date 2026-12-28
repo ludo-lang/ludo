@@ -814,7 +814,8 @@ typedef enum ludo_fault {
     LUDO_FAULT_OUT_OF_BOUNDS, /* ch3 6.11: an index, a slice or a removal */
     LUDO_FAULT_ASSERT,        /* ch6 12.2: $.assert on a false condition */
     LUDO_FAULT_PANIC,         /* ch6 12.2.6 */
-    LUDO_FAULT_ALLOCATION     /* ch5 4.6.1: in a persist initialiser, and only there */
+    LUDO_FAULT_ALLOCATION,    /* ch5 4.6.1: in a persist initialiser, and only there */
+    LUDO_FAULT_CALL_DEPTH     /* ch5 6.1.9: no memory is left for another call */
 } ludo_fault;
 
 typedef struct ludo_interp ludo_interp;

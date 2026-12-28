@@ -24,7 +24,7 @@ fixes.
 
 ---
 
-**Absorbed here:** ADR-0013, ADR-0015, ADR-0024, ADR-0025, ADR-0030, ADR-0031, ADR-0032, ADR-0035, ADR-0036, ADR-0039, ADR-0040, ADR-0041, ADR-0072.
+**Absorbed here:** ADR-0013, ADR-0015, ADR-0024, ADR-0025, ADR-0030, ADR-0031, ADR-0032, ADR-0035, ADR-0036, ADR-0039, ADR-0040, ADR-0041, ADR-0072, ADR-0076, ADR-0077.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -158,7 +158,7 @@ here because the target is a *sentence about the corpus* rather than a rule.
 | §5 the substitute is a sum type plus exhaustive `match` | **Dropped** — guidance. §16 |
 | §6 `unsafe` lifts the check per declaration; no second spelling | §4.5.6 |
 | §7 the swap happens between frames, never mid-frame | §5.4 |
-| §8 field-path reset with defaults from the re-evaluated initialiser, and its five bullets | §5.7 |
+| §8 field-path reset with defaults from the re-evaluated initialiser, and its five bullets | §5.7; extended to Lists, enums and `?T` by ADR-0077, §5.7.1–§5.7.4 |
 | §8 the two stated costs (drift leak, rename reads as delete-plus-add) | §5.8 |
 | §8 the reset report's wording | Chapter 7's envelope; the operation is §6.4.2. **Routed**, §15 |
 | §8 rejected: different `persist` structure in dev and release | §5.11 |
@@ -188,7 +188,7 @@ here because the target is a *sentence about the corpus* rather than a rule.
 | §7 the three exclusions (`unsafe`, pool slots, depth/size limits) | §6.4.5 |
 | §7 what is given up versus DragonRuby | **Dropped** — a consequence of §6.4.1, stated as a cost. §16 |
 | §8 the six report contents, including *always concrete values* | §6.5.1 |
-| §8 the fault-kind enum is **closed** | §6.5.1 — closed, and its membership **relocated here and extended to seven**; #18 §8's five are a superseded prefix. The two extensions (ADR-0015 §4, ADR-0048 §7) are named as members 6 and 7. Gap ch5 §13.1 **closed**, [#113](https://github.com/ludo-lang/ludo/issues/113) |
+| §8 the fault-kind enum is **closed** | §6.5.1 — closed, and its membership **relocated here and extended to eight**; #18 §8's five are a superseded prefix. The three extensions (ADR-0015 §4, ADR-0048 §7, ADR-0076) are named as members 6, 7 and 8. Gap ch5 §13.1 **closed**, [#113](https://github.com/ludo-lang/ludo/issues/113) |
 | §8 the seam: contents here, format and static half elsewhere | §6.5.3 |
 | §9 the call chain is guaranteed in both modes; rejected dev-only chains | §6.5.2 |
 | §9's cost sentence | **Amended by ADR-0041 §4** and transcribed with both target classes at §6.5.2 |
@@ -489,7 +489,7 @@ rather than by reading.
   **reading** ADR-0015 §4 against ADR-0048 §7 against #18 §8, which is the
   scanner working. Recorded as ch5 §13.1 and [#113](https://github.com/ludo-lang/ludo/issues/113),
   and named here only so it is not miscounted as one. **Now closed**: §6.5.1
-  carries the seven-member list, §6.1.7 relocates the closure off an issue, and
+  carries the whole list, §6.1.7 relocates the closure off an issue, and
   §6.1.8 excludes the undetected `unsafe` use-after-free from it.
 - **No spelling for a zero-filled fixed array** — opened by §4.3.1's requirement
   that every `persist` declaration carry an initialiser, which is the repair
@@ -515,3 +515,49 @@ repaired in the text without an ADR (ADR-0044 §6).
 
 §2.3, §4.2.1, §4.3.1, §4.5.3, §4.5.7, §4.5.8, §4.6.1, §4.6.3, §8.2, §8.4 and §9.4
 needed no repair.
+
+**No kind of fault was for calls that go too deep** ([#259](https://github.com/ludo-lang/ludo/issues/259)).
+§6.5.1's list is closed, so a recursion without an end had no report. A new kind is a decision
+(§6.1.7), so it has an ADR.
+
+| ADR-0076 clause | Landed |
+|---|---|
+| §1 The eighth kind, its place, and the function it names | §6.1.9, §6.5.1 item 8; ch2 §8.3 |
+| §1 The depth is the implementation's | §6.1.9 |
+| §1 The chain leaves out its middle | §6.5.1.1 |
+| §2 Why a fault | Rationale. **Explicitly dropped** |
+| §3 The rejected reports | Rationale. **Explicitly dropped** |
+| §4 The cost | §6.1.9 |
+| §5 No #24 delta | Nothing to transcribe; ch1 §13 does not move |
+
+The repair opens no new hole.
+
+**§5.7 names structs, pools and arrays, and no List, enum or optional**
+([#258](https://github.com/ludo-lang/ludo/issues/258)). Taking them fresh was one reading, and it lost
+the state that a reload is for. What to do instead is a decision, so it has an ADR.
+
+| ADR-0077 clause | Landed |
+|---|---|
+| §1 A List's items are rebuilt, a held variant is kept, `none` stays | §5.7.1, §5.7.2, §5.7.3 |
+| §2 An item that cannot be made whole | §5.7.4 |
+| §3 The rejected rules | Rationale. **Explicitly dropped** |
+| §4 A default is evaluated once | §5.7.1 |
+| §5 No #24 delta | Nothing to transcribe; ch1 §13 does not move |
+
+The repair opens no new hole.
+
+**What a save does when it compiles and cannot play, and what a reload compares, was nowhere**
+([#262](https://github.com/ludo-lang/ludo/issues/262)). The keeper compiler had to do
+something at each of these, and the driving dev accepted what it did on 2026-12-27.
+
+| What was not said | Landed |
+|---|---|
+| §5.6 covers a build that does not compile, and not one without a frame entry, with another canvas style or with a top level that faults | §5.6.1 |
+| §5.7 compares a *structural hash* and does not say whether a type's name is in it | §5.7.5 |
+| §5.7 takes an array fresh when its element type changed, and does not name its length, nor a `TextBuf` | §5.7.6 |
+| §6.2.6 says that a fault at the start leaves the simulation unstarted, and not what the mending save then does | §6.2.6.1 |
+| §6.2.6 said that a failed top level *never reached* `persist`. It runs with `persist` in scope and may write it, and it may write a storage slot | §6.2.6, §6.2.6.2 |
+| §6.5.1 has a frame number in every report, and does not say where the count starts, or what a fault at top level has | §6.5.1.2 |
+| §8.7 keeps the last good asset when a file breaks, and does not name a file that is deleted, or a restart | §8.7.1 |
+
+None reverses a decision, so there is no ADR (ADR-0044 §6), and the repair opens no new hole.

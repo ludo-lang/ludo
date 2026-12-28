@@ -126,12 +126,17 @@ static void fault(json_writer *writer, const ludo_session *session, const ludo_f
     optional_text(writer, "text", it->text);
     optional_text(writer, "path", it->path);
     optional_text(writer, "type", it->type);
+    optional_text(writer, "callee", it->callee);
     text(writer, ",\"calls\":[");
     for (size_t i = 0; i < it->call_count; i++) {
         text(writer, i == 0 ? "{" : ",{");
         location(writer, session, it->calls[i].span);
         text(writer, ",\"callee\":");
         quoted(writer, it->calls[i].callee);
+        if (it->calls[i].left_out != 0) {
+            text(writer, ",\"left_out\":");
+            number(writer, it->calls[i].left_out);
+        }
         put(writer, '}');
     }
     text(writer, "],\"persists\":[");

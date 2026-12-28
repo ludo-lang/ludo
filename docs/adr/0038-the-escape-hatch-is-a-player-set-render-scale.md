@@ -4,6 +4,9 @@ status: accepted
 
 > **Absorbed by [spec ch6 §7](../spec/06-stdlib.md):** the chapter is normative; this ADR
 > keeps the argument.
+>
+> **Amended by [ADR-0078](0078-top-level-reads-no-input-and-no-render-scale.md):** the program reads
+> the scale in a frame, and not at top level.
 
 # The one performance escape hatch is a player-set render scale
 

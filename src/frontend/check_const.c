@@ -78,7 +78,7 @@ bool ludo_check_foldable(checker *c, ludo_node_id id) {
 }
 
 /* ch4 12.2.1: the default a struct literal takes for a field it leaves out, or 0. */
-static ludo_node_id default_taken(const checker *c, ludo_node_id literal, ludo_node_id field) {
+ludo_node_id ludo_check_default_taken(const checker *c, ludo_node_id literal, ludo_node_id field) {
     for (ludo_node_id it = first(c, literal); it != 0; it = next(c, it)) {
         if (kind_of(c, it) == LUDO_AST_NAMED_ITEM && same_name(c, it, field)) {
             return 0;
@@ -88,7 +88,7 @@ static ludo_node_id default_taken(const checker *c, ludo_node_id literal, ludo_n
 }
 
 /* The first field of the struct a literal builds, or 0 where it builds none. */
-static ludo_node_id fields_built(const checker *c, ludo_node_id literal) {
+ludo_node_id ludo_check_fields_built(const checker *c, ludo_node_id literal) {
     const ludo_type *t = type_at(c, c->facts[literal].type);
     return t->kind == LUDO_TYPE_STRUCT ? first(c, child_of_kind(c, t->decl, LUDO_AST_STRUCT)) : 0;
 }
@@ -161,8 +161,8 @@ static ludo_node_id unfolded(checker *c, ludo_node_id id, ludo_node_id *field) {
             return found;
         }
     }
-    for (ludo_node_id it = fields_built(c, id); it != 0; it = next(c, it)) {
-        ludo_node_id value = default_taken(c, id, it);
+    for (ludo_node_id it = ludo_check_fields_built(c, id); it != 0; it = next(c, it)) {
+        ludo_node_id value = ludo_check_default_taken(c, id, it);
         if (value != 0 && !default_folds(c, type_at(c, c->facts[id].type)->decl, it, value)) {
             *field = it;
             return id;
@@ -486,9 +486,10 @@ static void depend_on_constants(const checker *c, dependencies *s, ludo_node_id 
     if (kind_of(c, id) == LUDO_AST_AGGREGATE && (at(c, id)->flags & LUDO_AST_PREFIXED) != 0) {
         depend_on_type(c, s, c->facts[first(c, id)].type, origin != 0 ? origin : id);
     }
-    for (ludo_node_id field = kind_of(c, id) == LUDO_AST_AGGREGATE ? fields_built(c, id) : 0;
+    for (ludo_node_id field = kind_of(c, id) == LUDO_AST_AGGREGATE ? ludo_check_fields_built(c, id)
+                                                                   : 0;
          field != 0; field = next(c, field)) {
-        ludo_node_id value = default_taken(c, id, field);
+        ludo_node_id value = ludo_check_default_taken(c, id, field);
         if (value != 0 && s->seen[field] != s->root) {
             s->seen[field] = s->root;
             depend_on_constants(c, s, value, origin != 0 ? origin : id);

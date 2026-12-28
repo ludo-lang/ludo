@@ -25,6 +25,18 @@ static bool fits(ludo_type_kind kind, int64_t value_signed, uint64_t value_unsig
     return w == 64 || value_unsigned < ((uint64_t)1 << w);
 }
 
+/* ch2 2.9.1: truncate or extend to the width, under the target's sign. */
+static uint64_t to_width(ludo_type_kind kind, uint64_t bits) {
+    unsigned w = width(kind);
+    if (w == 64) {
+        return bits;
+    }
+    uint64_t mask = ((uint64_t)1 << w) - 1;
+    bits &= mask;
+    bool negative = is_signed(kind) && (bits >> (w - 1)) != 0;
+    return negative ? bits | ~mask : bits;
+}
+
 ludo_integer_status ludo_integer_op(ludo_type_kind kind, ludo_token_kind op, uint64_t a, uint64_t b,
                                     uint64_t *out) {
     bool overflow = false;
@@ -53,10 +65,11 @@ ludo_integer_status ludo_integer_op(ludo_type_kind kind, ludo_token_kind op, uin
         } else if (op == LUDO_TOK_TILDE) {
             r = x ^ y;
         } else {
-            /* Shifts: a count outside the width is a fault, never a wrap. */
+            /* A count outside the width is a fault, and the bits that << pushes out are gone
+               (ch2 8.3.1). */
             overflow = y < 0 || y >= (int64_t)width(kind);
             r = overflow ? 0
-                         : (op == LUDO_TOK_SHL ? (int64_t)((uint64_t)x << (unsigned)y)
+                         : (op == LUDO_TOK_SHL ? (int64_t)to_width(kind, (uint64_t)x << (unsigned)y)
                                                : x >> (unsigned)y);
         }
         *out = (uint64_t)r;
@@ -81,7 +94,7 @@ ludo_integer_status ludo_integer_op(ludo_type_kind kind, ludo_token_kind op, uin
         r = a ^ b;
     } else {
         overflow = b >= width(kind);
-        r = overflow ? 0 : (op == LUDO_TOK_SHL ? a << b : a >> b);
+        r = overflow ? 0 : (op == LUDO_TOK_SHL ? to_width(kind, a << b) : a >> b);
     }
     *out = r;
     return overflow || !fits(kind, 0, r) ? LUDO_INTEGER_OVERFLOW : LUDO_INTEGER_OK;
@@ -103,18 +116,6 @@ double ludo_float_op(ludo_type_kind kind, ludo_token_kind op, double a, double b
            : op == LUDO_TOK_STAR  ? a * b
            : op == LUDO_TOK_SLASH ? a / b
                                   : fmod(a, b);
-}
-
-/* ch2 2.9.1: truncate or extend to the width, under the target's sign. */
-static uint64_t to_width(ludo_type_kind kind, uint64_t bits) {
-    unsigned w = width(kind);
-    if (w == 64) {
-        return bits;
-    }
-    uint64_t mask = ((uint64_t)1 << w) - 1;
-    bits &= mask;
-    bool negative = is_signed(kind) && (bits >> (w - 1)) != 0;
-    return negative ? bits | ~mask : bits;
 }
 
 /* ch2 2.9.2: toward zero, saturating, and NaN is 0. */
