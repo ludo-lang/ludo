@@ -1,0 +1,46 @@
+-- The Opening's rules: when the Serves left, the Paddles and the Ball are each in their place.
+-- The Paddles can't move until they are.
+
+use "precise"
+use "./events.ludo"
+use "./matches.ludo"
+
+-- How long each takes: a Serve left pops up, a Paddle pops up as a ball and then grows, and the
+-- Ball pops up.
+pub const SERVE_POP:   f64 = 0.22
+pub const PADDLE_POP:  f64 = 0.2
+pub const PADDLE_GROW: f64 = 0.38
+pub const BALL_POP:    f64 = 0.3
+
+const FIRST_SERVE_AT: f64 = 0.15
+const SERVE_GAP:      f64 = 0.08
+const SERVES_IN:      f64 = FIRST_SERVE_AT + (matches.SERVES - 1) as f64 * SERVE_GAP + SERVE_POP
+-- Added up in the original's order, for the same last digits.
+const PADDLES_AT: f64 = FIRST_SERVE_AT + matches.SERVES as f64 * SERVE_GAP + 0.15
+const PADDLES_IN: f64 = PADDLES_AT + PADDLE_POP + PADDLE_GROW
+const BALL_AT:    f64 = PADDLES_IN + 0.12
+const BALL_IN:    f64 = BALL_AT + BALL_POP
+
+pub type Opening = struct
+  time: f64 = 0.0 -- seconds since it began
+end
+
+pub fn step(o: !Opening, dt: f64, happened: !List[events.Event])
+  before := o.time
+  o!.time = precise.min(BALL_IN, before + dt)
+  _ = happened!.push(events.Event.serves_in)  if before < SERVES_IN and o.time >= SERVES_IN
+  _ = happened!.push(events.Event.paddles_in) if before < PADDLES_IN and o.time >= PADDLES_IN
+  _ = happened!.push(events.Event.ball_in)    if before < BALL_IN and o.time >= BALL_IN
+end
+
+pub fn is_over(o: Opening) -> bool
+  o.time >= BALL_IN
+end
+
+pub fn left(o: Opening) -> f64
+  BALL_IN - o.time
+end
+
+pub fn paddles_are_in(o: Opening) -> bool
+  o.time >= PADDLES_IN
+end

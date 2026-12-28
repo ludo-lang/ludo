@@ -139,11 +139,11 @@ def files_in(folder):
             for path in folder.rglob("*") if path.is_file()}
 
 
-def the_invaders_libraries_are_the_projects(r):
+def the_examples_libraries_are_the_projects(r):
     """A game keeps its own copy of a project library (ADR-0066), and nothing else would
     notice one of the two changing alone."""
-    copies = sorted((INVADERS / "libs").iterdir())
-    check(copies != [], "the invaders use no project library")
+    copies = sorted((ROOT / "examples").glob("*/libs/*"))
+    check(copies != [], "no example uses a project library")
     for copy in copies:
         check(files_in(copy) == files_in(LIBRARIES / copy.name),
               f"{copy.relative_to(ROOT)} is not what libs/{copy.name} is: copy the folder again")
@@ -739,7 +739,7 @@ def main():
                 print(f"check-play: the failures above are {r.engine[0]}", file=sys.stderr)
         r = Runner(sys.argv[1], Path(directory) / "both")
         runners.append(r)
-        the_invaders_libraries_are_the_projects(r)
+        the_examples_libraries_are_the_projects(r)
         the_invaders_keep_their_best_score(r)
         a_missing_asset_says_where_it_looked(r)
         a_save_goes_from_one_engine_to_the_other(r)

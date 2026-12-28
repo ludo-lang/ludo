@@ -1,0 +1,201 @@
+-- Reads a recorded Match from bytes: what the original did at every step.
+--
+-- The bytes are a recording's text (recordings/README.md) with each number to its last bit, as
+-- src/driver/tests/test_recordings.c packs them. First the recording's name, then these, each
+-- with a byte before it that says which:
+--
+--   STEP     its number, in two bytes: what follows changed in it, up to the next one
+--   FIELD    a name and its value: of what it was recorded with before the first STEP, then of
+--            how things stand, or of the last EVENT of the step
+--   EVENT    a name
+--   END      no more
+--
+-- A name is a byte: the first name is 0, the second 1. Where a name comes for the first time,
+-- its length and its text follow. A value is a byte that says which, and then:
+--
+--   WORD             a name
+--   WHOLE, NEGATIVE  a whole number, or one below zero without its sign, in two bytes
+--   REAL, MINUS      a number to be halved so many times, a byte; and that number, in seven
+--
+-- Two bytes or seven are one number, the lowest first.
+
+use "../rules/measures.ludo"
+use "./names.ludo"
+
+const END:   u8 = 0
+const STEP:  u8 = 1
+const FIELD: u8 = 2
+const EVENT: u8 = 3
+
+const WORD:     u8 = 0
+const WHOLE:    u8 = 1
+const NEGATIVE: u8 = 2
+const REAL:     u8 = 3
+const MINUS:    u8 = 4
+
+const MAX_NAMES:  usize = 256
+const MAX_FIELDS: usize = 10
+const MAX_EVENTS: usize = 12
+
+-- A number, or a word when `word` is not NUMBER.
+pub type Value = struct
+  word:   usize = NUMBER
+  number: f64 = 0.0
+end
+
+pub const NUMBER: usize = MAX_NAMES
+
+pub fn number(n: f64) -> Value
+  { number = n }
+end
+
+pub fn word(name: usize) -> Value
+  { word = name }
+end
+
+pub type Field = struct
+  name:  usize = 0
+  value: Value = {}
+end
+
+-- An event by the recordings' names, in the order they were added.
+pub type Happening = struct
+  name:   usize = 0
+  fields: [MAX_FIELDS]Field = { [_] = {} }
+  count:  usize = 0
+end
+
+pub fn add(h: !Happening, name: usize, value: Value)
+  h!.fields[h.count] = { name = name, value = value }
+  h!.count += 1
+end
+
+pub type Recording = struct
+  name:    [32]u8 = { [_] = 0 } -- the first name_length of them
+  name_length: usize = 0
+  at:      u32 = 0 -- the step it has been read up to
+  values:  [MAX_NAMES]Value = { [_] = { word = names.NONE } } -- by name, after that step
+  events:  [MAX_EVENTS]Happening = { [_] = {} } -- what happened in it
+  count:   usize = 0 -- of those
+  -- The rest is for reading on.
+  next:    usize = 0 -- the byte to read next
+  known:   [MAX_NAMES]usize = { [_] = 0 } -- the names so far, as names.ludo numbers them
+  names:   usize = 0
+  pending: u32 = 0 -- the step that the bytes go on with
+end
+
+-- What it was recorded with, and how things stand before the first step.
+pub fn open(bytes: []u8) -> Recording
+  r: !Recording = {}
+  r!.name_length = bytes[0] as usize
+  for i in 0..<r.name_length do
+    r!.name[i] = bytes[1 + i]
+  end
+  r!.next = 1 + r.name_length
+  read_fields(r!, bytes)
+  $.assert(r.pending == 0, "a recording begins with step 0")
+  read_fields(r!, bytes)
+  r
+end
+
+-- Reads one more step. False after the last.
+pub fn advance(r: !Recording, bytes: []u8) -> bool
+  return false if r.at as f64 == r.values[names.STEPS].number
+  r!.at += 1
+  r!.count = 0
+  coast(r!)
+  read_fields(r!, bytes) if r.at == r.pending
+  true
+end
+
+-- What a step changes without a line of its own.
+fn coast(r: !Recording)
+  return if r.values[names.FROZEN].word == names.TRUE
+  if r.values[names.PHASE].word == names.RALLY then
+    go_on(r!, names.BALL_X, names.BALL_VX)
+    go_on(r!, names.BALL_Z, names.BALL_VZ)
+  end
+  go_on(r!, names.CYAN_Z, names.CYAN_VZ)
+  go_on(r!, names.ORANGE_Z, names.ORANGE_VZ)
+end
+
+fn go_on(r: !Recording, place: usize, speed: usize)
+  r!.values[place].number += r.values[speed].number * measures.DT
+end
+
+-- Reads up to the next step or the end.
+fn read_fields(r: !Recording, bytes: []u8)
+  while true do
+    what := read(r!, bytes)
+    if what == FIELD then
+      name  := read_name(r!, bytes)
+      value := read_value(r!, bytes)
+      if r.count == 0 then
+        r!.values[name] = value
+      else
+        add(r!.events[r.count - 1], name, value)
+      end
+    elseif what == EVENT then
+      r!.events[r.count].name = read_name(r!, bytes)
+      r!.events[r.count].count = 0
+      r!.count += 1
+    elseif what == STEP then
+      r!.pending = read_whole(r!, bytes, 2) as u32
+      return
+    else
+      $.assert(what == END, "these bytes are no recording")
+      return
+    end
+  end
+end
+
+fn read(r: !Recording, bytes: []u8) -> u8
+  r!.next += 1
+  bytes[r.next - 1]
+end
+
+fn read_name(r: !Recording, bytes: []u8) -> usize
+  index := read(r!, bytes) as usize
+  if index == r.names then
+    length := read(r!, bytes) as usize
+    r!.known[index] = names.number_of(bytes[r.next..<r.next + length])
+    r!.next += length
+    r!.names += 1
+  end
+  r.known[index]
+end
+
+fn read_whole(r: !Recording, bytes: []u8, size: usize) -> u64
+  r!.next += size
+  whole: u64 = 0
+  for i in size>..0 do
+    whole = whole * 256 + bytes[r.next - size + i] as u64
+  end
+  whole
+end
+
+fn read_value(r: !Recording, bytes: []u8) -> Value
+  what := read(r!, bytes)
+  return word(read_name(r!, bytes)) if what == WORD
+  return number(read_whole(r!, bytes, 2) as f64) if what == WHOLE
+  return number(-(read_whole(r!, bytes, 2) as f64)) if what == NEGATIVE
+  halvings := read(r!, bytes)
+  value := halved(read_whole(r!, bytes, 7) as f64, halvings)
+  return number(-value) if what == MINUS
+  number(value)
+end
+
+-- Exact: only the exponent changes.
+fn halved(value: f64, times: u8) -> f64
+  halving: f64 = value
+  left: u8 = times
+  while left >= 16 do
+    halving = halving / 65536.0
+    left -= 16
+  end
+  while left > 0 do
+    halving = halving / 2.0
+    left -= 1
+  end
+  halving
+end

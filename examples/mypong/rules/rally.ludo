@@ -1,0 +1,58 @@
+-- A Rally's rules: its speed, its Rally length and each player's Returns, and how the Ball
+-- leaves each Return.
+
+use "precise"
+use "./measures.ludo"
+
+pub const SERVE_DX:         f64 = 7.5
+pub const RETURN_MAX_ANGLE: f64 = precise.PI / 3.0
+
+const RETURN_DY:     [8]f64 = { -15.0, -10.0, -5.0, -1.25, 1.25, 5.0, 10.0, 15.0 }
+const ENGLISH:       f64 = 0.5
+const ENGLISH_CLAMP: f64 = 15.0
+
+pub type Rally = struct
+  steps:   f64 = 0.0      -- its Speed steps
+  speed:   f64 = SERVE_DX -- its speed across the Court
+  length:  u32 = 0        -- its Rally length
+  returns: [2]u32 = { [_] = 0 }
+  smashed: bool = false   -- the Ball flies with the Fire look
+  blocked: bool = false   -- the Ball flies slowed by a Block
+end
+
+-- The angle a Plain Return puts on the Ball along the face, from the segment it struck (0 top to
+-- 7 bottom) and the Paddle's speed along the Court (its English).
+pub fn english_on_face(segment: usize, paddle_vz: f64) -> f64
+  precise.clamp(RETURN_DY[segment] + paddle_vz * ENGLISH, -ENGLISH_CLAMP, ENGLISH_CLAMP)
+end
+
+-- The Ball's speed along the Court for a Return leaving at `across` speed across it, `on_face`
+-- along the face: only the angle changes, held within RETURN_MAX_ANGLE of straight across.
+pub fn return_vz(across: f64, on_face: f64) -> f64
+  angle := precise.atan2(on_face, across)
+  across * precise.tan(precise.clamp(angle, -RETURN_MAX_ANGLE, RETURN_MAX_ANGLE))
+end
+
+-- A new Serve: no Returns yet, no look, and a Serve's speed.
+pub fn serve(r: !Rally)
+  r! = {}
+end
+
+-- How a Paddle met the Ball on its face.
+pub type FaceTouch = struct
+  player:    usize
+  at:        f64 -- where along the face, -1 (top end) to 1 (bottom end)
+  paddle_vz: f64
+end
+
+-- `touch.player`'s Paddle met the Ball on its face. Returns how the Ball leaves, across the
+-- Court and along it.
+pub fn face_return(r: !Rally, touch: FaceTouch) -> f64, f64
+  segment := precise.clamp(precise.floor((touch.at + 1.0) / 2.0 * 8.0), 0.0, 7.0) as usize
+  vz := return_vz(r.speed, english_on_face(segment, touch.paddle_vz))
+  vx: f64 = r.speed
+  vx = -r.speed if touch.player == measures.ORANGE
+  r!.length += 1
+  r!.returns[touch.player] += 1
+  return vx, vz
+end

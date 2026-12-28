@@ -20,6 +20,8 @@ typedef struct recorder {
     bool out_of_memory;
     ludo_interp_status status;
     const char *fault; /* the kind of the one that ended it, or NULL */
+    size_t printed;    /* the last line it printed: where in the text, and how long; 0 for none */
+    size_t printed_length;
 } recorder;
 
 /* ---- Writing it down --------------------------------------------------------------- */
@@ -293,7 +295,9 @@ static bool on_storage_read(void *context, ludo_storage_id slot, const uint8_t *
 static void on_print(void *context, const uint8_t *bytes, size_t length) {
     recorder *out = context;
     begin(out, "print");
+    out->printed = out->length;
     add_bytes(out, "line", bytes, length);
+    out->printed_length = out->length - out->printed;
     end(out);
 }
 
@@ -452,6 +456,7 @@ static void record_run(recorder *out, side on, const play *how) {
         out->state.memory = &out->arena;
         out->state.slots = slots;
         out->length = 0;
+        out->printed_length = 0;
         out->frame = 0;
         out->fault = NULL;
     }
@@ -587,6 +592,10 @@ static bool ended_well(const recorder *it, const play *how, const char *which, s
     (void)snprintf(words, sizeof words, "the %s run ended in frame %llu with %s, and not with %s",
                    which, (unsigned long long)it->frame, how_it_ended, wanted);
     say_words(why, words);
+    if (it->fault != NULL && it->printed_length != 0) {
+        say_words(why, "; the last it printed:");
+        say(why, it->text + it->printed, it->printed_length);
+    }
     return false;
 }
 

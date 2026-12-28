@@ -133,6 +133,11 @@ runs did differently: a call to the host, a printed line or the fault report, fl
 interpreted and compiled, the reference program among them, with every function it has. `make check` and `make asan` run both; where there is no generator for the
 machine, `test_compiled` says that it skips.
 
+`test_recordings` plays mypong's recorded Matches ([#271](https://github.com/ludo-lang/ludo/issues/271)):
+`examples/mypong/replay.ludo` runs the game's rules on both engines and compares every step with what
+the original game did, so a change in ludo that alters a rule is caught. `build/test_recordings
+plain_returns` plays one. Without a generator it plays them interpreted only.
+
 ## `ludo FILE.ludo` compiles on Linux
 
 Built by [#241](https://github.com/ludo-lang/ludo/issues/241), on Linux on x86-64 only so far, and

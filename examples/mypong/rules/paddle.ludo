@@ -1,0 +1,58 @@
+-- A Paddle at its end of the Court, and how it moves.
+
+use "precise"
+use "./measures.ludo"
+
+pub const SPEED: f64 = 15.0
+const ACCEL:     f64 = 190.0
+
+-- What a player does in a step.
+pub type Input = struct
+  dir:    f64 = 0.0  -- where they point: -1 up, 0 or 1 down
+  fire:   bool = false
+  hustle: f64 = 1.0  -- the share of the top speed on the keys
+end
+
+pub type Paddle = struct
+  player: usize
+  side:   f64
+  z:      f64 = 0.0 -- its centre, along its end of the Court
+  vz:     f64 = 0.0
+  rot:    f64 = 0.0 -- how it's turned on the Court, in radians
+  prev_z: f64 = 0.0 -- where it was at the start of the last step: the drawing blends from here
+end
+
+pub fn of(player: usize) -> Paddle
+  side: f64 = measures.LEFT
+  side = measures.RIGHT if player == measures.ORANGE
+  return { player = player, side = side }
+end
+
+-- Keeps where it is now as where it was, for a step it is not stepped.
+pub fn hold(p: !Paddle)
+  p!.prev_z = p.z
+end
+
+pub fn step(p: !Paddle, input: Input, dt: f64)
+  hold(p!)
+  dir := input.dir
+  p!.vz = 0.0 if dir == 0.0 or precise.sign(p.vz) != dir
+  if dir != 0.0 then
+    top := SPEED * input.hustle
+    p!.vz = precise.clamp(p.vz + dir * ACCEL * dt, -top, top)
+  end
+  wanted := p.z + p.vz * dt
+  p!.z = precise.clamp(wanted, -measures.PADDLE_MAX_Z, measures.PADDLE_MAX_Z)
+  p!.vz = 0.0 if p.z != wanted
+end
+
+-- A Court point in the Paddle's own frame, `x` across it and `z` along it, with the Paddle at
+-- `at_z`.
+pub fn to_local(p: Paddle, x: f64, z: f64, at_z: f64) -> f64, f64
+  return x - p.side * measures.PADDLE_X, z - at_z
+end
+
+-- A point in the Paddle's own frame, as it is now, back on the Court.
+pub fn from_local(p: Paddle, x: f64, z: f64) -> f64, f64
+  return p.side * measures.PADDLE_X + x, p.z + z
+end

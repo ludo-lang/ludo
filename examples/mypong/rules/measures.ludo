@@ -1,0 +1,26 @@
+-- The Court's and the pieces' measures, in Court units. `x` runs across the Court from cyan's
+-- end to orange's, `z` down it, and (0, 0) is its centre. And what the rules count in: players,
+-- sides and steps.
+
+pub const HALF_W: f64 = 16.0
+pub const HALF_H: f64 = 9.6
+pub const BALL_R: f64 = 0.4
+
+pub const PADDLE_HALF_H: f64 = 2.1
+pub const PADDLE_W:      f64 = 0.8
+pub const PADDLE_X:      f64 = 14.0
+pub const PADDLE_MAX_Z:  f64 = HALF_H - PADDLE_HALF_H
+
+-- How far across the Ball must be to have left the Court.
+pub const EDGE_X: f64 = HALF_W + BALL_R * 2.0
+
+-- A player is an index: of their Paddle, their Points, their input.
+pub const CYAN:   usize = 0
+pub const ORANGE: usize = 1
+
+-- A side of the Court is the sign of its `x`.
+pub const LEFT:  f64 = -1.0
+pub const RIGHT: f64 = 1.0
+
+-- How long a step of the rules is, in seconds: two to a frame.
+pub const DT: f64 = 1.0 / 120.0

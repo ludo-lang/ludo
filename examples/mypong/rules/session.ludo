@@ -1,0 +1,132 @@
+-- One run of play: the one module that runs the rules. Each step takes both players' inputs and
+-- tells what happened as events. It doesn't know who made an input.
+--
+-- The order of the work in a step, and of the random numbers drawn, is the original's.
+
+use "precise"
+use "./court.ludo"
+use "./events.ludo"
+use "./matches.ludo"
+use "./measures.ludo"
+use "./mulberry.ludo"
+use "./opening.ludo"
+use "./paddle.ludo"
+use "./rally.ludo"
+
+pub const BACKDROP_PATTERNS: u32 = 4
+
+const SERVE_PAUSE: f64 = 1.0
+const OUT_PAUSE:   f64 = 0.8
+
+pub type Phase = enum
+  opening
+  serve
+  rally
+  out
+end
+
+pub type Session = struct
+  phase:            Phase = Phase.opening
+  phase_left:       f64 = 0.0 -- seconds until the Serve, or left in the phase, unless it's a Rally
+  hitstop:          f64 = 0.0 -- seconds play stays frozen after a Smash
+  opening:          opening.Opening = {}
+  ball:             court.Ball = {}
+  paddles:          [2]paddle.Paddle -- cyan's, then orange's
+  points:           matches.Match = {}
+  rally:            rally.Rally = {}
+  serve_to:         f64 = measures.LEFT -- the side the next Serve goes to
+  backdrop_pattern: u32 = 0 -- 1 to 4, another one for each Serve; 0 before the first
+  random:           mulberry.Random -- the only random numbers that the rules use
+end
+
+pub fn start(random: mulberry.Random) -> Session
+  made: !Session = {
+    paddles = { paddle.of(measures.CYAN), paddle.of(measures.ORANGE) },
+    random  = random,
+  }
+  new_serve(made!)
+  made!.phase = Phase.opening
+  made!.phase_left += opening.left(made.opening)
+  made
+end
+
+-- The Backdrop pattern for a Serve: any for the first, then never the same twice running.
+fn choose_backdrop(s: !Session)
+  drawn := mulberry.next(s!.random)
+  last  := s.backdrop_pattern
+  if last > 0 then
+    further := (drawn * (BACKDROP_PATTERNS - 1) as f64) as u32
+    s!.backdrop_pattern = (last + further) % BACKDROP_PATTERNS + 1
+  else
+    s!.backdrop_pattern = (drawn * BACKDROP_PATTERNS as f64) as u32 + 1
+  end
+end
+
+-- The Ball waits at the centre for the next Serve.
+fn new_serve(s: !Session)
+  choose_backdrop(s!)
+  s!.phase = Phase.serve
+  s!.phase_left = SERVE_PAUSE
+  s!.ball = {}
+  rally.serve(s!.rally)
+end
+
+fn launch(s: !Session, happened: !List[events.Event])
+  s!.phase = Phase.rally
+  s!.ball.vx = s.serve_to * s.rally.speed
+  -- Two numbers in this order, as the original draws them.
+  along := 0.6 + mulberry.next(s!.random) * 3.1
+  way: f64 = 1.0
+  way = -1.0 if mulberry.next(s!.random) < 0.5
+  s!.ball.vz = along * way
+  _ = happened!.push(events.Event.served(s.serve_to))
+end
+
+-- The Ball left the Court past `side`, and the Match scores it.
+fn ball_left(s: !Session, side: f64, happened: !List[events.Event])
+  player: usize = measures.CYAN
+  player = measures.ORANGE if side > 0.0
+  ace, earned := matches.ball_left(s!.points, player, s.rally.returns)
+  s!.phase = Phase.out
+  s!.phase_left = OUT_PAUSE
+  s!.serve_to = side
+  left: events.Left = { player = player, side = side, z = s.ball.z, earned = earned }
+  if ace then
+    _ = happened!.push(events.Event.ace(left))
+  else
+    _ = happened!.push(events.Event.miss(left))
+  end
+end
+
+-- One step of `dt` with each player's input. What happened is added to `happened`, which is the
+-- caller's to empty.
+pub fn step(s: !Session, inputs: [2]paddle.Input, dt: f64, happened: !List[events.Event])
+  s!.ball.prev_x = s.ball.x
+  s!.ball.prev_z = s.ball.z
+  for i in 0..<s.paddles.len do
+    paddle.hold(s!.paddles[i])
+  end
+
+  opening.step(s!.opening, dt, happened!) unless opening.is_over(s.opening)
+  if opening.paddles_are_in(s.opening) then
+    for i in 0..<s.paddles.len do
+      paddle.step(s!.paddles[i], inputs[i], dt)
+    end
+  end
+
+  if s.phase == Phase.rally then
+    if side := court.step(s!.ball, s!.rally, s.paddles, dt, happened!) then
+      ball_left(s!, side, happened!)
+    end
+    return
+  end
+
+  s!.phase = Phase.serve if s.phase == Phase.opening and opening.is_over(s.opening)
+  s!.phase_left -= dt
+  return if s.phase_left > 0.0
+  if s.phase == Phase.serve then
+    launch(s!, happened!)
+  else
+    new_serve(s!)
+  end
+end

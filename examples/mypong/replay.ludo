@@ -1,0 +1,292 @@
+-- Plays a recorded Match again and compares every step with what the original did: positions,
+-- speeds and turns to within TOLERANCE, everything else exactly. It stops at the first
+-- difference and says where it is.
+--
+-- The recording is in a slot, as bytes (replay/recording.ludo). `make check` puts it there and
+-- plays each one interpreted and compiled: `build/san/test_recordings plain_returns` plays one.
+
+use "./replay/names.ludo"
+use "./replay/recording.ludo"
+use "./rules/events.ludo"
+use "./rules/measures.ludo"
+use "./rules/mulberry.ludo"
+use "./rules/paddle.ludo"
+use "./rules/session.ludo"
+
+extern storage recorded
+
+-- The original's sines and tangents may differ from ours in the last digit, and every Return
+-- passes that on. A changed rule shows far above this.
+const TOLERANCE: f64 = 1.0e-9
+
+const DIFFERENT: string = "the recorded Match plays differently"
+
+const STEPS_A_FRAME: u32 = 120
+
+type Replay = struct
+  recording: recording.Recording
+  session:   session.Session
+  over:      bool = false
+end
+
+fn load() -> Replay
+  $.panic("there is no recording in the slot") unless bytes := $.storage.read(recorded)
+  r := recording.open(bytes)
+  $.assert(r.values[names.KIND].word == names.MATCH, "only a Match is ported yet")
+  $.assert(r.values[names.CYAN].word == names.PLAYER, "only a player's side is ported yet")
+  $.assert(r.values[names.ORANGE].word == names.PLAYER, "only a player's side is ported yet")
+  seed := r.values[names.SEED].number as u32
+  return { recording = r, session = session.start(mulberry.seeded(seed)) }
+end
+
+-- ---------------------------------------------------------------------------
+-- What the rules did, by the recordings' names
+-- ---------------------------------------------------------------------------
+
+fn phase_name(phase: session.Phase) -> usize
+  match phase do
+    opening then
+      return names.OPENING
+    end
+    serve then
+      return names.SERVE
+    end
+    rally then
+      return names.RALLY
+    end
+    out then
+      return names.OUT
+    end
+  end
+end
+
+fn truth(b: bool) -> usize
+  return names.TRUE if b
+  names.FALSE
+end
+
+-- How things stand, each at the number of its name. A name has always a number or always a word, so
+-- only that half is written: this runs at every step. The Session is lent, because the interpreter
+-- would copy it.
+fn state_of(s: !session.Session, state: ![names.STATE]recording.Value)
+  state![names.BALL_X].number = s.ball.x
+  state![names.BALL_Z].number = s.ball.z
+  state![names.BALL_VX].number = s.ball.vx
+  state![names.BALL_VZ].number = s.ball.vz
+  state![names.FROZEN].word = truth(s.hitstop > 0.0)
+  state![names.PATTERN].number = s.backdrop_pattern as f64
+  state![names.PHASE].word = phase_name(s.phase)
+  state![names.RALLY_BLOCKED].word = truth(s.rally.blocked)
+  state![names.RALLY_LENGTH].number = s.rally.length as f64
+  state![names.RALLY_SMASHED].word = truth(s.rally.smashed)
+  state![names.RALLY_STEPS].number = s.rally.steps
+  state![names.SERVE_TO].number = s.serve_to
+  state![names.SERVES_LEFT].number = s.points.serves_left as f64
+  for player in 0..<s.paddles.len do
+    -- Orange's names are as far apart as cyan's.
+    on := player * (names.ORANGE_Z - names.CYAN_Z)
+    state![names.CYAN_POINTS + on].number = s.points.points[player] as f64
+    state![names.CYAN_RETURNS + on].number = s.rally.returns[player] as f64
+    state![names.CYAN_ROT + on].number = s.paddles[player].rot
+    state![names.CYAN_VZ + on].number = s.paddles[player].vz
+    state![names.CYAN_Z + on].number = s.paddles[player].z
+  end
+end
+
+-- The recordings count players from 1.
+fn player_number(player: usize) -> recording.Value
+  recording.number((player + 1) as f64)
+end
+
+fn left_the_court(name: usize, left: events.Left) -> recording.Happening
+  h: !recording.Happening = { name = name }
+  recording.add(h!, names.PLAYER, player_number(left.player))
+  recording.add(h!, names.SIDE, recording.number(left.side))
+  recording.add(h!, names.Z, recording.number(left.z))
+  recording.add(h!, names.CYAN_EARNED, recording.number(left.earned[measures.CYAN] as f64))
+  recording.add(h!, names.ORANGE_EARNED, recording.number(left.earned[measures.ORANGE] as f64))
+  h
+end
+
+fn return_name(kind: events.ReturnKind) -> usize
+  match kind do
+    plain then
+      return names.PLAIN
+    end
+  end
+end
+
+fn happening(event: events.Event) -> recording.Happening
+  h: !recording.Happening = {}
+  match event do
+    serves_in then
+      h!.name = names.SERVES_IN
+    end
+    paddles_in then
+      h!.name = names.PADDLES_IN
+    end
+    ball_in then
+      h!.name = names.BALL_IN
+    end
+    served(side) then
+      h!.name = names.SERVED
+      recording.add(h!, names.SIDE, recording.number(side))
+    end
+    wall(at) then
+      h!.name = names.WALL
+      recording.add(h!, names.X, recording.number(at.x))
+      recording.add(h!, names.Z, recording.number(at.z))
+    end
+    returned(it) then
+      h!.name = names.RETURNED
+      recording.add(h!, names.KIND, recording.word(return_name(it.kind)))
+      recording.add(h!, names.WOUND, recording.number(it.wound as f64))
+      recording.add(h!, names.X, recording.number(it.x))
+      recording.add(h!, names.Z, recording.number(it.z))
+      recording.add(h!, names.PADDLE, player_number(it.player))
+    end
+    ace(left) then
+      return left_the_court(names.ACE, left)
+    end
+    miss(left) then
+      return left_the_court(names.MISS, left)
+    end
+  end
+  h
+end
+
+-- What the recording says a player did.
+fn input_of(values: []recording.Value, player: usize) -> paddle.Input
+  on := player * (names.ORANGE_DIR - names.CYAN_DIR)
+  $.assert(values[names.CYAN_AIM + on].word == names.NONE, "a mouse player's spot is not ported yet")
+  return {
+    dir    = values[names.CYAN_DIR + on].number,
+    fire   = values[names.CYAN_FIRE + on].word == names.TRUE,
+    hustle = values[names.CYAN_HUSTLE + on].number,
+  }
+end
+
+-- ---------------------------------------------------------------------------
+-- The comparison
+-- ---------------------------------------------------------------------------
+
+-- Where a comparison is: a step, or an event of it.
+type Place = struct
+  step:  u32
+  event: usize = names.NONE
+end
+
+fn show(room: ![48]u8, value: recording.Value) -> []u8
+  return format(room!, "{}", value.number) if value.word == recording.NUMBER
+  format(room!, "{}", names.text_of(value.word))
+end
+
+fn show_event(room: ![48]u8, event: usize) -> []u8
+  return format(room!, "") if event == names.NONE
+  format(room!, "{}'s ", names.text_of(event))
+end
+
+-- Stops the program, with the first value that differs.
+fn differs(name: []u8, place: Place, what: usize, got: recording.Value, wanted: recording.Value)
+  event_room:  ![48]u8 = { [_] = 0 }
+  wanted_room: ![48]u8 = { [_] = 0 }
+  got_room:    ![48]u8 = { [_] = 0 }
+  said:        ![200]u8 = { [_] = 0 }
+  $.print(format(said!, "{}, step {}: {}{}: expected {}, got {}", name, place.step,
+                 show_event(event_room!, place.event), names.text_of(what),
+                 show(wanted_room!, wanted), show(got_room!, got)))
+  $.panic(DIFFERENT)
+end
+
+fn same(what: usize, got: recording.Value, wanted: recording.Value) -> bool
+  return false if got.word != wanted.word
+  return true if got.number == wanted.number
+  gap := got.number - wanted.number
+  names.is_measure(what) and gap <= TOLERANCE and -gap <= TOLERANCE
+end
+
+fn compare_state(name: []u8, step: u32, got: []recording.Value, wanted: []recording.Value)
+  for what in 0..<names.STATE do
+    -- Nearly always, and it copies nothing.
+    continue if got[what].number == wanted[what].number and got[what].word == wanted[what].word
+    differs(name, { step = step }, what, got[what], wanted[what]) unless
+      same(what, got[what], wanted[what])
+  end
+end
+
+-- The value of a field, or none.
+fn field(h: recording.Happening, name: usize) -> recording.Value
+  for i in 0..<h.count do
+    return h.fields[i].value if h.fields[i].name == name
+  end
+  recording.word(names.NONE)
+end
+
+-- Either may have a field that the other lacks.
+fn compare_event(name: []u8, step: u32, got: recording.Happening, wanted: recording.Happening)
+  place: Place = { step = step, event = wanted.name }
+  for i in 0..<wanted.count do
+    it := wanted.fields[i]
+    value := field(got, it.name)
+    differs(name, place, it.name, value, it.value) unless same(it.name, value, it.value)
+  end
+  for i in 0..<got.count do
+    it := got.fields[i]
+    value := field(wanted, it.name)
+    differs(name, place, it.name, it.value, value) unless same(it.name, it.value, value)
+  end
+end
+
+fn compare_events(r: !recording.Recording, happened: !List[events.Event])
+  for i in 0..<happened.len do
+    got := happening(happened[i])
+    wrong_event(r!, i, got.name, names.NONE) if i >= r.count
+    wrong_event(r!, i, got.name, r.events[i].name) if got.name != r.events[i].name
+    compare_event(r.name[0..<r.name_length], r.at, got, r.events[i])
+  end
+  wrong_event(r!, happened.len, names.NONE, r.events[happened.len].name) if happened.len < r.count
+end
+
+fn wrong_event(r: !recording.Recording, index: usize, got: usize, wanted: usize)
+  said: ![160]u8 = { [_] = 0 }
+  $.print(format(said!, "{}, step {}: event {}: expected {}, got {}", r.name[0..<r.name_length], r.at,
+                 index + 1, names.text_of(wanted), names.text_of(got)))
+  $.panic(DIFFERENT)
+end
+
+persist replay:   !Replay = load()
+persist state:    ![names.STATE]recording.Value = { [_] = {} }
+persist happened: !List[events.Event] = List.from(heap, {})
+
+fn compare(r: !Replay, got: ![names.STATE]recording.Value)
+  state_of(r!.session, got!)
+  compare_state(r.recording.name[0..<r.recording.name_length], r.recording.at, got, r.recording.values)
+end
+
+-- The next step of both.
+fn play(r: !Replay, bytes: []u8, got: ![names.STATE]recording.Value, happened: !List[events.Event])
+  if not recording.advance(r!.recording, bytes) then
+    r!.over = true
+    said: ![96]u8 = { [_] = 0 }
+    $.print(format(said!, "{} plays the same: {} steps", r.recording.name[0..<r.recording.name_length], r.recording.at))
+    return
+  end
+  values := r.recording.values[0..<r.recording.values.len]
+  inputs: [2]paddle.Input = {
+    input_of(values, measures.CYAN), input_of(values, measures.ORANGE),
+  }
+  happened!.truncate(0)
+  session.step(r!.session, inputs, measures.DT, happened!)
+  compare_events(r!.recording, happened!)
+  compare(r!, got!)
+end
+
+compare(replay!, state!)
+
+frame(screen: !Target, scratch: !Scratch)
+  return if replay.over
+  $.panic("there is no recording in the slot") unless bytes := $.storage.read(recorded)
+  for i in 0..<STEPS_A_FRAME do
+    play(replay!, bytes, state!, happened!) unless replay.over
+  end
+end

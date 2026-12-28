@@ -1,0 +1,34 @@
+-- A Match's rules: both players' Points and the Serves left. (`match` is a word of ludo's.)
+
+use "./measures.ludo"
+
+pub const POINTS_PER_RETURN:     u32 = 10
+pub const POINTS_AFTER_OWN_MISS: u32 = POINTS_PER_RETURN / 2 -- per Return, for who missed
+pub const ACE_BONUS:             u32 = 50
+pub const SERVES:                u32 = 9
+
+pub type Match = struct
+  serves_left: u32 = SERVES
+  points:      [2]u32 = { [_] = 0 }
+end
+
+-- The Ball left the Court past player `past`, after `returns` Returns by each player in that
+-- Rally. No Return at all is an Ace: the opponent earns the bonus and the Serve is taken again.
+-- Otherwise it's a Miss: the full rate per Return to the opponent, half to `past`, and one of
+-- the Serves left used up. Returns whether it was an Ace, and what each player earned.
+pub fn ball_left(m: !Match, past: usize, returns: [2]u32) -> bool, [2]u32
+  other := measures.ORANGE - past
+  earned: ![2]u32 = { [_] = 0 }
+  ace := returns[0] + returns[1] == 0
+  if ace then
+    earned![other] = ACE_BONUS
+  else
+    earned![other] = POINTS_PER_RETURN * returns[other]
+    earned![past] = POINTS_AFTER_OWN_MISS * returns[past]
+    m!.serves_left -= 1 if m.serves_left > 0
+  end
+  for player in 0..<earned.len do
+    m!.points[player] += earned[player]
+  end
+  return ace, earned
+end

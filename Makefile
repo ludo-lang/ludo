@@ -82,7 +82,8 @@ MIXER_SRC = src/platform/mixer.c
 # Only machine code is reloaded, so `wasm-check` leaves this out: it needs more of POSIX.
 RELOAD_TEST = $(BUILD)/test_reload
 TESTS = $(BUILD)/test_frontend $(BUILD)/test_parser $(BUILD)/test_check $(BUILD)/test_interp $(BUILD)/test_mixer \
-        $(BUILD)/test_turn $(BUILD)/test_compare $(BUILD)/test_compiled $(RELOAD_TEST)
+        $(BUILD)/test_turn $(BUILD)/test_compare $(BUILD)/test_compiled $(BUILD)/test_recordings \
+        $(RELOAD_TEST)
 
 # The lexer's committed token dump (#141). Committed rather than generated so a
 # change to what the lexer reads is a diff someone reviews. After an edit to
@@ -149,6 +150,11 @@ $(BUILD)/test_compare: src/driver/tests/test_compare.c $(COMPARE_SRC) src/driver
 COMPILED_PROGRAMS = $(wildcard src/driver/tests/programs_*.c)
 $(BUILD)/test_compiled: src/driver/tests/test_compiled.c $(COMPILED_PROGRAMS) $(COMPARE_SRC) src/driver/tests/compare.h src/driver/tests/compiled.h $(DRIVER_HEADERS) $(COMPILER_SRC) $(COMPILER_HEADERS) $(LIB_SRC) $(HEADERS) | $(BUILD)
 	$(CC) $(ALL_CFLAGS) -o $@ src/driver/tests/test_compiled.c $(COMPILED_PROGRAMS) $(COMPARE_SRC) $(COMPILER_SRC) $(LIB_SRC) $(LDLIBS)
+
+# mypong's recorded Matches, played by its rules (#271). `$(BUILD)/test_recordings plain_returns`
+# plays one alone. The program and the recordings are read when it runs.
+$(BUILD)/test_recordings: src/driver/tests/test_recordings.c $(COMPARE_SRC) src/driver/tests/compare.h $(DRIVER_HEADERS) $(COMPILER_SRC) $(COMPILER_HEADERS) $(LIB_SRC) $(HEADERS) | $(BUILD)
+	$(CC) $(ALL_CFLAGS) -o $@ src/driver/tests/test_recordings.c $(COMPARE_SRC) $(COMPILER_SRC) $(LIB_SRC) $(LDLIBS)
 
 $(BUILD)/fuzz_replay: src/frontend/tests/fuzz_replay.c $(FUZZ_SRC) $(FRONTEND_SRC) $(FRONTEND_HEADERS) src/test.h src/test_program.h | $(BUILD)
 	$(CC) $(ALL_CFLAGS) -o $@ src/frontend/tests/fuzz_replay.c $(FUZZ_SRC) $(FRONTEND_SRC) $(LDLIBS)

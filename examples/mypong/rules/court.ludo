@@ -1,0 +1,80 @@
+-- The Court's rules for one Rally: each step moves the Ball against the Walls and the Paddles,
+-- and asks the Rally about every Return.
+
+use "precise"
+use "./events.ludo"
+use "./measures.ludo"
+use "./paddle.ludo"
+use "./rally.ludo"
+
+const BALL_TOP:    f64 = -measures.HALF_H + measures.BALL_R
+const BALL_BOTTOM: f64 = measures.HALF_H - measures.BALL_R
+-- How far from a Paddle's centre, along it, the Ball still meets its face.
+const FACE_REACH: f64 = measures.PADDLE_HALF_H + measures.BALL_R
+-- How far from a Paddle's centre, across it, the Ball touches its face.
+const FACE_X: f64 = measures.PADDLE_W / 2.0 + measures.BALL_R
+
+pub type Ball = struct
+  x:      f64 = 0.0
+  z:      f64 = 0.0
+  vx:     f64 = 0.0
+  vz:     f64 = 0.0
+  prev_x: f64 = 0.0 -- where it was at the start of the last step: the drawing blends from here
+  prev_z: f64 = 0.0
+end
+
+-- The face test, in the Paddle's own frame: a Return when the Ball's leading edge crosses the
+-- face (the side towards the Net) along its length, a Ball's radius past either end included.
+-- The places of both before and after the step are compared. Puts the Ball on the face and
+-- returns where along it the Ball touched.
+fn face_hit(ball: !Ball, p: paddle.Paddle, x_before: f64, z_before: f64) -> ?f64
+  s := p.side
+  return none if ball.vx * s <= 0.0
+  before, _ := paddle.to_local(p, x_before, z_before, p.prev_z)
+  after, along := paddle.to_local(p, ball.x, ball.z, p.z)
+  return none unless before * s + FACE_X <= 0.0 and after * s + FACE_X > 0.0
+  return none unless precise.abs(along) <= FACE_REACH
+  x, z := paddle.from_local(p, -s * FACE_X, along)
+  ball!.x = x
+  ball!.z = z
+  along
+end
+
+-- The Return of a Ball that met the face `along` from its centre, as the Rally rules it.
+fn face_return(ball: !Ball, r: !rally.Rally, p: paddle.Paddle, along: f64,
+               happened: !List[events.Event])
+  vx, vz := rally.face_return(r!, { player = p.player, at = along / FACE_REACH, paddle_vz = p.vz })
+  ball!.vx = vx
+  ball!.vz = vz
+  _ = happened!.push(events.Event.returned({
+    player = p.player, kind = events.ReturnKind.plain, x = ball.x, z = ball.z,
+  }))
+end
+
+fn walls(ball: !Ball, happened: !List[events.Event])
+  return unless ball.z < BALL_TOP or ball.z > BALL_BOTTOM
+  s: f64 = 1.0
+  s = -1.0 if ball.z < BALL_TOP
+  ball!.z = 2.0 * s * BALL_BOTTOM - ball.z
+  ball!.vz = -s * precise.abs(ball.vz)
+  _ = happened!.push(events.Event.wall({ x = ball.x, z = s * measures.HALF_H }))
+end
+
+-- Moves the Ball for `dt`. Returns the side it left the Court past, if it did.
+pub fn step(ball: !Ball, r: !rally.Rally, paddles: []paddle.Paddle, dt: f64,
+            happened: !List[events.Event]) -> ?f64
+  x_before := ball.x
+  z_before := ball.z
+  ball!.x += ball.vx * dt
+  ball!.z += ball.vz * dt
+  walls(ball!, happened!)
+  for i in 0..<paddles.len do
+    if along := face_hit(ball!, paddles[i], x_before, z_before) then
+      face_return(ball!, r!, paddles[i], along, happened!)
+      return none
+    end
+  end
+  return measures.LEFT  if ball.x < -measures.EDGE_X
+  return measures.RIGHT if ball.x > measures.EDGE_X
+  none
+end

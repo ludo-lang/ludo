@@ -1,0 +1,39 @@
+-- What happened in a step, in order. The rules only tell: the CPU opponents, the sounds and the
+-- looks each take from it what concerns them.
+
+pub type Event = enum
+  -- Each in its place, in the Opening.
+  serves_in
+  paddles_in
+  ball_in
+  served(f64) -- towards this side
+  wall(Spot)
+  returned(Return)
+  -- The Ball left past a player: with no Return in the Rally, or with one.
+  ace(Left)
+  miss(Left)
+end
+
+pub type Spot = struct
+  x: f64
+  z: f64
+end
+
+pub type ReturnKind = enum
+  plain
+end
+
+pub type Return = struct
+  player: usize -- whose Paddle
+  kind:   ReturnKind
+  wound:  u32 = 0
+  x:      f64
+  z:      f64
+end
+
+pub type Left = struct
+  player: usize
+  side:   f64
+  z:      f64
+  earned: [2]u32 -- each player's Points for it
+end
