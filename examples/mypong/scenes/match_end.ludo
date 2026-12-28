@@ -1,6 +1,7 @@
 -- The end screen: who won the Match and both players' Points, over the Court as it was left. Fire
--- plays another one like it.
+-- plays another one like it, 1 and 2 start their kind of play, and X goes back to the title.
 
+use "../devices/controls.ludo"
 use "../devices/devices.ludo"
 use "../devices/prompts.ludo"
 use "../looks/colours.ludo"
@@ -12,7 +13,10 @@ use "../rules/events.ludo"
 use "../rules/measures.ludo"
 use "../rules/session.ludo"
 use "../scenes.ludo"
+use "../sounds/effects.ludo"
+use "../sounds/voices.ludo"
 use "./play.ludo"
+use "./title_rows.ludo"
 
 const PAUSE: f64 = 0.6 -- so that a Fire meant for the Match doesn't skip the result
 const W:     f32 = 292.0
@@ -25,10 +29,27 @@ pub type MatchEnd = struct
   shown: f64 = 0.0 -- seconds
 end
 
-pub fn update(m: !MatchEnd, p: !play.Play, fire_pressed: bool) -> ?scenes.Scene
+-- Leaves for `scene`, and is heard to.
+fn go(scene: scenes.Scene, voices: !voices.Voices) -> scenes.Scene
+  sound := effects.Effect.menu_confirm
+  sound = effects.Effect.menu_back if scene == scenes.Scene.title
+  effects.play(voices!, sound, {})
+  scene
+end
+
+-- `setup` is what was played, and is changed to the kind of play that was chosen.
+pub fn update(m: !MatchEnd, p: !play.Play, choice: ?controls.Choice, fire_pressed: bool,
+              setup: !play.Setup, voices: !voices.Voices) -> ?scenes.Scene
   m!.shown += play.FRAME
   play.linger(p!)
-  return scenes.Scene.play if fire_pressed and m.shown >= PAUSE
+  if chosen := title_rows.setup_of(choice) then
+    setup! = chosen
+    return go(scenes.Scene.play, voices!)
+  end
+  if wanted := choice then
+    return go(scenes.Scene.title, voices!) if wanted == controls.Choice.title
+  end
+  return go(scenes.Scene.play, voices!) if fire_pressed and m.shown >= PAUSE
   none
 end
 
@@ -55,9 +76,14 @@ pub fn draw(screen: !Target, p: play.Play, d: devices.Devices)
     letters.centred_number(screen!, result.points[paddle.player], X + paddle.side as f32 * 70.0, TOP + 76.0,
                            2.0, colours.PADDLES[paddle.player])
   end
-  again: [2]prompt.Item = {
-    prompt.Item.keys(prompts.or_key(d, prompts.Control.fire)), prompt.Item.words("play again"),
+  again: [4]prompt.Item = {
+    prompt.Item.keys(prompts.or_key(d, prompts.Control.fire)), prompt.Item.words("play again  "),
+    prompt.Item.keys(prompts.or_key(d, prompts.Control.title)), prompt.Item.words("back to title"),
   }
   prompt.centred(screen!, again, X, TOP + H - 42.0, colours.WHITE)
-  play.draw_choices(screen!, d, TOP + H - 22.0)
+  kinds: [4]prompt.Item = {
+    prompt.Item.keys(prompts.or_key(d, prompts.Control.one_player)), prompt.Item.words("one player  "),
+    prompt.Item.keys(prompts.or_key(d, prompts.Control.two_players)), prompt.Item.words("two players"),
+  }
+  prompt.centred(screen!, kinds, X, TOP + H - 22.0, colours.WHITE)
 end

@@ -59,15 +59,11 @@ pub fn is_beside(d: Devices) -> bool
   is_beside_slot_0(d, 0) or is_beside_slot_0(d, 1)
 end
 
-fn anything_held(h: gamepads.Held) -> bool
-  h.up or h.down or h.left or h.right or h.a or h.b or h.trigger or h.other
-end
-
 fn give_back(d: !Devices, keyboard: Keyboard, dt: f64)
   for player in 0..<d.owners.len do
     if slot := d.owners[player] then
       d!.still[player] += dt
-      d!.still[player] = 0.0 if anything_held(d.pads[slot].held)
+      d!.still[player] = 0.0 if gamepads.anything(d.pads[slot].held)
       d!.owners[player] = none if d.still[player] >= LEFT_ALONE and keyboard.sides[player]
     end
   end

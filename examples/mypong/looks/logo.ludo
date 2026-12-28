@@ -1,0 +1,179 @@
+-- The game's name as its own pieces: cyan's letters and orange's are made of Paddles, and the O is
+-- the Ball between them, burning from a Smash.
+
+use "precise"
+use "../rules/measures.ludo"
+use "./colours.ludo"
+use "./pen.ludo"
+use "./view.ludo"
+
+const R:        f32 = 7.0 -- half a letter's thickness
+const HEIGHT:   f32 = 42.0 -- and its height from line to line
+const GAP:      f32 = 5.0
+const BALL_R:   f32 = 25.0
+const SHADOW_X: f32 = 3.0
+const SHADOW_Y: f32 = 6.0
+
+const SHINE: f32 = 0.6 -- how white the light along a letter is
+
+-- In seconds: how long each letter takes to pop up, and how far apart they do.
+const LETTER_POP: f64 = 0.35
+const LETTER_GAP: f64 = 0.07
+
+const FLAMES:  u32 = 9 -- the tongues of fire over the Ball
+const FLAME_H: f64 = 9.0 -- and how high they lick
+const FLAME_W: f32 = 6.0 -- half the width of one's foot
+
+const LETTERS: usize = 6
+const POINTS:  usize = 14 -- in the longest line, the P's
+const CURVE:   usize = 10 -- the pieces of a curve
+
+type Point = struct
+  x: f32
+  y: f32
+end
+
+type Line = struct
+  points: [POINTS]Point = { [_] = { x = 0.0, y = 0.0 } }
+  count:  usize = 0
+end
+
+type Letter = struct
+  player: ?usize -- whose it is, none for the Ball
+  w:      f32
+  lines:  [2]Line = { [_] = {} }
+end
+
+pub type Logo = struct
+  letters: [LETTERS]Letter
+  w:       f32 -- of them all
+end
+
+fn add(line: !Line, x: f32, y: f32)
+  line!.points[line.count] = { x = x, y = y }
+  line!.count += 1
+end
+
+fn line(points: []Point) -> Line
+  made: !Line = {}
+  for point in points do
+    add(made!, point.x, point.y)
+  end
+  made
+end
+
+-- Goes on round part of an oval. Angles in degrees, clockwise from the right.
+fn curve(line: !Line, x: f32, y: f32, rx: f32, ry: f32, from: f64, to: f64)
+  for i in 0..<CURVE + 1 do
+    angle := (from + (to - from) * i as f64 / CURVE as f64) * precise.PI / 180.0
+    add(line!, x + precise.cos(angle) as f32 * rx, y + precise.sin(angle) as f32 * ry)
+  end
+end
+
+fn letter_p() -> Line
+  p: !Line = line({ { x = 0.0, y = 42.0 }, { x = 0.0, y = 0.0 } })
+  curve(p!, 13.0, 13.0, 13.0, 13.0, -90.0, 90.0)
+  add(p!, 0.0, 26.0)
+  p
+end
+
+fn letter_g() -> Line
+  g: !Line = {}
+  curve(g!, 18.0, 21.0, 18.0, 21.0, -50.0, -330.0)
+  add(g!, 34.0, 24.0)
+  add(g!, 21.0, 24.0)
+  g
+end
+
+-- Works its lines out, once.
+pub fn start() -> Logo
+  m := line({
+    { x = 0.0, y = 42.0 }, { x = 0.0, y = 0.0 }, { x = 18.0, y = 25.0 }, { x = 36.0, y = 0.0 },
+    { x = 36.0, y = 42.0 },
+  })
+  y_arms := line({ { x = 0.0, y = 0.0 }, { x = 16.0, y = 21.0 }, { x = 32.0, y = 0.0 } })
+  y_stem := line({ { x = 16.0, y = 21.0 }, { x = 16.0, y = 42.0 } })
+  n := line({
+    { x = 0.0, y = 42.0 }, { x = 0.0, y = 0.0 }, { x = 32.0, y = 42.0 }, { x = 32.0, y = 0.0 },
+  })
+  made: !Logo = {
+    letters = {
+      { player = measures.CYAN, w = 36.0, lines = { m, {} } },
+      { player = measures.CYAN, w = 32.0, lines = { y_arms, y_stem } },
+      { player = measures.CYAN, w = 26.0, lines = { letter_p(), {} } },
+      { player = none, w = BALL_R * 2.0 - 2.0 * R },
+      { player = measures.ORANGE, w = 32.0, lines = { n, {} } },
+      { player = measures.ORANGE, w = 34.0, lines = { letter_g(), {} } },
+    },
+    w = -GAP,
+  }
+  for letter in made.letters do
+    made!.w += letter.w + 2.0 * R + GAP
+  end
+  made
+end
+
+-- A letter's lines, `r` around, sized by `size` from its middle at (x, y).
+fn draw_lines(screen: !Target, letter: Letter, x: f32, y: f32, r: f32, size: f32, colour: colours.Colour)
+  left := x - letter.w / 2.0 * size
+  top  := y - HEIGHT / 2.0 * size
+  for l in letter.lines do
+    for i in 1..<l.count do
+      a := l.points[i - 1]
+      b := l.points[i]
+      pen.capsule(screen!, left + a.x * size, top + a.y * size, left + b.x * size, top + b.y * size,
+                  r, colour)
+    end
+  end
+end
+
+fn draw_letter(screen: !Target, letter: Letter, player: usize, x: f32, y: f32, size: f32)
+  colour := colours.PADDLES[player]
+  draw_lines(screen!, letter, x + SHADOW_X, y + SHADOW_Y, R * size, size, colours.SHADOW)
+  draw_lines(screen!, letter, x, y, R * size, size, colours.PADDLES_DARK[player])
+  draw_lines(screen!, letter, x, y - 1.0, (R - 1.0) * size, size, colour)
+  draw_lines(screen!, letter, x - 1.0, y - 4.0, size, size, colours.over(colour, colours.WHITE, SHINE))
+end
+
+-- The tongues of fire round the top of the Ball, each at its own pace.
+fn draw_flames(screen: !Target, x: f32, y: f32, r: f32, time: f64)
+  for i in 1..<FLAMES + 1 do
+    n     := i as f64
+    angle := (-170.0 + 160.0 * (n - 1.0) / (FLAMES - 1) as f64) * precise.PI / 180.0
+    along := precise.cos(angle)
+    down  := precise.sin(angle)
+    foot_x := x + along as f32 * r * 0.9
+    foot_y := y + down as f32 * r * 0.9
+    pace := (7 + i % 4 * 2) as f64
+    lick := FLAME_H * (0.55 + 0.45 * precise.sin(time * pace + n * 2.3)) * (0.5 - down / 2.0)
+    pen.spike(screen!, foot_x, foot_y + 3.0, FLAME_W, foot_x + (along * 3.0) as f32,
+              foot_y - 3.0 - lick as f32, colours.ORANGE)
+  end
+end
+
+fn draw_ball(screen: !Target, x: f32, y: f32, size: f32, time: f64)
+  r := BALL_R * size
+  pen.disc(screen!, x + SHADOW_X, y + SHADOW_Y, r, colours.SHADOW)
+  draw_flames(screen!, x, y, r, time) if size >= 1.0
+  pen.disc(screen!, x, y, r, colours.ORANGE)
+  pen.disc(screen!, x, y + 1.0, r - 4.0, colours.YELLOW) if r > 4.0
+  pen.disc(screen!, x, y + 3.0, r - 9.0, colours.WHITE) if r > 9.0
+end
+
+-- With (x, y) its middle, `age` seconds after it began to arrive. `time` makes the Ball burn.
+pub fn draw(screen: !Target, logo: Logo, x: f32, y: f32, age: f64, time: f64)
+  left: f32 = x - logo.w / 2.0
+  for i in 0..<LETTERS do
+    letter := logo.letters[i]
+    size   := view.pop(age - i as f64 * LETTER_GAP, LETTER_POP)
+    middle := left + R + letter.w / 2.0
+    if size > 0.0 then
+      if player := letter.player then
+        draw_letter(screen!, letter, player, middle, y, size)
+      else
+        draw_ball(screen!, middle, y, size, time)
+      end
+    end
+    left += letter.w + 2.0 * R + GAP
+  end
+end

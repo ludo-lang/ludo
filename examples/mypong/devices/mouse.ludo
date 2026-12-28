@@ -25,7 +25,7 @@ pub type Hand = struct
 end
 
 pub type Mouse = struct
-  player: ?usize -- who has it
+  player: ?usize = none       -- who has it
   steers: bool = false        -- it moved since a movement key was last held
   y:      f32 = HEIGHT / 2.0  -- its place, down the canvas
   adrift: bool = false        -- it moved under the lock: its place is not the pointer's
@@ -53,8 +53,9 @@ pub fn look() -> Hand
   }
 end
 
--- For a new Session: it steers once it moves.
-pub fn begin(m: !Mouse)
+-- For a new Session, with the one who has it now: it steers once it moves.
+pub fn begin(m: !Mouse, player: ?usize)
+  m!.player = player
   m!.steers = false
 end
 

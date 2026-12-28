@@ -1,11 +1,12 @@
 -- Plays the game with no one at the devices, up to 40 frames in one, and says what it came to. The
 -- checks run it interpreted, compiled and in a browser:
 --
---     build/play/ludo --frames 300 examples/mypong/play_through.ludo
+--     build/play/ludo --frames 360 examples/mypong/play_through.ludo
 --
--- It plays a whole Match of two players, from the Opening to its last Serve and the Extra Serves
--- after it, then the last three of one against the CPU at the Adaptive level, and plays that again
--- from its end screen. It stops the program if it does not get there. It keeps nothing.
+-- It goes through the title's menu to a whole Match of two players, from the Opening to its last
+-- Serve and the Extra Serves after it, back to the title, then to the last three Serves of one
+-- against the CPU at the Adaptive level, plays that again from its end screen, and goes back to the
+-- title once more. It stops the program if it does not get there. It keeps nothing.
 
 use "precise"
 use "./chance.ludo"
@@ -24,21 +25,25 @@ const SPEED: u32 = 40
 const STUCK: u32 = 60 * 600
 
 -- A Match that ends level, so that Extra Serves decide it.
-const SEED: u64 = 7
+const SEED: u64 = 65
 
 -- The CPU's Match begins at this many Serves left: one has been played whole by then.
 const FEW: u32 = 3
 
-const SEEN: f64 = 1.0 -- seconds of an end screen
+const SEEN: f64 = 1.0 -- seconds of each screen
 const NEAR: f64 = 4.0 -- Court units
 
 type Stage = enum
+  the_title
   first_match
   extra_serves
   result -- of the two players' Match
+  the_title_again
   one_player_match
   its_result
   the_same_again
+  its_end
+  the_last_title
   over
 end
 
@@ -46,7 +51,7 @@ $.graphics.set_canvas($.graphics.Style.crisp)
 
 persist state:    !game.Game = game.start({ seed = SEED }, { cpu_level = cpu_levels.ADAPTIVE })
 persist happened: !List[events.Event] = List.from(heap, {})
-persist stage:    !Stage = Stage.first_match
+persist stage:    !Stage = Stage.the_title
 
 -- A player who goes to the Ball once it is near, and winds up for every third Return: well enough
 -- for Rallies, and badly enough for a short Match.
@@ -86,6 +91,13 @@ end
 fn go_on(g: !game.Game, at: !Stage) -> controls.Asked
   s := g.play.session
   match at do
+    the_title then
+      $.assert(g.scene == scenes.Scene.title, "the game does not open on its title")
+      if g.title.age > SEEN then
+        at! = Stage.first_match
+        return { menu = { move = 1, confirm = true } }
+      end
+    end
     first_match then
       $.assert(g.scene == scenes.Scene.play, "the Match ended without an Extra Serve")
       if matches.is_extra_serve(s.points) and s.phase == session.Phase.serve then
@@ -99,8 +111,14 @@ fn go_on(g: !game.Game, at: !Stage) -> controls.Asked
     result then
       say_result(g)
       $.assert(g.saved.saves == 0, "two players' Match keeps nothing")
-      at! = Stage.one_player_match
-      return { chosen = controls.Choice.one_player }
+      at! = Stage.the_title_again
+      return { menu = { choice = controls.Choice.title } }
+    end
+    the_title_again then
+      if g.title.age > SEEN then
+        at! = Stage.one_player_match
+        return { menu = { choice = controls.Choice.one_player } }
+      end
     end
     one_player_match then
       g!.play.session.points.serves_left = FEW if s.points.serves_left > FEW
@@ -117,6 +135,18 @@ fn go_on(g: !game.Game, at: !Stage) -> controls.Asked
     the_same_again then
       if s.phase == session.Phase.rally then
         $.assert(s.sides[measures.ORANGE] == session.Side.cpu, "it is not the same again")
+        at! = Stage.its_end
+      end
+    end
+    its_end then
+      g!.play.session.points.serves_left = 1 if s.points.serves_left > 1
+      if g.scene == scenes.Scene.match_end then
+        at! = Stage.the_last_title
+        return { menu = { choice = controls.Choice.title } }
+      end
+    end
+    the_last_title then
+      if g.title.age > SEEN then
         $.print("PLAYED THROUGH")
         at! = Stage.over
       end
