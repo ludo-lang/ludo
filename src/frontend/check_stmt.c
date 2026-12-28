@@ -383,9 +383,7 @@ static void check_assign(checker *c, ludo_node_id id) {
                                               LUDO_TOK_SLASH, LUDO_TOK_PERCENT};
         ludo_token_kind op = token_kind(c, id);
         size_t index = (size_t)op - (size_t)LUDO_TOK_PLUS_EQ;
-        ludo_type_id hint = op == LUDO_TOK_STAR_EQ && tkind(c, type) == LUDO_TYPE_VEC2
-                                ? simple(LUDO_TYPE_F32)
-                                : type;
+        ludo_type_id hint = op == LUDO_TOK_STAR_EQ ? ludo_check_scalar_of(c, type) : type;
         ludo_type_id got = ludo_check_expr(c, value, hint);
         if (index < sizeof ops / sizeof ops[0]) {
             (void)ludo_check_arithmetic(c, id, ops[index], type, got); /* ch1 6.5: a = a op b */

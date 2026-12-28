@@ -170,6 +170,9 @@ CASES = [
   P + 'fn h() -> i32 rescue Rock\n  1\nend\n', ERR + 'fn h() -> i32 rescue Err\n  1\nend\n'),
  ("bootstrap:check-ambiguous-fallible", "the success and error types are the same, so a returned value is ambiguous",
   ERR + 'fn h() -> Err rescue Err\n  Err.bad\nend\n', ERR + 'fn h() -> ?Err\n  some(Err.bad)\nend\n'),
+ ("bootstrap:check-ambiguous-fallible", "this call makes the success and error types the same, so what it returns is ambiguous",
+  ERR + 'fn keep[T](x: T) -> T rescue Err\n  x\nend\nfn h() -> Err\n  keep(Err.bad) rescue Err.bad\nend\n',
+  ERR + 'type Kept = struct\n  error: Err\nend\nfn keep[T](x: T) -> T rescue Err\n  x\nend\nfn h() -> Err\n  k := keep(Kept{ error = Err.bad }) rescue Kept{ error = Err.bad }\n  k.error\nend\n'),
  # --- mutation ------------------------------------------------------------
  ("bootstrap:check-immutable", "a parameter is never rebound; a ! parameter is written through its mark",
   'fn f(n: i32) -> i32\n  n = 1\n  n\nend\n', 'fn f(n: i32) -> i32\n  m := n\n  m = 1\n  m\nend\n'),

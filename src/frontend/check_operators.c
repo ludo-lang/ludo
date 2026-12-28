@@ -154,6 +154,14 @@ static bool check_enum_comparison(checker *c, ludo_node_id id, ludo_type_id type
     return true;
 }
 
+/* What a value of this type is multiplied by, which a literal there is then typed as. */
+ludo_type_id ludo_check_scalar_of(const checker *c, ludo_type_id type) {
+    if (tkind(c, type) == LUDO_TYPE_VEC2) {
+        return simple(LUDO_TYPE_F32);
+    }
+    return is_numeric_distinct(c, type) ? type_at(c, type)->inner : type;
+}
+
 /* Checks a binary operation's operands so that a literal on either side is
    typed by the other (ch1 3.2). The scalar side of vec2 * k is f32. */
 static void operands(checker *c, ludo_node_id left, ludo_node_id right, ludo_type_id expected,
@@ -164,13 +172,7 @@ static void operands(checker *c, ludo_node_id left, ludo_node_id right, ludo_typ
         return;
     }
     *lt = ludo_check_expr(c, left, expected);
-    ludo_type_id hint = *lt;
-    if (op == LUDO_TOK_STAR && tkind(c, *lt) == LUDO_TYPE_VEC2) {
-        hint = simple(LUDO_TYPE_F32);
-    } else if (op == LUDO_TOK_STAR && is_numeric_distinct(c, *lt)) {
-        hint = type_at(c, *lt)->inner;
-    }
-    *rt = ludo_check_expr(c, right, hint);
+    *rt = ludo_check_expr(c, right, op == LUDO_TOK_STAR ? ludo_check_scalar_of(c, *lt) : *lt);
 }
 
 ludo_type_id ludo_check_binary(checker *c, ludo_node_id id, ludo_type_id expected) {
@@ -318,10 +320,10 @@ ludo_type_id ludo_check_unary(checker *c, ludo_node_id id, ludo_type_id expected
         if (soft(c, type)) {
             return type;
         }
-        ludo_type_kind k = tkind(c, type);
+        ludo_type_id base = is_numeric_distinct(c, type) ? type_at(c, type)->inner : type;
+        ludo_type_kind k = tkind(c, base);
         bool signed_int = k >= LUDO_TYPE_I8 && k <= LUDO_TYPE_I64;
-        bool ok = op == LUDO_TOK_MINUS ? signed_int || is_float(c, type) ||
-                                             is_numeric_distinct(c, type) || k == LUDO_TYPE_VEC2
+        bool ok = op == LUDO_TOK_MINUS ? signed_int || is_float(c, base) || k == LUDO_TYPE_VEC2
                                        : is_integer(c, type);
         if (!ok) {
             ludo_check_report_type(c, id, "bootstrap:check-operator",

@@ -267,20 +267,24 @@ static const compiled_program items[] = {
                       "  $.assert((ns[2]) == 0, \"wrong\")\n"
                       "end\n",
      .frames = 1},
-    {.name = "the error set as a type argument is a success",
+    /* A generic body reads by its own types (ch2 10.6.1), also where its parameter turns out to
+       be the error set. The use of `keep` in `kept` is over T, so it is no error. */
+    {.name = "a type argument that is the error set of a call inside",
      .source = "type Bad = enum\n"
                "  no\n"
                "  never\n"
+               "  other\n"
                "end\n"
                "fn keep[T](x: T, ok: bool) -> T rescue Bad\n"
                "  return Bad.never unless ok\n"
                "  x\n"
                "end\n"
+               "fn kept[T](x: T, ok: bool, instead: T) -> T\n"
+               "  keep(x, ok) rescue instead\n"
+               "end\n"
                "frame(screen: !Target, scratch: !Scratch)\n"
-               "  a := keep(Bad.no, true) rescue Bad.never\n"
-               "  b := keep(Bad.no, false) rescue Bad.never\n"
-               "  $.print(\"kept\") if a == Bad.no\n"
-               "  $.print(\"failed\") if b == Bad.never\n"
+               "  $.print(\"kept\") if kept(Bad.no, true, Bad.other) == Bad.no\n"
+               "  $.print(\"failed\") if kept(Bad.no, false, Bad.other) == Bad.other\n"
                "end\n",
      .frames = 1},
     {.name = "several members, and types that are not the interface's own",

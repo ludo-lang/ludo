@@ -107,7 +107,7 @@ reported again, so fix these first.
 
 | Seen | Cause | Write |
 |---|---|---|
-| `bootstrap:check-operator` — this operator is not defined on these types | Mixed operand types, arithmetic on a `distinct` type, or any operator on a type parameter (ch2 §5.5). No conversion is implicit (ch2 §2.9, §3.1). | `a as i64 + b` |
+| `bootstrap:check-operator` — this operator is not defined on these types | Mixed operand types, arithmetic on a plain `distinct` type, a `distinct numeric` multiplied by itself, or any operator on a type parameter (ch2 §5.5). No conversion is implicit (ch2 §2.9, §3.1). | `a as i64 + b` |
 | `bootstrap:check-operator` — `==` and `!=` take an enum without a payload: read this one with `match` | `==` or `!=` on an enum where some variant carries a payload, whichever variant is compared (ch2 §16.2.1). `secondary` is that variant. | `match s do` / `point then` … `end` / `_ then` … `end` / `end` |
 | `bootstrap:check-operator` — an enum has no order: only `==` and `!=` compare one | `<`, `<=`, `>` or `>=` on an enum (ch2 §16.2.1). | `p == Phase.over`, or a `match` that gives each variant a number |
 | `bootstrap:check-operator` — bitwise operators take matching integers | Bitwise operands of different widths. | `a & b as u32` |
@@ -146,6 +146,7 @@ reported again, so fix these first.
 | `bootstrap:check-ambiguous-error-set` — a bare `rescue` could denote either error set | A bare `rescue` in a file whose signatures name two error sets (ch2 §10.6). | Name the set: `-> i32 rescue Err` |
 | `bootstrap:check-not-an-error-set` — an error set is a declared enum | The name after `rescue` is not an `enum`. | `type Err = enum` / `bad` / `end`, then `rescue Err` |
 | `bootstrap:check-ambiguous-fallible` — the success and error types are the same, so a returned value is ambiguous | `-> Err rescue Err`: a returned `Err` could be either side (ch2 §10.6.1). | Use a different success type, or `-> ?Err` if absence is what you mean. |
+| `bootstrap:check-ambiguous-fallible` — this call makes the success and error types the same, so what it returns is ambiguous | A generic `-> T rescue Err` called with an `Err` for `T` (ch2 §10.6.1). | Wrap the value in a struct of its own, or call the generic with another type. |
 
 ## Mutation
 

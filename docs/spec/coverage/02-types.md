@@ -16,7 +16,7 @@ happened in each case.
 
 ---
 
-**Absorbed here:** ADR-0017, ADR-0043, ADR-0059, ADR-0062, ADR-0064, ADR-0068, ADR-0074.
+**Absorbed here:** ADR-0017, ADR-0043, ADR-0059, ADR-0062, ADR-0064, ADR-0068, ADR-0075.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -475,7 +475,7 @@ The repair opens no new hole.
 §8.3 checks integer overflow, and ch6 §5.9.1 shifts bits out of 32. This one is a decision, so it has
 an ADR.
 
-| ADR-0074 clause | Landed |
+| ADR-0075 clause | Landed |
 |---|---|
 | §1 The bits that do not fit are dropped at every width; a count outside the width is overflow | §8.3.1 |
 | §2 Why | Rationale. **Explicitly dropped** |
@@ -484,3 +484,9 @@ an ADR.
 | §5 No #24 delta | Nothing to transcribe; ch1 §13 does not move |
 
 The repair opens no new hole.
+
+**Two rules said less than they needed** ([#261](https://github.com/ludo-lang/ludo/issues/261)).
+§3.2 gave a quantity `T * scalar` and did not say what the scalar is, nor whether `-t` and the
+compound assignments follow. §10.6.1 refused one signature with `T` and `E` alike, and did not
+reach a generic call that makes them so. §3.2.1 and §10.6.1.1 say it. Neither reverses a clause, so
+there is no ADR (ADR-0044 §6), and the repair opens no new hole.

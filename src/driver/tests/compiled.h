@@ -26,6 +26,7 @@ typedef struct compiled_programs {
 extern const compiled_programs programs_numbers;
 extern const compiled_programs programs_integers;
 extern const compiled_programs programs_casts;
+extern const compiled_programs programs_quantities;
 extern const compiled_programs programs_faults;
 extern const compiled_programs programs_functions;
 extern const compiled_programs programs_globals;

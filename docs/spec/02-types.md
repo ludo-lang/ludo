@@ -233,6 +233,11 @@ closed under addition, subtraction and scalar multiplication — `T + T -> T`,
 `T * scalar -> T` — and **`T * T` does not exist**. An implementation MUST reject
 `T * T` naming the type. (#11 Q5–Q7.)
 
+**3.2.1** The scalar is a value of the base type, and stands on the right. A
+literal there takes the base type. `-t` is defined where the base has a sign, and
+so are `+=`, `-=` and `*=`. Each computes, and overflows, as the base does.
+(Authored by repair — [#261](https://github.com/ludo-lang/ludo/issues/261).)
+
 **3.3** A `distinct` type of either kind converts to and from its base type only
 through an explicit cast or a named function. There is no implicit conversion in
 either direction, which is what makes a `distinct u32` handle a type rather than
@@ -668,7 +673,7 @@ type the highest of them is its sign: at `u8`, `200 << 1` is 144, and at `i32`,
 a signed type and brings in zeros on an unsigned one. **A count that is negative,
 or not below the type's width, is integer overflow**, for `<<` and `>>` alike.
 **Named cost: `<<` used as a multiplication does not catch an overflow**; `*`
-does. ([ADR-0074](../adr/0074-a-shift-to-the-left-drops-the-bits-that-do-not-fit.md).)
+does. ([ADR-0075](../adr/0075-a-shift-to-the-left-drops-the-bits-that-do-not-fit.md).)
 
 **8.4** **A stale handle is not a bug.** `pool.get(h)` yields `?Entity`, so a
 dead handle is an **absence** (§9). Only an `unsafe` dereference of a dead handle
@@ -815,6 +820,14 @@ injection into the fallible type is by the returned value's **static type**, and
 no wrapping call is written at either site. `T` and `E` MUST be distinct types; a
 signature in which they are the same type is a **compile error naming the
 ambiguity**. The rule is **authored by this chapter** — see §19.5.
+
+**10.6.1.1** **So is a call to a generic whose type arguments make them the same
+type in its signature**: `keep(Bad.no)`, where `keep[T]` returns `T rescue Bad`.
+The error names the type, at the call. Inside a generic body the static type of
+§10.6.1 is the one written there, so a value of type `T` is a success and one of
+`E` a failure whatever `T` stands for, and a body that passes its own `T` on is
+checked once, from the signatures (§5.3). (Authored by repair —
+[#261](https://github.com/ludo-lang/ludo/issues/261).)
 
 **10.7** **Crossing a module boundary requires an explicit conversion** from one
 error set to another. This is the named cost of §10.3 and is not softened.

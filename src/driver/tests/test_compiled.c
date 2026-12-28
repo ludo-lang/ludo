@@ -1053,6 +1053,7 @@ static void check_what_plays(const char *folder) {
     check_programs(&programs_numbers);
     check_programs(&programs_integers);
     check_programs(&programs_casts);
+    check_programs(&programs_quantities);
     check_programs(&programs_faults);
     check_programs(&programs_functions);
     check_programs(&programs_globals);

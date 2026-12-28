@@ -408,10 +408,14 @@ static inline bool is_numeric(const checker *c, ludo_type_id id) {
     return is_integer(c, id) || is_float(c, id);
 }
 
+/* A quantity (ch2 3.2), of the program or of the language (ch6 3.7.1), over a number. */
 static inline bool is_numeric_distinct(const checker *c, ludo_type_id id) {
     const ludo_type *t = type_at(c, id);
-    return t->kind == LUDO_TYPE_DISTINCT &&
-           (t->decl == 0 || (at(c, t->decl)->flags & LUDO_AST_NUMERIC) != 0); /* ch6 3.7.1 */
+    if (t->kind != LUDO_TYPE_DISTINCT || !is_numeric(c, t->inner)) {
+        return false;
+    }
+    const ludo_node_id body = child_of_kind(c, t->decl, LUDO_AST_DISTINCT);
+    return t->decl == 0 || (at(c, body)->flags & LUDO_AST_NUMERIC) != 0;
 }
 
 /* A type with elements in place: what indexes, slices and iterates. */
@@ -615,6 +619,7 @@ ludo_type_id ludo_check_literal(checker *c, ludo_node_id id, ludo_type_id expect
 ludo_type_id ludo_check_binary(checker *c, ludo_node_id id, ludo_type_id expected);
 ludo_type_id ludo_check_unary(checker *c, ludo_node_id id, ludo_type_id expected);
 ludo_type_id ludo_check_cast(checker *c, ludo_node_id id);
+ludo_type_id ludo_check_scalar_of(const checker *c, ludo_type_id type);
 ludo_type_id ludo_check_arithmetic(checker *c, ludo_node_id at_node, ludo_token_kind op,
                                    ludo_type_id left, ludo_type_id right);
 bool ludo_check_is_numeric_literal(const checker *c, ludo_node_id id);
