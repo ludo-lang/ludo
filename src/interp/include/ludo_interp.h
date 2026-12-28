@@ -25,8 +25,8 @@
  * an oversight: any target other than the screen; four of the ten drawing calls
  * ch6 4.4.1 mandates (the triangles, stroke_ellipse and stroke_sprite); ch6 5.2.1's
  * stop_all, get and underruns, and ch6 5.4.4's Clip with its loop region and
- * direction; push and free_space (ch6 5.5); the pointer and scroll escape
- * hatches (ch6 6.4.10 to 6.4.12) and text (6.5.6); and fullscreen (ch6 7). Each is an
+ * direction; push and free_space (ch6 5.5); the pointer's motion, lock and
+ * cursor (ch6 6.4.11, 6.6.1) and text (6.5.6); and fullscreen (ch6 7). Each is an
  * additive change to this header; none of them is on the way to running
  * reference.ludo, which is what this map is for.
  */
@@ -446,6 +446,27 @@ typedef struct {
     bool released[LUDO_KEY_COUNT]; /* edge, exactly this frame */
 } ludo_key_input;
 
+/* ch6 6.6.1's PointerButton, numbered as its declaration lists them. */
+typedef enum {
+    LUDO_POINTER_LEFT,
+    LUDO_POINTER_MIDDLE,
+    LUDO_POINTER_RIGHT,
+    LUDO_POINTER_BUTTON_COUNT
+} ludo_pointer_button;
+
+/* The buttons are masks, 1u << LUDO_POINTER_LEFT and so on. */
+typedef struct {
+    ludo_vec2 position; /* ch6 6.4.9, 6.4.10: in canvas points, and outside the canvas in a bar */
+    ludo_vec2 scroll;   /* ch6 6.4.12: since the frame before, y down */
+    bool over;          /* the canvas */
+    uint8_t down;       /* level */
+    uint8_t pressed;    /* edge, exactly this frame */
+    uint8_t released;   /* edge, exactly this frame */
+} ludo_pointer_input;
+
+/* ch6 6.6.1's Source, likewise. Zero is what a program reads before any input. */
+typedef enum { LUDO_SOURCE_KEYBOARD, LUDO_SOURCE_MOUSE, LUDO_SOURCE_GAMEPAD } ludo_source;
+
 /* ch6 6.4.4: slots, not devices, fixed at four. */
 #define LUDO_PLAYER_COUNT 4
 
@@ -474,6 +495,8 @@ typedef struct {
 typedef struct {
     ludo_player_input players[LUDO_PLAYER_COUNT];
     ludo_key_input keys;
+    ludo_pointer_input pointer;
+    ludo_source source; /* ch6 6.6.3 */
 
     /* ch6 7.11: the quantised grid value the host actually applied, never the
        argument a previous frame passed to set_render_scale. Thirteen legal
@@ -732,8 +755,8 @@ bool ludo_missing_image_report(const ludo_checked_program *program, const ludo_i
    gets subtly wrong. platform/'s SDL3 host and the stub call this one. */
 float ludo_quantise_render_scale(float scale);
 
-/* The latch, read. These are what $.input.direction and the three button
-   queries and the three key ones evaluate to; they take the snapshot rather than the host because
+/* The latch, read. These are what $.input.direction and the three queries each of buttons,
+   keys and pointer buttons evaluate to; they take the snapshot rather than the host because
    ch6 6.8.1 latched it before the frame entry ran.
 
    ch6 6.4.4 fixes four slots and 6.4.5 makes an absent device present and idle,
@@ -747,6 +770,9 @@ bool ludo_input_button_released(const ludo_frame_input *input, ludo_button butto
 bool ludo_input_key_down(const ludo_frame_input *input, ludo_key key);
 bool ludo_input_key_pressed(const ludo_frame_input *input, ludo_key key);
 bool ludo_input_key_released(const ludo_frame_input *input, ludo_key key);
+bool ludo_input_pointer_down(const ludo_frame_input *input, ludo_pointer_button button);
+bool ludo_input_pointer_pressed(const ludo_frame_input *input, ludo_pointer_button button);
+bool ludo_input_pointer_released(const ludo_frame_input *input, ludo_pointer_button button);
 
 /* ---------------------------------------------------------------------- */
 /* The evaluator (#143)                                                    */

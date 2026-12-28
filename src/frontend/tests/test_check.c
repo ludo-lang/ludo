@@ -2946,6 +2946,17 @@ static const struct {
     {"bootstrap:check-unknown-variant", FRAME("  _ = $.input.key_down($.input.Key.f13)\n")},
     {"bootstrap:check-mismatch", FRAME("  _ = $.input.key_down($.input.Button.one)\n")},
     {"bootstrap:check-arity", FRAME("  _ = $.input.key_down($.input.Key.a, 1)\n")},
+    /* ch6 6.6.1: the pointer, and what was used last. */
+    {"", FRAME("  at: $.vec2 = $.input.pointer_position() + $.input.scroll()\n"
+               "  _ = $.input.pointer_over() and $.input.pointer_down($.input.PointerButton.left)\n"
+               "  _ = $.input.pointer_pressed($.input.PointerButton.middle) or"
+               " $.input.pointer_released($.input.PointerButton.right)\n"
+               "  source: $.input.Source = $.input.last_source()\n"
+               "  _ = source == $.input.Source.keyboard or source == $.input.Source.mouse or"
+               " source == $.input.Source.gamepad\n")},
+    {"bootstrap:check-mismatch", FRAME("  _ = $.input.pointer_down($.input.Button.one)\n")},
+    {"bootstrap:check-arity", FRAME("  _ = $.input.pointer_down()\n")},
+    {"bootstrap:check-arity", FRAME("  _ = $.input.pointer_position(0)\n")},
     {"bootstrap:check-arity", FRAME("  _ = $.input.button_pressed()\n")},
     {"bootstrap:check-arity", FRAME("  _ = $.input.button_pressed($.input.Button.one, 3, 4)\n")},
     /* ch6 7.12: an argument off the grid is clamped, never refused. */
@@ -3251,6 +3262,13 @@ static void check_reads_before_the_first_frame(void) {
                                         "$.input.key_down($.input.Key.a)",
                                         "$.input.key_pressed($.input.Key.a)",
                                         "$.input.key_released($.input.Key.a)",
+                                        "$.input.pointer_position()",
+                                        "$.input.pointer_over()",
+                                        "$.input.pointer_down($.input.PointerButton.left)",
+                                        "$.input.pointer_pressed($.input.PointerButton.left)",
+                                        "$.input.pointer_released($.input.PointerButton.left)",
+                                        "$.input.scroll()",
+                                        "$.input.last_source()",
                                         "$.video.render_scale()"};
     for (size_t i = 0; i < sizeof reads / sizeof reads[0]; i++) {
         char body[256];

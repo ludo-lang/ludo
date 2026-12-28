@@ -2400,6 +2400,28 @@ static void check_frames(void) {
          "  $.assert($.input.key_released($.input.Key.end_key), \"end\")\n"
          "  $.assert(not $.input.key_down($.input.Key.a), \"a\")\n",
          "", LUDO_FAULT_NONE},
+        /* ch6 6.4.9 to 6.4.12, 6.6.3. */
+        {&ludo_stub_answers_active, 1, "",
+         "  at := $.input.pointer_position()\n"
+         "  $.assert(at.x == 320.5 and at.y == -8.0, \"where, not clamped\")\n"
+         "  $.assert(not $.input.pointer_over(), \"it is in a bar\")\n"
+         "  turned := $.input.scroll()\n"
+         "  $.assert(turned.x == -1.0 and turned.y == 2.5, \"scroll\")\n"
+         "  left := $.input.PointerButton.left\n"
+         "  right := $.input.PointerButton.right\n"
+         "  $.assert($.input.pointer_down(left) and $.input.pointer_pressed(left), \"left\")\n"
+         "  $.assert(not $.input.pointer_released(left), \"left is held\")\n"
+         "  $.assert($.input.pointer_released(right) and not $.input.pointer_down(right), \"r\")\n"
+         "  $.assert(not $.input.pointer_down($.input.PointerButton.middle), \"middle\")\n"
+         "  $.assert($.input.last_source() == $.input.Source.mouse, \"the source\")\n",
+         "", LUDO_FAULT_NONE},
+        /* ch6 6.4.5: no mouse is one that does nothing. */
+        {&ludo_stub_answers_quiet, 1, "",
+         "  at := $.input.pointer_position() + $.input.scroll()\n"
+         "  $.assert(at.x == 0.0 and at.y == 0.0 and not $.input.pointer_over(), \"idle\")\n"
+         "  $.assert(not $.input.pointer_down($.input.PointerButton.left), \"up\")\n"
+         "  $.assert($.input.last_source() == $.input.Source.keyboard, \"at first\")\n",
+         "", LUDO_FAULT_NONE},
         /* ch6 8.6, 8.13: absent until it is written, and then the last write. ch6
            8.6.1: a view read before a write keeps what it read. */
         {&ludo_stub_answers_quiet, 2, "extern storage save\n",

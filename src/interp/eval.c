@@ -1590,6 +1590,43 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
                                                        : ludo_input_key_released(in->input, key));
         return FLOW_NORMAL;
     }
+    case LUDO_FACADE_POINTER_POSITION:
+    case LUDO_FACADE_SCROLL: {
+        if (in->input == NULL) {
+            break;
+        }
+        const ludo_vec2 value =
+            which == LUDO_FACADE_SCROLL ? in->input->pointer.scroll : in->input->pointer.position;
+        return make_vec2(in, value.x, value.y, out) ? FLOW_NORMAL
+                                                    : stop(in, LUDO_INTERP_OUT_OF_MEMORY);
+    }
+    case LUDO_FACADE_POINTER_OVER:
+        if (in->input == NULL) {
+            break;
+        }
+        *out = boolean(in->input->pointer.over);
+        return FLOW_NORMAL;
+    case LUDO_FACADE_POINTER_DOWN:
+    case LUDO_FACADE_POINTER_PRESSED:
+    case LUDO_FACADE_POINTER_RELEASED: {
+        if (in->input == NULL) {
+            break;
+        }
+        const ludo_pointer_button button = (ludo_pointer_button)args[0].tag;
+        *out =
+            boolean(which == LUDO_FACADE_POINTER_DOWN ? ludo_input_pointer_down(in->input, button)
+                    : which == LUDO_FACADE_POINTER_PRESSED
+                        ? ludo_input_pointer_pressed(in->input, button)
+                        : ludo_input_pointer_released(in->input, button));
+        return FLOW_NORMAL;
+    }
+    case LUDO_FACADE_LAST_SOURCE:
+        if (in->input == NULL) {
+            break;
+        }
+        *out = (ludo_value){
+            .kind = LUDO_VALUE_AGGREGATE, .type = type, .tag = (uint32_t)in->input->source};
+        return FLOW_NORMAL;
     case LUDO_FACADE_RENDER_SCALE:
         if (in->input == NULL) {
             break;

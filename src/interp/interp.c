@@ -180,3 +180,21 @@ bool ludo_input_key_pressed(const ludo_frame_input *input, ludo_key key) {
 bool ludo_input_key_released(const ludo_frame_input *input, ludo_key key) {
     return input != NULL && key_in(input->keys.released, key);
 }
+
+static bool pointer_in(uint8_t mask, ludo_pointer_button button) {
+    int index = (int)button;
+    return index >= 0 && index < (int)LUDO_POINTER_BUTTON_COUNT &&
+           (mask & (1u << (unsigned)index)) != 0u;
+}
+
+bool ludo_input_pointer_down(const ludo_frame_input *input, ludo_pointer_button button) {
+    return input != NULL && pointer_in(input->pointer.down, button);
+}
+
+bool ludo_input_pointer_pressed(const ludo_frame_input *input, ludo_pointer_button button) {
+    return input != NULL && pointer_in(input->pointer.pressed, button);
+}
+
+bool ludo_input_pointer_released(const ludo_frame_input *input, ludo_pointer_button button) {
+    return input != NULL && pointer_in(input->pointer.released, button);
+}

@@ -62,6 +62,12 @@ const ludo_stub_answers ludo_stub_answers_quiet = {
         .keys = {.down = {[LUDO_KEY_SPACE] = true, [LUDO_KEY_INTL_YEN] = true},                    \
                  .pressed = {[LUDO_KEY_SPACE] = true},                                             \
                  .released = {[LUDO_KEY_END_KEY] = true}},                                         \
+        .pointer = {.position = {.x = 320.5f, .y = -8.0f}, /* in the bar above the canvas */       \
+                    .scroll = {.x = -1.0f, .y = 2.5f},                                             \
+                    .down = 1u << LUDO_POINTER_LEFT,                                               \
+                    .pressed = 1u << LUDO_POINTER_LEFT,                                            \
+                    .released = 1u << LUDO_POINTER_RIGHT},                                         \
+        .source = LUDO_SOURCE_MOUSE,                                                               \
         .render_scale = 0.75f,                                                                     \
         .now_seconds = 1.5,                                                                        \
     }

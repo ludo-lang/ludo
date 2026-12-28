@@ -757,6 +757,7 @@ rather than by reading.
 | [#214](https://github.com/ludo-lang/ludo/issues/214), ADR-0066 | §5.3.4 made an LFO *a `sin` computed in the frame entry*, and §12.1 closes a root that has no `sin` | §5.3.4 |
 | ADR-0070 | §6.7.1 put `one` … `four` under the hand that holds `WASD`; and no clause said what a button with two keys does | §6.7.1, §6.7.1.1 |
 | ADR-0074 | §4.2.4 gives a `Target` a transform and no call sets it; and §4.2.8 names the two mappings and prints no signature | §4.2.9 |
+| [#266](https://github.com/ludo-lang/ludo/issues/266) | §6.4 does not say when a press shorter than a frame is released, what `pointer_over` and the position are outside the window, or which way and how far `scroll` counts; and §6.6.3 does not say what uses a device | §6.4.1.1, §6.4.10.1, §6.4.12.1, §6.6.3.1 |
 
 `$.print` is a #24 delta of one root name, which §12.1 asks to be counted at
 chapter 8 §9.3 and is. Every row but #194's, #214's, ADR-0070's and ADR-0074's is repaired in the text without

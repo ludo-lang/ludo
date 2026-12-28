@@ -329,6 +329,8 @@ static ludo_frame_input input_for(const recorder *out, const play *how, levels *
         return input;
     }
     input.keys = (ludo_key_input){0};
+    input.pointer = (ludo_pointer_input){0};
+    input.source = LUDO_SOURCE_KEYBOARD;
     memset(input.players, 0, sizeof input.players);
     input.players[0].connected = true;
     input.now_seconds += (double)out->frame / 60.0;
@@ -342,6 +344,8 @@ static ludo_frame_input input_for(const recorder *out, const play *how, levels *
             for (size_t k = 0; k < hands->key_count; k++) {
                 input.keys.down[hands->keys[k]] = true;
             }
+            input.pointer = hands->pointer;
+            input.source = hands->source;
             break;
         }
         before -= how->script[i].frames;

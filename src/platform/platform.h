@@ -105,6 +105,13 @@ struct ludo_platform {
     SDL_Gamepad *pads[LUDO_PLAYER_COUNT];
     bool tapped_buttons[LUDO_PLAYER_COUNT][SDL_GAMEPAD_BUTTON_COUNT];
     bool connected[LUDO_PLAYER_COUNT]; /* has produced input (ch6 6.4.8) */
+    /* The buttons are 1u << LUDO_POINTER_LEFT and so on, and tapped is as for a key. */
+    SDL_FPoint pointer_at; /* in the window's units, as SDL has it */
+    bool pointer_inside;   /* the window */
+    uint8_t pointer_down;
+    uint8_t tapped_pointer;
+    ludo_vec2 scrolled;      /* since the last latch */
+    ludo_source last_source; /* ch6 6.6.3 */
     bool close_requested;
 
     platform_audio audio;
@@ -136,6 +143,8 @@ void ludo_window_remember(ludo_platform *p);
 bool ludo_draw_open(ludo_platform *p); /* the font and the debug image */
 void ludo_draw_close(ludo_platform *p);
 void ludo_draw_begin(ludo_platform *p);
+/* Where the canvas is in the window, whatever the render scale is (ch5 9.5). */
+platform_view ludo_draw_window_view(const ludo_platform *p);
 /* overlay may be NULL. */
 bool ludo_draw_present(ludo_platform *p, const ludo_overlay *overlay);
 bool ludo_draw_present_last(ludo_platform *p, const ludo_overlay *overlay);

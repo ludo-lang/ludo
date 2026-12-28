@@ -48,6 +48,13 @@ typedef enum support_which {
     SUPPORT_KEY_DOWN,
     SUPPORT_KEY_PRESSED,
     SUPPORT_KEY_RELEASED,
+    SUPPORT_LAST_SOURCE,
+    SUPPORT_POINTER_POSITION, /* where to write the vec2 */
+    SUPPORT_POINTER_OVER,
+    SUPPORT_POINTER_DOWN,
+    SUPPORT_POINTER_PRESSED,
+    SUPPORT_POINTER_RELEASED,
+    SUPPORT_SCROLL, /* where to write the vec2 */
     SUPPORT_RENDER_SCALE,
     SUPPORT_SET_RENDER_SCALE,
     SUPPORT_STORAGE_WRITE, /* the slot, the text, where the `() rescue WriteError` goes */
@@ -114,6 +121,13 @@ bool ludo_support_button_released(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_key_down(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_key_pressed(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_key_released(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_last_source(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_pointer_position(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_pointer_over(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_pointer_down(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_pointer_pressed(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_pointer_released(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_scroll(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_render_scale(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_set_render_scale(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_storage_write(ludo_compiled *run, uint64_t *cells);
