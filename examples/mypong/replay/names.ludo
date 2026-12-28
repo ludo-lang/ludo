@@ -1,0 +1,255 @@
+-- The names in a recording. Each has a number, so that a step is compared without reading text.
+-- A new name takes a constant and a row, both in their group, and the numbers after it move on.
+
+use "../checks.ludo"
+
+-- How things stand, in the order in which it is compared.
+pub const BALL_VX:             usize = 0
+pub const BALL_VZ:             usize = 1
+pub const BALL_X:              usize = 2
+pub const BALL_Z:              usize = 3
+pub const CPU_DOWN_MISSES:     usize = 4
+pub const CPU_DOWN_TRIES:      usize = 5
+pub const CPU_PLACE_MISSES:    usize = 6
+pub const CPU_PLACE_TRIES:     usize = 7
+pub const CPU_PLAIN_MISSES:    usize = 8
+pub const CPU_PLAIN_TRIES:     usize = 9
+pub const CPU_RICOCHET_MISSES: usize = 10
+pub const CPU_RICOCHET_TRIES:  usize = 11
+pub const CPU_SKILL:           usize = 12
+pub const CPU_SMASH_MISSES:    usize = 13
+pub const CPU_SMASH_TRIES:     usize = 14
+pub const CPU_UP_MISSES:       usize = 15
+pub const CPU_UP_TRIES:        usize = 16
+pub const CYAN_POINTS:         usize = 17
+pub const CYAN_RETURNS:        usize = 18
+pub const CYAN_ROT:            usize = 19
+pub const CYAN_SKILL:          usize = 20
+pub const CYAN_VZ:             usize = 21
+pub const CYAN_Z:              usize = 22
+pub const FROZEN:              usize = 23
+pub const ORANGE_POINTS:       usize = 24
+pub const ORANGE_RETURNS:      usize = 25
+pub const ORANGE_ROT:          usize = 26
+pub const ORANGE_SKILL:        usize = 27
+pub const ORANGE_VZ:           usize = 28
+pub const ORANGE_Z:            usize = 29
+pub const PATTERN:             usize = 30
+pub const PHASE:               usize = 31
+pub const RALLY_BLOCKED:       usize = 32
+pub const RALLY_LENGTH:        usize = 33
+pub const RALLY_SMASHED:       usize = 34
+pub const RALLY_STEPS:         usize = 35
+pub const SERVE_TO:            usize = 36
+pub const SERVES_LEFT:         usize = 37
+-- How many of them there are.
+pub const STATE:               usize = 38
+
+-- The players' inputs.
+pub const CYAN_DIR:            usize = 38
+pub const CYAN_FIRE:           usize = 39
+pub const CYAN_AIM:            usize = 40
+pub const CYAN_HUSTLE:         usize = 41
+pub const ORANGE_DIR:          usize = 42
+pub const ORANGE_FIRE:         usize = 43
+pub const ORANGE_AIM:          usize = 44
+pub const ORANGE_HUSTLE:       usize = 45
+
+-- What it was recorded with. `kind` is a Return's too.
+pub const KIND:                usize = 46
+pub const CYAN:                usize = 47
+pub const ORANGE:              usize = 48
+pub const SEED:                usize = 49
+pub const STEPS:               usize = 50
+pub const LEVEL:               usize = 51
+
+-- An event's fields. `player` is also who plays a side.
+pub const CYAN_EARNED:         usize = 52
+pub const FIRST:               usize = 53
+pub const NX:                  usize = 54
+pub const NZ:                  usize = 55
+pub const ORANGE_EARNED:       usize = 56
+pub const PADDLE:              usize = 57
+pub const PLAYER:              usize = 58
+pub const SIDE:                usize = 59
+pub const STEP:                usize = 60
+pub const WINNER:              usize = 61
+pub const WOUND:               usize = 62
+pub const X:                   usize = 63
+pub const Z:                   usize = 64
+
+-- Events.
+pub const ACE:                 usize = 65
+pub const BALL_IN:             usize = 66
+pub const END_WALL:            usize = 67
+pub const EXTRA_SERVE:         usize = 68
+pub const FINISHED:            usize = 69
+pub const MISS:                usize = 70
+pub const PADDLES_IN:          usize = 71
+pub const RETURNED:            usize = 72
+pub const SERVED:              usize = 73
+pub const SERVES_IN:           usize = 74
+pub const SIDE_TOUCH:          usize = 75
+pub const STAGGER:             usize = 76
+pub const SWING:               usize = 77
+pub const TWIST:               usize = 78
+pub const WALL:                usize = 79
+pub const WIND_UP:             usize = 80
+
+-- Words, and the Playground's own controls.
+pub const NONE:                usize = 81
+pub const TRUE:                usize = 82
+pub const FALSE:               usize = 83
+pub const MATCH:               usize = 84
+pub const OPENING:             usize = 85
+pub const SERVE:               usize = 86
+pub const RALLY:               usize = 87
+pub const OUT:                 usize = 88
+pub const PLAIN:               usize = 89
+pub const SMASH:               usize = 90
+pub const BLOCK:               usize = 91
+pub const ATTRACT:             usize = 92
+pub const PLAYGROUND:          usize = 93
+pub const CPU:                 usize = 94
+pub const FASTER:              usize = 95
+pub const SLOWER:              usize = 96
+pub const SERVE_AGAIN:         usize = 97
+pub const CYAN_SIDE:           usize = 98
+pub const ORANGE_SIDE:         usize = 99
+pub const CPU_LEVEL:           usize = 100
+const COUNT:               usize = 101
+
+type Name = struct
+  at:      usize
+  text:    string
+  measure: bool = false -- compared within the tolerance: a position, a speed or a turn
+end
+
+const NAMES: [COUNT]Name = {
+  -- How things stand, in the order in which it is compared.
+  { at = BALL_VX, text = "ball.vx", measure = true },
+  { at = BALL_VZ, text = "ball.vz", measure = true },
+  { at = BALL_X, text = "ball.x", measure = true },
+  { at = BALL_Z, text = "ball.z", measure = true },
+  { at = CPU_DOWN_MISSES, text = "cpu.down.misses" },
+  { at = CPU_DOWN_TRIES, text = "cpu.down.tries" },
+  { at = CPU_PLACE_MISSES, text = "cpu.place.misses" },
+  { at = CPU_PLACE_TRIES, text = "cpu.place.tries" },
+  { at = CPU_PLAIN_MISSES, text = "cpu.plain.misses" },
+  { at = CPU_PLAIN_TRIES, text = "cpu.plain.tries" },
+  { at = CPU_RICOCHET_MISSES, text = "cpu.ricochet.misses" },
+  { at = CPU_RICOCHET_TRIES, text = "cpu.ricochet.tries" },
+  { at = CPU_SKILL, text = "cpu.skill" },
+  { at = CPU_SMASH_MISSES, text = "cpu.smash.misses" },
+  { at = CPU_SMASH_TRIES, text = "cpu.smash.tries" },
+  { at = CPU_UP_MISSES, text = "cpu.up.misses" },
+  { at = CPU_UP_TRIES, text = "cpu.up.tries" },
+  { at = CYAN_POINTS, text = "cyan.points" },
+  { at = CYAN_RETURNS, text = "cyan.returns" },
+  { at = CYAN_ROT, text = "cyan.rot", measure = true },
+  { at = CYAN_SKILL, text = "cyan.skill" },
+  { at = CYAN_VZ, text = "cyan.vz", measure = true },
+  { at = CYAN_Z, text = "cyan.z", measure = true },
+  { at = FROZEN, text = "frozen" },
+  { at = ORANGE_POINTS, text = "orange.points" },
+  { at = ORANGE_RETURNS, text = "orange.returns" },
+  { at = ORANGE_ROT, text = "orange.rot", measure = true },
+  { at = ORANGE_SKILL, text = "orange.skill" },
+  { at = ORANGE_VZ, text = "orange.vz", measure = true },
+  { at = ORANGE_Z, text = "orange.z", measure = true },
+  { at = PATTERN, text = "pattern" },
+  { at = PHASE, text = "phase" },
+  { at = RALLY_BLOCKED, text = "rally.blocked" },
+  { at = RALLY_LENGTH, text = "rally.length" },
+  { at = RALLY_SMASHED, text = "rally.smashed" },
+  { at = RALLY_STEPS, text = "rally.steps" },
+  { at = SERVE_TO, text = "serve_to" },
+  { at = SERVES_LEFT, text = "serves_left" },
+  -- The players' inputs.
+  { at = CYAN_DIR, text = "in1.dir" },
+  { at = CYAN_FIRE, text = "in1.fire" },
+  { at = CYAN_AIM, text = "in1.aim" },
+  { at = CYAN_HUSTLE, text = "in1.hustle" },
+  { at = ORANGE_DIR, text = "in2.dir" },
+  { at = ORANGE_FIRE, text = "in2.fire" },
+  { at = ORANGE_AIM, text = "in2.aim" },
+  { at = ORANGE_HUSTLE, text = "in2.hustle" },
+  -- What it was recorded with. `kind` is a Return's too.
+  { at = KIND, text = "kind" },
+  { at = CYAN, text = "cyan" },
+  { at = ORANGE, text = "orange" },
+  { at = SEED, text = "seed" },
+  { at = STEPS, text = "steps" },
+  { at = LEVEL, text = "level" },
+  -- An event's fields. `player` is also who plays a side.
+  { at = CYAN_EARNED, text = "cyan.earned" },
+  { at = FIRST, text = "first" },
+  { at = NX, text = "nx", measure = true },
+  { at = NZ, text = "nz", measure = true },
+  { at = ORANGE_EARNED, text = "orange.earned" },
+  { at = PADDLE, text = "paddle" },
+  { at = PLAYER, text = "player" },
+  { at = SIDE, text = "side" },
+  { at = STEP, text = "step" },
+  { at = WINNER, text = "winner" },
+  { at = WOUND, text = "wound" },
+  { at = X, text = "x", measure = true },
+  { at = Z, text = "z", measure = true },
+  -- Events.
+  { at = ACE, text = "ace" },
+  { at = BALL_IN, text = "ball_in" },
+  { at = END_WALL, text = "end_wall" },
+  { at = EXTRA_SERVE, text = "extra_serve" },
+  { at = FINISHED, text = "finished" },
+  { at = MISS, text = "miss" },
+  { at = PADDLES_IN, text = "paddles_in" },
+  { at = RETURNED, text = "return" },
+  { at = SERVED, text = "served" },
+  { at = SERVES_IN, text = "serves_in" },
+  { at = SIDE_TOUCH, text = "side_touch" },
+  { at = STAGGER, text = "stagger" },
+  { at = SWING, text = "swing" },
+  { at = TWIST, text = "twist" },
+  { at = WALL, text = "wall" },
+  { at = WIND_UP, text = "wind_up" },
+  -- Words.
+  { at = NONE, text = "none" },
+  { at = TRUE, text = "true" },
+  { at = FALSE, text = "false" },
+  { at = MATCH, text = "match" },
+  { at = OPENING, text = "opening" },
+  { at = SERVE, text = "serve" },
+  { at = RALLY, text = "rally" },
+  { at = OUT, text = "out" },
+  { at = PLAIN, text = "plain" },
+  { at = SMASH, text = "smash" },
+  { at = BLOCK, text = "block" },
+  { at = ATTRACT, text = "attract" },
+  { at = PLAYGROUND, text = "playground" },
+  { at = CPU, text = "cpu" },
+  { at = FASTER, text = "faster" },
+  { at = SLOWER, text = "slower" },
+  { at = SERVE_AGAIN, text = "serve_again" },
+  { at = CYAN_SIDE, text = "cyan_side" },
+  { at = ORANGE_SIDE, text = "orange_side" },
+  { at = CPU_LEVEL, text = "cpu_level" },
+}
+
+-- The number of the name that these bytes spell.
+pub fn number_of(text: []u8) -> usize
+  for i in 0..<COUNT do
+    $.assert(NAMES[i].at == i, "names.ludo: a name is not in the place of its number")
+    return i if checks.is_text(text, NAMES[i].text)
+  end
+  said: ![96]u8 = { [_] = 0 }
+  $.print(format(said!, "names.ludo has no `{}`, which the recording uses", text))
+  $.panic("a name that is not in names.ludo")
+end
+
+pub fn text_of(name: usize) -> string
+  NAMES[name].text
+end
+
+pub fn is_measure(name: usize) -> bool
+  NAMES[name].measure
+end

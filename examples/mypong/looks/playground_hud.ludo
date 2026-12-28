@@ -1,0 +1,137 @@
+-- What the Playground shows of its own: the Ball's speed, with a mark each time it changes, who plays
+-- each side, and its controls.
+
+use "precise"
+use "../devices/devices.ludo"
+use "../devices/prompts.ludo"
+use "../rules/measures.ludo"
+use "../rules/rally.ludo"
+use "../rules/session.ludo"
+use "./colours.ludo"
+use "./cpu_label.ludo"
+use "./decimals.ludo"
+use "./letters.ludo"
+use "./pen.ludo"
+use "./prompt.ludo"
+use "./view.ludo"
+
+-- In Court units.
+const SPEED_Z:   f64 = -7.6
+const DETAIL_Z:  f64 = -6.0
+const STAGGER_Z: f64 = -5.0
+const MARK_X:    f64 = 7.0
+
+const MARK_TIME: f64 = 1.2 -- seconds
+const MARK_RISE: f64 = 10.0 -- pixels
+const LEAST_CHANGE: f64 = 0.01
+
+-- In pixels.
+const MARGIN:     f32 = 19.0 -- the middle of what is left beside an end Wall
+const WHO_Y:      f32 = 128.0
+const CONTROLS_Y: f32 = view.HEIGHT - 13.0
+
+pub type PlaygroundHud = struct
+  speed:     ?f64 = none -- the Ball's across the Court, while it is in flight
+  change:    f64 = 0.0 -- how much it last changed by
+  mark_left: f64 = 0.0 -- seconds that this still shows
+end
+
+-- One frame. A Serve's launch and its end are no changes.
+pub fn update(h: !PlaygroundHud, s: session.Session, dt: f64)
+  before := h.speed
+  h!.speed = none
+  h!.speed = precise.abs(s.ball.vx) if s.phase == session.Phase.rally
+  h!.mark_left -= dt if h.mark_left > 0.0
+  return unless was := before
+  return unless now := h.speed
+  if precise.abs(now - was) > LEAST_CHANGE then
+    h!.change = now - was
+    h!.mark_left = MARK_TIME
+  end
+end
+
+-- ---- In words -------------------------------------------------------------------------------
+
+-- Speed steps, which are whole or halves.
+pub fn steps_of(room: ![]u8, steps: f64) -> []u8
+  return format(room!, "{}", steps as u32) if steps == precise.floor(steps)
+  format(room!, "{}", steps)
+end
+
+pub fn speed_of(room: ![]u8, h: PlaygroundHud) -> []u8
+  return "BALL" unless speed := h.speed
+  tenths := decimals.nearest(speed * 10.0)
+  format(room!, "BALL {}.{}", tenths / 10, tenths % 10)
+end
+
+pub fn detail_of(room: ![]u8, h: PlaygroundHud, now: rally.Rally) -> []u8
+  speed := h.speed or now.speed
+  hundredths := decimals.nearest(speed / rally.SERVE_DX * 100.0)
+  steps: ![8]u8 = { [_] = 0 }
+  format(room!, "x{}.{}{} a Serve's    Speed steps: {}", hundredths / 100, hundredths / 10 % 10,
+         hundredths % 10, steps_of(steps!, now.steps))
+end
+
+pub fn mark_of(room: ![]u8, h: PlaygroundHud) -> []u8
+  sign: string = "+"
+  sign = "-" if h.change < 0.0
+  tenths := decimals.nearest(precise.abs(h.change) * 10.0)
+  format(room!, "{}{}.{}", sign, tenths / 10, tenths % 10)
+end
+
+fn who_of(who: session.Side) -> string
+  return "player" if who == session.Side.player
+  return "CPU" if who == session.Side.cpu
+  return "empty"
+end
+
+-- ---- The drawing ----------------------------------------------------------------------------
+
+-- Down the middle of the Court.
+fn draw_on_net(screen: !Target, text: []u8, z: f64, colour: colours.Colour, scale: f32)
+  x, y := view.to_screen(0.0, z)
+  letters.centred_on_floor(screen!, text, x, y, scale, colour)
+end
+
+-- The Ball's speed, where a Match has its Points: the pieces in play pass over it.
+pub fn draw_on_floor(screen: !Target, h: PlaygroundHud, now: rally.Rally)
+  room: ![48]u8 = { [_] = 0 }
+  draw_on_net(screen!, speed_of(room!, h), SPEED_Z, colours.WALL, 2.0)
+  draw_on_net(screen!, detail_of(room!, h, now), DETAIL_Z, colours.GREY, 1.0)
+  draw_on_net(screen!, "Smashes Stagger", STAGGER_Z, colours.ORANGE, 1.0) if rally.smashes_stagger(now)
+  return if h.mark_left <= 0.0
+  left := h.mark_left / MARK_TIME
+  x, y := view.to_screen(MARK_X, SPEED_Z)
+  colour := colours.CYAN
+  colour = colours.ORANGE if h.change > 0.0
+  letters.centred(screen!, mark_of(room!, h), x, y - ((1.0 - left) * MARK_RISE) as f32, 2.0,
+                  colours.over(colours.FLOOR, colour, precise.min(1.0, left * 3.0) as f32))
+end
+
+fn draw_side(screen: !Target, d: devices.Devices, player: usize, who: session.Side)
+  x := MARGIN
+  control := prompts.Control.cyan_side
+  if player == measures.ORANGE then
+    x = view.WIDTH - MARGIN
+    control = prompts.Control.orange_side
+  end
+  prompt.centred(screen!, { prompt.Item.keys(prompts.or_key(d, control)) }, x, WHO_Y - 16.0, colours.WHITE)
+  letters.centred(screen!, who_of(who), x, WHO_Y + 6.0, 1.0, colours.PADDLES[player])
+end
+
+-- Around the Court: who plays each side beside its end Wall, and the other controls below.
+pub fn draw_around(screen: !Target, sides: [2]session.Side, cpu_level: usize, d: devices.Devices)
+  for player in 0..<sides.len do
+    draw_side(screen!, d, player, sides[player])
+  end
+  pen.rect(screen!, 0.0, CONTROLS_Y - 1.0, view.WIDTH, view.HEIGHT - CONTROLS_Y + 1.0, colours.BLACK)
+  items: [12]prompt.Item = {
+    prompt.Item.keys(prompts.or_key(d, prompts.Control.serve_again)), prompt.Item.words("serve again "),
+    prompt.Item.keys(prompts.or_key(d, prompts.Control.speed)), prompt.Item.words("speed "),
+    prompt.Item.keys(prompts.or_key(d, prompts.Control.cpu_level)),
+    prompt.Item.words("CPU:"), prompt.Item.words(cpu_label.name(cpu_level)), prompt.Item.words(""),
+    prompt.Item.keys(prompts.or_key(d, prompts.Control.hitboxes)), prompt.Item.words("hitboxes "),
+    prompt.Item.keys(prompts.or_key(d, prompts.Control.title)), prompt.Item.words("title"),
+  }
+  prompt.centred(screen!, items, view.WIDTH / 2.0, CONTROLS_Y, colours.WALL)
+end

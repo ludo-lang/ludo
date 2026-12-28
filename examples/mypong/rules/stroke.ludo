@@ -1,0 +1,146 @@
+-- A Paddle's Stroke: a Twist while Fire is held, and the Swing when it is let go. A Stagger cuts
+-- it short and blocks the next one.
+
+pub const MAX_WIND: u32 = 3
+
+const TWIST_STEP_T: f64 = 0.08
+const SWING_STEP_T: f64 = 0.04
+
+-- How far past upright a Swing goes, in steps, for each wind-up.
+const OVERSHOOT: [MAX_WIND as usize]f64 = { 0.6, 2.0, 4.5 }
+
+type Phase = enum
+  upright
+  twist
+  swing   -- the forward swing, where it Smashes or Blocks
+  settle  -- from past upright, back to it
+  stagger
+end
+
+pub type Stroke = struct
+  face:         f64 = 0.0  -- the side the face is turned to in the last Twist: -1 or 1, 0 before the first
+  wound:        u32 = 0    -- the wind-up the current Swing was let go from, in steps
+  phase:        Phase = Phase.upright
+  wind:         u32 = 0    -- how far the Twist is wound up, in steps
+  left:         f64 = 0.0  -- seconds to the Twist's next step, or to the Stagger's end
+  swing_amount: f64 = 0.0  -- the Twist left in a Swing, in steps, below 0 past upright
+  pending:      bool = false -- a fresh press of Fire waits for a direction
+  fire_was:     bool = true  -- Fire in the last step: held from before, it is no fresh press
+end
+
+-- What a step began.
+pub type Change = enum
+  nothing
+  twist
+  wind_up(u32) -- to this step
+  swing
+end
+
+pub fn is_upright(st: Stroke) -> bool
+  st.phase == Phase.upright
+end
+
+pub fn is_twisting(st: Stroke) -> bool
+  st.phase == Phase.twist
+end
+
+pub fn is_swinging(st: Stroke) -> bool
+  st.phase == Phase.swing
+end
+
+pub fn is_staggered(st: Stroke) -> bool
+  st.phase == Phase.stagger
+end
+
+-- In a Twist or a Swing's forward swing: its Backward half is the one that Smashes.
+pub fn is_turned(st: Stroke) -> bool
+  st.phase == Phase.twist or st.phase == Phase.swing
+end
+
+-- The Twist now in steps: positive turned towards the face.
+pub fn amount(st: Stroke) -> f64
+  return st.wind as f64 if st.phase == Phase.twist
+  return st.swing_amount if st.phase == Phase.swing or st.phase == Phase.settle
+  0.0
+end
+
+-- The Swing's pace in steps a second, growing with the wind-up: every Swing then takes as long to
+-- reach upright, so a big wind-up must be let go as late as a flick and can't be prepared early.
+fn swing_rate(st: Stroke) -> f64
+  st.wound as f64 / SWING_STEP_T
+end
+
+fn come_upright(st: !Stroke)
+  st!.phase = Phase.upright
+  st!.pending = false
+end
+
+-- A Twist begins on a press of Fire with a direction, or on pointing one while a fresh press is
+-- still held.
+fn wait(st: !Stroke, fire: bool, dir: f64, new_press: bool) -> Change
+  st!.pending = fire and (st.pending or new_press)
+  return Change.nothing if not st.pending or dir == 0.0
+  st!.phase = Phase.twist
+  st!.pending = false
+  st!.face = dir
+  st!.wind = 1
+  st!.left = TWIST_STEP_T
+  Change.twist
+end
+
+fn wind_up(st: !Stroke, fire: bool, dt: f64) -> Change
+  if not fire then
+    st!.phase = Phase.swing
+    st!.wound = st.wind
+    st!.swing_amount = st.wind as f64
+    return Change.swing
+  end
+  st!.left -= dt
+  return Change.nothing if st.left > 0.0 or st.wind == MAX_WIND
+  st!.wind += 1
+  st!.left = TWIST_STEP_T
+  Change.wind_up(st.wind)
+end
+
+-- One step of `dt` with Fire held or not and the direction pressed (-1, 0 or 1).
+pub fn step(st: !Stroke, fire: bool, dir: f64, dt: f64) -> Change
+  new_press := fire and not st.fire_was
+  st!.fire_was = fire
+  match st.phase do
+    upright then
+      return wait(st!, fire, dir, new_press)
+    end
+    twist then
+      return wind_up(st!, fire, dt)
+    end
+    swing then
+      st!.swing_amount -= dt * swing_rate(st)
+      peak := -OVERSHOOT[st.wound as usize - 1]
+      if st.swing_amount <= peak then
+        st!.phase = Phase.settle
+        st!.swing_amount = peak
+      end
+    end
+    settle then
+      st!.swing_amount += dt * swing_rate(st) / 2.0
+      come_upright(st!) if st.swing_amount >= 0.0
+    end
+    stagger then
+      st!.left -= dt
+      come_upright(st!) if st.left <= 0.0
+    end
+  end
+  Change.nothing
+end
+
+-- Locks the Paddle upright for `duration` seconds, whatever its Stroke was doing.
+pub fn stagger(st: !Stroke, duration: f64)
+  st!.phase = Phase.stagger
+  st!.left = duration
+  st!.pending = false
+end
+
+-- Back upright with no Stroke left over, waiting for a fresh press of Fire. The face's side stays.
+pub fn reset(st: !Stroke)
+  st! = { face = st.face }
+end

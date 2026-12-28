@@ -1,0 +1,25 @@
+-- The help's page on the mouse, the easy way to steer.
+
+use "../devices/prompts.ludo"
+use "./lines.ludo"
+
+pub fn page() -> lines.Page
+  return {
+    title = "MOUSE",
+    lines = {
+      lines.heading("The easy way to steer"),
+      lines.words("Your Paddle goes straight to the pointer."),
+      lines.words("Hold the button and flick up or down to Twist,"),
+      lines.words("let go to Swing."),
+      lines.words("A movement key takes over until the mouse moves."),
+      lines.words("Pause to have the pointer back."),
+      lines.heading("Who has it"),
+      lines.Line.control({
+        keys = { lines.key_of(prompts.Control.mouse), [_] = lines.blank() },
+        does = lines.says("On the title: player 1, 2 or no one"),
+      }),
+      lines.words("With one player, you're player 1."),
+      [_] = lines.Line.nothing,
+    },
+  }
+end

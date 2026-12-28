@@ -1,0 +1,200 @@
+-- Scalar math in `f64`, for a simulation that has to stay exact: `use "precise"`, then
+-- `precise.sin(x)`.
+--
+-- To get it, copy this folder into the `libs` folder beside your game's own file. It is
+-- ordinary ludo with nothing to build, so it gives the same numbers everywhere.
+--
+-- Which library, `math` or this one? Take `math` for what a game draws, aims and moves from
+-- frame to frame: the facades of `$.` want its `f32` and its `$.Radians`. Take this one where
+-- small errors add up over thousands of steps, or where a run has to match a recording or
+-- another program's numbers. A game can use both. `x as f32` takes a result to be drawn.
+--
+-- Everything is `f64`. An angle is a plain `f64`, in radians: `$.Radians` is an `f32`, and
+-- would lose half the digits.
+--
+-- NaN stops nothing, except as a bound of `clamp`. It comes out again, except from `min`,
+-- `max`, `clamp` and `sign`, which promise nothing for it.
+
+library precise
+
+pub const PI: f64 = 3.141592653589793
+
+-- PI has more digits than an `f64` holds. Each `_REST` is what the constant above it leaves out.
+const TURN:              f64 = 6.283185307179586
+const TURN_REST:         f64 = 2.4492935982947064e-16
+const QUARTER_TURN:      f64 = 1.5707963267948966
+const QUARTER_TURN_REST: f64 = 6.123233995736766e-17
+const TWELFTH_TURN:      f64 = 0.5235987755982989
+const TWELFTH_TURN_REST: f64 = -5.360408832255455e-17
+const SQRT_3:            f64 = 1.7320508075688772
+const TAN_15:            f64 = 0.2679491924311227 -- the tangent of 15 degrees
+
+-- From here up, an `f64` has no room for a fraction.
+const WHOLE: f64 = 4503599627370496.0
+
+pub fn min(a: f64, b: f64) -> f64
+  return a if a < b
+  b
+end
+
+pub fn max(a: f64, b: f64) -> f64
+  return a if a > b
+  b
+end
+
+-- `value`, or the bound it is past. `low` above `high` is a bug, and stops the program.
+pub fn clamp(value: f64, low: f64, high: f64) -> f64
+  $.assert(low <= high, "precise.clamp: low is above high")
+  min(max(value, low), high)
+end
+
+pub fn abs(value: f64) -> f64
+  return -value if value < 0.0
+  value
+end
+
+-- -1, 0 or 1.
+pub fn sign(value: f64) -> f64
+  return 1.0 if value > 0.0
+  return -1.0 if value < 0.0
+  0.0
+end
+
+-- `value`, or `otherwise` where `value` is 0: a direction, and the one to take without it.
+pub fn first_nonzero(value: f64, otherwise: f64) -> f64
+  return value if value != 0.0
+  otherwise
+end
+
+-- The whole number at or below `value`: -3 for -2.5.
+pub fn floor(value: f64) -> f64
+  return value unless abs(value) < WHOLE
+  whole := value as i64 as f64
+  return whole - 1.0 if whole > value
+  whole
+end
+
+-- The whole number at or above `value`: -2 for -2.5.
+pub fn ceil(value: f64) -> f64
+  -floor(-value)
+end
+
+-- The square root, good to 2 parts in 10^16, and exact where the root is a whole number. A
+-- value below zero is a bug, and stops the program.
+pub fn sqrt(value: f64) -> f64
+  $.assert(not (value < 0.0), "precise.sqrt: the value is below zero")
+  -- Zero, infinity and NaN are their own roots, and the steps below cannot find them.
+  return value if value == 0.0 or value * 0.5 == value or value != value
+
+  -- Newton's method, from above the root. It goes on only while a step is lower than the
+  -- last, so it ends for every value.
+  guess: f64 = max(value, 1.0)
+  while true do
+    following := 0.5 * (guess + value / guess)
+    return guess if following >= guess
+    guess = following
+  end
+  guess
+end
+
+-- The length of the way from (0, 0) to (a, b). The longer side is divided out first, so the
+-- squares never get too large or too small. Good to 4 parts in 10^16.
+pub fn hypot(a: f64, b: f64) -> f64
+  longest := max(abs(a), abs(b))
+  return longest if longest * 0.5 == longest -- zero and infinity
+  along  := a / longest
+  across := b / longest
+  sqrt(along * along + across * across) * longest
+end
+
+-- `sin` and `cos` are good to 2e-16, a unit or two in the last digit, for every angle up to
+-- 1e15 either way. Further out an `f64` can no longer tell one angle from the next, and the
+-- error grows. Even there, neither is ever past -1 or 1. Infinity has no sine, and gives NaN.
+pub fn sin(angle: f64) -> f64
+  quarter_sine(angle, 0)
+end
+
+pub fn cos(angle: f64) -> f64
+  quarter_sine(angle, 1)
+end
+
+-- Good to 1e-15 between -PI / 3 and PI / 3. Towards a quarter turn, where it goes to
+-- infinity, the error grows as 1 + tan * tan does.
+pub fn tan(angle: f64) -> f64
+  sin(angle) / cos(angle)
+end
+
+-- The sine of `angle` and `quarters` quarter turns more.
+fn quarter_sine(angle: f64, quarters: i64) -> f64
+  -- What `%` leaves is exact, but it takes away turns that are each a little short. `missed`
+  -- is what they are short of, all together.
+  within := angle % TURN
+  missed := (within - angle) / TURN * TURN_REST % TURN
+
+  -- Then the quarter turns, so that what is left is within an eighth of a turn of zero.
+  nearest := floor((within + missed) / QUARTER_TURN + 0.5)
+  x := (within - nearest * QUARTER_TURN) + (missed - nearest * QUARTER_TURN_REST)
+
+  side := (nearest as i64 + quarters) & 3
+  return near_sine(x) if side == 0
+  return near_cosine(x) if side == 1
+  return -near_sine(x) if side == 2
+  return -near_cosine(x)
+end
+
+-- The Taylor series, up to the 17th power of x.
+fn near_sine(x: f64) -> f64
+  s := x * x
+  x * (1.0 - s / 6.0 * (1.0 - s / 20.0 * (1.0 - s / 42.0 * (1.0 - s / 72.0 *
+    (1.0 - s / 110.0 * (1.0 - s / 156.0 * (1.0 - s / 210.0 * (1.0 - s / 272.0))))))))
+end
+
+-- The Taylor series, up to the 16th power of x.
+fn near_cosine(x: f64) -> f64
+  s := x * x
+  1.0 - s / 2.0 * (1.0 - s / 12.0 * (1.0 - s / 30.0 * (1.0 - s / 56.0 *
+    (1.0 - s / 90.0 * (1.0 - s / 132.0 * (1.0 - s / 182.0 * (1.0 - s / 240.0)))))))
+end
+
+-- The angle with this tangent, from -PI / 2 to PI / 2. Good to 5e-16.
+pub fn atan(slope: f64) -> f64
+  atan2(slope, 1.0)
+end
+
+-- The angle of the way from (0, 0) to (x, y), from -PI to PI. `y` comes first, as in `math`.
+-- From (0, 0) itself, the angle is 0. Good to 5e-16. Two infinities have no angle, and give NaN.
+pub fn atan2(y: f64, x: f64) -> f64
+  up    := abs(y)
+  along := abs(x)
+  return 0.0 if up == 0.0 and along == 0.0
+
+  -- The smaller side over the larger one, so that no slope is steep.
+  angle: f64 = 0.0
+  if up > along then
+    angle = QUARTER_TURN - (arctangent(along / up) - QUARTER_TURN_REST)
+  else
+    angle = arctangent(up / along)
+  end
+  angle = PI - (angle - 2.0 * QUARTER_TURN_REST) if x < 0.0
+  angle = -angle if y < 0.0
+  angle
+end
+
+-- For a slope from 0 to 1. One over the tangent of 15 degrees is measured from 30 degrees,
+-- which leaves the series a slope it is good at.
+fn arctangent(slope: f64) -> f64
+  return shallow_arctangent(slope) unless slope > TAN_15
+  TWELFTH_TURN + (TWELFTH_TURN_REST + shallow_arctangent((slope * SQRT_3 - 1.0) / (slope + SQRT_3)))
+end
+
+-- The Taylor series, up to the 27th power of the slope.
+fn shallow_arctangent(slope: f64) -> f64
+  s := slope * slope
+  rest: f64 = 0.0
+  power: f64 = 27.0
+  while power > 1.0 do
+    rest = s * (1.0 / power - rest)
+    power = power - 2.0
+  end
+  slope - slope * rest
+end

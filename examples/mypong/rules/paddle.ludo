@@ -1,0 +1,180 @@
+-- A Paddle at its end of the Court: how it moves, how it's turned, and where a point of the
+-- Court is on it.
+
+use "precise"
+use "./events.ludo"
+use "./measures.ludo"
+use "./stroke.ludo"
+
+pub const SPEED:     f64 = 15.0
+const ACCEL:         f64 = 190.0
+pub const STAGGER_T: f64 = 0.5
+
+-- The face's slope at each step of a Twist.
+const TWIST_SLOPE: [4]f64 = { 0.0, 0.12, 0.25, 0.36 }
+
+-- What a player does in a step.
+pub type Input = struct
+  dir:    f64 = 0.0  -- where they point: -1 up, 0 or 1 down
+  fire:   bool = false
+  aim:    ?f64 = none -- a mouse player's spot, gone to at once
+  hustle: f64 = 1.0  -- the share of the top speed on the keys
+end
+
+pub type Paddle = struct
+  player:   usize
+  side:     f64
+  stroke:   stroke.Stroke = {}
+  z:        f64 = 0.0 -- its centre, along its end of the Court
+  vz:       f64 = 0.0
+  -- How it's turned on the Court, in radians, as its Stroke has it. The collisions, the face test
+  -- and the drawing all use this, so they match. Only this file writes it.
+  rot:      f64 = 0.0
+  prev_z:   f64 = 0.0 -- where it was at the start of the last step: the drawing blends from here
+  prev_rot: f64 = 0.0 -- how it was turned then: the face test sweeps from here
+end
+
+pub fn of(player: usize) -> Paddle
+  side: f64 = measures.LEFT
+  side = measures.RIGHT if player == measures.ORANGE
+  return { player = player, side = side }
+end
+
+-- The face's slope at a continuous Twist amount (0 to 3 steps), between TWIST_SLOPE's steps. Past
+-- 3 steps, only in a big overshoot, it carries on at the last steps' rate.
+fn slope(amount: f64) -> f64
+  a := precise.clamp(amount, 0.0, 5.0)
+  return TWIST_SLOPE[3] + (a - 3.0) * (TWIST_SLOPE[3] - TWIST_SLOPE[2]) if a > 3.0
+  below := precise.min(2.0, precise.floor(a))
+  i     := below as usize
+  TWIST_SLOPE[i] + (TWIST_SLOPE[i + 1] - TWIST_SLOPE[i]) * (a - below)
+end
+
+-- How far a Paddle turns (radians) for a signed Twist amount in steps, before its side and face
+-- set the way.
+pub fn twist_angle(amount: f64) -> f64
+  precise.sign(amount) * precise.atan(slope(precise.abs(amount))) * 1.6
+end
+
+fn turn(p: !Paddle)
+  amount := stroke.amount(p.stroke)
+  p!.rot = 0.0
+  -- The face's side, mirrored at the left end.
+  p!.rot = p.side * p.stroke.face * twist_angle(amount) if amount != 0.0
+end
+
+-- Keeps where it is now as where it was, for a step it is not stepped.
+pub fn hold(p: !Paddle)
+  p!.prev_z = p.z
+  p!.prev_rot = p.rot
+end
+
+fn tell(player: usize, change: stroke.Change, happened: !List[events.Event])
+  match change do
+    nothing then
+      return
+    end
+    twist then
+      _ = happened!.push(events.Event.twist(player))
+    end
+    wind_up(to) then
+      _ = happened!.push(events.Event.wind_up({ player = player, step = to }))
+    end
+    swing then
+      _ = happened!.push(events.Event.swing(player))
+    end
+  end
+end
+
+-- A Paddle's speed one step on, pushed `dir` on the keys, capped at `top`.
+fn accelerate(vz: f64, dir: f64, top: f64, dt: f64) -> f64
+  precise.clamp(vz + dir * ACCEL * dt, -top, top)
+end
+
+-- The Stroke steps first; the Paddle moves only if it was and still is upright.
+pub fn step(p: !Paddle, input: Input, dt: f64, happened: !List[events.Event])
+  hold(p!)
+  was_upright := stroke.is_upright(p.stroke)
+  tell(p.player, stroke.step(p!.stroke, input.fire, input.dir, dt), happened!)
+  if not was_upright or not stroke.is_upright(p.stroke) then
+    turn(p!)
+    p!.vz = 0.0
+    return
+  end
+  if aim := input.aim then
+    p!.vz = (aim - p.z) / dt
+    p!.z = aim
+    return
+  end
+  dir := input.dir
+  p!.vz = 0.0 if dir == 0.0 or precise.sign(p.vz) != dir
+  if dir != 0.0 then
+    p!.vz = accelerate(p.vz, dir, SPEED * input.hustle, dt)
+  end
+  wanted := p.z + p.vz * dt
+  p!.z = precise.clamp(wanted, -measures.PADDLE_MAX_Z, measures.PADDLE_MAX_Z)
+  p!.vz = 0.0 if p.z != wanted
+end
+
+-- Locks the Paddle upright and still for STAGGER_T seconds, whatever its Stroke was doing.
+pub fn stagger(p: !Paddle)
+  stroke.stagger(p!.stroke, STAGGER_T)
+  p!.rot = 0.0
+  p!.vz = 0.0
+end
+
+-- Where it is, stopped, upright with no Stroke left over and waiting for a fresh press of Fire: a
+-- Playground side changing hands.
+pub fn release(p: !Paddle)
+  stroke.reset(p!.stroke)
+  p!.rot = 0.0
+  p!.vz = 0.0
+  hold(p!)
+end
+
+-- A Paddle driven flat out from a standstill, in steps of `dt`, moved as `step` moves one on the
+-- keys: how far it gets in `seconds`. It's how the CPU opponent plans what it can reach.
+pub fn driven_in(seconds: f64, dt: f64) -> f64
+  z:    f64 = 0.0
+  vz:   f64 = 0.0
+  time: f64 = 0.0
+  while time < seconds - 1.0e-9 do
+    vz = accelerate(vz, 1.0, SPEED, dt)
+    z += vz * dt
+    time += dt
+  end
+  z
+end
+
+-- The same drive: how long it takes to cover `distance`.
+pub fn time_to_drive(distance: f64, dt: f64) -> f64
+  z:    f64 = 0.0
+  vz:   f64 = 0.0
+  time: f64 = 0.0
+  while z < distance do
+    vz = accelerate(vz, 1.0, SPEED, dt)
+    z += vz * dt
+    time += dt
+  end
+  time
+end
+
+-- A Court point in the Paddle's own frame, `x` across it and `z` along it, with the Paddle at
+-- `at_z` and turned `at_rot`.
+pub fn to_local(p: Paddle, x: f64, z: f64, at_z: f64, at_rot: f64) -> f64, f64
+  dx := x - p.side * measures.PADDLE_X
+  dz := z - at_z
+  return dx, dz if at_rot == 0.0 -- upright, as in most steps
+  c := precise.cos(at_rot)
+  s := precise.sin(at_rot)
+  return dx * c - dz * s, dx * s + dz * c
+end
+
+-- A point in the Paddle's own frame, as it is now, back on the Court.
+pub fn from_local(p: Paddle, x: f64, z: f64) -> f64, f64
+  px := p.side * measures.PADDLE_X
+  return px + x, p.z + z if p.rot == 0.0
+  c := precise.cos(p.rot)
+  s := precise.sin(p.rot)
+  return px + x * c + z * s, p.z - x * s + z * c
+end

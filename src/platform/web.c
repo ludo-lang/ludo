@@ -2,6 +2,7 @@
 #include "platform.h"
 
 #include <emscripten.h>
+#include <emscripten/html5.h>
 
 /* Given another kind, the browser's renderer makes the window again, and the page's size
    for it is lost. */
@@ -30,4 +31,47 @@ EM_JS(bool, browser_failure, (char *why, size_t capacity), {
 
 bool ludo_target_storage_failure(char *why, size_t capacity) {
     return browser_failure(why, capacity);
+}
+
+/* ---- The lock (ch6 6.4.11) ------------------------------------------------------- */
+
+/* The browser's own, and not SDL's relative mode: that asks again by itself at the next click after
+   the player took the pointer back, and tells of no movement until then. SDL sees which it is, and
+   sends the motion of either. A refusal comes to nothing: it is no error on the page. */
+// clang-format off
+EM_JS(void, ask_for_lock, (void), {
+    try {
+        Promise.resolve(Module["canvas"].requestPointerLock()).catch(() => {});
+    } catch {
+    }
+})
+// clang-format on
+
+void ludo_target_lock(ludo_platform *p) {
+    (void)p;
+    ask_for_lock();
+}
+
+void ludo_target_unlock(ludo_platform *p) {
+    (void)p;
+    (void)emscripten_exit_pointerlock();
+}
+
+/* It may be granted after the program let go of it, or stopped, and then nobody else ends it. */
+static bool lock_changed(int type, const EmscriptenPointerlockChangeEvent *change, void *context) {
+    const ludo_platform *p = context;
+    SDL_Event event = {.type = LUDO_EVENT_LOCK};
+    (void)type;
+    if (change->isActive && !p->wants_lock) {
+        (void)emscripten_exit_pointerlock();
+    }
+    event.user.code = change->isActive ? 1 : 0;
+    (void)SDL_PushEvent(&event);
+    return false;
+}
+
+/* SDL takes every listener of the document's away when it closes, this one too. */
+void ludo_target_follow_lock(ludo_platform *p) {
+    (void)emscripten_set_pointerlockchange_callback(EMSCRIPTEN_EVENT_TARGET_DOCUMENT, p, false,
+                                                    lock_changed);
 }

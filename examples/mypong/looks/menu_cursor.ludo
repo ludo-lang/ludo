@@ -1,0 +1,23 @@
+-- The mark of the row that a menu is at: two small Paddles, either side of it, and a faint light over it.
+
+use "../rules/measures.ludo"
+use "./colours.ludo"
+use "./pen.ludo"
+
+-- How much is left, a frame later, of the way that it still has to go: e^(-22 / 60).
+const CURSOR_LEFT: f32 = 0.6930407
+
+-- Where it is a frame later, in rows, on its way to `row`.
+pub fn eased(at: f32, row: usize) -> f32
+  to := row as f32
+  to + (at - to) * CURSOR_LEFT
+end
+
+-- On a row whose words begin at `y`, `w` wide from `left` and `h` high.
+pub fn draw(screen: !Target, left: f32, y: f32, w: f32, h: f32)
+  right := left + w - 4.0
+  foot  := y + h - 3.0
+  pen.faint_rect(screen!, left, y - 1.0, w, h, colours.WHITE, 0.08)
+  pen.capsule(screen!, left + 3.0, y + 2.0, left + 3.0, foot, 2.0, colours.PADDLES[measures.CYAN])
+  pen.capsule(screen!, right, y + 2.0, right, foot, 2.0, colours.PADDLES[measures.ORANGE])
+end

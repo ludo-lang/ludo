@@ -1,0 +1,99 @@
+-- What the players read during a Session: the Points and the Rally length on the Court's floor, the
+-- Serves left on the top Wall, and a tag beside each Paddle at the start and as it changes hands. The
+-- Playground has no Points and no Serves left: what it has of its own is in playground_hud.ludo.
+
+use "../rules/matches.ludo"
+use "../rules/measures.ludo"
+use "../rules/opening.ludo"
+use "../rules/session.ludo"
+use "./colours.ludo"
+use "./letters.ludo"
+use "./pen.ludo"
+use "./view.ludo"
+
+const POINTS_X:     f64 = 4.6
+const POINTS_Z:     f64 = -7.0
+const POINTS_SCALE: f32 = 3.0
+const RALLY_Z:      f64 = 8.2
+const RALLY_SCALE:  f32 = 2.0
+
+const SERVE_GAP: f64 = 0.9 -- between two Serves left, in Court units
+const SERVE_R:   f32 = 3.0
+
+const TAG_X:     f64 = measures.PADDLE_X - 2.2
+const TAG_SCALE: f32 = 2.0
+const TAG_HOLD:  f64 = 1.4 -- seconds
+const TAG_FADE:  f64 = 0.9
+const TAG_RISE:  f64 = 8.0 -- pixels a second, as it fades
+
+pub type Hud = struct
+  tags:     [2]session.Side = { [_] = session.Side.empty } -- who each tag is for
+  tag_ages: [2]f64 = { [_] = 0.0 } -- seconds it has shown
+end
+
+pub fn update(h: !Hud, s: session.Session, dt: f64)
+  return unless opening.paddles_are_in(s.opening)
+  for player in 0..<h.tag_ages.len do
+    if h.tags[player] != s.sides[player] then
+      h!.tags[player] = s.sides[player]
+      h!.tag_ages[player] = 0.0
+    end
+    h!.tag_ages[player] += dt
+  end
+end
+
+fn draw_points(screen: !Target, s: session.Session)
+  return if s.kind == session.Kind.playground
+  for p in s.paddles do
+    x, y := view.to_screen(p.side * POINTS_X, POINTS_Z)
+    letters.centred_number(screen!, s.points.points[p.player], x, y, POINTS_SCALE,
+                           colours.PADDLES_DARK[p.player])
+  end
+end
+
+-- Drawn before the pieces in play, which pass over it.
+pub fn draw_on_floor(screen: !Target, s: session.Session)
+  draw_points(screen!, s)
+  return if s.rally.length == 0
+  x, y := view.to_screen(0.0, RALLY_Z)
+  room: ![16]u8 = { [_] = 0 }
+  letters.centred_on_floor(screen!, format(room!, "{}", s.rally.length), x, y, RALLY_SCALE, colours.WALL)
+end
+
+-- Those left are lit and those used up are dark. In the Opening each pops up in its turn.
+fn draw_serves_left(screen: !Target, s: session.Session)
+  return if s.kind == session.Kind.playground
+  for i in 0..<matches.SERVES do
+    from_middle := i as f64 - (matches.SERVES - 1) as f64 / 2.0
+    x, _ := view.to_screen(from_middle * SERVE_GAP, 0.0)
+    y := view.TOP - view.WALL_H + SERVE_R + 1.0
+    pen.disc(screen!, x, y, SERVE_R + 1.0, colours.WALL_DARK)
+    size := view.pop(opening.since_serve(s.opening, i), opening.SERVE_POP)
+    pen.disc(screen!, x, y, SERVE_R * size, colours.YELLOW) if i < s.points.serves_left and size > 0.0
+  end
+end
+
+-- Each tag follows its Paddle, then fades into the floor.
+fn draw_tags(screen: !Target, h: Hud, s: session.Session, blend: f64)
+  for p in s.paddles do
+    continue if s.sides[p.player] == session.Side.empty
+    age := h.tag_ages[p.player]
+    faded: f64 = 0.0
+    faded = age - TAG_HOLD if age > TAG_HOLD
+    if age > 0.0 and faded < TAG_FADE then
+      x, y := view.to_screen(p.side * TAG_X, view.between(p.prev_z, p.z, blend))
+      room: ![16]u8 = { [_] = 0 }
+      left := (1.0 - faded / TAG_FADE) as f32
+      tag := format(room!, "P{}", p.player + 1)
+      tag = format(room!, "CPU") if s.sides[p.player] == session.Side.cpu
+      letters.centred(screen!, tag, x, y - (faded * TAG_RISE) as f32,
+                      TAG_SCALE, colours.over(colours.FLOOR, colours.PADDLES[p.player], left))
+    end
+  end
+end
+
+-- Drawn over everything on the Court.
+pub fn draw_over(screen: !Target, h: Hud, s: session.Session, blend: f64)
+  draw_serves_left(screen!, s)
+  draw_tags(screen!, h, s, blend)
+end

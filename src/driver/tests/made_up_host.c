@@ -49,11 +49,14 @@ static void host_fill_sprite(void *context, ludo_target_id target, const ludo_sp
     (void)target;
     asked("fill_sprite", &desc->image, sizeof desc->image);
     asked("at", &desc->position, sizeof desc->position);
-    if (desc->image == LUDO_HANDLE_NONE || desc->image > (ludo_image_id)host.image_count) {
+    const ludo_slice *part = ludo_slice_of(&host.stub.slices, desc->image);
+    const ludo_image_id image = part != NULL ? part->image : desc->image;
+    if (image == LUDO_HANDLE_NONE || image > (ludo_image_id)host.image_count) {
         host.misused++;
         return;
     }
-    (void)strcpy(host.sprite, host.images[desc->image - 1]);
+    (void)strcpy(host.sprite, host.images[image - 1]);
+    host.sprite_part = part != NULL ? *part : (ludo_slice){0};
     host.sprite_position = desc->position;
 }
 
@@ -84,6 +87,7 @@ void ludo_platform_wire(ludo_platform *p, ludo_host *vtable, ludo_host_constants
     ludo_stub_host(&p->stub, vtable, &ludo_stub_answers_quiet);
     p->stub.memory = before.memory; /* what is stored outlives a version of the program */
     p->stub.slots = before.slots;
+    p->stub.slices = before.slices;
     ludo_stub_constants(constants);
     vtable->print = host_print;
     vtable->fill_rect = host_fill_rect;
@@ -174,6 +178,8 @@ void ludo_platform_restart(ludo_platform *p) { p->restarted++; }
 const char *ludo_platform_unsupported(const ludo_platform *p) { return p->unsupported; }
 
 void ludo_platform_flush(ludo_platform *p) { p->flushed++; }
+
+void ludo_platform_free_pointer(ludo_platform *p) { p->freed++; }
 
 const char *ludo_platform_storage_failure(const ludo_platform *p, ludo_storage_id *slot) {
     (void)p;

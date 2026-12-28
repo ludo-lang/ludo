@@ -1,0 +1,61 @@
+-- A line of text over the Court for a moment. A new one takes the place of the last.
+
+use "precise"
+use "./colours.ludo"
+use "./letters.ludo"
+use "./view.ludo"
+
+const TIME:       f64 = 1.1 -- seconds
+const FADE:       f64 = 0.33 -- the last of them
+const Z:          f64 = -3.5 -- where on the Court
+const SCALE:      f32 = 3.0
+const LONG_SCALE: f32 = 2.0
+const LONG:       f32 = view.COURT_W * 0.8 -- the widest at full size, in pixels
+pub const LENGTH:     usize = 40
+
+pub type Notice = struct
+  text: [LENGTH]u8 = { [_] = 0 }
+  len:  usize = 0
+  wait: f64 = 0.0 -- seconds until it shows
+  left: f64 = 0.0 -- seconds it then has; 0 once it is gone
+end
+
+pub type When = struct
+  delay: f64 = 0.0 -- seconds from now
+  time:  f64 = TIME
+end
+
+-- Shows `text`. It is copied, so it may be in room of the caller's; what is past LENGTH letters is
+-- cut off.
+pub fn show(n: !Notice, text: []u8, when: When)
+  n! = { wait = when.delay, left = when.time }
+  for letter in text do
+    if n.len < LENGTH then
+      n!.text[n.len] = letter
+      n!.len += 1
+    end
+  end
+end
+
+pub fn is_showing(n: Notice) -> bool
+  n.wait <= 0.0 and n.left > 0.0
+end
+
+pub fn update(n: !Notice, dt: f64)
+  if n.wait > 0.0 then
+    n!.wait -= dt
+  elseif n.left > 0.0 then
+    n!.left -= dt
+  end
+end
+
+-- Over everything on the Court.
+pub fn draw(screen: !Target, n: Notice)
+  return unless is_showing(n)
+  text := n.text[0..<n.len]
+  scale := SCALE
+  scale = LONG_SCALE if letters.width(text, SCALE) > LONG
+  x, y := view.to_screen(0.0, Z)
+  alpha := precise.min(1.0, n.left / FADE) as f32
+  letters.centred(screen!, text, x, y, scale, colours.over(colours.FLOOR, colours.YELLOW, alpha))
+end

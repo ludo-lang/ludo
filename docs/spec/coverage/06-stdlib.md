@@ -757,6 +757,11 @@ rather than by reading.
 | [#214](https://github.com/ludo-lang/ludo/issues/214), ADR-0066 | §5.3.4 made an LFO *a `sin` computed in the frame entry*, and §12.1 closes a root that has no `sin` | §5.3.4 |
 | ADR-0070 | §6.7.1 put `one` … `four` under the hand that holds `WASD`; and no clause said what a button with two keys does | §6.7.1, §6.7.1.1 |
 | ADR-0074 | §4.2.4 gives a `Target` a transform and no call sets it; and §4.2.8 names the two mappings and prints no signature | §4.2.9 |
+| [#269](https://github.com/ludo-lang/ludo/issues/269) | §4.8.6.2 draws small text one device pixel for each of its own, which no angle but a quarter turn allows once §4.2.9 turns a camera | §4.2.9.6 |
+| [#268](https://github.com/ludo-lang/ludo/issues/268) | §4.9.8 gives `slice_image` a region and says neither in what units, nor what one outside the image does, nor what a slice shows once its image was edited | §4.9.8.1, §4.9.8.2, §4.9.8.3 |
+| [#268](https://github.com/ludo-lang/ludo/issues/268) | §4.9.9 forbids a slice to outlive its parent, and does not say that a declared image has no end to outlive; what a compiler checks for an image of `create_pixel_image`, whose own lifetime no clause gives, stays open | §4.9.9.1 |
+| [#266](https://github.com/ludo-lang/ludo/issues/266) | §6.4 does not say when a press shorter than a frame is released, what `pointer_over` and the position are outside the window, or which way and how far `scroll` counts; and §6.6.3 does not say what uses a device | §6.4.1.1, §6.4.10.1, §6.4.12.1, §6.6.3.1 |
+| [#267](https://github.com/ludo-lang/ludo/issues/267) | §6.4.11 calls the lock a request that can fail, and does not say how a program learns of it, what ends a lock, or what the position is under one; nor what `pointer_motion` counts, or when `cursor_visible` answers | §6.4.11.1, §6.4.11.2, §6.4.11.3, §6.4.11.4 |
 
 `$.print` is a #24 delta of one root name, which §12.1 asks to be counted at
 chapter 8 §9.3 and is. Every row but #194's, #214's, ADR-0070's and ADR-0074's is repaired in the text without

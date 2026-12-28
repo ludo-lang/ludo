@@ -1,0 +1,28 @@
+-- Tells a player on the keyboard, beside a gamepad that ludo cannot tell from it, which keys do not
+-- get in its way (devices/gamepads.ludo). It goes with that gap.
+
+use "../devices/devices.ludo"
+use "../devices/prompts.ludo"
+use "../rules/measures.ludo"
+use "../rules/session.ludo"
+use "./colours.ludo"
+use "./hud.ludo"
+use "./prompt.ludo"
+use "./view.ludo"
+
+const SHOWN:  f64 = 6.0 -- seconds, from when the keys are in play and the Paddles have come
+const ASIDE:  f32 = 96.0 -- pixels from the middle of the Court
+const BOTTOM: f32 = 18.0 -- and from its floor's lower edge
+
+pub fn draw(screen: !Target, d: devices.Devices, sides: [2]session.Side, h: hud.Hud)
+  if player := devices.on_spare_keys(d, sides) then
+    return if d.spare_time > SHOWN and h.tag_ages[player] > SHOWN
+    x := view.WIDTH / 2.0 - ASIDE
+    x = view.WIDTH / 2.0 + ASIDE if player == measures.ORANGE
+    items: [4]prompt.Item = {
+      prompt.Item.keys(prompts.on_keyboard(prompts.Control.spare_move)), prompt.Item.words("move "),
+      prompt.Item.keys(prompts.on_keyboard(prompts.Control.spare_fire)), prompt.Item.words("Fire"),
+    }
+    prompt.centred(screen!, items, x, view.BOTTOM - BOTTOM, colours.PADDLES[player])
+  end
+end

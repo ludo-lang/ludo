@@ -1,0 +1,257 @@
+-- What the Music plays and when, as assertions of a program of its own; the original's are
+-- tests/music.lua. An assertion that fails stops the program. `make check` runs it, interpreted and
+-- compiled (src/driver/tests/test_recordings.c).
+
+use "precise"
+use "./rules/measures.ludo"
+use "./rules/session.ludo"
+use "./scenes.ludo"
+use "./sounds/music.ludo"
+use "./sounds/songs/rally.ludo"
+use "./sounds/songs/song.ludo"
+use "./sounds/songs/title.ludo"
+use "./sounds/voices.ludo"
+
+-- ---- What a bar says ------------------------------------------------------------------------
+
+-- The lead's two voices are a twentieth of a semitone out of tune; the next note is 6 hundredths off.
+fn near(a: f64, b: f64) -> bool
+  precise.abs(a / b - 1.0) < 0.004
+end
+
+-- How many notes at this pitch, from this side, are played.
+fn notes_at(v: voices.Voices, hertz: f64, side: f64) -> usize
+  n: usize = 0
+  for i in 0..<v.count do
+    note := v.playing[i].note
+    n += 1 if note.after == 0.0 and near(note.frequency as f64, hertz) and note.pan as f64 * side >= 0.0
+  end
+  n
+end
+
+fn noises(v: voices.Voices) -> usize
+  n: usize = 0
+  for i in 0..<v.count do
+    n += 1 if v.playing[i].note.waveform == $.audio.Waveform.noise
+  end
+  n
+end
+
+fn step_of(row: song.Row, step: usize) -> voices.Voices
+  v: !voices.Voices = {}
+  song.play_step(v!, row, step, 0.1)
+  v
+end
+
+fn the_hook_goes_from_left_to_right()
+  first := step_of(rally.ROWS[1], 0)
+  $.assert(notes_at(first, 493.88, -1.0) > 0 and notes_at(first, 493.88, 1.0) == 0, "B4, from the left")
+  $.assert(notes_at(first, 82.41, 0.0) > 0, "over the bass's E2")
+  fourth := step_of(rally.ROWS[1], 3)
+  $.assert(notes_at(fourth, 659.26, -1.0) > 0, "E5")
+  answer := step_of(rally.ROWS[1], 20)
+  $.assert(notes_at(answer, 587.33, 1.0) > 0 and notes_at(answer, 587.33, -1.0) == 0, "D5, from the right")
+  $.assert(step_of(rally.ROWS[1], 1).count == 0, "a rest")
+end
+
+fn sharps_chords_and_transposed_bars_are_read()
+  middle := step_of(rally.ROWS[9], 16)
+  $.assert(notes_at(middle, 1479.98, 0.0) > 0, "F#6 on the bells")
+  $.assert(notes_at(middle, 73.42, 0.0) > 0, "the bass's E2 a tone lower")
+  $.assert(notes_at(middle, 146.83, 0.0) > 0 and notes_at(middle, 185.0, 0.0) > 0
+           and notes_at(middle, 220.0, 0.0) > 0 and notes_at(middle, 293.66, 0.0) > 0, "D major")
+  low := step_of(title.ROWS[4], 0)
+  $.assert(notes_at(low, 392.0, 0.0) > 0, "the lead's G5 an octave lower, on the title")
+end
+
+fn a_note_lasts_as_long_as_it_is_tied()
+  v := step_of(title.ROWS[0], 0)
+  longest: f64 = 0.0
+  bass: f64 = 0.0
+  for i in 0..<v.count do
+    note := v.playing[i].note
+    lasts := note.attack + note.hold
+    longest = precise.max(longest, lasts)
+    bass = precise.max(bass, lasts) if near(note.frequency as f64, 82.41)
+  end
+  $.assert(near(bass, 0.7), "seven steps of the bass")
+  $.assert(near(longest, 3.2), "two bars of the chord")
+end
+
+fn a_roll_is_three_hits()
+  $.assert(noises(step_of(rally.ROWS[11], 55)) == 1, "the snare")
+  $.assert(noises(step_of(rally.ROWS[11], 56)) == 4, "three of it, and a hat")
+end
+
+-- ---- The songs as they are written ----------------------------------------------------------
+
+fn is_one_of(text: []u8, c: u8) -> bool
+  for i in 0..<text.len do
+    return true if text[i] == c
+  end
+  false
+end
+
+fn drum_bar_is_well_written(bar: []u8)
+  $.assert(bar.len == 0 or bar.len == song.STEPS, "a bar of drums has 16 characters")
+  for i in 0..<bar.len do
+    $.assert(is_one_of(".x3456789or", bar[i]), "each of them is a rest or a hit")
+  end
+end
+
+fn tune_bar_is_well_written(bar: []u8)
+  $.assert(bar.len == 0 or (bar.len > 60 and bar.len <= 64), "a bar of a tune has 16 steps of four")
+  for i in 0..<bar.len do
+    $.assert(is_one_of(".=ABCDEFG", bar[i]), "each step begins with a rest, a tie or a note") if i % 4 == 0
+  end
+end
+
+fn drums_are_well_written(bars: [4]string)
+  for b in 0..<bars.len do
+    drum_bar_is_well_written(bars[b])
+  end
+end
+
+fn tunes_are_well_written(bars: [4]string)
+  for b in 0..<bars.len do
+    tune_bar_is_well_written(bars[b])
+  end
+end
+
+fn is_well_written(row: song.Row)
+  drums_are_well_written(row.kick)
+  drums_are_well_written(row.snare)
+  drums_are_well_written(row.rim)
+  drums_are_well_written(row.hats)
+  tunes_are_well_written(row.bass)
+  tunes_are_well_written(row.hook)
+  tunes_are_well_written(row.keys)
+  tunes_are_well_written(row.offbeats)
+  tunes_are_well_written(row.lead)
+  tunes_are_well_written(row.bells)
+  tunes_are_well_written(row.stabs)
+end
+
+fn each_bar_is_well_written()
+  for i in 0..<rally.ROWS.len do
+    is_well_written(rally.ROWS[i])
+  end
+  for i in 0..<title.ROWS.len do
+    is_well_written(title.ROWS[i])
+  end
+end
+
+-- ---- Its time -------------------------------------------------------------------------------
+
+fn started(which: music.Song) -> music.Music
+  m: !music.Music = {}
+  music.change(m!, which)
+  m
+end
+
+fn frames(m: !music.Music, n: u32)
+  for _ in 0..<n do
+    music.go_on(m!, measures.FRAME)
+    $.assert(m.voices.count < voices.MOST, "a note was left out")
+  end
+end
+
+fn is_at(m: music.Music, row: usize, step: usize) -> bool
+  m.row == row and m.step == step
+end
+
+fn a_song_keeps_its_tempo_and_goes_round(which: music.Song, each: u32, rows: usize, loop_to: usize)
+  m: !music.Music = started(which)
+  frames(m!, 1)
+  $.assert(is_at(m, 0, 1), "its first step is heard at once")
+  frames(m!, each - 1)
+  $.assert(is_at(m, 0, 1), "the second not before its time")
+  frames(m!, 1)
+  $.assert(is_at(m, 0, 2), "but then")
+  frames(m!, 64 * each * rows as u32 - each - 1)
+  $.assert(is_at(m, loop_to, 0), "it has played to its end")
+  frames(m!, 1)
+  $.assert(is_at(m, loop_to, 1), "and goes on without a gap")
+  frames(m!, 64 * each * (rows - loop_to) as u32)
+  $.assert(is_at(m, loop_to, 1), "as long as it is let")
+end
+
+-- At 150 beats a minute 10 seconds are 100 steps, whatever the frames did.
+fn a_slow_frame_makes_no_note_go_missing()
+  m: !music.Music = started(music.Song.rally)
+  time: f64 = 0.0
+  drawn: u32 = 0
+  while time < 9.999 do
+    music.go_on(m!, music.due(m!.pace, time))
+    drawn += 1
+    time += measures.FRAME
+    time += 0.05 if drawn % 20 == 0
+    time += 0.2 if drawn % 100 == 50
+  end
+  $.assert(drawn < 480, "a fifth of the frames never came")
+  steps := m.row * 64 + m.step
+  $.assert(steps >= 98 and steps <= 101, "every step was played, and the song is where it should be")
+end
+
+fn it_catches_up_a_frame_at_a_time()
+  p: !music.Pace = {}
+  $.assert(music.due(p!, 5.0) == measures.FRAME, "the first frame is one, whatever the time")
+  $.assert(music.due(p!, 5.0 + 0.9 * measures.FRAME) == measures.FRAME, "early or late by a little is nothing")
+  $.assert(music.due(p!, 5.0 + 4.05 * measures.FRAME) == 2.0 * measures.FRAME, "two were missed: one is made up for")
+  $.assert(music.due(p!, 5.0 + 5.05 * measures.FRAME) == 2.0 * measures.FRAME, "in the next frame the other")
+  $.assert(music.due(p!, 5.0 + 6.05 * measures.FRAME) == measures.FRAME, "and that was all")
+  $.assert(music.due(p!, 60.0) == measures.FRAME, "a pause is not made up for")
+  $.assert(music.due(p!, 60.0 + measures.FRAME) == measures.FRAME, "nor later")
+  for _ in 0..<1000 as u32 do
+    $.assert(music.due(p!, 60.0 + measures.FRAME) == measures.FRAME, "a script plays many frames in no time")
+  end
+end
+
+-- ---- What plays when ------------------------------------------------------------------------
+
+fn each_screen_has_its_song()
+  any := session.Kind.a_match
+  $.assert(music.wanted(scenes.Scene.title, any) == music.Song.title, "the title")
+  $.assert(music.wanted(scenes.Scene.help, any) == music.Song.title, "the help, where it plays on")
+  $.assert(music.wanted(scenes.Scene.attract, any) == music.Song.title, "Attract mode, where it does too")
+  $.assert(music.wanted(scenes.Scene.play, any) == music.Song.rally, "a Match")
+  $.assert(music.wanted(scenes.Scene.match_end, any) == music.Song.no_song, "its end screen")
+  $.assert(music.wanted(scenes.Scene.play, session.Kind.playground) == music.Song.no_song, "the Playground")
+end
+
+fn play_on(m: !music.Music, which: music.Song, n: u32)
+  for _ in 0..<n do
+    music.update(m!, which)
+  end
+end
+
+fn a_song_starts_from_its_top_and_ends_with_its_screen()
+  m: !music.Music = {}
+  play_on(m!, music.Song.title, 100)
+  $.assert(m.row == 0 and m.step == 12, "it plays on while its song is asked for")
+  play_on(m!, music.Song.rally, 1)
+  $.assert(is_at(m, 0, 1) and m.playing == music.Song.rally, "another begins at its top")
+  play_on(m!, music.Song.rally, 60)
+  play_on(m!, music.Song.no_song, 1)
+  $.assert(m.voices.count == 0, "nothing is held on the end screen, and nothing waits")
+  play_on(m!, music.Song.no_song, 60)
+  $.assert(m.voices.count == 0, "nor comes")
+  play_on(m!, music.Song.rally, 1)
+  $.assert(is_at(m, 0, 1), "the next Match starts it again")
+end
+
+the_hook_goes_from_left_to_right()
+sharps_chords_and_transposed_bars_are_read()
+a_note_lasts_as_long_as_it_is_tied()
+a_roll_is_three_hits()
+each_bar_is_well_written()
+a_song_keeps_its_tempo_and_goes_round(music.Song.rally, 6, 14, 1)
+a_song_keeps_its_tempo_and_goes_round(music.Song.title, 9, 8, 0)
+a_slow_frame_makes_no_note_go_missing()
+it_catches_up_a_frame_at_a_time()
+each_screen_has_its_song()
+a_song_starts_from_its_top_and_ends_with_its_screen()
+$.print("the Music plays as it should")
+
+frame(screen: !Target, scratch: !Scratch)
+end

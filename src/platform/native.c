@@ -28,3 +28,22 @@ bool ludo_target_storage_failure(char *why, size_t capacity) {
     (void)capacity;
     return false; /* a write that fails here says so at once */
 }
+
+void ludo_target_follow_lock(ludo_platform *p) { (void)p; }
+
+/* SDL keeps a request of a window without the keyboard until it has it. A program asks again. */
+void ludo_target_lock(ludo_platform *p) {
+    if (SDL_GetKeyboardFocus() == p->window && SDL_SetWindowRelativeMouseMode(p->window, true)) {
+        ludo_input_locked(p, true);
+    }
+}
+
+/* SDL puts the cursor where it counts the pointer to be, so that is first set back to where it was
+   locked. Without the keyboard SDL has done it, and the cursor is another window's to move. */
+void ludo_target_unlock(ludo_platform *p) {
+    if (p->pointer_inside && SDL_GetKeyboardFocus() == p->window) {
+        SDL_WarpMouseInWindow(p->window, p->pointer_at.x, p->pointer_at.y);
+    }
+    (void)SDL_SetWindowRelativeMouseMode(p->window, false);
+    ludo_input_locked(p, false);
+}

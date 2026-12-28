@@ -469,10 +469,12 @@ static void check_a_fault_pauses_and_a_fix_goes_on(void) {
     listen();
     turns(r, 3);
     LUDO_CHECK(host.shown == 3 && host.overlay[0] == '\0' && host.keeps_picture);
+    LUDO_CHECK(host.freed == 0);
     turns(r, 10);
     /* Shown at once, printed once, saved once, and no frame ran after it. */
     LUDO_CHECK(heard() == 1 && strstr(told, "\"kind\":\"divide-by-zero\",\"frame\":4") != NULL);
     LUDO_CHECK(host.shown == 3 && host.shown_again == 10 && host.flushed == 1);
+    LUDO_CHECK(host.freed == 1); /* the pointer is the player's again (ch6 6.4.11.4) */
     LUDO_CHECK(host.rect.position.x == 3.0f && run_status(r) == 1);
     LUDO_CHECK(shows_text("\nmain.ludo:4\ninteger divide by zero: 12 / 0\n"));
     LUDO_CHECK(shows_text("\nleft = 12, right = 0\nshare, called at main.ludo:8\n"));
@@ -1719,6 +1721,40 @@ static void check_an_edited_image_shows(void) {
     LUDO_CHECK(finish(r) == 0);
 }
 
+/* ch6 4.9.8.2: a slice reads its image as it is now, the one that top level made and the one that a
+   `persist` has kept since code that is gone (ch5 8.8). */
+static void check_an_edited_image_shows_in_its_slices(void) {
+#define PART(x) "rock.slice_image({ position = $.vec2(" x ", 8.0), size = $.vec2(4.0, 2.0) })"
+#define SLICED(x, image)                                                                           \
+    "extern image rock = \"rock.png\"\npersist x: !f32 = 0.0\n"                                    \
+    "persist kept: !$.graphics.Image = " PART("1.0") "\nmade := " PART(x) "\n" FRAME(              \
+        MOVES SPRITE(image))
+    ludo_arena kept = {0};
+    save("rock.png", PICTURE "grey");
+    save("main.ludo", SLICED("2.0", "made"));
+    host = (ludo_platform){.now = 5 * SECOND, .shortest = UINT64_MAX, .has_slots = true};
+    host.stub.memory = &kept;
+    runner *r = run_open(at("main.ludo"), 0, RUN_FILES_BY_PATH, &compiled);
+    frames(r, NOTICED);
+    LUDO_CHECK(draws("grey") && host.sprite_part.x == 2 && host.sprite_part.width == 4);
+    listen();
+    save("rock.png", PICTURE "red");
+    frames(r, NOTICED);
+    LUDO_CHECK(draws("red") && host.sprite_part.x == 2 && run_reloaded(r).count == 0);
+    save("main.ludo", SLICED("3.0", "made"));
+    frames(r, NOTICED);
+    LUDO_CHECK(draws("red") && host.sprite_part.x == 3 && run_reloaded(r).count == 1);
+    save("main.ludo", SLICED("3.0", "kept"));
+    save("rock.png", PICTURE "blue");
+    frames(r, NOTICED);
+    LUDO_CHECK(draws("blue") && host.sprite_part.x == 1 && run_reloaded(r).count == 2);
+    LUDO_CHECK(heard() == 0 && host.sprite_position.x > (float)(3 * NOTICED));
+    LUDO_CHECK(finish(r) == 0);
+    ludo_arena_destroy(&kept);
+#undef SLICED
+#undef PART
+}
+
 #define STAYS "the last good picture stays: made up"
 
 static void check_a_broken_image_keeps_the_last_good_one(void) {
@@ -2178,6 +2214,7 @@ int main(int argc, char **argv) {
     check_a_slot_is_not_undone();
     check_f5_is_the_programs_key_too();
     check_an_edited_image_shows();
+    check_an_edited_image_shows_in_its_slices();
     check_a_broken_image_keeps_the_last_good_one();
     check_a_restart_keeps_the_last_good_image();
     check_an_image_that_takes_its_time();

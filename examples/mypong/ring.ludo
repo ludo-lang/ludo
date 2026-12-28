@@ -1,0 +1,7 @@
+-- Going round: past the last comes the first again.
+
+-- Where `by` steps from `at` is, of `count`. `by` is no further back than once round.
+pub fn moved(at: usize, by: i32, count: usize) -> usize
+  n := count as i32
+  return ((at as i32 + by + n) % n) as usize
+end

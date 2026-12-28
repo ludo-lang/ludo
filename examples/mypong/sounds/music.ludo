@@ -1,0 +1,133 @@
+-- The Music, and the one place that decides what plays when: the title theme on the title, the
+-- screens that it opens and Attract mode, and the Match's song from its Opening until it finishes.
+-- The Playground and the end screen have none.
+--
+-- It is played by the frame, on voices of its own, so that it takes no room from the Sound effects.
+-- Its time is the sound's: after a slow frame it catches up, and what was due is late but played.
+
+use "../rules/measures.ludo"
+use "../rules/session.ludo"
+use "../scenes.ludo"
+use "./songs/rally.ludo"
+use "./songs/song.ludo"
+use "./songs/title.ludo"
+use "./voices.ludo"
+
+pub type Song = enum
+  no_song
+  title
+  rally -- the Match's
+end
+
+const NOW: f64 = measures.FRAME / 2.0 -- what is due within half a frame plays in it
+
+-- Under the Sound effects: sounds/instruments.ludo has the songs' own balance.
+pub const VOLUME: f32 = 0.55
+
+-- Time that went by unseen in one go is a pause, not a slow frame.
+const PAUSE: f64 = 0.5
+
+-- How far the frames have fallen behind the sound.
+pub type Pace = struct
+  last:   ?f64 = none -- the sound's time, in seconds, at the last frame
+  behind: f64 = 0.0   -- negative when they are ahead
+end
+
+pub type Music = struct
+  playing: Song = Song.no_song
+  row:     usize = 0
+  step:    usize = 0   -- the next one, in its row
+  left:    f64 = 0.0   -- seconds until it is due
+  pace:    Pace = {}
+  voices:  voices.Voices = { volume = VOLUME }
+end
+
+pub fn wanted(scene: scenes.Scene, kind: session.Kind) -> Song
+  match scene do
+    title then
+      return Song.title
+    end
+    help then
+      return Song.title
+    end
+    play then
+      return Song.rally if kind == session.Kind.a_match
+      return Song.no_song
+    end
+    attract then
+      return Song.title
+    end
+    match_end then
+      return Song.no_song
+    end
+  end
+end
+
+-- How much of the song is due in this frame: a frame's worth, and one more for as long as it is
+-- behind. So it catches up over some frames, and a frame that is a little late changes nothing.
+pub fn due(p: !Pace, now: f64) -> f64
+  if last := p.last then
+    passed := now - last
+    p!.behind = p.behind + passed - measures.FRAME if passed >= 0.0 and passed < PAUSE
+  end
+  p!.last = now
+  -- Many frames in no time, as a script plays them, are not made up for later.
+  p!.behind = -PAUSE if p.behind < -PAUSE
+  if p.behind >= measures.FRAME then
+    p!.behind -= measures.FRAME
+    return 2.0 * measures.FRAME
+  end
+  measures.FRAME
+end
+
+fn play_next(m: !Music)
+  rows: usize = title.ROWS.len
+  loop_to: usize = title.LOOP
+  if m.playing == Song.title then
+    song.play_step(m!.voices, title.ROWS[m.row], m.step, title.STEP)
+    m!.left += title.STEP
+  else
+    song.play_step(m!.voices, rally.ROWS[m.row], m.step, rally.STEP)
+    m!.left += rally.STEP
+    rows = rally.ROWS.len
+    loop_to = rally.LOOP
+  end
+  m!.step += 1
+  if m.step == song.BARS * song.STEPS then
+    m!.step = 0
+    m!.row += 1
+    m!.row = loop_to if m.row == rows
+  end
+end
+
+-- Goes on by so many seconds.
+pub fn go_on(m: !Music, seconds: f64)
+  if m.playing != Song.no_song then
+    while m.left < NOW do
+      play_next(m!)
+    end
+    m!.left -= seconds
+  end
+  voices.update(m!.voices, seconds)
+end
+
+-- Starts a song from its top, and ends the one that plays.
+pub fn change(m: !Music, to: Song)
+  m!.playing = to
+  skip_to(m!, 0)
+end
+
+-- On to the top of a row, at once.
+pub fn skip_to(m: !Music, row: usize)
+  voices.silence(m!.voices)
+  m!.row = row
+  m!.step = 0
+  m!.left = 0.0
+end
+
+-- Once a frame, after the scenes.
+pub fn update(m: !Music, to_play: Song)
+  change(m!, to_play) if to_play != m.playing
+  now := $.audio.cursor() as u64 as f64 / $.audio.sample_rate() as f64
+  go_on(m!, due(m!.pace, now))
+end

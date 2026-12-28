@@ -1,0 +1,95 @@
+-- The Playground's hitboxes: the shapes that the collisions of rules/court.ludo use, as outlines on
+-- the Court, drawn over the pieces in play where the rules have them now.
+
+use "precise"
+use "../rules/court.ludo"
+use "../rules/measures.ludo"
+use "../rules/opening.ludo"
+use "../rules/paddle.ludo"
+use "../rules/session.ludo"
+use "../rules/stroke.ludo"
+use "./colours.ludo"
+use "./pen.ludo"
+use "./view.ludo"
+
+const ROUND_STEPS:   usize = 12 -- lines in each rounded end
+pub const CORNERS:   usize = 2 * (ROUND_STEPS + 1)
+const BALL_STEPS:    u32 = 24
+const FORWARD_ALPHA: f32 = 0.45
+
+-- One half of a face, from the Paddle's middle to its end.
+pub type Half = struct
+  from:    measures.Spot
+  to:      measures.Spot
+  forward: bool -- the Forward half of a turned Paddle, which Blocks
+end
+
+-- A point in a Paddle's own frame, on the Court.
+fn on_court(p: paddle.Paddle, across: f64, along: f64) -> measures.Spot
+  x, z := paddle.from_local(p, across, along)
+  return { x = x, z = z }
+end
+
+-- A Paddle's body, the capsule that a Side touch is a touch of: its outline's corners, in order.
+pub fn body(p: paddle.Paddle) -> [CORNERS]measures.Spot
+  corners: ![CORNERS]measures.Spot = { [_] = { x = 0.0, z = 0.0 } }
+  for i in 0..<ROUND_STEPS + 1 do
+    angle  := precise.PI * i as f64 / ROUND_STEPS as f64
+    across := precise.cos(angle) * measures.CAPSULE_R
+    along  := measures.CAPSULE_HALF + precise.sin(angle) * measures.CAPSULE_R
+    corners![i] = on_court(p, across, along)
+    corners![ROUND_STEPS + 1 + i] = on_court(p, -across, -along)
+  end
+  corners
+end
+
+-- A Paddle's face, the line that a Return meets with the Ball's leading edge: its top and its bottom
+-- half, a Ball's radius past the Paddle's end.
+pub fn face(p: paddle.Paddle) -> [2]Half
+  across := -p.side * measures.PADDLE_W / 2.0
+  middle := on_court(p, across, 0.0)
+  turned := stroke.is_turned(p.stroke)
+  return {
+    { from = middle, to = on_court(p, across, -court.FACE_REACH), forward = turned and p.stroke.face != -1.0 },
+    { from = middle, to = on_court(p, across, court.FACE_REACH), forward = turned and p.stroke.face != 1.0 },
+  }
+end
+
+fn draw_line(screen: !Target, from: measures.Spot, to: measures.Spot, alpha: f32)
+  ax, ay := view.to_screen(from.x, from.z)
+  bx, by := view.to_screen(to.x, to.z)
+  pen.line(screen!, ax, ay, bx, by, colours.RED, alpha)
+end
+
+fn draw_ball(screen: !Target, ball: court.Ball)
+  last: measures.Spot = { x = ball.x + measures.BALL_R, z = ball.z }
+  for i in 1..<BALL_STEPS + 1 do
+    angle := 2.0 * precise.PI * i as f64 / BALL_STEPS as f64
+    next: measures.Spot = {
+      x = ball.x + precise.cos(angle) * measures.BALL_R, z = ball.z + precise.sin(angle) * measures.BALL_R,
+    }
+    draw_line(screen!, last, next, 1.0)
+    last = next
+  end
+end
+
+fn draw_paddle(screen: !Target, p: paddle.Paddle)
+  corners := body(p)
+  for i in 0..<CORNERS do
+    draw_line(screen!, corners[i], corners[(i + 1) % CORNERS], 1.0)
+  end
+  for half in face(p) do
+    alpha: f32 = 1.0
+    alpha = FORWARD_ALPHA if half.forward
+    draw_line(screen!, half.from, half.to, alpha)
+  end
+end
+
+-- Those of the Ball and of each Paddle that someone plays, once they have arrived.
+pub fn draw(screen: !Target, s: session.Session)
+  draw_ball(screen!, s.ball) if opening.is_over(s.opening)
+  return unless opening.paddles_are_in(s.opening)
+  for p in s.paddles do
+    draw_paddle(screen!, p) if s.sides[p.player] != session.Side.empty
+  end
+end

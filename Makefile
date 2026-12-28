@@ -43,7 +43,8 @@ CHECKER_SRC = src/frontend/check.c src/frontend/check_decl.c src/frontend/check_
               src/frontend/check_early.c \
               src/frontend/instance_types.c
 INTERP_SRC = src/interp/interp.c src/interp/stub_host.c src/interp/eval.c src/interp/text.c \
-             src/interp/coverage.c src/interp/fault.c src/interp/voice.c src/interp/stack.c
+             src/interp/coverage.c src/interp/fault.c src/interp/voice.c src/interp/slice.c src/interp/camera.c \
+             src/interp/stack.c
 # The keeper compiler (ADR-0071): lower.h and x64.h say which file has what. Apart from LIB_SRC,
 # because the web build interprets only.
 COMPILER_SRC = src/compiler/run.c src/compiler/ir.c src/compiler/print.c src/compiler/text_out.c \
@@ -71,7 +72,7 @@ DRIVER_HEADERS = $(wildcard src/driver/*.h)
 
 FRONTEND_HEADERS = $(wildcard src/frontend/include/*.h) src/frontend/session.h src/frontend/facades.h \
                    src/frontend/checker.h
-HEADERS = $(FRONTEND_HEADERS) $(wildcard src/interp/include/*.h) src/interp/text.h src/interp/fault.h src/interp/voice.h src/interp/stack.h src/test.h src/test_program.h
+HEADERS = $(FRONTEND_HEADERS) $(wildcard src/interp/include/*.h) src/interp/text.h src/interp/fault.h src/interp/voice.h src/interp/slice.h src/interp/camera.h src/interp/stack.h src/test.h src/test_program.h
 
 LIB_SRC = $(FRONTEND_SRC) $(INTERP_SRC)
 
@@ -81,7 +82,8 @@ MIXER_SRC = src/platform/mixer.c
 # Only machine code is reloaded, so `wasm-check` leaves this out: it needs more of POSIX.
 RELOAD_TEST = $(BUILD)/test_reload
 TESTS = $(BUILD)/test_frontend $(BUILD)/test_parser $(BUILD)/test_check $(BUILD)/test_interp $(BUILD)/test_mixer \
-        $(BUILD)/test_turn $(BUILD)/test_compare $(BUILD)/test_compiled $(RELOAD_TEST)
+        $(BUILD)/test_turn $(BUILD)/test_compare $(BUILD)/test_compiled $(BUILD)/test_recordings \
+        $(RELOAD_TEST)
 
 # The lexer's committed token dump (#141). Committed rather than generated so a
 # change to what the lexer reads is a diff someone reviews. After an edit to
@@ -148,6 +150,11 @@ $(BUILD)/test_compare: src/driver/tests/test_compare.c $(COMPARE_SRC) src/driver
 COMPILED_PROGRAMS = $(wildcard src/driver/tests/programs_*.c)
 $(BUILD)/test_compiled: src/driver/tests/test_compiled.c $(COMPILED_PROGRAMS) $(COMPARE_SRC) src/driver/tests/compare.h src/driver/tests/compiled.h $(DRIVER_HEADERS) $(COMPILER_SRC) $(COMPILER_HEADERS) $(LIB_SRC) $(HEADERS) | $(BUILD)
 	$(CC) $(ALL_CFLAGS) -o $@ src/driver/tests/test_compiled.c $(COMPILED_PROGRAMS) $(COMPARE_SRC) $(COMPILER_SRC) $(LIB_SRC) $(LDLIBS)
+
+# mypong's recorded Matches, played by its rules (#271). `$(BUILD)/test_recordings plain_returns`
+# plays one alone. The program and the recordings are read when it runs.
+$(BUILD)/test_recordings: src/driver/tests/test_recordings.c $(COMPARE_SRC) src/driver/tests/compare.h $(DRIVER_HEADERS) $(COMPILER_SRC) $(COMPILER_HEADERS) $(LIB_SRC) $(HEADERS) | $(BUILD)
+	$(CC) $(ALL_CFLAGS) -o $@ src/driver/tests/test_recordings.c $(COMPARE_SRC) $(COMPILER_SRC) $(LIB_SRC) $(LDLIBS)
 
 $(BUILD)/fuzz_replay: src/frontend/tests/fuzz_replay.c $(FUZZ_SRC) $(FRONTEND_SRC) $(FRONTEND_HEADERS) src/test.h src/test_program.h | $(BUILD)
 	$(CC) $(ALL_CFLAGS) -o $@ src/frontend/tests/fuzz_replay.c $(FUZZ_SRC) $(FRONTEND_SRC) $(LDLIBS)
@@ -354,11 +361,12 @@ play-web: $(WEB_RUNNER)/ludo.js $(BUILD)/ludo
 	@python3 tools/package-web.py $(BUILD)/ludo $(WEB_RUNNER) "$$LUDO_GAME" \
 	  "$${LUDO_WEB_OUT:-$(BUILD)/web/$$(basename -- "$$LUDO_GAME" .ludo)}"
 
-# What pages.yml publishes at https://ludo-lang.github.io/ludo/ (#231): the folder play-web
-# writes, and a root page that links to it.
+# What pages.yml publishes at https://ludo-lang.github.io/ludo/ (#231, #287): the folder play-web
+# writes for each game, and a root page that links to them.
 .PHONY: site
 site:
 	$(MAKE) play-web GAME=examples/invaders/invaders.ludo WEB_OUT=$(BUILD)/site/invaders
+	$(MAKE) play-web GAME=examples/mypong/mypong.ludo WEB_OUT=$(BUILD)/site/mypong
 	cp src/web/site.html $(BUILD)/site/index.html
 
 # Builds the games it plays with play-web, so $(MAKE) and its variables go along.
@@ -376,9 +384,10 @@ platform-test: $(BUILD)/test_platform $(BUILD)/play/ludo
 platform-check:
 	$(MAKE) BUILD="$(BUILD)/san" EXTRA="$(SAN) $(EXTRA)" platform-test
 
-# How long a save takes to reach the screen, a cold start and a check, at the three sizes of
-# ch8 6 (#254). `measure` prints the numbers, and `measure-page` writes them to the page as
-# well. A slow number fails neither. Without a display: `xvfb-run -a make measure`.
+# How long a save takes to reach the screen, a cold start and a check, at the three sizes
+# of ch8 6 (#254) and for mypong (#287). `measure` prints the numbers, and `measure-page`
+# writes them to the page as well. A slow number fails neither. Without a display:
+# `xvfb-run -a make measure`.
 MEASURED = docs/save-to-screen.md
 .PHONY: measure measure-page
 measure: $(BUILD)/play/ludo

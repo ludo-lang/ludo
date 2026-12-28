@@ -30,6 +30,7 @@ import zlib
 ROOT = Path(__file__).resolve().parent.parent
 REFERENCE = ROOT / "docs/spec/reference/reference.ludo"
 INVADERS = ROOT / "examples/invaders"
+MYPONG = ROOT / "examples/mypong"
 RECTANGLE = ROOT / "examples/rectangle/rectangle.ludo"
 LIBRARIES = ROOT / "libs"
 WINDOWS = os.name == "nt"
@@ -139,11 +140,11 @@ def files_in(folder):
             for path in folder.rglob("*") if path.is_file()}
 
 
-def the_invaders_libraries_are_the_projects(r):
+def the_examples_libraries_are_the_projects(r):
     """A game keeps its own copy of a project library (ADR-0066), and nothing else would
     notice one of the two changing alone."""
-    copies = sorted((INVADERS / "libs").iterdir())
-    check(copies != [], "the invaders use no project library")
+    copies = sorted((ROOT / "examples").glob("*/libs/*"))
+    check(copies != [], "no example uses a project library")
     for copy in copies:
         check(files_in(copy) == files_in(LIBRARIES / copy.name),
               f"{copy.relative_to(ROOT)} is not what libs/{copy.name} is: copy the folder again")
@@ -184,6 +185,119 @@ def the_invaders_keep_their_best_score(r):
                   and result.stdout == f"best {points}\n",
                   f"{how} saved a best score that was forgotten {reader}",
                   result.stdout + result.stderr)
+
+
+def mypong_plays_a_match(r):
+    """#275: the game itself, then its own scripted players, who go through a whole Match, its end
+    screen, one against the CPU (#276), the help (#284), the Playground (#285), the
+    pause menu (#283) and Attract mode (#286)."""
+    result = r.run(MYPONG / "mypong.ludo", "--frames", "120")
+    check(result.returncode == 0 and result.stderr == "", "mypong stopped", result.stderr)
+    result = r.run(MYPONG / "play_through.ludo", "--frames", "660")
+    check(result.returncode == 0 and result.stderr == ""
+          and result.stdout.endswith("PLAYED THROUGH\n"), "mypong was not played through",
+          result.stdout + result.stderr)
+
+
+def mypong_keeps_what_a_visit_left(r):
+    """#276: the Highscore, the CPU level, what Adaptive has learnt, who has the mouse (#281), the
+    volumes and the sound's switch (#283), from one visit to the next and from one engine to the other, where there are two. Damage costs the entry it is in."""
+    path = r.directory / "visits/mypong.ludo"
+    shutil.copytree(MYPONG, path.parent)
+    source = path.read_text(encoding="utf-8")
+    frame = "\nframe("
+    check(source.count(frame) == 1, "mypong.ludo has no frame to put the last Serve before")
+    last_serve = (ROOT / "tools/mypong-last-serve.ludo").read_text(encoding="utf-8")
+    uses = 'use "./rules/cpu_levels.ludo"\nuse "./rules/session.ludo"\n'
+    path.write_text(uses + source.replace(frame, "\n" + last_serve + frame), encoding="utf-8")
+
+    one, other = ENGINES[0], ENGINES[-1]
+
+    def visit(engine, says):
+        result = r.run(path, engine, "--frames", "80")
+        check((result.returncode, result.stdout, result.stderr) == (0, says + "\n", ""),
+              f"mypong did not find what the last visit left {engine}: {says}",
+              result.stdout + result.stderr)
+
+    visit(one, "level 1, highscore 0, skill 1.0, tries 0, mouse 0, music 10, sound true")
+    visit(other, "level 4, highscore 70, skill 1.25, tries 1, mouse 1, music 9, sound false")
+    visit(one, "level 4, highscore 70, skill 1.5, tries 2, mouse 2, music 8, sound true")
+    slot = r.files(path) / "saved_data.slot"
+    slot.write_bytes(bytes([slot.read_bytes()[0] ^ 1]) + slot.read_bytes()[1:])
+    visit(other, "level 4, highscore 0, skill 1.75, tries 3, mouse 0, music 7, sound false")
+    slot.write_bytes(slot.read_bytes()[:18])  # the first two entries
+    visit(one, "level 4, highscore 70, skill 1.0, tries 0, mouse 0, music 10, sound true")
+
+
+def choose_on_the_title(screen, keys):
+    """#281: each key goes straight to its row, once the title and the logo are there."""
+    cyan, until = (0x75, 0xce, 0xc8), time.monotonic() + 20
+    while screen.count(cyan) < 10000 and time.monotonic() < until:
+        time.sleep(0.05)
+    check(screen.count(cyan) >= 10000, "mypong does not open on its title")
+    for key in keys:
+        screen.press(ord(key))
+
+
+def mypong_answers_two_players_keys(r):
+    """#275: a real keyboard. Each Paddle leaves the middle row of the screen for its own key."""
+    if not GENERATOR:
+        return
+    cyan, orange = (0x75, 0xce, 0xc8), (0xd0, 0x78, 0x3c)
+    up_arrow = 0xFF52
+    running = subprocess.Popen([r.ludo, str(MYPONG / "mypong.ludo")], stderr=subprocess.PIPE,
+                               env=r.environment)
+
+    def leaves(screen, colour, key):
+        until = time.monotonic() + 20
+        while colour in screen.row() and time.monotonic() < until:
+            screen.press(key)
+        return colour not in screen.row()
+
+    try:
+        with Screen() as screen:
+            choose_on_the_title(screen, "2")
+            check(None not in (screen.wait_for(cyan), screen.wait_for(orange)),
+                  "mypong's Paddles do not arrive")
+            check(leaves(screen, cyan, ord("w")), "W does not move cyan's Paddle")
+            check(orange in screen.row(), "W moves orange's Paddle")
+            check(leaves(screen, orange, up_arrow), "the up arrow does not move orange's Paddle")
+    finally:
+        running.kill()
+        said = running.communicate()[1].decode()
+    check(said == "", "mypong said something", said)
+
+
+def mypong_follows_the_mouse(r):
+    """#278: a real pointer, for player 1 by the title's setting. It is locked, so it can go on far past the window's edge."""
+    if not GENERATOR:
+        return
+    cyan = (0x75, 0xce, 0xc8)
+    running = subprocess.Popen([r.ludo, str(MYPONG / "mypong.ludo")], stderr=subprocess.PIPE,
+                               env=r.environment)
+
+    def moves_until(screen, holds, down):
+        until = time.monotonic() + 20
+        while not holds(screen.row()) and time.monotonic() < until:
+            screen.move(down)
+        return holds(screen.row())
+
+    try:
+        with Screen() as screen:
+            choose_on_the_title(screen, "02")
+            check(screen.wait_for(cyan) is not None, "mypong's Paddle does not arrive")
+            check(moves_until(screen, lambda row: cyan not in row, -40),
+                  "the mouse does not move cyan's Paddle")
+            for _ in range(30):  # to the canvas's edge and no further, whatever the hand does
+                screen.move(-100)
+            check(cyan not in screen.row(), "the Paddle comes back by itself")
+            screen.move(360 * screen.scale())
+            check(screen.wait_for(cyan, 2) is not None,
+                  "half the canvas down from its edge is not the middle")
+    finally:
+        running.kill()
+        said = running.communicate()[1].decode()
+    check(said == "", "mypong said something", said)
 
 
 def a_slot_of_a_mebibyte_reads_back(r):
@@ -447,6 +561,8 @@ class Screen:
         self.test = ctypes.CDLL("libXtst.so.6")
         self.test.XTestFakeKeyEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int,
                                                 ctypes.c_ulong]
+        self.test.XTestFakeRelativeMotionEvent.argtypes = [ctypes.c_void_p, ctypes.c_int,
+                                                           ctypes.c_int, ctypes.c_ulong]
         self.display = x.XOpenDisplay(None)
 
     def __enter__(self):
@@ -490,6 +606,12 @@ class Screen:
             self.test.XTestFakeKeyEvent(self.display, code, down, 0)
             self.x.XSync(self.display, 0)
             time.sleep(0.1)
+
+    def move(self, down):
+        """The mouse, so many pixels down and none across, as a hand moves it."""
+        self.test.XTestFakeRelativeMotionEvent(self.display, 0, round(down), 0)
+        self.x.XSync(self.display, 0)
+        time.sleep(0.03)
 
     def close_windows(self):
         """Asks every program's window to close, as its title bar's button does."""
@@ -727,6 +849,7 @@ def main():
             before = failures
             the_reference_program_plays(r)
             the_invaders_play(r)
+            mypong_plays_a_match(r)
             the_rectangle_plays(r)
             a_slot_of_a_mebibyte_reads_back(r)
             a_program_with_no_frame_needs_no_display(r)
@@ -739,8 +862,11 @@ def main():
                 print(f"check-play: the failures above are {r.engine[0]}", file=sys.stderr)
         r = Runner(sys.argv[1], Path(directory) / "both")
         runners.append(r)
-        the_invaders_libraries_are_the_projects(r)
+        the_examples_libraries_are_the_projects(r)
         the_invaders_keep_their_best_score(r)
+        mypong_keeps_what_a_visit_left(r)
+        mypong_answers_two_players_keys(r)
+        mypong_follows_the_mouse(r)
         a_missing_asset_says_where_it_looked(r)
         a_save_goes_from_one_engine_to_the_other(r)
         a_program_is_compiled_where_it_can_be(r)

@@ -1,0 +1,186 @@
+-- The Adaptive CPU level: how well one CPU opponent plays now, and what it has learnt of its
+-- opponent. It steps up when it Misses, further when it's Aced, eases off when its opponent does,
+-- and leans towards the Shots, and the side of its opponent, that have made them Miss.
+--
+-- It saves nothing: `Learnt` is what to keep between visits, and `sound` checks it.
+
+use "precise"
+use "./cpu_levels.ludo"
+
+const TOP_SKILL:  f64 = 3.0
+const CLUB_SKILL: f64 = 1.0
+const STEP:       f64 = 0.25
+const ACE_WEIGHT: f64 = 1.5
+
+-- More than anyone plays, and far from what a `u32` can't count on from.
+const MOST_TRIES: u32 = 1000000000
+
+-- How often it sent the Ball that way, and how often its opponent then Missed.
+pub type Count = struct
+  tries:  u32 = 0
+  misses: u32 = 0
+end
+
+-- {} is what it knows on a first visit: it plays like a Club, and leans no way.
+pub type Learnt = struct
+  skill:    f64 = CLUB_SKILL -- 0 is the weakest CPU level, 3 the strongest, and anywhere between
+  -- By Shot.
+  plain:    Count = {}
+  smash:    Count = {}
+  place:    Count = {}
+  ricochet: Count = {}
+  -- By side: the Ball sent above the opponent's Paddle, or below it.
+  up:       Count = {}
+  down:     Count = {}
+end
+
+type Sent = struct
+  shot: cpu_levels.Shot
+  side: f64
+end
+
+pub type Adaptive = struct
+  learnt: Learnt = {}
+  last:   ?Sent = none -- what its opponent has yet to answer
+end
+
+-- One of a random skill, with nothing learnt. `drawn` is from 0 up to 1.
+pub fn of_skill(drawn: f64) -> Adaptive
+  return { learnt = { skill = drawn * TOP_SKILL } }
+end
+
+fn sound_count(count: Count) -> Count
+  return {} if count.tries > MOST_TRIES or count.misses > count.tries
+  count
+end
+
+-- What is sound of something `kept`. Whatever is damaged there starts afresh, on its own.
+pub fn sound(kept: Learnt) -> Learnt
+  skill: f64 = CLUB_SKILL
+  -- Only a number that is one, and no infinity, leaves nothing when taken from itself.
+  skill = precise.clamp(kept.skill, 0.0, TOP_SKILL) if kept.skill - kept.skill == 0.0
+  return {
+    skill = skill,
+    plain = sound_count(kept.plain), smash = sound_count(kept.smash),
+    place = sound_count(kept.place), ricochet = sound_count(kept.ricochet),
+    up = sound_count(kept.up), down = sound_count(kept.down),
+  }
+end
+
+-- The fixed CPU level nearest to how it plays now, in cpu_levels.ludo.
+pub fn nearest(learnt: Learnt) -> usize
+  precise.floor(learnt.skill + 0.5) as usize
+end
+
+fn blend(from: f64, to: f64, part: f64) -> f64
+  from + (to - from) * part
+end
+
+-- How it plays now: a blend of the two fixed CPU levels either side of its skill, under the nearer
+-- one's name.
+pub fn strength(learnt: Learnt) -> cpu_levels.Level
+  below := precise.min(TOP_SKILL - 1.0, precise.floor(learnt.skill))
+  part  := learnt.skill - below
+  from  := cpu_levels.LEVELS[below as usize]
+  to    := cpu_levels.LEVELS[below as usize + 1]
+  return {
+    name     = cpu_levels.LEVELS[nearest(learnt)].name,
+    hustle   = blend(from.hustle, to.hustle, part),
+    react    = blend(from.react, to.react, part),
+    misread  = blend(from.misread, to.misread, part),
+    foresee  = blend(from.foresee, to.foresee, part),
+    tight    = blend(from.tight, to.tight, part),
+    smash    = blend(from.smash, to.smash, part),
+    place    = blend(from.place, to.place, part),
+    ricochet = blend(from.ricochet, to.ricochet, part),
+    counter  = blend(from.counter, to.counter, part),
+    aim      = blend(from.aim, to.aim, part),
+    recover  = blend(from.recover, to.recover, part),
+  }
+end
+
+-- Adds to the counts of a Shot and of the side it went to.
+fn count(learnt: !Learnt, sent: Sent, tries: u32, misses: u32)
+  match sent.shot do
+    plain then
+      add(learnt!.plain, tries, misses)
+    end
+    smash then
+      add(learnt!.smash, tries, misses)
+    end
+    place then
+      add(learnt!.place, tries, misses)
+    end
+    ricochet then
+      add(learnt!.ricochet, tries, misses)
+    end
+  end
+  if sent.side < 0.0 then
+    add(learnt!.up, tries, misses)
+  else
+    add(learnt!.down, tries, misses)
+  end
+end
+
+fn add(count: !Count, tries: u32, misses: u32)
+  count!.tries += tries
+  count!.misses += misses
+end
+
+-- It played `shot`, sending the Ball to `side` of its opponent: -1 above them, 1 below.
+pub fn sent(a: !Adaptive, shot: cpu_levels.Shot, side: f64)
+  it: Sent = { shot = shot, side = side }
+  count(a!.learnt, it, 1, 0)
+  a!.last = it
+end
+
+-- The Rally ended past it if it `lost`, by an Ace if `ace`. Its last Shot worked if its opponent
+-- Missed it.
+pub fn rally_ended(a: !Adaptive, lost: bool, ace: bool)
+  if last := a.last then
+    count(a!.learnt, last, 0, 1) unless lost or ace
+  end
+  a!.last = none
+  by: f64 = STEP
+  by = STEP * ACE_WEIGHT if ace
+  by = -by unless lost
+  a!.learnt.skill = precise.clamp(a.learnt.skill + by, 0.0, TOP_SKILL)
+end
+
+-- The opponent's Misses a try, with a few tries' worth of doubt.
+fn rate(count: Count) -> f64
+  (count.misses as f64 + 1.0) / (count.tries as f64 + 4.0)
+end
+
+fn count_of(learnt: Learnt, shot: cpu_levels.Shot) -> Count
+  match shot do
+    plain then
+      return learnt.plain
+    end
+    smash then
+      return learnt.smash
+    end
+    place then
+      return learnt.place
+    end
+    ricochet then
+      return learnt.ricochet
+    end
+  end
+end
+
+-- What to multiply a Shot's chance by, for how it has worked against the others: 0.5 to 2, and
+-- exactly 1 for no lean.
+pub fn shot_lean(learnt: Learnt, shot: cpu_levels.Shot) -> f64
+  -- In this order, on which the last digits depend.
+  sum := rate(learnt.plain) + rate(learnt.smash) + rate(learnt.place) + rate(learnt.ricochet)
+  precise.clamp(rate(count_of(learnt, shot)) / (sum / 4.0), 0.5, 2.0)
+end
+
+-- What sending the Ball to `side` of the opponent is worth: more on the side they Miss more, less
+-- on the other.
+pub fn side_lean(learnt: Learnt, side: f64) -> f64
+  more_down := rate(learnt.down) - rate(learnt.up)
+  return -more_down * 0.6 if side < 0.0
+  more_down * 0.6
+end

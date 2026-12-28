@@ -12,9 +12,11 @@
    top level, and what a caller builds. A turn allocates from an arena that ends
    with it, and first each persist the turn could write is copied out whole
    (settle), into an arena of its own that replaces the one before. */
+#include "camera.h"
 #include "fault.h"
 #include "ludo_arena.h"
 #include "ludo_interp.h"
+#include "slice.h"
 #include "stack.h"
 #include "text.h"
 #include "voice.h"
@@ -78,6 +80,7 @@ struct ludo_interp {
     const void *stack_low;  /* stack.h */
     uintptr_t stack_end;
     size_t nesting;                /* the expressions and statements that are being evaluated */
+    ludo_camera camera;            /* what the target shows now (ch6 4.2.9) */
     const ludo_frame_input *input; /* this turn's latch (ch6 6.8.1); NULL outside a frame */
 };
 
@@ -813,6 +816,22 @@ static void fill_voice_defaults(ludo_value *made) {
     }
 }
 
+/* ch6 4.2.9. */
+static flow fill_camera_defaults(ludo_interp *in, ludo_value *made) {
+    const ludo_camera whole = ludo_camera_identity(in->constants->canvas_size);
+    if (made[LUDO_FIELD_POSITION].kind == LUDO_VALUE_UNIT &&
+        !make_vec2(in, whole.position.x, whole.position.y, &made[LUDO_FIELD_POSITION])) {
+        return stop(in, LUDO_INTERP_OUT_OF_MEMORY);
+    }
+    if (made[LUDO_FIELD_ZOOM].kind == LUDO_VALUE_UNIT) {
+        made[LUDO_FIELD_ZOOM] = ludo_value_f32(whole.zoom);
+    }
+    if (made[LUDO_FIELD_ANGLE].kind == LUDO_VALUE_UNIT) {
+        made[LUDO_FIELD_ANGLE] = ludo_value_f32(whole.angle);
+    }
+    return FLOW_NORMAL;
+}
+
 /* ch6 4.5.8, 4.7.1, 4.7.3, 5.2.5, 5.2.8: what a facade's literal left out. */
 static flow fill_facade_defaults(ludo_interp *in, ludo_facade_type type, ludo_value *made) {
     static const ludo_facade_field optionals[] = {LUDO_FIELD_FREQUENCY, LUDO_FIELD_AMPLITUDE,
@@ -829,6 +848,9 @@ static flow fill_facade_defaults(ludo_interp *in, ludo_facade_type type, ludo_va
     if (type == LUDO_FACADE_VOICE_DESC) {
         fill_voice_defaults(made);
         return FLOW_NORMAL;
+    }
+    if (type == LUDO_FACADE_CAMERA_DESC) {
+        return fill_camera_defaults(in, made);
     }
     if (made[LUDO_FIELD_BLEND].kind == LUDO_VALUE_UNIT) {
         made[LUDO_FIELD_BLEND] =
@@ -1364,6 +1386,19 @@ static flow host_text(ludo_interp *in, const ludo_value *fields, ludo_text_desc 
     return FLOW_NORMAL;
 }
 
+static flow set_camera(ludo_interp *in, ludo_target_id target, const ludo_value *fields) {
+    const ludo_camera camera = {.position = host_vec2(&fields[LUDO_FIELD_POSITION]),
+                                .zoom = host_float(fields, LUDO_FIELD_ZOOM),
+                                .angle = host_float(fields, LUDO_FIELD_ANGLE)};
+    const char *problem = ludo_camera_problem(&camera);
+    if (problem != NULL) {
+        return refuse(in, problem);
+    }
+    in->camera = camera;
+    in->host->set_camera(in->host->context, target, &camera);
+    return FLOW_NORMAL;
+}
+
 static void fill_rect(ludo_interp *in, ludo_target_id target, const ludo_value *fields) {
     ludo_rect_desc desc = {.position = host_vec2(&fields[LUDO_FIELD_POSITION]),
                            .size = host_vec2(&fields[LUDO_FIELD_SIZE]),
@@ -1431,6 +1466,21 @@ static flow measured(ludo_interp *in, ludo_type_id type, const ludo_text_metrics
     *out = (ludo_value){
         .kind = LUDO_VALUE_AGGREGATE, .type = type, .count = LUDO_FIELD_COUNT, .items = made};
     return FLOW_NORMAL;
+}
+
+static flow slice_image(ludo_interp *in, const ludo_value *args, ludo_type_id type,
+                        ludo_value *out) {
+    const ludo_host *host = in->host;
+    const ludo_rect region = {.position = host_vec2(&args[1].items[LUDO_FIELD_POSITION]),
+                              .size = host_vec2(&args[1].items[LUDO_FIELD_SIZE])};
+    const ludo_vec2 image = host->image_size(host->context, args[0].as.handle);
+    if (!ludo_slice_fits(image, &region)) {
+        return refuse(in, ludo_slice_problem(&in->arena, image, &region));
+    }
+    *out = (ludo_value){.kind = LUDO_VALUE_HANDLE,
+                        .type = type,
+                        .as.handle = host->slice_image(host->context, args[0].as.handle, &region)};
+    return out->as.handle != LUDO_HANDLE_NONE ? FLOW_NORMAL : stop(in, LUDO_INTERP_OUT_OF_MEMORY);
 }
 
 static flow play(ludo_interp *in, const ludo_value *fields, ludo_type_id type, ludo_value *out) {
@@ -1507,6 +1557,18 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
     case LUDO_FACADE_RGB8:
         *out = make_color(type, args[0].as.bits, args[1].as.bits, args[2].as.bits, 255);
         return FLOW_NORMAL;
+    case LUDO_FACADE_SET_CAMERA:
+        return set_camera(in, args[0].as.handle, args[1].items);
+    case LUDO_FACADE_TO_WORLD:
+    case LUDO_FACADE_TO_LOGICAL: {
+        const ludo_vec2 canvas = in->constants->canvas_size;
+        const ludo_vec2 point = host_vec2(&args[1]);
+        const ludo_vec2 value = which == LUDO_FACADE_TO_WORLD
+                                    ? ludo_camera_to_world(&in->camera, canvas, point)
+                                    : ludo_camera_to_logical(&in->camera, canvas, point);
+        return make_vec2(in, value.x, value.y, out) ? FLOW_NORMAL
+                                                    : stop(in, LUDO_INTERP_OUT_OF_MEMORY);
+    }
     case LUDO_FACADE_FILL_RECT:
         fill_rect(in, args[0].as.handle, args[1].items);
         return FLOW_NORMAL;
@@ -1535,6 +1597,8 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
             result = measured(in, type, &metrics, out);
         }
         return result;
+    case LUDO_FACADE_SLICE_IMAGE:
+        return slice_image(in, args, type, out);
     case LUDO_FACADE_PLAY:
         return play(in, args[0].items, type, out);
     case LUDO_FACADE_STOP:
@@ -1590,6 +1654,58 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
                                                        : ludo_input_key_released(in->input, key));
         return FLOW_NORMAL;
     }
+    case LUDO_FACADE_POINTER_POSITION:
+    case LUDO_FACADE_POINTER_MOTION:
+    case LUDO_FACADE_SCROLL: {
+        if (in->input == NULL) {
+            break;
+        }
+        const ludo_vec2 value = which == LUDO_FACADE_SCROLL           ? in->input->pointer.scroll
+                                : which == LUDO_FACADE_POINTER_MOTION ? in->input->pointer.motion
+                                                                      : in->input->pointer.position;
+        return make_vec2(in, value.x, value.y, out) ? FLOW_NORMAL
+                                                    : stop(in, LUDO_INTERP_OUT_OF_MEMORY);
+    }
+    case LUDO_FACADE_POINTER_OVER:
+    case LUDO_FACADE_POINTER_LOCKED:
+    case LUDO_FACADE_CURSOR_VISIBLE:
+        if (in->input == NULL) {
+            break;
+        }
+        *out = boolean(which == LUDO_FACADE_POINTER_OVER     ? in->input->pointer.over
+                       : which == LUDO_FACADE_POINTER_LOCKED ? in->input->pointer.locked
+                                                             : !in->input->pointer.cursor_hidden);
+        return FLOW_NORMAL;
+    case LUDO_FACADE_SET_CURSOR_VISIBLE:
+        host->set_cursor_visible(host->context, args[0].as.boolean);
+        return FLOW_NORMAL;
+    case LUDO_FACADE_REQUEST_POINTER_LOCK:
+        host->request_pointer_lock(host->context);
+        return FLOW_NORMAL;
+    case LUDO_FACADE_RELEASE_POINTER_LOCK:
+        host->release_pointer_lock(host->context);
+        return FLOW_NORMAL;
+    case LUDO_FACADE_POINTER_DOWN:
+    case LUDO_FACADE_POINTER_PRESSED:
+    case LUDO_FACADE_POINTER_RELEASED: {
+        if (in->input == NULL) {
+            break;
+        }
+        const ludo_pointer_button button = (ludo_pointer_button)args[0].tag;
+        *out =
+            boolean(which == LUDO_FACADE_POINTER_DOWN ? ludo_input_pointer_down(in->input, button)
+                    : which == LUDO_FACADE_POINTER_PRESSED
+                        ? ludo_input_pointer_pressed(in->input, button)
+                        : ludo_input_pointer_released(in->input, button));
+        return FLOW_NORMAL;
+    }
+    case LUDO_FACADE_LAST_SOURCE:
+        if (in->input == NULL) {
+            break;
+        }
+        *out = (ludo_value){
+            .kind = LUDO_VALUE_AGGREGATE, .type = type, .tag = (uint32_t)in->input->source};
+        return FLOW_NORMAL;
     case LUDO_FACADE_RENDER_SCALE:
         if (in->input == NULL) {
             break;
@@ -2844,6 +2960,7 @@ ludo_interp_status ludo_interp_frame(ludo_interp *interp, const ludo_frame_input
     interp->frames++;
     interp->executed[decl] = true;
     interp->input = input;
+    interp->camera = ludo_camera_identity(interp->constants->canvas_size); /* ch5 3.8 */
     interp->into = &interp->turn;
     flow result = run_frame(interp, decl);
     interp->input = NULL;

@@ -185,6 +185,10 @@ static ludo_text_desc words(void) {
 
 static void ask_for_shapes(void) {
     const ludo_host *host = &asks.host;
+    ludo_camera camera = {.position = vec2(1.0f, 2.0f)};
+    camera.zoom = real(3.0f);
+    camera.angle = real(0.5f);
+    host->set_camera(host->context, whole(3), &camera);
     ludo_rect_desc rect = {.position = vec2(1.0f, 2.0f)};
     rect.size = vec2(3.0f, 4.0f);
     rect.paint = textured();
@@ -215,6 +219,10 @@ static void ask_for_text_and_sprites(void) {
     host->fill_text(host->context, whole(3), &drawn);
     const ludo_text_desc measured = words();
     (void)host->measure_text(host->context, &measured);
+    (void)host->image_size(host->context, whole(1));
+    ludo_rect region = {.position = vec2(1.0f, 2.0f)};
+    region.size = vec2(3.0f, 4.0f);
+    (void)host->slice_image(host->context, whole(1), &region);
     ludo_sprite_desc sprite = {.image = whole(1)};
     sprite.position = vec2(1.0f, 2.0f);
     sprite.size = vec2(3.0f, 4.0f);
@@ -254,6 +262,13 @@ static void ask_for_the_rest(void) {
         (void)host->audio_cursor(host->context);
     }
     host->set_render_scale(host->context, real(0.5f));
+    host->set_cursor_visible(host->context, flag(true));
+    if (flag(true)) {
+        host->request_pointer_lock(host->context);
+    }
+    if (flag(true)) {
+        host->release_pointer_lock(host->context);
+    }
     const uint8_t *stored = (const uint8_t *)(turn_of() ? "\0a" : "\0b");
     (void)host->storage_write(host->context, whole(1), stored, whole(2) == 2 ? 2 : 1);
     size_t length = 0;

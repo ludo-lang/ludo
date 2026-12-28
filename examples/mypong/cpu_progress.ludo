@@ -1,0 +1,52 @@
+-- What becomes of the Adaptive CPU level's progress during a Session: it is told to the player, and
+-- what the CPU opponent has learnt is saved after every Rally, so an abandoned Match counts too. In
+-- Attract mode it is not told, and nothing is saved.
+
+use "./looks/cpu_label.ludo"
+use "./looks/notice.ludo"
+use "./rules/cpu_sides.ludo"
+use "./rules/events.ludo"
+use "./rules/session.ludo"
+use "./saved.ludo"
+
+const NEWS_DELAY: f64 = 0.45 -- once the Points have been seen, in seconds
+
+fn ended_rally(happened: !List[events.Event]) -> bool
+  for i in 0..<happened.len do
+    match happened[i] do
+      miss(_) then
+        return true
+      end
+      ace(_) then
+        return true
+      end
+      _ then
+        continue
+      end
+    end
+  end
+  false
+end
+
+fn tell(n: !notice.Notice, change: cpu_sides.Change)
+  room: ![32]u8 = { [_] = 0 }
+  what: string = "EASES OFF"
+  what = "STEPS UP" if change.steps_up
+  notice.show(n!, format(room!, "CPU {}: {}", what, cpu_label.name(change.level)), { delay = NEWS_DELAY })
+end
+
+-- Passes one step's events on to the CPU opponents, once a step, and tells and saves what they change.
+pub fn react(c: !cpu_sides.CpuSides, s: !session.Session, kept: !saved.Saved, n: !notice.Notice,
+             happened: !List[events.Event])
+  changes := cpu_sides.react(c!, s!, happened!)
+  for i in 0..<changes.len do
+    if change := changes[i] then
+      tell(n!, change) if s.kind != session.Kind.attract
+    end
+  end
+  return unless ended_rally(happened!)
+  if learnt := cpu_sides.learnt(c!, s!) then
+    kept!.learnt = learnt
+    saved.save(kept!)
+  end
+end

@@ -1,0 +1,48 @@
+-- How the title's menu works: moving through its rows, choosing one, and changing a setting.
+
+use "../devices/controls.ludo"
+use "../ring.ludo"
+use "../saved.ludo"
+use "../scenes.ludo"
+use "../sounds/effects.ludo"
+use "./play.ludo"
+use "./title_rows.ludo"
+
+pub type Outcome = struct
+  scene: ?scenes.Scene = none -- to go to
+  setup: ?play.Setup = none   -- the Session to play there
+  sound: ?effects.Effect = none
+end
+
+fn chosen(row: title_rows.Row) -> Outcome
+  sound := effects.Effect.menu_confirm
+  match row.does do
+    start(setup) then return { scene = scenes.Scene.play, setup = setup, sound = sound } end
+    change(_) then return { sound = sound } end
+    go(scene) then return { scene = scene, sound = sound } end
+  end
+end
+
+-- One frame. `at` is the row that the menu is at. A setting that changes is changed in `kept`.
+pub fn step(at: !usize, asked: controls.Menu, kept: !saved.Saved) -> Outcome
+  all      := title_rows.rows()
+  confirms: bool = asked.confirm
+  at! = ring.moved(at, asked.move, title_rows.count(all))
+  if place := title_rows.place_of(all, asked.choice) then
+    at! = place
+    confirms = true
+  end
+  return {} unless row := all[at]
+  by: i32 = 0
+  match row.does do
+    change(setting) then
+      by = asked.change
+      by = 1 if confirms
+      title_rows.change(setting, kept!, by) if by != 0
+    end
+    _ then end
+  end
+  return chosen(row) if confirms
+  return { sound = effects.Effect.menu_move } if asked.move != 0 or by != 0
+  return {}
+end

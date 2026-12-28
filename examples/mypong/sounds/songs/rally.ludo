@@ -1,0 +1,235 @@
+-- The Match's song: 150 beats a minute in E minor, the note of a Plain Return at the Serve's speed.
+-- An intro of 4 bars, once, then 52 that go round. The bars are the original's (songs/rally.lua).
+
+use "./song.ludo"
+use "./tunes.ludo"
+
+pub const STEP: f64 = 0.1 -- seconds: four steps are a beat
+pub const LOOP: usize = 1 -- the row that follows the last
+
+-- The kick.
+const KICK_SOFT_A: string = "x..............."
+const KICK_SOFT_B: string = "x.............6."
+const KICK_GROOVE_A: string = "x.....x...x....."
+const KICK_FILL_B: string = "x.....x.x..x..x."
+const KICK_GROOVE_B: string = "x.....x6..x....x"
+const KICK_FOUR_A: string = "x...x...x...x..."
+const KICK_FOUR_B: string = "x...x...x...x..6"
+
+-- The snare.
+const SNARE_INTRO_B: string = "..........3.36xx"
+const SNARE_GROOVE_A: string = "....x..3.3..x..."
+const SNARE_GROOVE_B: string = "....x..3.3..x..3"
+const SNARE_FILL_B: string = "....x..3.x.xx.xx"
+const SNARE_BACK_A: string = "....x.......x..3"
+const SNARE_BACK_B: string = "....x.......x.3."
+const SNARE_ROLL1_A: string = "3...3...3...3..."
+const SNARE_ROLL1_B: string = "3.3.3.3.3.6.6.6."
+const SNARE_ROLL2_A: string = "6.6.6.6.6.6.6.66"
+const SNARE_ROLL2_B: string = "77778888r......."
+
+-- The hats, closed and open.
+const HATS_EIGHT_A: string = "x.6.x.6.x.6.x.6."
+const HATS_EIGHT_B: string = "x.6.x.6.x.63x.6."
+const HATS_BUSY_A: string = "x363x363x363x3o."
+const HATS_BUSY_B: string = "x363x363x3o.x363"
+const HATS_OFF_A: string = "33o.33o.33o.33o."
+const HATS_OFF_B: string = "33o.33o.33o.36o6"
+const HATS_RACE_A: string = "x3o.x3o.x3o.x6o."
+const HATS_RACE_B: string = "x3o.x3o.x3o6x6x6"
+
+-- The bass.
+const BASS_INTRO_A: string = "E2  .   .   E2  .   .   .   .   .   .   .   .   .   .   D2  ."
+const BASS_INTRO_B: string = "E2  .   .   E2  .   .   .   .   .   .   G2  .   A2  .   B2  ."
+const BASS_E_A: string = "E2  .   .   E2  .   .   E3  .   .   E2  .   .   D3  .   B2  ."
+const BASS_E_B: string = "E2  .   .   E2  .   .   E3  .   .   G2  .   .   A2  .   B2  ."
+const BASS_ROOT: string = "E2  .   .   E2  .   .   E3  .   .   E2  .   .   E3  .   B2  ."
+const BASS_C: string = "C2  .   .   C2  .   .   C3  .   .   C2  .   .   G2  .   C3  ."
+const BASS_D: string = "D2  .   .   D2  .   .   D3  .   .   A2  .   .   B2  .   D3  ."
+const BASS_PUMP: string = ".   .   E2  .   .   .   E2  E3  .   .   E2  .   .   .   E2  E3"
+const BASS_WALK: string = ".   .   E2  .   .   .   E2  E3  .   .   D2  .   .   .   D2  D3"
+const BASS_TURN: string = ".   .   B1  .   .   .   B1  B2  .   .   B1  .   D#2 .   F#2 ."
+const BASS_RUN_A: string = "E2  .   E3  E2  .   E2  E3  .   D3  .   B2  .   A2  .   G2  ."
+const BASS_RUN_B: string = "E2  .   E3  E2  .   E2  E3  .   G2  .   A2  A#2 B2  .   D3  ."
+const BASS_PEDAL_A: string = "B1  .   B1  .   B1  .   B1  .   B1  .   B1  .   B1  .   B1  ."
+const BASS_PEDAL_B: string = "B1  .   B1  .   B1  .   B1  .   B1  .   B1  .   B2  .   B2  ."
+const BASS_GAP_A: string = "B1  .   B1  .   B2  .   B1  .   B1  B1  B2  .   B1  B2  B1  B2"
+const BASS_GAP_B: string = "B1  =   =   .   .   .   .   .   .   .   .   .   .   .   .   ."
+const BASS_DRIVE: string = "E2  .   E2  E3  .   E2  E2  E3  E2  .   E2  E3  .   E2  B2  E3"
+
+-- The hook's answer to the lead.
+const ANSWER_B: string = ".   .   .   .   .   .   B5> .   .   A5> .   .   F#5>.   .   ."
+
+-- The volley.
+const VOLLEY1_A: string = "E5< .   G5< E5< .   .   .   .   D5> .   G5> D5> .   .   .   ."
+const VOLLEY1_B: string = "E5< .   G5< E5< .   .   .   .   B4> .   D5> E5> .   .   .   ."
+const VOLLEY2_A: string = "E5< .   G5< E5< .   .   .   .   C#5>.   G5> C#5>.   .   .   ."
+const VOLLEY2_B: string = "E5< .   A5< E5< .   .   .   .   C#5>.   E5> F#5>.   .   .   ."
+const VOLLEY3_A: string = "G5< .   E5< .   .   .   D5> .   G5< .   .   .   E5> .   .   ."
+const VOLLEY3_B: string = "A5< .   F#5<.   .   .   D5> .   B5< .   A5> .   F#5<.   D5> ."
+
+-- The hook under the last chorus, and the bells between.
+const UNDER1_A: string = "E5  .   .   C5  .   .   E5  .   E5  .   .   .   .   .   .   ."
+const UNDER1_B: string = "D5  .   .   A4  .   .   D5  .   D5  .   .   .   .   .   .   ."
+const UNDER2_A: string = "G5  .   .   .   .   .   F#5 .   E5  .   .   D5  .   B4  .   ."
+const UNDER3_B: string = "F#5 .   .   D5  .   .   F#5 .   G5  .   .   .   .   .   .   ."
+const UNDER4_A: string = "B5  .   .   .   .   .   G5  .   F#5 .   .   E5  .   F#5 .   ."
+const UNDER4_B: string = "F#5 .   .   .   .   .   .   .   B4  .   D#5 .   .   .   .   ."
+const SPARKLE1_A: string = ".   .   .   .   .   .   .   .   .   .   .   .   E6  .   G6  ."
+const SPARKLE1_B: string = ".   .   .   .   .   .   .   .   .   .   .   .   D6  .   A6  ."
+const SPARKLE2_B: string = ".   .   .   .   .   .   B6  .   .   A6  .   .   F#6 .   .   ."
+const SPARKLE3_B: string = ".   .   .   .   .   .   .   .   .   .   .   .   A6  .   D7  ."
+const SPARKLE4_B: string = ".   .   .   .   .   .   .   .   .   .   .   .   B5  .   D#6 ."
+
+-- The chords, struck.
+const STAB_E_A: string = ".   .   .   .   .   .   .   .   .   .   E4m .   .   .   .   ."
+const STAB_E_B: string = ".   .   E4m .   .   .   .   .   .   .   .   .   .   .   .   ."
+const STAB_A_A: string = ".   .   .   .   .   .   .   .   .   .   A4+ .   .   .   .   ."
+const STAB_A_B: string = ".   .   A4+ .   .   .   .   .   .   .   .   .   .   .   .   ."
+const STAB_CD_A: string = ".   .   .   .   .   .   .   .   .   .   C4^ .   .   .   .   ."
+const STAB_CD_B: string = ".   .   D4+ .   .   .   .   .   .   .   D4+ .   .   .   .   ."
+const OFF_CD_A: string = ".   .   C4^ .   .   .   .   .   .   .   C4^ .   .   .   .   ."
+const OFF_EE_A: string = ".   .   E4m .   .   .   .   .   .   .   E4m .   .   .   .   ."
+const OFF_EE_B: string = ".   .   E4m .   .   .   .   .   .   .   D4+ .   .   .   .   ."
+const OFF_EB_B: string = ".   .   B3+ .   .   .   .   .   .   .   B3+ .   .   .   .   ."
+
+pub const ROWS: [14]song.Row = {
+  -- The intro
+  {
+    kick     = { KICK_SOFT_A, KICK_SOFT_B, KICK_GROOVE_A, KICK_FILL_B },
+    snare    = { "", "", "", SNARE_INTRO_B },
+    hats     = { tunes.HATS_SPARSE_A, tunes.HATS_SPARSE_B, tunes.HATS_SPARSE_A, tunes.HATS_SPARSE_B },
+    bass     = { BASS_INTRO_A, BASS_INTRO_B, BASS_INTRO_A, BASS_INTRO_B },
+    riser    = true,
+  },
+  -- The hook
+  {
+    kick     = { KICK_GROOVE_A, KICK_GROOVE_B, KICK_GROOVE_A, KICK_GROOVE_B },
+    snare    = { SNARE_GROOVE_A, SNARE_GROOVE_B, SNARE_GROOVE_A, SNARE_GROOVE_B },
+    hats     = { HATS_EIGHT_A, HATS_EIGHT_B, HATS_EIGHT_A, HATS_EIGHT_B },
+    bass     = { BASS_E_A, BASS_E_B, BASS_ROOT, BASS_ROOT },
+    bass_up  = { 0, 0, 5, 5 },
+    hook     = { tunes.HOOK1_A, tunes.HOOK1_B, tunes.HOOK2_A, tunes.HOOK2_B },
+    crash    = true,
+  },
+  {
+    kick     = { KICK_GROOVE_A, KICK_GROOVE_B, KICK_GROOVE_A, KICK_FILL_B },
+    snare    = { SNARE_GROOVE_A, SNARE_GROOVE_B, SNARE_GROOVE_A, SNARE_FILL_B },
+    hats     = { HATS_EIGHT_A, HATS_EIGHT_B, HATS_EIGHT_A, HATS_EIGHT_B },
+    bass     = { BASS_E_A, BASS_E_B, BASS_C, BASS_D },
+    hook     = { tunes.HOOK1_A, tunes.HOOK1_B, tunes.HOOK3_A, tunes.HOOK3_B },
+  },
+  -- The hook climbing, with chords
+  {
+    kick     = { KICK_GROOVE_A, KICK_GROOVE_B, KICK_GROOVE_A, KICK_GROOVE_B },
+    snare    = { SNARE_GROOVE_A, SNARE_GROOVE_B, SNARE_GROOVE_A, SNARE_GROOVE_B },
+    hats     = { HATS_BUSY_A, HATS_BUSY_B, HATS_BUSY_A, HATS_BUSY_B },
+    bass     = { BASS_E_A, BASS_E_B, BASS_ROOT, BASS_ROOT },
+    bass_up  = { 0, 0, 5, 5 },
+    hook     = { tunes.HOOK1_A, tunes.HOOK1_B, tunes.HOOK2_A, tunes.HOOK2_B },
+    stabs    = { STAB_E_A, STAB_E_B, STAB_A_A, STAB_A_B },
+    crash    = true,
+  },
+  {
+    kick     = { KICK_GROOVE_A, KICK_GROOVE_B, KICK_GROOVE_A, KICK_FILL_B },
+    snare    = { SNARE_GROOVE_A, SNARE_GROOVE_B, SNARE_GROOVE_A, SNARE_FILL_B },
+    hats     = { HATS_BUSY_A, HATS_BUSY_B, HATS_BUSY_A, HATS_BUSY_B },
+    bass     = { BASS_E_A, BASS_E_B, BASS_C, BASS_D },
+    hook     = { tunes.HOOK5_A, tunes.HOOK5_B, tunes.HOOK3_A, tunes.HOOK4_B },
+    stabs    = { STAB_E_A, STAB_E_B, STAB_CD_A, STAB_CD_B },
+  },
+  -- The chorus
+  {
+    kick     = { KICK_FOUR_A, KICK_FOUR_B, KICK_FOUR_A, KICK_FOUR_B },
+    snare    = { SNARE_BACK_A, SNARE_BACK_B, SNARE_BACK_A, SNARE_BACK_B },
+    hats     = { HATS_OFF_A, HATS_OFF_B, HATS_OFF_A, HATS_OFF_B },
+    bass     = { BASS_PUMP, BASS_PUMP, BASS_PUMP, BASS_WALK },
+    bass_up  = { -4, -2, 0, 0 },
+    hook     = { "", "", "", ANSWER_B },
+    lead     = { tunes.LEAD1_A, tunes.LEAD1_B, tunes.LEAD2_A, tunes.LEAD2_B },
+    stabs    = { OFF_CD_A, STAB_CD_B, OFF_EE_A, OFF_EE_B },
+    crash    = true,
+  },
+  {
+    kick     = { KICK_FOUR_A, KICK_FOUR_B, KICK_FOUR_A, KICK_FOUR_B },
+    snare    = { SNARE_BACK_A, SNARE_BACK_B, SNARE_GROOVE_A, SNARE_FILL_B },
+    hats     = { HATS_OFF_A, HATS_OFF_B, HATS_OFF_A, HATS_OFF_B },
+    bass     = { BASS_PUMP, BASS_PUMP, BASS_PUMP, BASS_TURN },
+    bass_up  = { -4, -2, 0, 0 },
+    hook     = { "", "", "", ANSWER_B },
+    lead     = { tunes.LEAD1_A, tunes.LEAD3_B, tunes.LEAD4_A, tunes.LEAD4_B },
+    stabs    = { OFF_CD_A, STAB_CD_B, OFF_EE_A, OFF_EB_B },
+  },
+  -- The volley
+  {
+    kick     = { KICK_GROOVE_A, KICK_GROOVE_B, KICK_GROOVE_A, KICK_GROOVE_B },
+    snare    = { SNARE_GROOVE_A, SNARE_GROOVE_B, SNARE_GROOVE_A, SNARE_GROOVE_B },
+    hats     = { HATS_BUSY_A, HATS_BUSY_B, HATS_BUSY_A, HATS_BUSY_B },
+    bass     = { BASS_RUN_A, BASS_RUN_B, BASS_ROOT, BASS_ROOT },
+    bass_up  = { 0, 0, 5, 5 },
+    hook     = { VOLLEY1_A, VOLLEY1_B, VOLLEY2_A, VOLLEY2_B },
+    stabs    = { STAB_E_A, STAB_E_B, STAB_A_A, STAB_A_B },
+    crash    = true,
+  },
+  {
+    kick     = { KICK_GROOVE_A, KICK_GROOVE_B, KICK_GROOVE_A, KICK_FILL_B },
+    snare    = { SNARE_GROOVE_A, SNARE_GROOVE_B, SNARE_GROOVE_A, SNARE_FILL_B },
+    hats     = { HATS_BUSY_A, HATS_BUSY_B, HATS_BUSY_A, HATS_BUSY_B },
+    bass     = { BASS_RUN_A, BASS_RUN_B, BASS_C, BASS_D },
+    hook     = { VOLLEY1_A, VOLLEY1_B, VOLLEY3_A, VOLLEY3_B },
+    stabs    = { STAB_E_A, STAB_E_B, STAB_CD_A, STAB_CD_B },
+  },
+  -- The quiet middle
+  {
+    kick     = { KICK_SOFT_A, KICK_SOFT_B, KICK_SOFT_A, KICK_SOFT_B },
+    rim      = { tunes.RIM_A, tunes.RIM_B, tunes.RIM_A, tunes.RIM_B },
+    hats     = { tunes.HATS_SPARSE_A, tunes.HATS_SPARSE_B, tunes.HATS_SPARSE_A, tunes.HATS_SPARSE_B },
+    bass     = { tunes.BASS_LOW, tunes.BASS_LOW, tunes.BASS_LOW, tunes.BASS_LOW },
+    bass_up  = { 5, -2, 3, -4 },
+    bells    = { tunes.BELL1_A, tunes.BELL1_B, tunes.BELL2_A, tunes.BELL2_B },
+    pads     = { "A3m", "D3+", "G3^", "C3^" },
+    crash    = true,
+  },
+  {
+    kick     = { KICK_SOFT_A, KICK_SOFT_B, KICK_SOFT_A, KICK_SOFT_B },
+    rim      = { tunes.RIM_A, tunes.RIM_B, tunes.RIM_A, tunes.RIM_B },
+    hats     = { tunes.HATS_SPARSE_A, tunes.HATS_SPARSE_B, tunes.HATS_SPARSE_A, tunes.HATS_SPARSE_B },
+    bass     = { tunes.BASS_LOW, tunes.BASS_LOW, tunes.BASS_LOW, tunes.BASS_LOW },
+    bass_up  = { 5, 7, -5, -5 },
+    bells    = { tunes.BELL1_A, tunes.BELL3_B, tunes.BELL4_A, tunes.BELL4_B },
+    pads     = { "A3m", "B3m", "B3s", "B3+" },
+  },
+  -- The build
+  {
+    kick     = { KICK_FOUR_A, KICK_FOUR_A, KICK_SOFT_A, "" },
+    snare    = { SNARE_ROLL1_A, SNARE_ROLL1_B, SNARE_ROLL2_A, SNARE_ROLL2_B },
+    hats     = { HATS_EIGHT_A, HATS_EIGHT_B, HATS_EIGHT_A, HATS_EIGHT_B },
+    bass     = { BASS_PEDAL_A, BASS_PEDAL_B, BASS_GAP_A, BASS_GAP_B },
+    pads     = { "B3s", "B3s", "B3s", "B3+" },
+    riser    = true,
+  },
+  -- The last chorus, with the hook under it
+  {
+    kick     = { KICK_FOUR_A, KICK_FOUR_B, KICK_FOUR_A, KICK_FOUR_B },
+    snare    = { SNARE_GROOVE_A, SNARE_GROOVE_B, SNARE_GROOVE_A, SNARE_GROOVE_B },
+    hats     = { HATS_RACE_A, HATS_RACE_B, HATS_RACE_A, HATS_RACE_B },
+    bass     = { BASS_DRIVE, BASS_DRIVE, BASS_DRIVE, BASS_WALK },
+    bass_up  = { -4, -2, 0, 0 },
+    hook     = { UNDER1_A, UNDER1_B, UNDER2_A, "" },
+    lead     = { tunes.LEAD1_A, tunes.LEAD1_B, tunes.LEAD2_A, tunes.LEAD2_B },
+    bells    = { SPARKLE1_A, SPARKLE1_B, "", SPARKLE2_B },
+    stabs    = { OFF_CD_A, STAB_CD_B, OFF_EE_A, OFF_EE_B },
+    crash    = true,
+  },
+  {
+    kick     = { KICK_FOUR_A, KICK_FOUR_B, KICK_FOUR_A, KICK_FOUR_B },
+    snare    = { SNARE_GROOVE_A, SNARE_GROOVE_B, SNARE_GROOVE_A, SNARE_FILL_B },
+    hats     = { HATS_RACE_A, HATS_RACE_B, HATS_RACE_A, HATS_RACE_B },
+    bass     = { BASS_DRIVE, BASS_DRIVE, BASS_DRIVE, BASS_TURN },
+    bass_up  = { -4, -2, 0, 0 },
+    hook     = { UNDER1_A, UNDER3_B, UNDER4_A, UNDER4_B },
+    lead     = { tunes.LEAD1_A, tunes.LEAD3_B, tunes.LEAD4_A, tunes.LEAD4_B },
+    bells    = { SPARKLE1_A, SPARKLE3_B, "", SPARKLE4_B },
+    stabs    = { OFF_CD_A, STAB_CD_B, OFF_EE_A, OFF_EB_B },
+  },
+}

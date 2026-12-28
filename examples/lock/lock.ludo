@@ -1,0 +1,44 @@
+-- A mark that the hand moves while the pointer is locked. A click asks for the lock, and the right
+-- button gives the pointer back. In a browser Esc does that too, and a lock that is refused leaves
+-- the words on the screen, so a click asks again.
+--
+-- Play it with `make play && build/play/ludo examples/lock/lock.ludo`.
+
+const SIZE: f32 = 48.0
+
+persist at: !$.vec2 = $.graphics.canvas_size * 0.5
+
+fn between(x: f32, low: f32, high: f32) -> f32
+  return low if x < low
+  return high if x > high
+  x
+end
+
+fn colour_of_the_mark(locked: bool) -> $.Color
+  return $.rgb8(240, 230, 200) if locked
+  $.rgb8(110, 105, 95)
+end
+
+frame(screen: !Target, scratch: !Scratch)
+  locked := $.input.pointer_locked()
+  if locked then
+    -- `pointer_position` stands still under the lock, so the game keeps the place itself.
+    to := at + $.input.pointer_motion()
+    limit := $.graphics.canvas_size
+    at! = $.vec2(between(to.x, 0.0, limit.x), between(to.y, 0.0, limit.y))
+    $.input.release_pointer_lock() if $.input.pointer_pressed($.input.PointerButton.right)
+  elseif $.input.pointer_pressed($.input.PointerButton.left) then
+    $.input.request_pointer_lock()
+  end
+  $.input.set_cursor_visible(not locked)
+
+  screen!.fill_rect({ position = $.vec2(0.0, 0.0), size = $.graphics.canvas_size,
+                      paint = $.rgb8(24, 26, 40) })
+  screen!.fill_ellipse({ position = at - $.vec2(SIZE, SIZE) * 0.5, size = $.vec2(SIZE, SIZE),
+                         paint = colour_of_the_mark(locked) })
+  if not locked then
+    screen!.fill_text({ text = "click to steer", font = $.graphics.default_font, font_size = 32.0,
+                        position = $.vec2(40.0, 40.0), anchor = $.vec2(0.0, 0.0),
+                        paint = $.rgb8(240, 230, 200) })
+  end
+end

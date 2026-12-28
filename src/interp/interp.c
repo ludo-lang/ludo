@@ -14,11 +14,14 @@ ludo_host_status ludo_host_check(const ludo_host *host) {
     if (host == NULL) {
         return LUDO_HOST_ERR_INCOMPLETE;
     }
-    if (host->fill_rect == NULL || host->fill_ellipse == NULL || host->stroke_rect == NULL ||
-        host->stroke_line == NULL || host->fill_text == NULL || host->fill_sprite == NULL ||
-        host->measure_text == NULL || host->play == NULL || host->stop == NULL ||
+    if (host->set_camera == NULL || host->fill_rect == NULL || host->fill_ellipse == NULL ||
+        host->stroke_rect == NULL || host->stroke_line == NULL || host->fill_text == NULL ||
+        host->fill_sprite == NULL || host->measure_text == NULL || host->image_size == NULL ||
+        host->slice_image == NULL || host->play == NULL || host->stop == NULL ||
         host->set_voice == NULL || host->audio_cursor == NULL || host->set_render_scale == NULL ||
-        host->storage_write == NULL || host->storage_read == NULL || host->print == NULL) {
+        host->set_cursor_visible == NULL || host->request_pointer_lock == NULL ||
+        host->release_pointer_lock == NULL || host->storage_write == NULL ||
+        host->storage_read == NULL || host->print == NULL) {
         return LUDO_HOST_ERR_INCOMPLETE;
     }
     return LUDO_HOST_OK;
@@ -179,4 +182,22 @@ bool ludo_input_key_pressed(const ludo_frame_input *input, ludo_key key) {
 
 bool ludo_input_key_released(const ludo_frame_input *input, ludo_key key) {
     return input != NULL && key_in(input->keys.released, key);
+}
+
+static bool pointer_in(uint8_t mask, ludo_pointer_button button) {
+    int index = (int)button;
+    return index >= 0 && index < (int)LUDO_POINTER_BUTTON_COUNT &&
+           (mask & (1u << (unsigned)index)) != 0u;
+}
+
+bool ludo_input_pointer_down(const ludo_frame_input *input, ludo_pointer_button button) {
+    return input != NULL && pointer_in(input->pointer.down, button);
+}
+
+bool ludo_input_pointer_pressed(const ludo_frame_input *input, ludo_pointer_button button) {
+    return input != NULL && pointer_in(input->pointer.pressed, button);
+}
+
+bool ludo_input_pointer_released(const ludo_frame_input *input, ludo_pointer_button button) {
+    return input != NULL && pointer_in(input->pointer.released, button);
 }

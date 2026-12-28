@@ -1,0 +1,225 @@
+-- Turns the devices into what the players ask for in a frame. Everything that reads a device is in
+-- this folder, and the rest of the game is handed an `Asked`: so a script can play instead.
+
+use "precise"
+use "../playground.ludo"
+use "../rules/measures.ludo"
+use "../rules/paddle.ludo"
+use "../rules/session.ludo"
+use "./anyone.ludo"
+use "./devices.ludo"
+use "./gamepads.ludo"
+use "./mouse.ludo"
+
+-- What the keys around a Session choose.
+pub type Choice = enum
+  one_player
+  two_players
+  playground
+  cpu_level
+  mouse
+  help
+  title
+end
+
+-- What was just asked of a menu, by its keys or any gamepad.
+pub type Menu = struct
+  move:    i32 = 0 -- -1 up, 1 down
+  change:  i32 = 0 -- -1 left, 1 right
+  confirm: bool = false
+  choice:  ?Choice = none -- by its own key
+end
+
+-- What was just asked of the pause, on any screen.
+pub type Pause = struct
+  opens:    bool = false
+  confirms: bool = false -- in its menu
+  leaves:   bool = false -- it, or its question
+end
+
+pub type Asked = struct
+  inputs:       [2]paddle.Input = { [_] = {} } -- cyan's, then orange's
+  hand:         mouse.Hand = {} -- on the mouse, which a player may have too
+  -- In this frame alone, for the screens around a Session.
+  fire_pressed: bool = false -- by a player of its sides, but on the mouse
+  menu:         Menu = {}
+  playground:   playground.Pressed = {}
+  touched:      bool = false -- was anything pressed or moved, on any device?
+  pause:        Pause = {}
+  sound:        bool = false -- all of it off or on
+end
+
+fn dir(up: bool, down: bool) -> f64
+  way: f64 = 0.0
+  way -= 1.0 if up
+  way += 1.0 if down
+  way
+end
+
+fn any_pressed(keys: []$.input.Key) -> bool
+  for key in keys do
+    return true if $.input.key_pressed(key)
+  end
+  false
+end
+
+-- Two players on one keyboard. A press shorter than a frame is down for one, so none is lost.
+fn read_cyan() -> paddle.Input
+  -- ludo's letters go by what they print, and on a French keyboard Z is in W's place.
+  up := $.input.key_down($.input.Key.w) or $.input.key_down($.input.Key.z)
+  return {
+    dir  = dir(up, $.input.key_down($.input.Key.s)),
+    fire = $.input.key_down($.input.Key.space),
+  }
+end
+
+fn read_orange() -> paddle.Input
+  return {
+    dir  = dir($.input.key_down($.input.Key.up), $.input.key_down($.input.Key.down)),
+    fire = $.input.key_down($.input.Key.right_shift),
+  }
+end
+
+-- The keys that hide nothing of the gamepad in slot 0 (gamepads.ludo).
+fn read_spare() -> paddle.Input
+  return {
+    dir  = dir($.input.key_down($.input.Key.t), $.input.key_down($.input.Key.g)),
+    fire = $.input.key_down($.input.Key.b),
+  }
+end
+
+fn read_gamepad(held: gamepads.Held) -> paddle.Input
+  return { dir = dir(held.up, held.down), fire = gamepads.fire(held) }
+end
+
+-- Two that play as one.
+fn both(a: paddle.Input, b: paddle.Input) -> paddle.Input
+  return { dir = precise.clamp(a.dir + b.dir, -1.0, 1.0), fire = a.fire or b.fire }
+end
+
+fn read_side_keys(player: usize) -> paddle.Input
+  return read_cyan() if player == measures.CYAN
+  read_orange()
+end
+
+-- The whole keyboard, for a lone player to use with either hand.
+fn read_whole() -> paddle.Input
+  read: !paddle.Input = both(read_cyan(), read_orange())
+  read!.fire = read.fire or $.input.key_down($.input.Key.left_shift)
+  read
+end
+
+-- One player's input, from everything that plays their side.
+fn read_side(d: devices.Devices, sides: [2]session.Side, player: usize) -> paddle.Input
+  with := devices.playing(d, sides, player)
+  read: paddle.Input = {}
+  read = read_whole() if with.whole_keyboard
+  read = read_side_keys(player) if with.side_keys
+  read = both(read, read_spare()) if with.spare_keys
+  for slot in 0..<gamepads.SLOTS do
+    read = both(read, read_gamepad(d.pads[slot].held)) if with.pads[slot]
+  end
+  read
+end
+
+-- A side's keys take it back from a gamepad. The spare ones are not among them: whoever presses those
+-- plays beside that gamepad.
+fn read_keyboard() -> devices.Keyboard
+  cyan: [4]$.input.Key = { $.input.Key.w, $.input.Key.z, $.input.Key.s, $.input.Key.space }
+  orange: [3]$.input.Key = { $.input.Key.up, $.input.Key.down, $.input.Key.right_shift }
+  return {
+    used_last = $.input.last_source() == $.input.Source.keyboard,
+    sides     = { any_pressed(cyan), any_pressed(orange) },
+  }
+end
+
+-- On the keyboard or any gamepad.
+fn is_fire_pressed(d: devices.Devices, sides: [2]session.Side) -> bool
+  for pad in d.pads do
+    return true if pad.joined and gamepads.fire_pressed(pad)
+  end
+  return true if devices.is_lone(sides) and $.input.key_pressed($.input.Key.left_shift)
+  return true if devices.is_beside(d) and $.input.key_pressed($.input.Key.b)
+  $.input.key_pressed($.input.Key.space) or $.input.key_pressed($.input.Key.right_shift)
+end
+
+fn read_choice() -> ?Choice
+  return Choice.one_player if $.input.key_pressed($.input.Key.digit_1)
+  return Choice.two_players if $.input.key_pressed($.input.Key.digit_2)
+  return Choice.playground if $.input.key_pressed($.input.Key.digit_3)
+  return Choice.cpu_level if $.input.key_pressed($.input.Key.d)
+  return Choice.mouse if $.input.key_pressed($.input.Key.digit_0)
+  return Choice.help if $.input.key_pressed($.input.Key.h)
+  return Choice.title if $.input.key_pressed($.input.Key.x)
+  none
+end
+
+fn way(back: bool, on: bool) -> i32
+  return 0 if back == on
+  return -1 if back
+  return 1
+end
+
+-- Enter is not here: it opens the pause menu, and chooses in that alone.
+fn read_menu(pads: [gamepads.SLOTS]gamepads.Gamepad) -> Menu
+  pad := gamepads.just_pressed(pads)
+  up:   [3]$.input.Key = { $.input.Key.up, $.input.Key.w, $.input.Key.z }
+  down: [2]$.input.Key = { $.input.Key.down, $.input.Key.s }
+  menu: !Menu = {
+    move    = way(pad.up or any_pressed(up), pad.down or any_pressed(down)),
+    change  = way(pad.left or $.input.key_pressed($.input.Key.left),
+                  pad.right or $.input.key_pressed($.input.Key.right)),
+    confirm = pad.a or $.input.key_pressed($.input.Key.space),
+    choice  = read_choice(),
+  }
+  if pad.b then
+    menu!.choice = menu.choice or Choice.title
+  end
+  menu
+end
+
+-- The Playground's own controls. They share their keys with the title's rows, and only the scene knows
+-- which of the two counts. A key goes by what it prints, and not every keyboard has one that prints +
+-- or - alone: left and right, which play nothing in a Session, do the same.
+fn read_playground() -> playground.Pressed
+  faster: [3]$.input.Key = { $.input.Key.equals, $.input.Key.keypad_add, $.input.Key.right }
+  slower: [3]$.input.Key = { $.input.Key.minus, $.input.Key.keypad_subtract, $.input.Key.left }
+  return {
+    cyan_side   = $.input.key_pressed($.input.Key.digit_1),
+    orange_side = $.input.key_pressed($.input.Key.digit_2),
+    serve_again = $.input.key_pressed($.input.Key.r),
+    faster      = any_pressed(faster),
+    slower      = any_pressed(slower),
+    cpu_level   = $.input.key_pressed($.input.Key.d),
+    hitboxes    = $.input.key_pressed($.input.Key.h),
+  }
+end
+
+-- In the menu Enter chooses its row, which is the one that goes on playing at first: so there too the
+-- keys that opened it close it.
+fn read_pause(pads: [gamepads.SLOTS]gamepads.Gamepad) -> Pause
+  pad   := gamepads.just_pressed(pads)
+  enter := $.input.key_pressed($.input.Key.enter) or $.input.key_pressed($.input.Key.keypad_enter)
+  other := pad.start or $.input.key_pressed($.input.Key.escape) or $.input.key_pressed($.input.Key.p)
+  return { opens = enter or other, confirms = enter, leaves = other or pad.b }
+end
+
+fn is_sound_switched() -> bool
+  shift := $.input.key_down($.input.Key.left_shift) or $.input.key_down($.input.Key.right_shift)
+  shift and $.input.key_pressed($.input.Key.m)
+end
+
+-- Once a frame, for the players of these sides. It brings `d` up to date first.
+pub fn read(d: !devices.Devices, sides: [2]session.Side) -> Asked
+  devices.update(d!, gamepads.read(d.pads), read_keyboard(), measures.FRAME)
+  hand := mouse.look()
+  asked: !Asked = {
+    hand = hand, fire_pressed = is_fire_pressed(d, sides), menu = read_menu(d.pads),
+    playground = read_playground(), touched = anyone.touched(hand, d.pads), pause = read_pause(d.pads),
+    sound = is_sound_switched(),
+  }
+  for player in 0..<sides.len do
+    asked!.inputs[player] = read_side(d, sides, player)
+  end
+  asked
+end

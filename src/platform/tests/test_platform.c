@@ -667,6 +667,197 @@ static void sprites_draw_both_ways(void) {
     close_host(&f);
 }
 
+/* A picture whose every pixel is another colour, by more than `near_to` forgives, and none black.
+   Up to 128 by 128. */
+static ludo_color numbered(int x, int y) {
+    return (ludo_color){(uint8_t)(2 * x), (uint8_t)(2 * y), 200, 255};
+}
+
+static bool save_numbered(const char *path, int width, int height) {
+    SDL_Surface *s = SDL_CreateSurface(width, height, SDL_PIXELFORMAT_RGBA32);
+    bool made = s != NULL;
+    for (int i = 0; made && i < width * height; i++) {
+        const ludo_color it = numbered(i % width, i / width);
+        made = SDL_WriteSurfacePixel(s, i % width, i / width, it.r, it.g, it.b, 255);
+    }
+    made = made && SDL_SavePNG(s, path);
+    SDL_DestroySurface(s);
+    return made;
+}
+
+static ludo_image_id slice(fixture *f, ludo_image_id image, float x, float y, float w, float h) {
+    const ludo_rect region = {{x, y}, {w, h}};
+    return f->host.slice_image(f->host.context, image, &region);
+}
+
+/* The rule of ch6 4.11.4, and nothing else: each pixel of the frame has the texel that its centre
+   is in, or is black where it is outside the box. Boxes that have a pixel centre on an edge of
+   theirs, or of a texel, are no use here. */
+static bool shows_part(const fixture *f, SDL_FRect box, SDL_Rect region, bool flipped) {
+    for (int y = 0; f->frame != NULL && y < f->frame->h; y++) {
+        for (int x = 0; x < f->frame->w; x++) {
+            const float across = ((float)x + 0.5f - box.x) / box.w;
+            const float down = ((float)y + 0.5f - box.y) / box.h;
+            const bool inside = across > 0 && across < 1 && down > 0 && down < 1;
+            const int column = (int)((flipped ? 1.0f - across : across) * (float)region.w);
+            const int row = (int)(down * (float)region.h);
+            if (!shows(f, x, y, inside ? numbered(region.x + column, region.y + row) : BLACK)) {
+                return false;
+            }
+        }
+    }
+    return f->frame != NULL;
+}
+
+static ludo_image_id load_numbered(fixture *f, int width, int height) {
+    char path[512];
+    (void)snprintf(path, sizeof path, "%s/numbered.png", files);
+    LUDO_CHECK(save_numbered(path, width, height));
+    const ludo_image_id id = ludo_platform_load_image(f->platform, path);
+    LUDO_CHECK(id != LUDO_HANDLE_NONE);
+    return id;
+}
+
+/* ch6 4.9.8: exactly the region, larger, smaller, flipped, of one pixel, and of a slice. */
+static void a_slice_draws_its_region_and_no_more(void) {
+    static const struct {
+        SDL_Rect region;
+        SDL_FRect box;
+    } cases[] = {
+        {{16, 8, 16, 8}, {100, 100, 16, 8}},
+        {{16, 8, 16, 8}, {100, 100, 160, 80}},
+        {{16, 8, 16, 8}, {100, 100, 16 * 8 / 3.0f, 8 * 8 / 3.0f}},
+        {{21, 0, 7, 11}, {40 / 3.0f, 80 / 3.0f, 7 * 8 / 3.0f, 11 * 8 / 3.0f}},
+        {{5, 5, 1, 1}, {100, 100, 50, 30}},
+        {{5, 5, 2, 3}, {100, 100, 50, 30}},
+        {{0, 0, 15, 30}, {100, 100, 5, 10}}, /* a third of its size */
+        {{63, 31, 1, 1}, {100, 100, 9, 9}},
+        {{0, 0, 64, 32}, {100, 100, 64, 32}},
+    };
+    fixture f;
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    const ludo_image_id sheet = load_numbered(&f, 64, 32);
+    const ludo_vec2 size = f.host.image_size(f.host.context, sheet);
+    LUDO_CHECK(size.x == 64.0f && size.y == 32.0f);
+    for (size_t i = 0; i < SDL_arraysize(cases) * 2; i++) {
+        const SDL_Rect region = cases[i / 2].region;
+        const SDL_FRect box = cases[i / 2].box;
+        /* Of a band of the sheet, which is a slice itself. */
+        const ludo_image_id band = slice(&f, sheet, 0, (float)region.y, 64, (float)region.h);
+        const ludo_image_id part =
+            slice(&f, band, (float)region.x, 0, (float)region.w, (float)region.h);
+        LUDO_CHECK(f.host.image_size(f.host.context, part).x == (float)region.w);
+        begin(&f);
+        ludo_sprite_desc it = sprite_of(part, box.x, box.y, box.w, box.h);
+        it.anchor = (ludo_vec2){0, 0};
+        it.flip_horizontal = i % 2 == 1;
+        sprite(&f, it);
+        read_frame(&f);
+        const bool as = shows_part(&f, box, region, it.flip_horizontal);
+        if (!as) {
+            (void)fprintf(stderr, "case %zu\n", i);
+        }
+        LUDO_CHECK(as);
+        present(&f);
+    }
+    close_host(&f);
+}
+
+/* Red in the middle and white all round it. Pixel centres lie on the edges, and the sprite is
+   turned and flipped, so that one that reads past an edge shows white. */
+static void a_slice_never_shows_what_is_beside_it(void) {
+    fixture f;
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    char path[512];
+    (void)snprintf(path, sizeof path, "%s/island.png", files);
+    SDL_Surface *s = SDL_CreateSurface(48, 48, SDL_PIXELFORMAT_RGBA32);
+    const SDL_Rect island = {16, 16, 16, 16};
+    LUDO_CHECK(s != NULL &&
+               SDL_FillSurfaceRect(s, NULL, SDL_MapSurfaceRGBA(s, 255, 255, 255, 255)) &&
+               SDL_FillSurfaceRect(s, &island, SDL_MapSurfaceRGBA(s, 255, 0, 0, 255)) &&
+               SDL_SavePNG(s, path));
+    SDL_DestroySurface(s);
+    const ludo_image_id part =
+        slice(&f, ludo_platform_load_image(f.platform, path), 16, 16, 16, 16);
+    for (int painted = 0; painted < 2; painted++) {
+        begin(&f);
+        for (int i = 0; i < 24 * 13; i++) {
+            const float step = (float)(i % 24);
+            ludo_sprite_desc it =
+                sprite_of(part, 30.5f + 50.0f * step, 30.5f + 50 * (float)(i / 24), 8.0f + step,
+                          31.0f - step);
+            it.angle = (float)(i / 24) * SDL_PI_F / 12.0f; /* 0 and 90 and 180 degrees too */
+            it.flip_horizontal = i % 2 == 1;
+            it.flip_vertical = i % 3 == 1;
+            it.paint = painted != 0 ? solid(GREEN) : it.paint;
+            sprite(&f, it);
+        }
+        read_frame(&f);
+        size_t drawn = 0;
+        bool only = f.frame != NULL;
+        for (int y = 0; only && y < f.frame->h; y++) {
+            for (int x = 0; only && x < f.frame->w; x++) {
+                const bool black = near_to(pixel_at(&f, x, y), BLACK, 1);
+                only = black || shows(&f, x, y, painted != 0 ? GREEN : RED);
+                drawn += black ? 0 : 1;
+            }
+        }
+        LUDO_CHECK(only && drawn > 24 * 13 * 200);
+        present(&f);
+    }
+    close_host(&f);
+}
+
+/* How mypong lays its backdrop out (#280): tiles of 64 by 32 at 8/3 of their size, from the middle
+   of a box, cut off at its edges by a smaller slice. Seen whole, no tile has a seam. */
+static void tiles_fill_a_box_and_are_cut_at_its_edges(void) {
+    enum { WIDE = 64, HIGH = 32, FRAME_AT = 64, PATTERN_AT = 32 };
+    static const SDL_Rect court = {27, 30, 426, 219}; /* of 480 by 270 */
+    static const SDL_Point middle = {240, 139};
+    const float scale = 8 / 3.0f;
+    fixture f;
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    const ludo_image_id sheet = load_numbered(&f, 2 * WIDE, 2 * HIGH);
+    begin(&f);
+    for (int y = middle.y - 4 * HIGH; y < court.y + court.h; y += HIGH) {
+        for (int x = middle.x - 4 * WIDE; x < court.x + court.w; x += WIDE) {
+            const SDL_Rect tile = {x, y, WIDE, HIGH};
+            SDL_Rect seen;
+            if (!SDL_GetRectIntersection(&tile, &court, &seen)) {
+                continue;
+            }
+            const ludo_image_id part =
+                slice(&f, sheet, (float)(FRAME_AT + seen.x - x), (float)(PATTERN_AT + seen.y - y),
+                      (float)seen.w, (float)seen.h);
+            ludo_sprite_desc it = sprite_of(part, (float)seen.x * scale, (float)seen.y * scale,
+                                            (float)seen.w * scale, (float)seen.h * scale);
+            it.anchor = (ludo_vec2){0, 0};
+            sprite(&f, it);
+        }
+    }
+    read_frame(&f);
+    bool as = f.frame != NULL;
+    for (int y = 0; as && y < 720; y++) {
+        for (int x = 0; as && x < 1280; x++) {
+            const SDL_Point at = {(2 * x + 1) * 3 / 16, (2 * y + 1) * 3 / 16};
+            const int column = (at.x - middle.x + 4 * WIDE) % WIDE;
+            const int row = (at.y - middle.y + 4 * HIGH) % HIGH;
+            as = shows(&f, x, y,
+                       SDL_PointInRect(&at, &court) ? numbered(FRAME_AT + column, PATTERN_AT + row)
+                                                    : BLACK);
+        }
+    }
+    LUDO_CHECK(as);
+    present(&f);
+    close_host(&f);
+}
+
 static void an_image_that_cannot_be_read_says_why(void) {
     fixture f;
     if (!open_host(&f, 320, 180)) {
@@ -743,6 +934,20 @@ static void an_image_is_read_again_behind_its_handle(void) {
     LUDO_CHECK(draws_as(&f, id, GREEN));
     LUDO_CHECK(save_square(path, 1, BLUE));
     LUDO_CHECK(ludo_platform_reload_image(f.platform, id, path) && draws_as(&f, id, BLUE));
+
+    /* Its slices are of the new picture, and draw nothing while it has no such part. */
+    LUDO_CHECK(save_square(path, 300, GREEN) && ludo_platform_reload_image(f.platform, id, path));
+    const ludo_image_id part = slice(&f, id, 8, 8, 4, 4);
+    LUDO_CHECK(draws_as(&f, part, GREEN));
+    LUDO_CHECK(save_square(path, 12, RED) && ludo_platform_reload_image(f.platform, id, path) &&
+               draws_as(&f, part, RED));
+    LUDO_CHECK(save_square(path, 11, BLUE) && ludo_platform_reload_image(f.platform, id, path) &&
+               draws_as(&f, id, BLUE));
+    begin(&f);
+    sprite(&f, sprite_of(part, 200, 200, 80, 80));
+    read_frame(&f);
+    LUDO_CHECK(shows_rect(&f, (SDL_Rect){0, 0, 0, 0}, BLACK, BLACK));
+    present(&f);
 
     begin(&f); /* the other image is as it was */
     sprite(&f, sprite_of(other, 100, 100, 40, 40));
@@ -1013,6 +1218,322 @@ static void small_text_and_thin_strokes_are_whole(void) {
         }
         close_host(&f);
     }
+}
+
+/* ---- The camera (ch6 4.2.9) ------------------------------------------------------ */
+
+static void look(fixture *f, ludo_camera camera) {
+    f->host.set_camera(f->host.context, f->constants.screen, &camera);
+}
+
+typedef struct seen_through {
+    ludo_vec2 origin; /* the canvas in the picture, as in shows_line */
+    ludo_vec2 scale;
+    ludo_camera camera;
+} seen_through;
+
+/* The world point that ch6 4.2.9.1 draws at a pixel's centre. */
+static ludo_vec2 seen_at(const seen_through *by, int x, int y) {
+    const float across = ((float)x + 0.5f - by->origin.x) / by->scale.x - 640.0f;
+    const float down = ((float)y + 0.5f - by->origin.y) / by->scale.y - 360.0f;
+    const float c = cosf(by->camera.angle);
+    const float s = sinf(by->camera.angle);
+    return (ludo_vec2){by->camera.position.x + (across * c - down * s) / by->camera.zoom,
+                       by->camera.position.y + (across * s + down * c) / by->camera.zoom};
+}
+
+/* How far inside a shape a point is, and negative outside. */
+static float inside_box(ludo_vec2 at, SDL_FRect box) {
+    const float x = SDL_min(at.x - box.x, box.x + box.w - at.x);
+    const float y = SDL_min(at.y - box.y, box.y + box.h - at.y);
+    return SDL_min(x, y);
+}
+
+static float inside_ellipse(ludo_vec2 at, SDL_FRect box) {
+    const float x = (at.x - box.x) / box.w * 2.0f - 1.0f;
+    const float y = (at.y - box.y) / box.h * 2.0f - 1.0f;
+    return (1.0f - hypotf(x, y)) * SDL_min(box.w, box.h) / 2.0f;
+}
+
+static float inside_line(ludo_vec2 at, ludo_vec2 a, ludo_vec2 b, float half) {
+    const ludo_vec2 along = {b.x - a.x, b.y - a.y};
+    const ludo_vec2 from = {at.x - a.x, at.y - a.y};
+    const float t = (from.x * along.x + from.y * along.y) / (along.x * along.x + along.y * along.y);
+    const float on = SDL_clamp(t, 0.0f, 1.0f);
+    return half - hypotf(from.x - on * along.x, from.y - on * along.y);
+}
+
+enum { CAMERA_RECT, CAMERA_ELLIPSE, CAMERA_STROKE, CAMERA_LINE, CAMERA_SPRITE, CAMERA_TEXT };
+enum { CAMERA_SHAPES = CAMERA_TEXT + 1 };
+static const SDL_FRect camera_box = {220, 150, 160, 100};
+static const ludo_vec2 camera_line[2] = {{220, 150}, {400, 260}};
+static const SDL_Rect camera_part = {16, 8, 8, 5};
+#define CAMERA_THICKNESS 12.0f
+#define CAMERA_SPRITE_ANGLE 0.4f
+
+static void draw_under_camera(fixture *f, int which, ludo_image_id part) {
+    const ludo_paint half = solid((ludo_color){255, 255, 255, 128}); /* once each */
+    const ludo_vec2 position = {camera_box.x, camera_box.y};
+    const ludo_vec2 size = {camera_box.w, camera_box.h};
+    if (which == CAMERA_RECT) {
+        const ludo_rect_desc it = {.position = position, .size = size, .paint = half};
+        f->host.fill_rect(f->host.context, f->constants.screen, &it);
+    } else if (which == CAMERA_ELLIPSE) {
+        const ludo_ellipse_desc it = {.position = position, .size = size, .paint = half};
+        f->host.fill_ellipse(f->host.context, f->constants.screen, &it);
+    } else if (which == CAMERA_STROKE) {
+        const ludo_rect_stroke_desc it = {
+            .position = position, .size = size, .thickness = CAMERA_THICKNESS, .paint = half};
+        f->host.stroke_rect(f->host.context, f->constants.screen, &it);
+    } else if (which == CAMERA_LINE) {
+        line(f, camera_line[0], camera_line[1], CAMERA_THICKNESS, half.color);
+    } else if (which == CAMERA_SPRITE) {
+        ludo_sprite_desc it = sprite_of(part, 300, 200, camera_box.w, camera_box.h);
+        it.angle = CAMERA_SPRITE_ANGLE;
+        it.flip_horizontal = true;
+        sprite(f, it);
+    } else {
+        ludo_text_desc it = text_of("Eg", 80, 300, 200);
+        it.anchor = (ludo_vec2){0.5f, 0.5f};
+        f->host.fill_text(f->host.context, f->constants.screen, &it);
+    }
+}
+
+/* The colour of a point of the world, or false within `slack` of an edge, where either side is
+   right. */
+static bool colour_under_camera(int which, ludo_vec2 at, float pixel, float slack,
+                                ludo_color *out) {
+    const float half = SDL_max(CAMERA_THICKNESS, pixel * 1.001f) / 2.0f; /* ch6 4.6.1.1 */
+    float inside = 0.0f;
+    *out = (ludo_color){128, 128, 128, 255};
+    if (which == CAMERA_RECT) {
+        inside = inside_box(at, camera_box);
+    } else if (which == CAMERA_ELLIPSE) {
+        inside = inside_ellipse(at, camera_box);
+    } else if (which == CAMERA_STROKE) {
+        SDL_FRect outer = camera_box;
+        outer.x -= half;
+        outer.y -= half;
+        outer.w += 2 * half;
+        outer.h += 2 * half;
+        SDL_FRect inner = camera_box;
+        inner.x += half;
+        inner.y += half;
+        inner.w -= 2 * half;
+        inner.h -= 2 * half;
+        inside = SDL_min(inside_box(at, outer), -inside_box(at, inner));
+    } else if (which == CAMERA_LINE) {
+        inside = inside_line(at, camera_line[0], camera_line[1], half);
+    } else if (which == CAMERA_SPRITE) {
+        const float c = cosf(CAMERA_SPRITE_ANGLE);
+        const float s = sinf(CAMERA_SPRITE_ANGLE);
+        const ludo_vec2 off = {at.x - 300, at.y - 200};
+        const ludo_vec2 own = {300 + off.x * c + off.y * s, 200 - off.x * s + off.y * c};
+        const float texel_w = camera_box.w / (float)camera_part.w;
+        const float texel_h = camera_box.h / (float)camera_part.h;
+        const float across = (camera_box.x + camera_box.w - own.x) / texel_w; /* flipped */
+        const float down = (own.y - camera_box.y) / texel_h;
+        const float to_side = fabsf(across - roundf(across)) * texel_w;
+        const float to_end = fabsf(down - roundf(down)) * texel_h;
+        inside = inside_box(own, camera_box);
+        *out = numbered(camera_part.x + (int)across, camera_part.y + (int)down);
+        slack += 0.1f; /* a slice is read a little inside its edges */
+        if (inside > 0 && SDL_min(to_side, to_end) < slack) {
+            return false;
+        }
+    } else {
+        const SDL_FRect words = {220, 160, 160, 80};
+        const float across = (at.x - words.x) / 10.0f; /* a glyph's pixel is 10 units */
+        const float down = (at.y - words.y) / 10.0f;
+        inside = inside_box(at, words);
+        if (inside > 0) {
+            const int column = (int)across;
+            const int glyph = ludo_font_glyph(column < 8 ? 'E' : 'g');
+            const bool set = (ludo_font_glyphs[glyph][(int)down] >> (column % 8) & 1) != 0;
+            *out = set ? WHITE : BLACK;
+            const float side = SDL_min(fabsf(across - roundf(across)), fabsf(down - roundf(down)));
+            if (side * 10.0f < slack) {
+                return false;
+            }
+        }
+    }
+    if (fabsf(inside) < slack) {
+        return false;
+    }
+    *out = inside > 0 ? *out : BLACK;
+    return true;
+}
+
+static bool shows_through(const fixture *f, int which, const seen_through *by) {
+    const float pixel = 1.0f / (SDL_min(by->scale.x, by->scale.y) * by->camera.zoom);
+    int drawn = 0;
+    for (int y = 0; f->frame != NULL && y < f->frame->h; y++) {
+        for (int x = 0; x < f->frame->w; x++) {
+            const SDL_FPoint canvas = {((float)x + 0.5f - by->origin.x) / by->scale.x,
+                                       ((float)y + 0.5f - by->origin.y) / by->scale.y};
+            ludo_color want = BLACK;
+            if (canvas.x > 0 && canvas.x < 1280 && canvas.y > 0 && canvas.y < 720 &&
+                !colour_under_camera(which, seen_at(by, x, y), pixel, 0.03f * pixel, &want)) {
+                continue;
+            }
+            drawn += near_to(want, BLACK, 1) ? 0 : 1;
+            if (!shows(f, x, y, want)) {
+                return false;
+            }
+        }
+    }
+    return drawn > 20;
+}
+
+/* Each call under each camera, pixel by pixel: position, zoom, angle, and all of them, in windows
+   of other sizes, and below a render scale of 1. */
+static void every_call_goes_through_the_camera(void) {
+    static const ludo_camera cameras[] = {
+        {{640, 360}, 1, 0},       {{637, 365}, 1, 0}, /* the identity, and a screen that shakes */
+        {{300.4f, 199.7f}, 1, 0}, {{300, 200}, 2.5f, 0},     {{500, 100}, 0.7f, 0},
+        {{300, 200}, 1, 0.5f},    {{250, 220}, 1.7f, -2.2f}, {{320, 180}, 1.3f, SDL_PI_F / 2},
+        {{390, 260}, 6, 1},       {{-2000, 300}, 0.2f, 3},
+    };
+    static const struct {
+        int width;
+        int height;
+        float render_scale;
+        ludo_vec2 origin;
+        ludo_vec2 scale;
+    } windows[] = {
+        {1280, 720, 1, {0, 0}, {1, 1}},
+        {500, 300, 1, {0, 9}, {0.390625f, 0.390625f}},                    /* bars */
+        {900, 360, 0.6875f, {0, 0}, {440.0f / 1280.0f, 248.0f / 720.0f}}, /* whole pixels */
+    };
+    for (size_t w = 0; w < SDL_arraysize(windows); w++) {
+        fixture f;
+        if (!open_host(&f, windows[w].width, windows[w].height)) {
+            return;
+        }
+        f.host.set_render_scale(f.host.context, windows[w].render_scale);
+        const ludo_image_id part =
+            slice(&f, load_numbered(&f, 64, 32), (float)camera_part.x, (float)camera_part.y,
+                  (float)camera_part.w, (float)camera_part.h);
+        for (int i = 0; i < (int)SDL_arraysize(cameras) * CAMERA_SHAPES; i++) {
+            const int which = i % CAMERA_SHAPES;
+            const seen_through by = {.origin = windows[w].origin,
+                                     .scale = windows[w].scale,
+                                     .camera = cameras[i / CAMERA_SHAPES]};
+            /* Small text has drawings of its own: small_text_turns_with_the_camera. */
+            const bool small = 80 * by.camera.zoom * by.scale.y < 8.0f;
+            if (by.camera.zoom < 0.5f && (w != 0 || small)) {
+                continue; /* too little of it to look at */
+            }
+            begin(&f);
+            look(&f, by.camera);
+            draw_under_camera(&f, which, part);
+            read_frame(&f);
+            const bool as = shows_through(&f, which, &by);
+            if (!as) {
+                (void)fprintf(stderr, "window %zu, camera %d, call %d\n", w, i / CAMERA_SHAPES,
+                              which);
+            }
+            LUDO_CHECK(as);
+            present(&f);
+        }
+        close_host(&f);
+    }
+}
+
+/* ch6 4.2.9.2, ch5 3.8. */
+static void a_camera_is_replaced_and_ends_with_its_frame(void) {
+    fixture f;
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    const ludo_camera identity = ludo_camera_identity(f.constants.canvas_size);
+    begin(&f);
+    look(&f, (ludo_camera){{0, 0}, 2, 1});
+    look(&f, (ludo_camera){{640, 460}, 1, 0}); /* and not on top of the first */
+    fill(&f, 100, 200, 50, 40, RED);
+    look(&f, identity);
+    fill(&f, 100, 140, 50, 40, GREEN); /* the score, over the world */
+    const ludo_camera other = {{640, 0}, 1, 0};
+    f.host.set_camera(f.host.context, f.constants.screen + 1, &other); /* no such target */
+    fill(&f, 100, 180, 50, 40, BLUE);
+    look(&f, other);
+    read_frame(&f);
+    LUDO_CHECK(shows(&f, 100, 100, RED) && shows(&f, 149, 139, RED) && shows(&f, 99, 99, BLACK));
+    LUDO_CHECK(shows(&f, 100, 140, GREEN) && shows(&f, 149, 179, GREEN));
+    LUDO_CHECK(shows(&f, 100, 180, BLUE) && shows(&f, 149, 219, BLUE) &&
+               shows(&f, 100, 220, BLACK));
+    present(&f);
+    begin(&f);
+    fill(&f, 100, 200, 50, 40, RED);
+    read_frame(&f);
+    LUDO_CHECK(shows_rect(&f, (SDL_Rect){100, 200, 50, 40}, RED, BLACK));
+    present(&f);
+    close_host(&f);
+}
+
+/* ch6 4.8.6.2 under a camera. Turned by a quarter, each pixel of a small drawing is still one of
+   the window's; and text that would be under five pixels is not. */
+static void small_text_turns_with_the_camera(void) {
+    fixture f;
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    begin(&f);
+    look(&f, (ludo_camera){{640, 360}, 0.5f, SDL_PI_F / 2}); /* right is up */
+    ludo_text_desc text = text_of("Eg", 12, 640, 360);       /* six pixels */
+    f.host.fill_text(f.host.context, f.constants.screen, &text);
+    const float before = f.host.measure_text(f.host.context, &text).advance;
+    LUDO_CHECK(before == 24.0f);      /* ch6 4.2.9.5 */
+    text = text_of("E", 4, 840, 360); /* two */
+    f.host.fill_text(f.host.context, f.constants.screen, &text);
+    read_frame(&f);
+    bool right = true;
+    for (int i = 0; i < 2 * 36; i++) {
+        const int column = i / 36 * 6 + i % 6;
+        const int row = i % 36 / 6;
+        const int glyph = ludo_font_glyph(i < 36 ? 'E' : 'g');
+        const bool set = (ludo_font_glyphs_6[glyph][row] >> (i % 6) & 1) != 0;
+        right = right && shows(&f, 640 + row, 359 - column, set ? WHITE : BLACK);
+    }
+    LUDO_CHECK(right);
+    int lit = 0;
+    int bits = 0;
+    for (int i = 0; i < 400; i++) {
+        lit += near_to(pixel_at(&f, 630 + i % 20, 245 + i / 20), WHITE, 1) ? 1 : 0;
+    }
+    for (int i = 0; i < 25; i++) {
+        bits += ludo_font_glyphs_5[ludo_font_glyph('E')][i / 5] >> (i % 5) & 1;
+    }
+    LUDO_CHECK(lit == bits);
+    present(&f);
+    close_host(&f);
+}
+
+/* No camera draws outside the canvas, or stops the host. */
+static void a_camera_keeps_to_the_canvas(void) {
+    static const ludo_camera cameras[] = {
+        {{640, 360}, 1, 0.3f}, {{1e30f, 3}, 1e20f, 1}, {{0, 0}, 1e-30f, 2}, {{0, 0}, 3e38f, 0}};
+    fixture f;
+    if (!open_host(&f, 160, 120)) {
+        return;
+    }
+    const float whole = 3e38f;
+    for (size_t i = 0; i < SDL_arraysize(cameras); i++) {
+        begin(&f);
+        look(&f, cameras[i]);
+        fill(&f, -5000, -5000, 10000, 10000, RED);
+        fill(&f, NAN, 0, 10, INFINITY, RED);
+        fill(&f, -whole, -whole, INFINITY, whole, RED);
+        for (int call = 0; call < CAMERA_SHAPES; call++) {
+            draw_under_camera(&f, call, f.constants.debug_image);
+        }
+        line(&f, (ludo_vec2){-whole, 0}, (ludo_vec2){whole, 0}, whole, RED);
+        read_frame(&f);
+        LUDO_CHECK(black_outside(&f, (SDL_Rect){0, 15, 160, 90}));
+        LUDO_CHECK(i != 0 || shows(&f, 1, 16, RED));
+        present(&f);
+    }
+    close_host(&f);
 }
 
 /* ---- What the runner says over the picture (#244) -------------------------------- */
@@ -1661,6 +2182,337 @@ static void keys_are_named(void) {
     close_host(&f);
 }
 
+static void point_at(float x, float y) {
+    SDL_Event event = {.type = SDL_EVENT_MOUSE_MOTION};
+    event.motion.x = x; /* in the window's own units */
+    event.motion.y = y;
+    event.motion.xrel = 1.0f;
+    LUDO_CHECK(SDL_PushEvent(&event));
+}
+
+static void click(Uint8 button, bool down) {
+    SDL_Event event = {.type = down ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_BUTTON_UP};
+    event.button.button = button;
+    event.button.down = down;
+    LUDO_CHECK(SDL_PushEvent(&event));
+}
+
+static void roll(float x, float y) {
+    SDL_Event event = {.type = SDL_EVENT_MOUSE_WHEEL};
+    event.wheel.x = x;
+    event.wheel.y = y;
+    LUDO_CHECK(SDL_PushEvent(&event));
+}
+
+static void happens(SDL_EventType type) {
+    SDL_Event event = {.type = type};
+    LUDO_CHECK(SDL_PushEvent(&event));
+}
+
+/* The machine's own pointer may be where the window opens, and SDL says so. That is over before a
+   test makes up where it is. */
+static void meet_the_pointer(fixture *f) {
+    (void)SDL_SyncWindow(f->window);
+    turn(f);
+}
+
+/* The machine's own pointer, moved by the window system: the numbers are SDL's and not made up. */
+static void the_real_pointer_is_read(void) {
+    fixture f;
+    if (!open_host(&f, 160, 120)) {
+        return;
+    }
+    meet_the_pointer(&f);
+    SDL_WarpMouseInWindow(f.window, 80.0f, 60.0f);
+    for (int i = 0; i < 400 && !f.input.pointer.over; i++) {
+        SDL_Delay(5);
+        turn(&f);
+    }
+    SDL_WarpMouseInWindow(f.window, 40.0f, 5.0f);
+    for (int i = 0; i < 400 && f.input.pointer.over; i++) {
+        SDL_Delay(5);
+        turn(&f);
+    }
+    LUDO_CHECK(points(f.input.pointer.position, 320, -80) && !f.input.pointer.over);
+    LUDO_CHECK(f.input.source == LUDO_SOURCE_MOUSE);
+    close_host(&f);
+}
+
+/* In canvas points at any window size, and what is drawn there is under the pointer (ch6 6.4.9,
+   6.4.10). */
+static void the_pointer_is_in_canvas_points(void) {
+    static const struct {
+        int width, height;
+        float at_x, at_y; /* in the window */
+        float x, y;       /* on the canvas */
+        bool over;
+    } cases[] = {
+        {160, 90, 80, 45, 640, 360, true},           {160, 90, 0, 0, 0, 0, true},
+        {160, 120, 80, 60, 640, 360, true},          {160, 120, 40, 5, 320, -80, false},
+        {160, 120, 80, 110, 640, 760, false},        {200, 90, 100, 45, 640, 360, true},
+        {200, 90, 10, 45, -80, 360, false},          {200, 90, 185, 45, 1320, 360, false},
+        {640, 360, 639.5f, 359.5f, 1279, 719, true}, {320, 180, 80, 45, 320, 180, true},
+    };
+    for (size_t i = 0; i < SDL_arraysize(cases); i++) {
+        fixture f;
+        if (!open_host(&f, cases[i].width, cases[i].height)) {
+            return;
+        }
+        meet_the_pointer(&f);
+        f.host.set_render_scale(f.host.context, 0.5f); /* which moves nothing (ch6 7.4) */
+        point_at(3, 3);
+        point_at(cases[i].at_x, cases[i].at_y);
+        turn(&f);
+        begin(&f);
+        const ludo_pointer_input *pointer = &f.input.pointer;
+        LUDO_CHECK(points(pointer->position, cases[i].x, cases[i].y)); /* it stays */
+        LUDO_CHECK(pointer->over == cases[i].over);
+        f.host.set_render_scale(f.host.context, 1.0f);
+        present(&f);
+        begin(&f);
+        fill(&f, pointer->position.x - 8, pointer->position.y - 8, 16, 16, WHITE);
+        read_frame(&f);
+        LUDO_CHECK(!cases[i].over || shows(&f, (int)cases[i].at_x, (int)cases[i].at_y, WHITE));
+        /* ch6 4.2.9.3: under a camera, what it points at is the world point drawn there. */
+        const ludo_camera camera = {{200, 900}, 1.5f, 0.6f};
+        const ludo_vec2 aim =
+            ludo_camera_to_world(&camera, f.constants.canvas_size, pointer->position);
+        look(&f, camera);
+        fill(&f, aim.x - 8, aim.y - 8, 16, 16, GREEN);
+        read_frame(&f);
+        LUDO_CHECK(!cases[i].over || shows(&f, (int)cases[i].at_x, (int)cases[i].at_y, GREEN));
+        close_host(&f);
+    }
+}
+
+static void the_pointer_reaches_the_latch(void) {
+    static const struct {
+        Uint8 button;
+        uint8_t down;
+    } buttons[] = {{SDL_BUTTON_LEFT, 1u << LUDO_POINTER_LEFT},
+                   {SDL_BUTTON_MIDDLE, 1u << LUDO_POINTER_MIDDLE},
+                   {SDL_BUTTON_RIGHT, 1u << LUDO_POINTER_RIGHT},
+                   {SDL_BUTTON_X1, 0}}; /* no PointerButton */
+    fixture f;
+    if (!open_host(&f, 160, 90)) {
+        return;
+    }
+    meet_the_pointer(&f);
+    const ludo_pointer_input *pointer = &f.input.pointer;
+    for (size_t i = 0; i < SDL_arraysize(buttons); i++) {
+        click(buttons[i].button, true);
+        turn(&f);
+        LUDO_CHECK(pointer->down == buttons[i].down);
+        LUDO_CHECK(pointer->pressed == 0 && pointer->released == 0); /* driver/'s */
+        turn(&f);
+        LUDO_CHECK(pointer->down == buttons[i].down);
+        click(buttons[i].button, false);
+        turn(&f);
+        LUDO_CHECK(pointer->down == 0);
+        click(buttons[i].button, true); /* a click between two frames is still one frame's */
+        click(buttons[i].button, false);
+        turn(&f);
+        LUDO_CHECK(pointer->down == buttons[i].down);
+        turn(&f);
+        LUDO_CHECK(pointer->down == 0);
+    }
+
+    roll(0.5f, 1.0f); /* SDL's y is up, and the canvas's down */
+    roll(1.0f, 1.0f);
+    turn(&f);
+    LUDO_CHECK(points(pointer->scroll, 1.5f, -2.0f));
+    turn(&f);
+    LUDO_CHECK(points(pointer->scroll, 0, 0));
+
+    /* Out of the window from the middle of the canvas, with no word of where it went. */
+    point_at(80, 45);
+    turn(&f);
+    LUDO_CHECK(pointer->over);
+    happens(SDL_EVENT_WINDOW_MOUSE_LEAVE);
+    turn(&f);
+    LUDO_CHECK(!pointer->over && points(pointer->position, 640, 360));
+    point_at(80, 46);
+    turn(&f);
+    LUDO_CHECK(pointer->over);
+
+    /* What is let go of in another window is not told to this one. */
+    click(SDL_BUTTON_LEFT, true);
+    turn(&f);
+    happens(SDL_EVENT_WINDOW_FOCUS_LOST);
+    turn(&f);
+    LUDO_CHECK(pointer->down == 0);
+    close_host(&f);
+}
+
+/* Moves by so much of the window's units; to is where SDL then has it. */
+static void move(float x, float y, SDL_FPoint to) {
+    SDL_Event event = {.type = SDL_EVENT_MOUSE_MOTION};
+    event.motion.x = to.x;
+    event.motion.y = to.y;
+    event.motion.xrel = x;
+    event.motion.yrel = y;
+    LUDO_CHECK(SDL_PushEvent(&event));
+}
+
+/* ch6 6.4.11.1: in canvas points at any window size, summed over a frame, and the same whatever the
+   render scale is. */
+static void the_motion_is_in_canvas_points(void) {
+    static const struct {
+        int width, height;
+        float scale; /* canvas points to one of the window's units */
+    } cases[] = {{160, 90, 8}, {160, 120, 8}, {200, 90, 8}, {320, 180, 4}};
+    for (size_t i = 0; i < SDL_arraysize(cases); i++) {
+        fixture f;
+        if (!open_host(&f, cases[i].width, cases[i].height)) {
+            return;
+        }
+        meet_the_pointer(&f);
+        const ludo_vec2 *motion = &f.input.pointer.motion;
+        f.host.set_render_scale(f.host.context, 0.5f);
+        move(0, 0, (SDL_FPoint){50, 50}); /* it is seen */
+        turn(&f);
+        move(3, -1, (SDL_FPoint){53, 49});
+        move(2, 5, (SDL_FPoint){55, 54});
+        turn(&f);
+        LUDO_CHECK(points(*motion, 5 * cases[i].scale, 4 * cases[i].scale));
+        turn(&f);
+        LUDO_CHECK(points(*motion, 0, 0));
+        close_host(&f);
+    }
+}
+
+/* The window gets the keyboard, as it does on a desktop: a lock is for the window that has it. */
+static bool take_the_keyboard(fixture *f) {
+    (void)SDL_RaiseWindow(f->window);
+    for (int i = 0; i < 400 && SDL_GetKeyboardFocus() != f->window; i++) {
+        SDL_Delay(5);
+        turn(f);
+    }
+    LUDO_CHECK(SDL_GetKeyboardFocus() == f->window);
+    return SDL_GetKeyboardFocus() == f->window;
+}
+
+/* ch6 6.4.11 to 6.4.11.2, with the window system's own lock. */
+static void a_lock_keeps_the_pointer_and_reports_its_motion(void) {
+    fixture f;
+    if (!open_host(&f, 160, 90)) {
+        return;
+    }
+    meet_the_pointer(&f);
+    const ludo_pointer_input *pointer = &f.input.pointer;
+    if (take_the_keyboard(&f)) {
+        point_at(80, 45);
+        turn(&f);
+        f.host.request_pointer_lock(f.host.context);
+        LUDO_CHECK(!pointer->locked); /* it is the next latch's */
+        turn(&f);
+        LUDO_CHECK(pointer->locked && SDL_GetWindowRelativeMouseMode(f.window));
+        /* Further than the window is wide: it stays where it was, and what it moved by is told. */
+        move(300, -7, (SDL_FPoint){159, 38});
+        turn(&f);
+        LUDO_CHECK(points(pointer->motion, 2400, -56));
+        LUDO_CHECK(points(pointer->position, 640, 360) && pointer->over);
+        LUDO_CHECK(f.input.source == LUDO_SOURCE_MOUSE);
+        f.host.request_pointer_lock(f.host.context); /* which changes nothing */
+        turn(&f);
+        LUDO_CHECK(pointer->locked);
+
+        f.host.release_pointer_lock(f.host.context);
+        turn(&f);
+        LUDO_CHECK(!pointer->locked && !SDL_GetWindowRelativeMouseMode(f.window));
+        for (int i = 0; i < 40; i++) { /* the window system puts it back, which is no motion */
+            SDL_Delay(5);
+            turn(&f);
+            LUDO_CHECK(points(pointer->motion, 0, 0) && points(pointer->position, 640, 360));
+        }
+        float x = 0.0f;
+        float y = 0.0f;
+        (void)SDL_GetMouseState(&x, &y);
+        LUDO_CHECK(x == 80.0f && y == 45.0f);
+        f.host.release_pointer_lock(f.host.context); /* there is none */
+        turn(&f);
+        LUDO_CHECK(!pointer->locked);
+    }
+    close_host(&f);
+}
+
+/* ch6 6.4.11.4: each gives the pointer back, and nothing takes it again but a request. */
+static void what_ends_a_lock(void) {
+    enum { FOCUS, FAULT, RESTART, WAYS };
+    for (int way = 0; way < WAYS; way++) {
+        fixture f;
+        if (!open_host(&f, 160, 90)) {
+            return;
+        }
+        meet_the_pointer(&f);
+        if (take_the_keyboard(&f)) {
+            f.host.set_cursor_visible(f.host.context, false);
+            f.host.request_pointer_lock(f.host.context);
+            turn(&f);
+            LUDO_CHECK(f.input.pointer.locked && f.input.pointer.cursor_hidden);
+            LUDO_CHECK(!SDL_CursorVisible());
+            if (way == FOCUS) {
+                happens(SDL_EVENT_WINDOW_FOCUS_LOST);
+            } else if (way == FAULT) {
+                ludo_platform_free_pointer(f.platform);
+            } else {
+                ludo_platform_restart(f.platform);
+            }
+            LUDO_CHECK(SDL_CursorVisible() == (way != FOCUS));
+            begin(&f);
+            LUDO_CHECK(!f.input.pointer.locked && !SDL_GetWindowRelativeMouseMode(f.window));
+            /* A program that goes on finds its cursor as it set it; one that starts again does not.
+             */
+            present(&f);
+            LUDO_CHECK(SDL_CursorVisible() == (way == RESTART));
+            LUDO_CHECK(f.input.pointer.cursor_hidden == (way != RESTART));
+            f.host.request_pointer_lock(f.host.context);
+            turn(&f);
+            LUDO_CHECK(f.input.pointer.locked);
+        }
+        close_host(&f);
+    }
+}
+
+/* ch6 6.4.11: with no window there is nothing to lock to, and nobody is told but by the latch. */
+static void a_lock_that_is_refused_does_no_harm(void) {
+    fixture f = {.output = tmpfile(), .log = tmpfile()};
+    ludo_platform_config config = config_of(160, 90, f.output, f.log);
+    char log[64];
+    config.windowed = false;
+    if (!open_with(&f, &config)) {
+        return;
+    }
+    turn(&f);
+    f.host.request_pointer_lock(f.host.context);
+    turn(&f);
+    LUDO_CHECK(!f.input.pointer.locked);
+    f.host.release_pointer_lock(f.host.context);
+    turn(&f);
+    LUDO_CHECK(!f.input.pointer.locked);
+    LUDO_CHECK(written_to(f.log, log, sizeof log)[0] == '\0');
+    close_host(&f);
+}
+
+static void the_cursor_is_hidden_and_shown(void) {
+    fixture f;
+    if (!open_host(&f, 160, 90)) {
+        return;
+    }
+    turn(&f);
+    LUDO_CHECK(!f.input.pointer.cursor_hidden && SDL_CursorVisible());
+    f.host.set_cursor_visible(f.host.context, false);
+    LUDO_CHECK(!f.input.pointer.cursor_hidden);
+    present(&f);
+    LUDO_CHECK(!SDL_CursorVisible());
+    turn(&f);
+    LUDO_CHECK(f.input.pointer.cursor_hidden);
+    f.host.set_cursor_visible(f.host.context, true);
+    turn(&f);
+    LUDO_CHECK(!f.input.pointer.cursor_hidden && SDL_CursorVisible());
+    close_host(&f);
+}
+
 static SDL_JoystickID plug_in(int sticks) {
     SDL_VirtualJoystickDesc desc;
     SDL_INIT_INTERFACE(&desc);
@@ -1683,6 +2535,58 @@ static SDL_JoystickID plug_in(int sticks) {
 
 static void axis(SDL_Joystick *pad, int which, float value) {
     LUDO_CHECK(SDL_SetJoystickVirtualAxis(pad, which, (Sint16)(value * 32767.0f)));
+}
+
+/* ch6 6.6.3. */
+static void the_last_source_is_what_was_used_last(void) {
+    fixture f;
+    if (!open_host(&f, 160, 90)) {
+        return;
+    }
+    meet_the_pointer(&f);
+    const SDL_JoystickID id = plug_in(2);
+    turn(&f);
+    SDL_Joystick *pad = SDL_OpenJoystick(id);
+    LUDO_CHECK(pad != NULL && f.input.source == LUDO_SOURCE_KEYBOARD); /* plugged in, not used */
+    click(SDL_BUTTON_LEFT, true);
+    turn(&f);
+    LUDO_CHECK(f.input.source == LUDO_SOURCE_MOUSE);
+    axis(pad, SDL_GAMEPAD_AXIS_LEFTX, 0.2f);
+    turn(&f);
+    LUDO_CHECK(f.input.source == LUDO_SOURCE_MOUSE); /* in the dead zone it is at rest */
+    axis(pad, SDL_GAMEPAD_AXIS_LEFTX, 0.5f);
+    turn(&f);
+    LUDO_CHECK(f.input.source == LUDO_SOURCE_GAMEPAD);
+    print_key(SDL_SCANCODE_A, SDLK_A, true);
+    turn(&f);
+    LUDO_CHECK(f.input.source == LUDO_SOURCE_KEYBOARD);
+    LUDO_CHECK(SDL_SetJoystickVirtualButton(pad, SDL_GAMEPAD_BUTTON_SOUTH, true));
+    turn(&f);
+    LUDO_CHECK(f.input.source == LUDO_SOURCE_GAMEPAD);
+    print_key(SDL_SCANCODE_A, SDLK_A, false); /* letting go is not using */
+    click(SDL_BUTTON_LEFT, false);
+    turn(&f);
+    LUDO_CHECK(f.input.source == LUDO_SOURCE_GAMEPAD);
+    roll(0, 1);
+    turn(&f);
+    LUDO_CHECK(f.input.source == LUDO_SOURCE_MOUSE);
+    axis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 1.0f);
+    turn(&f);
+    LUDO_CHECK(f.input.source == LUDO_SOURCE_GAMEPAD);
+    point_at(10, 10);
+    turn(&f);
+    LUDO_CHECK(f.input.source == LUDO_SOURCE_MOUSE);
+    print_key(SDL_SCANCODE_MUTE, SDLK_MUTE, true); /* a key no program sees (ch6 6.5.2) */
+    turn(&f);
+    LUDO_CHECK(f.input.source == LUDO_SOURCE_MOUSE);
+    print_key(SDL_SCANCODE_F1, SDLK_F1, true);
+    turn(&f);
+    SDL_Event still = {.type = SDL_EVENT_MOUSE_MOTION}; /* the window came to be under it */
+    LUDO_CHECK(SDL_PushEvent(&still));
+    turn(&f);
+    LUDO_CHECK(f.input.source == LUDO_SOURCE_KEYBOARD);
+    SDL_CloseJoystick(pad);
+    close_host(&f);
 }
 
 static void gamepads_take_slots_and_reach_the_latch(void) {
@@ -2250,11 +3154,18 @@ int main(int argc, char **argv) {
     a_line_that_is_not_one_draws_nothing();
     alpha_mixes_and_additive_adds();
     sprites_draw_both_ways();
+    a_slice_draws_its_region_and_no_more();
+    a_slice_never_shows_what_is_beside_it();
+    tiles_fill_a_box_and_are_cut_at_its_edges();
     an_image_that_cannot_be_read_says_why();
     an_image_is_read_again_behind_its_handle();
     the_font_is_ludo_8x8_version_1();
     text_is_drawn_where_it_is_measured();
     small_text_and_thin_strokes_are_whole();
+    every_call_goes_through_the_camera();
+    a_camera_is_replaced_and_ends_with_its_frame();
+    small_text_turns_with_the_camera();
+    a_camera_keeps_to_the_canvas();
     an_overlay_is_read_over_a_light_and_a_dark_game();
     an_overlay_too_long_for_the_window_is_cut();
     a_banner_goes_on_to_a_second_row();
@@ -2266,6 +3177,15 @@ int main(int argc, char **argv) {
     each_frame_has_a_first_unsupported_request();
     keys_reach_the_latch();
     keys_are_named();
+    the_real_pointer_is_read();
+    the_pointer_is_in_canvas_points();
+    the_pointer_reaches_the_latch();
+    the_motion_is_in_canvas_points();
+    a_lock_keeps_the_pointer_and_reports_its_motion();
+    what_ends_a_lock();
+    a_lock_that_is_refused_does_no_harm();
+    the_cursor_is_hidden_and_shown();
+    the_last_source_is_what_was_used_last();
     gamepads_take_slots_and_reach_the_latch();
     the_cursor_follows_the_device();
     the_cursor_goes_through_an_underrun();

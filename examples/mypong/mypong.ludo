@@ -1,0 +1,50 @@
+-- mypong: Pong with Twists, Smashes and Blocks, against the CPU or a friend.
+--
+-- Play it with `make play && build/play/ludo examples/mypong/mypong.ludo`.
+-- Cyan has W, S and Space, orange the up and down arrows and Right Shift. The first gamepad pressed
+-- plays orange and the second cyan, with A or the right trigger. Hold Fire with a direction to wind
+-- the Paddle up, and let go to swing it. A lone player has all of these.
+-- The title gives the mouse to a player: the Paddle goes where it does, its left button is Fire, and
+-- a flick up or down with it held is the direction.
+-- The title has a menu, and a key for each of its rows: H opens the help, which lists every control.
+-- Left alone, it has the CPU play itself.
+-- In the Playground, 1 and 2 change who plays each side, R serves again, + and - (or right and left)
+-- set the Rally's speed, D the CPU level, H shows where the Ball can touch, and X or B goes back.
+--
+-- Enter, Esc, P or Start pauses on any screen, for the volumes and the way back to the title. Shift
+-- and M turn all sound off and on.
+--
+-- The rules are in rules/session.ludo and what it uses, the drawing in looks/, and the screens
+-- in scenes/. It is a port of github.com/adamico/mypong-nekomata.
+
+use "./chance.ludo"
+use "./devices/controls.ludo"
+use "./devices/mouse.ludo"
+use "./game.ludo"
+use "./rules/events.ludo"
+use "./saved.ludo"
+
+$.graphics.set_canvas($.graphics.Style.crisp)
+
+extern storage last_seed
+extern storage saved_data -- what saved.ludo makes of it
+
+persist state: !game.Game =
+  game.start(chance.from_bytes($.storage.read(last_seed)), saved.from_bytes($.storage.read(saved_data)))
+persist kept:     !u64 = 0 -- the seed in the slot
+persist saves:    !u32 = 0 -- how many of the game's saves are in the other one
+persist happened: !List[events.Event] = List.from(heap, {})
+
+frame(screen: !Target, scratch: !Scratch)
+  game.update(state!, controls.read(state!.devices, state.play.session.sides), happened!)
+  mouse.hold(state.grip)
+  if state.chance.seed != kept then
+    kept! = state.chance.seed
+    _ = $.storage.write(last_seed, chance.to_bytes(state.chance))
+  end
+  if state.saved.saves != saves then
+    saves! = state.saved.saves
+    _ = $.storage.write(saved_data, saved.to_bytes(state.saved))
+  end
+  game.draw(state!, screen!)
+end

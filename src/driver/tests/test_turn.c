@@ -18,7 +18,7 @@ static runner *start(void) {
 
 static int finish(runner *r) {
     const int status = run_close(r);
-    LUDO_CHECK(host.open == 0 && host.flushed == 1 && host.misused == 0);
+    LUDO_CHECK(host.open == 0 && host.flushed == 1 && host.freed == 1 && host.misused == 0);
     return status;
 }
 
@@ -57,6 +57,7 @@ static void draw_at(runner *r, uint64_t rate, uint64_t seconds, uint64_t jitter)
 
 static void check_edges(void) {
     enum { ONE = 1u << LUDO_BUTTON_ONE, TWELVE = 1u << LUDO_BUTTON_TWELVE };
+    enum { RIGHT = 1u << LUDO_POINTER_RIGHT };
     static const struct {
         uint16_t down, pressed, released;
     } turns[] = {
@@ -72,10 +73,13 @@ static void check_edges(void) {
         ludo_frame_input input = {0};
         input.players[2].down = turns[i].down;
         input.keys.down[LUDO_KEY_INTL_YEN] = turns[i].down == ONE;
+        input.pointer.down = turns[i].down == ONE ? RIGHT : 0;
         find_edges(&down, &input);
         LUDO_CHECK(input.keys.pressed[LUDO_KEY_INTL_YEN] == (turns[i].pressed == ONE));
         LUDO_CHECK(input.keys.released[LUDO_KEY_INTL_YEN] == (turns[i].released == ONE));
         LUDO_CHECK(!input.keys.pressed[LUDO_KEY_A] && !input.keys.released[LUDO_KEY_A]);
+        LUDO_CHECK(input.pointer.pressed == (turns[i].pressed == ONE ? RIGHT : 0));
+        LUDO_CHECK(input.pointer.released == (turns[i].released == ONE ? RIGHT : 0));
         LUDO_CHECK(input.players[2].pressed == turns[i].pressed);
         LUDO_CHECK(input.players[2].released == turns[i].released);
         LUDO_CHECK(input.players[2].down == turns[i].down);

@@ -62,6 +62,13 @@ const ludo_stub_answers ludo_stub_answers_quiet = {
         .keys = {.down = {[LUDO_KEY_SPACE] = true, [LUDO_KEY_INTL_YEN] = true},                    \
                  .pressed = {[LUDO_KEY_SPACE] = true},                                             \
                  .released = {[LUDO_KEY_END_KEY] = true}},                                         \
+        .pointer = {.position = {.x = 320.5f, .y = -8.0f}, /* in the bar above the canvas */       \
+                    .scroll = {.x = -1.0f, .y = 2.5f},                                             \
+                    .motion = {.x = 3.25f, .y = -4.0f},                                            \
+                    .down = 1u << LUDO_POINTER_LEFT,                                               \
+                    .pressed = 1u << LUDO_POINTER_LEFT,                                            \
+                    .released = 1u << LUDO_POINTER_RIGHT},                                         \
+        .source = LUDO_SOURCE_MOUSE,                                                               \
         .render_scale = 0.75f,                                                                     \
         .now_seconds = 1.5,                                                                        \
     }
@@ -80,6 +87,7 @@ const ludo_stub_answers ludo_stub_answers_active = {
     .text_metrics = LUDO_STUB_ACTIVE_METRICS,
     .audio_cursor_step = 800u, /* one frame at 48 kHz, near enough */
     .storage_write_status = LUDO_HOST_OK,
+    .grants_lock = true,
     .storage_bytes = stored,
     .storage_length = sizeof stored,
 };
@@ -93,6 +101,7 @@ const ludo_stub_answers ludo_stub_answers_oversize = {
     .text_metrics = LUDO_STUB_ACTIVE_METRICS,
     .audio_cursor_step = 800u,
     .storage_write_status = LUDO_HOST_ERR_OVERSIZE,
+    .grants_lock = true,
     .storage_bytes = stored,
     .storage_length = sizeof stored,
 };
@@ -107,9 +116,15 @@ const ludo_stub_answers *const ludo_stub_tables[LUDO_STUB_TABLE_COUNT] = {
 /* The entry points                                                        */
 /* ---------------------------------------------------------------------- */
 
-/* The six drawing calls, and the two writes that report nothing. A real host
+/* The camera, the six drawing calls, and the two writes that report nothing. A real host
    draws; this one has no window, and #134's coverage question is answered by
    #139's execution bits rather than by anything recorded here. */
+static void stub_set_camera(void *context, ludo_target_id target, const ludo_camera *camera) {
+    (void)context;
+    (void)target;
+    (void)camera;
+}
+
 static void stub_fill_rect(void *context, ludo_target_id target, const ludo_rect_desc *desc) {
     (void)context;
     (void)target;
@@ -177,6 +192,25 @@ static ludo_text_metrics stub_measure_text(void *context, const ludo_text_desc *
     return state->answers.text_metrics;
 }
 
+/* Every whole image is the same size: a program cannot ask, and only a slice that leaves it can
+   tell. */
+static ludo_vec2 stub_image_size(void *context, ludo_image_id image) {
+    const ludo_stub_state *state = state_of(context);
+    const ludo_slice *part = state != NULL ? ludo_slice_of(&state->slices, image) : NULL;
+    if (part != NULL) {
+        return (ludo_vec2){(float)part->width, (float)part->height};
+    }
+    return state != NULL && state->answers.image_size.x > 0.0f ? state->answers.image_size
+                                                               : (ludo_vec2){64.0f, 64.0f};
+}
+
+static ludo_image_id stub_slice_image(void *context, ludo_image_id image, const ludo_rect *region) {
+    ludo_stub_state *state = state_of(context);
+    return state != NULL && state->memory != NULL
+               ? ludo_slices_add(&state->slices, state->memory, image, region)
+               : LUDO_HANDLE_NONE;
+}
+
 /* ch6 5.1's play returns a Voice, and ch6 5.1.3 leaves no cap to exhaust, so it
    never reports absence -- and LUDO_HANDLE_NONE is never one a host mints. A
    counter, not a voice registry. */
@@ -211,6 +245,27 @@ static void stub_set_render_scale(void *context, float scale) {
     ludo_stub_state *state = state_of(context);
     if (state != NULL) {
         state->answers.frame.render_scale = ludo_quantise_render_scale(scale);
+    }
+}
+
+static void stub_set_cursor_visible(void *context, bool visible) {
+    ludo_stub_state *state = state_of(context);
+    if (state != NULL) {
+        state->answers.frame.pointer.cursor_hidden = !visible;
+    }
+}
+
+static void stub_request_pointer_lock(void *context) {
+    ludo_stub_state *state = state_of(context);
+    if (state != NULL) {
+        state->answers.frame.pointer.locked = state->answers.grants_lock;
+    }
+}
+
+static void stub_release_pointer_lock(void *context) {
+    ludo_stub_state *state = state_of(context);
+    if (state != NULL) {
+        state->answers.frame.pointer.locked = false;
     }
 }
 
@@ -307,11 +362,13 @@ void ludo_stub_host(ludo_stub_state *state, ludo_host *host, const ludo_stub_ans
     state->next_handle = LUDO_HANDLE_NONE;
     state->memory = NULL;
     state->slots = NULL;
+    state->slices = (ludo_slices){0};
 
     /* The list ludo_host_check re-lists and LUDO_HOST_ENTRY_POINT_COUNT
        guards. A member added to the vtable breaks the static assertion, which
        sends its author here. */
     host->context = state;
+    host->set_camera = stub_set_camera;
     host->fill_rect = stub_fill_rect;
     host->fill_ellipse = stub_fill_ellipse;
     host->stroke_rect = stub_stroke_rect;
@@ -319,11 +376,16 @@ void ludo_stub_host(ludo_stub_state *state, ludo_host *host, const ludo_stub_ans
     host->fill_text = stub_fill_text;
     host->fill_sprite = stub_fill_sprite;
     host->measure_text = stub_measure_text;
+    host->image_size = stub_image_size;
+    host->slice_image = stub_slice_image;
     host->play = stub_play;
     host->stop = stub_stop;
     host->set_voice = stub_set_voice;
     host->audio_cursor = stub_audio_cursor;
     host->set_render_scale = stub_set_render_scale;
+    host->set_cursor_visible = stub_set_cursor_visible;
+    host->request_pointer_lock = stub_request_pointer_lock;
+    host->release_pointer_lock = stub_release_pointer_lock;
     host->storage_write = stub_storage_write;
     host->storage_read = stub_storage_read;
     host->print = stub_print;

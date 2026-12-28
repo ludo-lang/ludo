@@ -143,7 +143,8 @@ int report_unsupported(version *v, const char *what, ludo_node_id place);
 /* The first failure of a slot, once. */
 void report_storage(runner *r);
 
-/* For a run that is over: writes what was saved, and reports. */
-void settle_storage(runner *r);
+/* For a run that is paused or over: writes what was saved, and reports, and gives the pointer back.
+ */
+void let_go(runner *r);
 
 #endif

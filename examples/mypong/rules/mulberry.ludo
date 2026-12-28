@@ -1,0 +1,21 @@
+-- The rules' random numbers: the original's generator, so a seed gives the same numbers. The
+-- rules use no others, and nothing else may draw from theirs, or a seed would play another Match.
+
+const BITS: u64 = 0xffffffff
+
+pub type Random = struct
+  seed: u64 -- 32 bits
+end
+
+pub fn seeded(seed: u32) -> Random
+  { seed = seed as u64 }
+end
+
+-- From 0 up to 1. Every product is of two numbers of 32 bits, so none overflows.
+pub fn next(random: !Random) -> f64
+  random!.seed = (random.seed + 0x6d2b79f5) & BITS
+  seed := random.seed
+  t: u64 = ((seed ~ (seed >> 15)) * (seed | 1)) & BITS
+  t = t ~ ((t + (((t ~ (t >> 7)) * (t | 61)) & BITS)) & BITS)
+  return (t ~ (t >> 14)) as f64 / 4294967296.0
+end

@@ -6,6 +6,7 @@
 //
 // --no-warnings because Node calls its WASI experimental on every run.
 import { readFile } from "node:fs/promises";
+import { setFlagsFromString } from "node:v8";
 import { WASI } from "node:wasi";
 
 const args = process.argv.slice(2);
@@ -13,6 +14,9 @@ if (args.length === 0) {
   console.error("usage: run-wasm.mjs PROGRAM [ARGUMENT...]");
   process.exit(2);
 }
+// Node 22 crashes when V8 collects garbage inside a WASI call that compiled code made the fast way,
+// which a program that opens many files brings about (seen in test_recordings).
+setFlagsFromString("--no-turbo-fast-api-calls");
 const wasi = new WASI({ version: "preview1", args, preopens: { ".": process.cwd() } });
 const module = await WebAssembly.compile(await readFile(args[0]));
 const instance = await WebAssembly.instantiate(module, wasi.getImportObject());

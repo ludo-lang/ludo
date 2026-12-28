@@ -1,0 +1,264 @@
+-- What the CPU opponent plans as the Ball turns towards it: how well it reads this Ball, and which
+-- Shot it plays. cpu.ludo then plays it.
+--
+-- The random numbers, and the arithmetic, keep the original's order.
+
+use "precise"
+use "./adaptive.ludo"
+use "./court.ludo"
+use "./cpu_levels.ludo"
+use "./measures.ludo"
+use "./mulberry.ludo"
+use "./paddle.ludo"
+use "./rally.ludo"
+
+-- How long before they meet a Twist begins at the latest, and a Placed shot's drive begins, in seconds.
+pub const TWIST_LEAD: f64 = 0.24
+pub const DRIVE_T:    f64 = 0.18
+-- A Ricochet lets the Ball pass at least this far beside the face's end, then the end meets it this
+-- far in front of the Paddle's centre.
+const RICOCHET_GAP:    f64 = 0.5
+pub const RICOCHET_AT: f64 = 0.45
+-- The Shots' chances together: even a Ball that would Stagger it isn't always Smashed.
+const MOST: f64 = 0.95
+
+-- How far across the Court the Ball's centre is as it meets a face.
+const MEETS_FACE: f64 = measures.PADDLE_X - measures.PADDLE_W / 2.0 - measures.BALL_R
+
+-- What a CPU opponent is shown: the Court, and nothing of who plays.
+pub type View = struct
+  ball:     court.Ball
+  me:       paddle.Paddle
+  opponent: paddle.Paddle
+  rally:    rally.Rally
+  in_rally: bool
+end
+
+pub type Plan = struct
+  shot:     cpu_levels.Shot = cpu_levels.Shot.plain
+  tight:    f64 = 0.0    -- how close to its spot it settles
+  hustle:   f64 = 1.0    -- its share of the top speed moving there
+  react:    f64 = 0.0    -- seconds left before it moves
+  foresees: bool = false -- it reads the Wall bounces ahead
+  misread:  f64 = 0.0    -- how far off its read is, early on
+  rel:      f64 = 0.0    -- where on the face it meets the Ball, from the Paddle's centre
+  -- The way it drives the Paddle into the Ball (a Placed shot's English, a Ricochet's end), 0 for none.
+  drive:    f64 = 0.0
+  struck:   bool = false -- a Ricochet's drive has begun
+  twist_to: f64 = 0.0    -- which half of the face a Smash turns to the Ball
+end
+
+-- A `z` on the Court folded back between the Walls, as the Ball bounces.
+fn fold_z(z: f64) -> f64
+  top  := -measures.HALF_H + measures.BALL_R
+  span := 2.0 * (measures.HALF_H - measures.BALL_R)
+  u    := ((z - top) % (2.0 * span) + 2.0 * span) % (2.0 * span)
+  return top + (2.0 * span - u) if u > span
+  top + u
+end
+
+fn in_reach(z: f64) -> bool
+  precise.abs(z) <= measures.PADDLE_MAX_Z
+end
+
+-- How long until the Ball's centre reaches `x`, and its `z` then, as this plan reads it.
+fn arrival(plan: Plan, ball: court.Ball, x: f64) -> f64, f64
+  t := (x - ball.x) / ball.vx
+  z: f64 = ball.z
+  z = fold_z(ball.z + ball.vz * precise.max(t, 0.0)) if plan.foresees
+  return t, z + plan.misread * precise.clamp(t / 0.6, 0.0, 1.0)
+end
+
+-- The same for the face of the Paddle at `side`.
+pub fn arrival_at_face(plan: Plan, ball: court.Ball, side: f64) -> f64, f64
+  t, z := arrival(plan, ball, side * MEETS_FACE)
+  return t, z
+end
+
+-- The same for where a Ricochet meets the Ball.
+pub fn arrival_at_ricochet(plan: Plan, ball: court.Ball, side: f64) -> f64, f64
+  t, z := arrival(plan, ball, side * (measures.PADDLE_X - RICOCHET_AT))
+  return t, z
+end
+
+-- Where a Ricochet off the end at `way` waits for a Ball that passes the face at `face_z` and is met
+-- at `z`.
+pub fn ricochet_spot(way: f64, z: f64, face_z: f64) -> f64
+  line: f64 = precise.max(z, face_z)
+  line = precise.min(z, face_z) if way > 0.0
+  line - way * (measures.PADDLE_HALF_H + measures.BALL_R + RICOCHET_GAP)
+end
+
+-- Which side of the opponent's Paddle the Ball reaches its face on: -1 above it, 1 below.
+pub fn side_reached(opponent: paddle.Paddle, ball: court.Ball) -> f64
+  flight := 2.0 * MEETS_FACE / precise.abs(ball.vx)
+  return -1.0 if fold_z(ball.z + ball.vz * flight) < opponent.z
+  1.0
+end
+
+-- What the planning of one Ball works on.
+type Approach = struct
+  view:      View
+  learnt:    adaptive.Learnt
+  aim:       f64 -- the level's
+  dt:        f64
+  face_z:    f64 -- where the Ball reaches the face, as read
+  time_left: f64 -- to move before then, in seconds
+end
+
+-- -1 or 1, one of the ends or halves that `up` and `down` allow; at least one does.
+fn one_way(up: bool, down: bool, random: !mulberry.Random) -> f64
+  roll := mulberry.next(random!)
+  return -1.0 if up and (roll < 0.5 or not down)
+  1.0
+end
+
+fn plan_smash(plan: !Plan, a: Approach, random: !mulberry.Random)
+  quarter := measures.PADDLE_HALF_H / 2.0
+  up      := in_reach(a.face_z + quarter)
+  down    := in_reach(a.face_z - quarter)
+  return if not (up or down) or a.time_left <= TWIST_LEAD
+  plan!.shot = cpu_levels.Shot.smash
+  plan!.twist_to = one_way(up, down, random!)
+end
+
+-- A segment of the face to meet the Ball with, and the way to drive the Paddle through it.
+type Placing = struct
+  rel:   f64 = 0.0
+  drive: f64 = 0.0
+  score: f64 = 0.0
+end
+
+const SEGMENTS: usize = 8
+const WAYS:     usize = 3
+const PLACINGS: usize = SEGMENTS * WAYS
+
+-- Every segment, with the Paddle still or driving up or down through the Ball, that it has the time
+-- to reach: the best first, and equals in the order they were tried. Each is scored by how far it
+-- would send the Ball from the opponent, for the time they have, towards the side an Adaptive one has
+-- seen them Miss on more, and a little less for the face's end segments, the easiest to miss with.
+-- Returns how many there are.
+fn placings(a: Approach, best: ![PLACINGS]Placing) -> usize
+  speed  := a.view.rally.speed
+  flight := 2.0 * MEETS_FACE / speed
+  driven := paddle.driven_in(DRIVE_T, a.dt)
+  half   := measures.PADDLE_HALF_H + measures.BALL_R
+  count: usize = 0
+  for segment in 0..<SEGMENTS do
+    rel     := (segment as f64 + 0.5) / SEGMENTS as f64 * 2.0 * half - half
+    contact := a.face_z - rel
+    edge: f64 = 0.0
+    edge = 0.1 if segment == 0 or segment == SEGMENTS - 1
+    for turn in 0..<WAYS do
+      way  := turn as f64 - 1.0
+      spot := contact - way * driven
+      time: f64 = precise.abs(spot - a.view.me.z) / paddle.SPEED
+      time += DRIVE_T if way != 0.0
+      continue unless in_reach(contact) and in_reach(spot) and time <= a.time_left - 0.05
+      vz    := rally.return_vz(speed, rally.english_on_face(segment, way * paddle.SPEED), 0.0)
+      away  := fold_z(a.face_z + vz * flight) - a.view.opponent.z
+      run   := precise.max(0.0, precise.abs(away) - measures.PADDLE_HALF_H * 0.8)
+      side: f64 = 1.0
+      side = -1.0 if away < 0.0
+      score := run / (paddle.SPEED * flight) + adaptive.side_lean(a.learnt, side) - edge
+      at: usize = count
+      while at > 0 and best[at - 1].score < score do
+        best![at] = best[at - 1]
+        at -= 1
+      end
+      best![at] = { rel = rel, drive = way, score = score }
+      count += 1
+    end
+  end
+  count
+end
+
+-- The best of them, or one of the better half.
+fn plan_place(plan: !Plan, a: Approach, random: !mulberry.Random)
+  best: ![PLACINGS]Placing = { [_] = {} }
+  count := placings(a, best!)
+  return if count == 0
+  pick: usize = 0
+  if mulberry.next(random!) >= a.aim then
+    pick = (mulberry.next(random!) * ((count + 1) / 2) as f64) as usize
+  end
+  plan!.shot = cpu_levels.Shot.place
+  plan!.rel = best[pick].rel
+  plan!.drive = best[pick].drive
+end
+
+-- Only from the side the Ball slides towards: one sliding away from the Paddle's end outruns its drive.
+fn can_ricochet(a: Approach, way: f64, z: f64) -> bool
+  spot := ricochet_spot(way, z, a.face_z)
+  way * (z - a.face_z) < 0.05 and in_reach(spot) and
+    precise.abs(spot - a.view.me.z) / paddle.SPEED < a.time_left - 0.1
+end
+
+fn plan_ricochet(plan: !Plan, a: Approach, random: !mulberry.Random)
+  _, z := arrival_at_ricochet(plan, a.view.ball, a.view.me.side)
+  up   := can_ricochet(a, -1.0, z)
+  down := can_ricochet(a, 1.0, z)
+  return unless up or down
+  plan!.shot = cpu_levels.Shot.ricochet
+  plan!.drive = one_way(up, down, random!)
+end
+
+-- Each Shot's chance against this Ball, in the order they're picked from: a Smash's, a Placed
+-- shot's and a Ricochet's. An Adaptive one leans them by what it has learnt.
+fn chances_of(r: rally.Rally, level: cpu_levels.Level, learnt: adaptive.Learnt) -> [3]f64
+  chances: ![3]f64 = {
+    level.smash * adaptive.shot_lean(learnt, cpu_levels.Shot.smash),
+    level.place * adaptive.shot_lean(learnt, cpu_levels.Shot.place),
+    level.ricochet * adaptive.shot_lean(learnt, cpu_levels.Shot.ricochet),
+  }
+  chances! = { level.counter, 0.0, 0.0 } if rally.staggers(r)
+  total: f64 = 0.0
+  for chance in chances do
+    total += chance
+  end
+  if total > MOST then
+    for i in 0..<chances.len do
+      chances![i] = chances[i] * (MOST / total)
+    end
+  end
+  chances
+end
+
+fn pick_shot(chances: [3]f64, roll: f64) -> cpu_levels.Shot
+  left: f64 = roll
+  return cpu_levels.Shot.smash if left < chances[0]
+  left -= chances[0]
+  return cpu_levels.Shot.place if left < chances[1]
+  left -= chances[1]
+  return cpu_levels.Shot.ricochet if left < chances[2]
+  cpu_levels.Shot.plain
+end
+
+-- A plan for the Ball now coming at `view.me`, at `level`, leaning by what it has `learnt`: {} for no
+-- lean. A picked Shot that it can't play leaves the Plain Return.
+pub fn of(view: View, level: cpu_levels.Level, learnt: adaptive.Learnt, random: !mulberry.Random,
+          dt: f64) -> Plan
+  plan: !Plan = { tight = level.tight, hustle = level.hustle, react = level.react }
+  plan!.foresees = mulberry.next(random!) < level.foresee
+  plan!.misread = (mulberry.next(random!) * 2.0 - 1.0) * level.misread
+  t, face_z := arrival_at_face(plan, view.ball, view.me.side)
+  approach: Approach = {
+    view = view, learnt = learnt, aim = level.aim, dt = dt, face_z = face_z,
+    time_left = t - level.react,
+  }
+  match pick_shot(chances_of(view.rally, level, learnt), mulberry.next(random!)) do
+    plain then
+      return plan
+    end
+    smash then
+      plan_smash(plan!, approach, random!)
+    end
+    place then
+      plan_place(plan!, approach, random!)
+    end
+    ricochet then
+      plan_ricochet(plan!, approach, random!)
+    end
+  end
+  plan
+end

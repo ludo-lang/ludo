@@ -20,15 +20,20 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { crc32, deflateSync } from "node:zlib";
 
 // require, not import: only require looks in NODE_PATH.
 const { chromium } = createRequire(import.meta.url)("playwright");
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const INVADERS = path.join(ROOT, "examples/invaders/invaders.ludo");
+const MYPONG = path.join(ROOT, "examples/mypong/mypong.ludo");
+const MYPONG_THROUGH = path.join(ROOT, "examples/mypong/play_through.ludo");
+const POINTER = path.join(ROOT, "examples/pointer/pointer.ludo");
 const REFERENCE = path.join(ROOT, "docs/spec/reference/reference.ludo");
 const ROCK = path.join(ROOT, "docs/spec/reference/art/rock.png");
 const WAIT = 20_000;
+const LONG_WAIT = 120_000; // for what takes a good part of WAIT on an idle machine
 const PATH_WITHOUT_EMSCRIPTEN = process.env.PATH.split(path.delimiter)
   .filter((folder) => !existsSync(path.join(folder, "emcc"))).join(path.delimiter);
 
@@ -84,6 +89,17 @@ async function serve(folder) {
   return { origin: `http://127.0.0.1:${server.address().port}`, close: () => server.close() };
 }
 
+// Headless Chromium has no cursor, and takes it to be at the screen's (0, 0). While a window over
+// that point has the pointer lock, it sends one false movement to there after another, and the hand's
+// are lost among them. So the window goes one pixel to the right. With a window and a real cursor, as a
+// player has, Chromium does not do this. (--window-position does nothing for a headless one.)
+async function leaveTheCorner(context, page) {
+  const session = await context.newCDPSession(page);
+  const { windowId } = await session.send("Browser.getWindowForTarget");
+  await session.send("Browser.setWindowBounds", { windowId, bounds: { left: 1 } });
+  await session.detach();
+}
+
 // ---- One visit ---------------------------------------------------------------------
 
 class Site {
@@ -119,6 +135,7 @@ class Site {
     const context = await this.browser.newContext({ viewport: { width: 1280, height: 720 }, ...options });
     await context.addInitScript(script);
     const page = await context.newPage();
+    await leaveTheCorner(context, page);
     const visit = new Visit(context, page);
     await page.goto(this.origin + address);
     return visit;
@@ -182,8 +199,8 @@ class Visit {
     return picture;
   }
 
-  async heard(line) {
-    const end = Date.now() + WAIT;
+  async heard(line, within = WAIT) {
+    const end = Date.now() + within;
     while (!this.lines.includes(line) && Date.now() < end) await sleep(20);
     return this.lines.includes(line);
   }
@@ -254,25 +271,196 @@ async function invadersPlays(site) {
   await visit.close();
 }
 
-// A pad that is not there: Chromium shows the page none, so the page is given one.
+// The title (#281), whose keys go straight to their rows: "2" is a Match of two players. The middle of
+// the M is in cyan's colour.
+async function onMypongsTitle(visit, ...keys) {
+  const logo = (picture) => shows(picture, { at: [298, 170], colour: [0x75, 0xce, 0xc8] });
+  check(logo(await visit.until(logo)), "mypong does not open on its title", visit.errors.join("\n"));
+  for (const key of keys) {
+    await visit.page.keyboard.press(key);
+    await sleep(100);
+  }
+}
+
+// Two players on one keyboard (#275): each Paddle leaves the middle for its own key, winds up for
+// its own Fire. The other half of a turned Paddle has a yellow stripe.
+async function mypongPlaysWithTwoPlayers(site) {
+  const visit = await site.play(site.build(MYPONG));
+  const { keyboard } = visit.page;
+  const YELLOW = [0xed, 0xf1, 0x71];
+  const cyan = (y) => (picture) => shows(picture, { at: [192, y], colour: [0x75, 0xce, 0xc8] });
+  const orange = (y) => (picture) => shows(picture, { at: [1088, y], colour: [0xd0, 0x78, 0x3c] });
+  const turned = (x, y) => (picture) => {
+    for (let i = -20; i <= 20; i++) if (same(picture.at(x + i, y), YELLOW)) return true;
+    return false;
+  };
+  const expect = async (holds, what) => check(holds(await visit.until(holds)), what, visit.errors.join("\n"));
+  await onMypongsTitle(visit, "2");
+  await expect((picture) => cyan(360)(picture) && orange(360)(picture), "mypong's Paddles do not arrive");
+  await keyboard.down("w");
+  await expect((picture) => cyan(120)(picture) && !cyan(360)(picture), "W does not take cyan's Paddle to the top");
+  check(orange(360)(await visit.picture()), "W moves orange's Paddle");
+  await keyboard.down("Space");
+  await expect(turned(180, 90), "Space does not wind cyan's Paddle up");
+  await keyboard.up("Space");
+  await keyboard.up("w");
+  await keyboard.down("ArrowDown");
+  await expect((picture) => orange(600)(picture) && !orange(360)(picture), "the down arrow does not take orange's Paddle to the bottom");
+  await keyboard.down("ShiftRight");
+  await expect(turned(1100, 630), "Right Shift does not wind orange's Paddle up");
+  await keyboard.up("ShiftRight");
+  await keyboard.up("ArrowDown");
+  visit.noError("mypong");
+  await visit.close();
+}
+
+// Cyan's Paddle by the mouse. The key on the title is what the browser wants to see for the lock,
+// which goes with Esc: then the game pauses (#283), with the pointer free, until a key plays on.
+async function mypongFollowsTheMouse(site) {
+  const visit = await site.play(site.build(MYPONG));
+  const { page } = visit;
+  const { mouse } = page;
+  const cyan = (y) => (picture) => shows(picture, { at: [192, y], colour: [0x75, 0xce, 0xc8] });
+  const YELLOW = [0xed, 0xf1, 0x71];
+  const turned = (y) => (picture) => {
+    for (let i = -20; i <= 20; i++) if (same(picture.at(180 + i, y), YELLOW)) return true;
+    return false;
+  };
+  const expect = async (holds, what) => check(holds(await visit.until(holds)), what, visit.errors.join("\n"));
+  const locks = (locked) => page.waitForFunction((it) => (document.pointerLockElement !== null) === it, locked, { timeout: WAIT })
+    .then(() => true, () => false);
+  await onMypongsTitle(visit, "0", "2"); // which gives player 1 the mouse
+  check(await locks(true), "mypong does not lock the pointer");
+  await expect(cyan(360), "cyan's Paddle does not arrive");
+  await mouse.move(600, 300);
+  await mouse.move(600, 600);
+  await expect((picture) => cyan(600)(picture) && !cyan(360)(picture) && !turned(600)(picture), "the Paddle does not go where the hand does");
+  await mouse.down();
+  await sleep(100);
+  await mouse.move(600, 570);
+  await expect(turned(600), "a flick with the button held does not wind the Paddle up");
+  await mouse.up();
+
+  await page.evaluate(() => document.exitPointerLock()); // what Esc comes to
+  check(await locks(false), "the browser keeps the pointer");
+  await sleep(500);
+  // The frame around the pause menu.
+  const paused = (picture) => shows(picture, { at: [305, 300], colour: [0x55, 0x55, 0x5f] });
+  await expect(paused, "mypong does not pause as the pointer is taken back");
+  check(await locks(false), "mypong takes the pointer back by itself");
+  check((await cursor(page)) !== "none", "the pointer is free and cannot be seen");
+  await page.keyboard.press("Enter");
+  await expect((picture) => !paused(picture) && cyan(600)(picture), "Enter does not go on with the Match");
+  check(await locks(true), "the pointer is not locked again");
+  await page.keyboard.press("p");
+  await expect(paused, "P does not pause");
+  check(await locks(false), "the pause menu keeps the pointer");
+  await page.keyboard.press("Space");
+  await expect((picture) => !paused(picture) && !turned(600)(picture), "Space does not go on");
+  check(await locks(true), "the pointer is not locked after the pause");
+  visit.noError("mypong with the mouse");
+  await visit.close();
+}
+
+// What a visit left is there after a reload (#276): the Highscore, the CPU level, what Adaptive
+// has learnt, who has the mouse (#281), the volumes and the sound's switch (#283).
+async function mypongKeepsWhatAVisitLeft(site) {
+  const folder = path.join(site.scratch, "kept");
+  await cp(path.dirname(MYPONG), folder, { recursive: true });
+  const entry = path.join(folder, "mypong.ludo");
+  const source = await readFile(entry, "utf8");
+  const [before, frame] = source.split("\nframe(");
+  const lastServe = await readFile(path.join(ROOT, "tools/mypong-last-serve.ludo"), "utf8");
+  await writeFile(entry, 'use "./rules/cpu_levels.ludo"\nuse "./rules/session.ludo"\n' +
+    `${before}\n${lastServe}\nframe(${frame}`);
+  const visit = await site.play(site.build(entry, "kept"));
+  check(await visit.heard("level 1, highscore 0, skill 1.0, tries 0, mouse 0, music 10, sound true"), "mypong's first visit found something",
+        [...visit.lines, ...visit.errors].join("\n"));
+  // The end screen, whose frame is in the winner's colour. The browser writes a save after its turn.
+  const ended = (picture) => shows(picture, { at: [640, 148], colour: [0x75, 0xce, 0xc8] });
+  check(ended(await visit.until(ended)), "mypong's Match has no end screen", visit.errors.join("\n"));
+  await sleep(500);
+  await visit.again();
+  check(await visit.heard("level 4, highscore 70, skill 1.25, tries 1, mouse 1, music 9, sound false"), "mypong forgot after a reload",
+        [...visit.lines, ...visit.errors].join("\n"));
+  visit.noError("mypong's second visit");
+  await visit.close();
+}
+
+// The title, a whole Match, its end screen, one against the CPU, the help, the Playground, the pause
+// menu and Attract mode, by the game's own scripted players.
+async function mypongIsPlayedThrough(site) {
+  const visit = await site.play(site.build(MYPONG_THROUGH));
+  check(await visit.heard("PLAYED THROUGH", LONG_WAIT), "mypong was not played through",
+        [...visit.lines, ...visit.errors].join("\n"));
+  visit.noError("mypong played through");
+  await visit.close();
+}
+
+// Run in the page before it loads. A pad that is not there: Chromium shows the page none, so the page
+// is given one.
+function aMadeUpPad() {
+  const button = (pressed) => ({ pressed, touched: pressed, value: pressed ? 1 : 0 });
+  window.pad = {
+    id: "made up (STANDARD GAMEPAD Vendor: 045e Product: 028e)", index: 0, connected: true,
+    mapping: "standard", timestamp: 1, axes: [0, 0, 0, 0],
+    buttons: Array.from({ length: 17 }, () => button(false)),
+  };
+  let there = [window.pad];
+  navigator.getGamepads = () => there;
+  window.press = (down = true) => {
+    window.pad.buttons[0] = button(down);
+    window.pad.timestamp++;
+  };
+  window.steer = (y) => {
+    window.pad.axes = [0, y, 0, 0];
+    window.pad.timestamp++;
+  };
+  const tell = (what) => window.dispatchEvent(Object.assign(new Event(what), { gamepad: window.pad }));
+  window.plugIn = () => tell("gamepadconnected");
+  window.unplug = () => {
+    there = [null];
+    tell("gamepaddisconnected");
+  };
+}
+
+// One gamepad beside the keyboard (#277), which are one player to ludo: each moves its own Paddle, and
+// the gamepad's stops where it is once it is unplugged.
+async function mypongPlaysWithAPadAndTheKeyboard(site) {
+  const visit = await site.play(site.build(MYPONG), {}, aMadeUpPad);
+  const { page } = visit;
+  const cyan = (y) => (picture) => shows(picture, { at: [192, y], colour: [0x75, 0xce, 0xc8] });
+  const orange = (y) => (picture) => shows(picture, { at: [1088, y], colour: [0xd0, 0x78, 0x3c] });
+  const expect = async (holds, what) => check(holds(await visit.until(holds)), what, visit.errors.join("\n"));
+  await onMypongsTitle(visit, "2");
+  await expect((picture) => cyan(360)(picture) && orange(360)(picture), "mypong's Paddles do not arrive");
+  await page.evaluate(() => window.plugIn());
+  await sleep(300);
+  await page.evaluate(() => window.press());
+  await sleep(100);
+  await page.evaluate(() => { window.press(false); window.steer(1); });
+  await page.keyboard.down("t");
+  await expect((picture) => orange(600)(picture) && !orange(360)(picture),
+               "the stick does not take orange's Paddle to the bottom");
+  await expect((picture) => cyan(120)(picture) && !cyan(360)(picture), "T does not take cyan's Paddle to the top");
+  await page.keyboard.up("t");
+  await page.evaluate(async () => {
+    window.steer(-1);
+    await new Promise((done) => setTimeout(done, 250));
+    window.unplug();
+  });
+  await sleep(1200); // enough to be at the top
+  const picture = await visit.picture();
+  check(!orange(640)(picture), "the stick does not take orange's Paddle up");
+  check(!orange(120)(picture), "an unplugged gamepad leaves its Paddle moving");
+  visit.noError("mypong with a pad");
+  await visit.close();
+}
+
 async function aPadStartsTheGame(site) {
-  const visit = await site.play(site.build(INVADERS), {}, () => {
-    const button = (pressed) => ({ pressed, touched: pressed, value: pressed ? 1 : 0 });
-    window.pad = {
-      id: "made up (STANDARD GAMEPAD Vendor: 045e Product: 028e)", index: 0, connected: true,
-      mapping: "standard", timestamp: 1, axes: [0, 0, 0, 0],
-      buttons: Array.from({ length: 17 }, () => button(false)),
-    };
-    navigator.getGamepads = () => [window.pad];
-    window.press = () => {
-      window.pad.buttons[0] = button(true);
-      window.pad.timestamp++;
-    };
-  });
+  const visit = await site.play(site.build(INVADERS), {}, aMadeUpPad);
   await visit.until((picture) => shows(picture, TITLE));
-  await visit.page.evaluate(() => {
-    window.dispatchEvent(Object.assign(new Event("gamepadconnected"), { gamepad: window.pad }));
-  });
+  await visit.page.evaluate(() => window.plugIn());
   await sleep(300);
   await visit.page.evaluate(() => window.press());
   const game = await visit.until((picture) => shows(picture, SHIELD));
@@ -317,8 +505,8 @@ async function fillsTheTab(site, ratio) {
   await visit.close();
 }
 
-// In a frame of a page that is longer than the tab, where an unhandled key scrolls that page.
-async function keysDoNotScrollThePage(site) {
+// In a frame of a page that is longer than the tab, where an unhandled key or wheel scrolls that page.
+async function theGameDoesNotScrollThePage(site) {
   site.build(INVADERS);
   const visit = await site.visit("/embed.html");
   const { page } = visit;
@@ -333,6 +521,10 @@ async function keysDoNotScrollThePage(site) {
   const game = await visit.until((picture) => shows(picture, FRAMED_SHIELD));
   check(shows(game, FRAMED_SHIELD), "the click did not give the game in a frame the keyboard");
   check((await scrolled()) === 0, "a key of the game scrolled the page around it");
+  await page.mouse.move(320, 180);
+  await page.mouse.wheel(0, 300);
+  await sleep(300);
+  check((await scrolled()) === 0, "the wheel over the game scrolled the page around it");
   await page.mouse.click(320, 700); // and out of it, where the same key does scroll
   await page.keyboard.press("ArrowDown");
   await page.waitForFunction(() => scrollY > 0, null, { timeout: WAIT })
@@ -367,6 +559,206 @@ async function theProgramReadsTheKeyboard(site) {
   check(await visit.heard("f11"), "the program did not see F11");
   visit.noError("the keyboard");
   await visit.close();
+}
+
+// The mouse as Chromium has it, in a tab with bars above and below the canvas and two pixels to
+// each of CSS's. The example draws its mark where it reads the pointer.
+async function theMarkFollowsThePointer(site) {
+  const visit = await site.play(site.build(POINTER),
+    { viewport: { width: 1000, height: 1000 }, deviceScaleFactor: 2 });
+  const { mouse } = visit.page;
+  const marked = (x, y, colour) => (picture) => same(picture.at(x * 2, y * 2), colour);
+  const expect = async (x, y, colour, what) => {
+    const picture = await visit.until(marked(x, y, colour));
+    check(marked(x, y, colour)(picture), what, `${picture.at(x * 2, y * 2)}, not ${colour}`);
+  };
+  await expect(4, 500, [24, 26, 40], "the example does not start"); // before that it has no mouse
+  await mouse.move(400, 500);
+  await expect(400, 500, [240, 230, 200], "there is no mark under the pointer");
+  await mouse.move(700, 300);
+  await expect(700, 300, [240, 230, 200], "the mark did not follow the pointer");
+  await expect(400, 500, [24, 26, 40], "the mark is still where the pointer was");
+  for (const [button, colour] of [["left", [230, 80, 70]], ["middle", [90, 200, 110]], ["right", [80, 140, 240]]]) {
+    await mouse.down({ button });
+    await expect(700, 300, colour, `the ${button} button does not change the mark`);
+    await mouse.up({ button });
+    await expect(700, 300, [240, 230, 200], `the ${button} button did not come up`);
+  }
+  await expect(740, 300, [24, 26, 40], "the mark is larger than it should be");
+  await mouse.wheel(0, -2000); // ten notches: made up at two pixels to one, a wheel is halved
+  await expect(740, 300, [240, 230, 200], "the wheel does not change the mark");
+  visit.noError("the pointer");
+  await visit.close();
+}
+
+// The numbers a program reads: canvas points, two to a pixel here, and not clamped in the bars, which
+// are 20 pixels high.
+async function theProgramReadsThePointer(site) {
+  const address = site.build(await site.program("pointer-read",
+    "persist was: !$.vec2 = $.vec2(0.0, 0.0)\n" +
+    "frame(screen: !Target, scratch: !Scratch)\n" +
+    "  text: ![96]u8 = { [_] = 0 }\n  at := $.input.pointer_position()\n" +
+    "  if at.x != was.x or at.y != was.y then\n" +
+    '    $.print(format(text!, "{} {} {}", at.x as i32, at.y as i32, $.input.pointer_over()))\n' +
+    "  end\n  was! = at\n" +
+    '  $.print("pressed") if $.input.pointer_pressed($.input.PointerButton.right)\n' +
+    '  $.print("released") if $.input.pointer_released($.input.PointerButton.right)\n' +
+    '  $.print(format(text!, "down {}", $.input.scroll().y)) if $.input.scroll().y != 0.0\n  $.print(format(text!, "across {}", $.input.scroll().x)) if $.input.scroll().x != 0.0\n' +
+    '  $.print("keyboard") if $.input.last_source() == $.input.Source.keyboard\n' +
+    '  $.print("mouse") if $.input.last_source() == $.input.Source.mouse\nend\n'));
+  const visit = await site.play(address, { viewport: { width: 640, height: 400 } }, () => {
+    window.menus = [];
+    window.addEventListener("contextmenu", (event) => window.menus.push(event.defaultPrevented));
+  });
+  const { mouse, keyboard } = visit.page;
+  const hears = async (line, what) => check(await visit.heard(line), what, visit.lines.slice(-20).join("\n"));
+  await hears("0 -40 false", "the program does not start"); // before that it has no mouse
+  await mouse.move(160, 200);
+  await hears("320 360 true", "the position is not in canvas points");
+  await mouse.move(160, 5);
+  await hears("320 -30 false", "the position is clamped in a bar");
+  await hears("mouse", "the mouse is not what was used last");
+  await mouse.move(320, 200);
+  await hears("640 360 true", "the position is not in canvas points");
+  await mouse.click(320, 200, { button: "right" });
+  await hears("pressed", "the press of a click was lost");
+  await hears("released", "the release of a click was lost");
+  check(await visit.page.evaluate(() => window.menus.length === 1 && window.menus[0]),
+        "the browser opens its menu over the game");
+  await mouse.wheel(0, 100);
+  await hears("down 1.0", "the wheel was lost");
+  await mouse.wheel(100, 0);
+  await hears("across 1.0", "the wheel's sideways roll was lost");
+  visit.lines.length = 0;
+  await keyboard.press("z");
+  await hears("keyboard", "the keyboard is not what was used last");
+  visit.noError("reading the pointer");
+  await visit.close();
+}
+
+// A program that asks for the lock at a click, or at key z, and says what is so. r lets go of it, s
+// stops the program in the frame that asks. The motion is summed from when the lock began.
+const LOCK = "persist was: !bool = false\npersist sum: !$.vec2 = $.vec2(0.0, 0.0)\n" +
+  "persist begun: !bool = false\n" +
+  "frame(screen: !Target, scratch: !Scratch)\n" +
+  '  $.print("begun") if not begun\n  begun! = true\n' +
+  "  text: ![96]u8 = { [_] = 0 }\n  now := $.input.pointer_locked()\n" +
+  "  far := $.input.pointer_motion()\n" +
+  "  if now != was then\n" +
+  '    $.print("locked") if now\n    $.print("free") if not now\n' +
+  "    sum! = $.vec2(0.0, 0.0)\n  end\n  was! = now\n" +
+  "  if far.x != 0.0 or far.y != 0.0 then\n    sum! += far\n" +
+  "    at := $.input.pointer_position()\n" +
+  '    $.print(format(text!, "{} {} at {} {}", sum.x as i32, sum.y as i32, at.x as i32, at.y as i32))\n  end\n' +
+  "  $.input.set_cursor_visible(not $.input.key_down($.input.Key.h))\n" +
+  '  $.print("hidden") if not $.input.cursor_visible()\n' +
+  "  asks := $.input.pointer_pressed($.input.PointerButton.left) or $.input.key_pressed($.input.Key.z)\n" +
+  "  stops := $.input.key_pressed($.input.Key.s)\n" +
+  '  $.print("asked") if asks\n' +
+  "  $.input.request_pointer_lock() if asks or stops\n" +
+  "  $.input.release_pointer_lock() if $.input.key_pressed($.input.Key.r)\n" +
+  '  $.panic("enough") if stops\nend\n';
+
+const isLocked = (page) => page.evaluate(() => document.pointerLockElement === document.querySelector("canvas"));
+const cursor = (page) => page.evaluate(() => getComputedStyle(document.querySelector("canvas")).cursor);
+
+// The lock as Chromium has it (ch6 6.4.11), two canvas points to a pixel.
+async function aClickLocksThePointer(site) {
+  const visit = await site.play(site.build(await site.program("lock", LOCK)), { viewport: { width: 640, height: 360 } });
+  const { page } = visit;
+  const { mouse, keyboard } = page;
+  const hears = async (line, what) => check(await visit.heard(line), what, visit.lines.slice(-20).join("\n"));
+  await hears("begun", "the program does not start");
+  await mouse.move(300, 100);
+  await mouse.move(320, 180); // the first place it is seen at is no motion
+  await mouse.click(320, 180);
+  await hears("locked", "a click did not get the lock");
+  check(await isLocked(page), "the program says that it is locked, and the browser does not");
+  await mouse.move(330, 175);
+  await hears("20 -10 at 640 360", "the motion under the lock is not what the hand did");
+  await mouse.move(600, 175);
+  await hears("560 -10 at 640 360", "the motion ends where the window does");
+
+  // What Esc comes to: the browser takes the lock back, and tells the page. The hand moves on.
+  visit.lines.length = 0;
+  await page.evaluate(() => document.exitPointerLock());
+  await hears("free", "the program was not told that the lock is gone");
+  await mouse.move(100, 100);
+  await mouse.move(110, 100);
+  await hears("20 0 at 220 200", "the way back from the lock is told as motion");
+  visit.lines.length = 0;
+  await mouse.down({ button: "right" }); // which asks for nothing
+  await mouse.up({ button: "right" });
+  await sleep(300);
+  check(!(await isLocked(page)), "a click took the lock again, and the program did not ask");
+  await mouse.click(110, 100);
+  await hears("locked", "the lock cannot be had again");
+  await keyboard.press("r");
+  await hears("free", "the program cannot let go of the lock");
+  check(!(await isLocked(page)), "the browser still has the lock");
+
+  check((await cursor(page)) !== "none", "the cursor is hidden, and nobody asked");
+  await keyboard.down("h");
+  await hears("hidden", "the program does not see that the cursor is hidden");
+  check((await cursor(page)) === "none", "the cursor is not hidden");
+  await keyboard.up("h");
+  await page.waitForFunction(() => getComputedStyle(document.querySelector("canvas")).cursor !== "none", null, { timeout: WAIT })
+    .catch(() => check(false, "the cursor does not come back"));
+  visit.noError("the lock");
+
+  await mouse.click(110, 100);
+  await page.waitForFunction(() => document.pointerLockElement !== null, null, { timeout: WAIT }).catch(() => {});
+  await keyboard.down("h"); // and it stops with the lock and without a cursor
+  await sleep(100);
+  await keyboard.press("s");
+  check((await visit.stopped()).includes("enough"), "there was no fault");
+  await sleep(300);
+  check(!(await isLocked(page)), "a stopped game keeps the pointer");
+  check((await cursor(page)) !== "none", "a stopped game keeps the cursor hidden");
+  await visit.close();
+}
+
+// The page clicks its own button and presses the game's key, which is no hand of a player's, so
+// Chromium refuses. (Playwright's evaluate would count as one.) Then someone does click. The second
+// visit is refused by a browser of the older kind, which throws.
+async function aRefusedLockDoesNoHarm(site) {
+  const address = site.build(await site.program("lock", LOCK));
+  const alone = () => {
+    const press = () => {
+      for (const type of ["keydown", "keyup"]) {
+        window.dispatchEvent(new KeyboardEvent(type, { code: "KeyZ", key: "z", bubbles: true, cancelable: true }));
+      }
+    };
+    const start = () => {
+      const button = document.querySelector("#play:enabled");
+      if (button === null) return setTimeout(start, 20);
+      button.click();
+      setTimeout(press, 500);
+    };
+    start();
+  };
+  const throws = () => {
+    HTMLCanvasElement.prototype.requestPointerLock = () => { throw new Error("made up: no lock"); };
+  };
+  for (const older of [false, true]) {
+    const visit = await site.visit(address, {}, alone);
+    const { page } = visit;
+    if (older) await page.evaluate(throws);
+    check(await visit.heard("asked"), "the program did not ask");
+    await sleep(500);
+    check(!visit.lines.includes("locked"), "the lock was not refused, so this shows nothing");
+    await page.mouse.move(100, 100);
+    await page.mouse.move(110, 100);
+    const moved = () => visit.lines.some((line) => line.endsWith(" at 110 100"));
+    for (const end = Date.now() + WAIT; !moved() && Date.now() < end;) await sleep(20);
+    check(moved(), "the game does not go on after a refusal", visit.lines.join("\n"));
+    visit.noError("a refused lock");
+    if (!older) {
+      await page.mouse.click(110, 100);
+      check(await visit.heard("locked"), "a click after the refusal did not get the lock");
+    }
+    await visit.close();
+  }
 }
 
 async function printingReachesTheConsole(site) {
@@ -599,6 +991,111 @@ async function aGameMayBeInAnyFolder(site) {
   await other.close();
 }
 
+function png(width, height, colourAt) {
+  const chunk = (name, data) => {
+    const body = Buffer.concat([Buffer.from(name), data]);
+    const [length, sum] = [Buffer.alloc(4), Buffer.alloc(4)];
+    length.writeUInt32BE(data.length);
+    sum.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, sum]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2], 8); // 8 bits of each of r, g and b
+  const rows = [];
+  for (let y = 0; y < height; y++) {
+    rows.push(0); // no filter
+    for (let x = 0; x < width; x++) rows.push(...colourAt(x, y));
+  }
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", header),
+                        chunk("IDAT", deflateSync(Buffer.from(rows))), chunk("IEND", Buffer.alloc(0))]);
+}
+
+// A tile that has white all round it in its sheet (ch6 4.9.8.2): laid side by side at 8/3 of its
+// size, there is no line between two. Turned and flipped, with pixel centres on its edges, no
+// white shows either.
+async function aSliceShowsNothingOfItsNeighbours(site) {
+  const [red, white] = [[230, 40, 60], [255, 255, 255]];
+  const entry = await site.program("slices",
+    'extern image sheet = "sheet.png"\n' +
+    "tile := sheet.slice_image({ position = $.vec2(16.0, 16.0), size = $.vec2(16.0, 16.0) })\n" +
+    "frame(screen: !Target, scratch: !Scratch)\n" +
+    "  side: f32 = 16.0 * 8.0 / 3.0\n  turn: f32 = 0.7853982\n" +
+    "  for y in 0 as i32..<6 do\n    for x in 0 as i32..<30 do\n" +
+    "      screen!.fill_sprite({ image = tile, anchor = $.vec2(0.0, 0.0), size = $.vec2(side, side),\n" +
+    "        position = $.vec2((x as f32) * side, (y as f32) * side) })\n" +
+    "      screen!.fill_sprite({ image = tile, size = $.vec2(9.0 + (x as f32), 32.0),\n" +
+    "        position = $.vec2(20.5 + 41.0 * (x as f32), 300.5 + 60.0 * (y as f32)),\n" +
+    "        angle = (turn * (y as f32)) as $.Radians, flip_horizontal = x % 2 == 1,\n" +
+    "        flip_vertical = x % 3 == 1 })\n" +
+    "    end\n  end\nend\n");
+  await writeFile(path.join(path.dirname(entry), "sheet.png"),
+    png(48, 48, (x, y) => (x >= 16 && x < 32 && y >= 16 && y < 32 ? red : white)));
+  const visit = await site.play(site.build(entry));
+  const seen = await visit.until((picture) => same(picture.at(640, 128), red));
+  const wrong = [];
+  let [turned, drawn] = [0, 0];
+  for (let y = 0; y < 720; y++) {
+    for (let x = 0; x < 1280; x++) {
+      const colour = seen.at(x, y);
+      const inTiles = y < 256;
+      if (!same(colour, red) && (inTiles || !same(colour, BLACK))) wrong.push([x, y, colour]);
+      if (!inTiles && same(colour, red)) turned++;
+      drawn++;
+    }
+  }
+  check(wrong.length === 0, "a slice shows what is beside it",
+        `${wrong.length} of ${drawn} pixels: ${JSON.stringify(wrong.slice(0, 5))}`);
+  check(turned > 100_000, "the turned slices are not there", String(turned));
+  visit.noError("slices");
+  await visit.close();
+}
+
+// The camera of ch6 4.2.9 turned by a quarter, so that the world's right is up, and twice as large. The
+// places are worked out by hand. The last shape is at what the pointer points at.
+async function theCameraTurnsWhatIsDrawn(site) {
+  const [red, green, black] = [[230, 40, 60], [40, 200, 90], [0, 0, 0]];
+  const visit = await site.play(site.build(await site.program("camera",
+    "frame(screen: !Target, scratch: !Scratch)\n  red := $.rgb8(230, 40, 60)\n" +
+    "  screen!.set_camera({ position = $.vec2(100.0, 50.0), zoom = 2.0, angle = 1.5707964 as $.Radians })\n" +
+    "  screen!.fill_rect({ position = $.vec2(110.0, 60.0), size = $.vec2(20.0, 10.0), paint = red })\n" +
+    "  screen!.fill_ellipse({ position = $.vec2(110.0, 0.0), size = $.vec2(20.0, 40.0), paint = red })\n" +
+    "  screen!.fill_sprite({ image = $.graphics.debug_image, position = $.vec2(50.0, 50.0),\n" +
+    "    size = $.vec2(20.0, 10.0), paint = red })\n" +
+    '  screen!.fill_text({ text = "E", font = $.graphics.default_font, font_size = 40.0,\n' +
+    "    position = $.vec2(60.0, 80.0), anchor = $.vec2(0.0, 0.0), paint = red })\n" +
+    "  at := screen.to_world($.input.pointer_position())\n" +
+    "  screen!.fill_rect({ position = at - $.vec2(4.0, 4.0), size = $.vec2(8.0, 8.0),\n" +
+    "    paint = $.rgb8(40, 200, 90) })\nend\n")));
+  await visit.until((picture) => same(picture.at(670, 320), red));
+  await visit.page.mouse.move(1000, 200);
+  const seen = await visit.until((picture) => same(picture.at(1000, 200), green));
+  const places = [
+    [670, 320, red, "the rect"], [661, 301, red, "the rect's corner"], [679, 339, red, "the rect's other corner"],
+    [685, 320, black, "beside the rect"], [670, 345, black, "under the rect"],
+    [580, 320, red, "the ellipse"], [542, 302, black, "the ellipse's corner"],
+    [640, 445, red, "the sprite"], [655, 460, black, "beside the sprite"],
+    [1000, 200, green, "what the pointer points at"], [1010, 200, black, "beside that"],
+  ];
+  for (const [x, y, colour, what] of places) {
+    check(same(seen.at(x, y), colour), `a camera has ${what} wrong`, `${seen.at(x, y)}, not ${colour}`);
+  }
+  // Sideways, the E's stem and serifs lie along the bottom of its box, in 3 of 8 columns, with over
+  // half of its 30 pixels, 10 by 10 each.
+  let [stem, letter] = [0, 0];
+  for (let y = 350; y < 450; y++) {
+    for (let x = 690; x < 790; x++) {
+      if (!same(seen.at(x, y), red)) continue;
+      letter++;
+      if (y >= 410) stem++;
+    }
+  }
+  check(letter === 3000 && stem * 2 > letter, "a camera does not turn the text", `${stem} of ${letter}`);
+  visit.noError("the camera");
+  await visit.close();
+}
+
 // An image that does not load is a fault before the first frame (ch5 8.4).
 async function aPathMayLeaveAFolderAndComeBack(site) {
   const entry = await site.program("mygame",
@@ -758,13 +1255,24 @@ const CASES = [
   nothingRunsBeforeTheClick,
   invadersPlays,
   aPadStartsTheGame,
+  mypongPlaysWithTwoPlayers,
+  mypongKeepsWhatAVisitLeft,
+  mypongPlaysWithAPadAndTheKeyboard,
+  mypongFollowsTheMouse,
+  mypongIsPlayedThrough,
   thePictureFillsTheTab,
-  keysDoNotScrollThePage,
+  theGameDoesNotScrollThePage,
   theProgramReadsTheKeyboard,
+  theMarkFollowsThePointer,
+  theProgramReadsThePointer,
+  aClickLocksThePointer,
+  aRefusedLockDoesNoHarm,
   printingReachesTheConsole,
   theReferenceProgramPlays,
   aGameMayBeInAnyFolder,
   aPathMayLeaveAFolderAndComeBack,
+  aSliceShowsNothingOfItsNeighbours,
+  theCameraTurnsWhatIsDrawn,
   theFirstFrameIsHeard,
   aHiddenTabStopsTheGame,
   aFaultIsShownOverTheGame,

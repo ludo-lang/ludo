@@ -20,6 +20,8 @@ typedef struct recorder {
     bool out_of_memory;
     ludo_interp_status status;
     const char *fault; /* the kind of the one that ended it, or NULL */
+    size_t printed;    /* the last line it printed: where in the text, and how long; 0 for none */
+    size_t printed_length;
 } recorder;
 
 /* ---- Writing it down --------------------------------------------------------------- */
@@ -113,6 +115,16 @@ static void add_paint(recorder *out, const ludo_paint *paint, ludo_blend blend) 
 
 /* ---- The host ------------------------------------------------------------------------ */
 
+static void on_set_camera(void *context, ludo_target_id target, const ludo_camera *camera) {
+    recorder *out = context;
+    begin(out, "set_camera");
+    add_integer(out, "target", target);
+    add_vec2(out, "position.x", "position.y", camera->position);
+    add_float(out, "zoom", camera->zoom);
+    add_float(out, "angle", camera->angle);
+    end(out);
+}
+
 static void on_fill_rect(void *context, ludo_target_id target, const ludo_rect_desc *desc) {
     recorder *out = context;
     begin(out, "fill_rect");
@@ -179,6 +191,24 @@ static ludo_text_metrics on_measure_text(void *context, const ludo_text_desc *de
     add_text_desc(out, desc);
     end(out);
     return out->stub.measure_text(out->stub.context, desc);
+}
+
+static ludo_vec2 on_image_size(void *context, ludo_image_id image) {
+    recorder *out = context;
+    begin(out, "image_size");
+    add_integer(out, "image", image);
+    end(out);
+    return out->stub.image_size(out->stub.context, image);
+}
+
+static ludo_image_id on_slice_image(void *context, ludo_image_id image, const ludo_rect *region) {
+    recorder *out = context;
+    begin(out, "slice_image");
+    add_integer(out, "image", image);
+    add_vec2(out, "position.x", "position.y", region->position);
+    add_vec2(out, "size.x", "size.y", region->size);
+    end(out);
+    return out->stub.slice_image(out->stub.context, image, region);
 }
 
 static void on_fill_sprite(void *context, ludo_target_id target, const ludo_sprite_desc *desc) {
@@ -253,6 +283,28 @@ static void on_set_render_scale(void *context, float scale) {
     out->stub.set_render_scale(out->stub.context, scale);
 }
 
+static void on_set_cursor_visible(void *context, bool visible) {
+    recorder *out = context;
+    begin(out, "set_cursor_visible");
+    add_integer(out, "visible", visible);
+    end(out);
+    out->stub.set_cursor_visible(out->stub.context, visible);
+}
+
+static void on_request_pointer_lock(void *context) {
+    recorder *out = context;
+    begin(out, "request_pointer_lock");
+    end(out);
+    out->stub.request_pointer_lock(out->stub.context);
+}
+
+static void on_release_pointer_lock(void *context) {
+    recorder *out = context;
+    begin(out, "release_pointer_lock");
+    end(out);
+    out->stub.release_pointer_lock(out->stub.context);
+}
+
 static ludo_host_status on_storage_write(void *context, ludo_storage_id slot, const uint8_t *bytes,
                                          size_t length) {
     recorder *out = context;
@@ -275,7 +327,9 @@ static bool on_storage_read(void *context, ludo_storage_id slot, const uint8_t *
 static void on_print(void *context, const uint8_t *bytes, size_t length) {
     recorder *out = context;
     begin(out, "print");
+    out->printed = out->length;
     add_bytes(out, "line", bytes, length);
+    out->printed_length = out->length - out->printed;
     end(out);
 }
 
@@ -329,6 +383,8 @@ static ludo_frame_input input_for(const recorder *out, const play *how, levels *
         return input;
     }
     input.keys = (ludo_key_input){0};
+    input.pointer = (ludo_pointer_input){0};
+    input.source = LUDO_SOURCE_KEYBOARD;
     memset(input.players, 0, sizeof input.players);
     input.players[0].connected = true;
     input.now_seconds += (double)out->frame / 60.0;
@@ -336,16 +392,22 @@ static ludo_frame_input input_for(const recorder *out, const play *how, levels *
     for (size_t i = 0; i < how->script_count; i++) {
         const held *hands = &how->script[i];
         if (before < hands->frames) {
-            input.players[hands->player].down = hands->buttons;
-            input.players[hands->player].direction_left = hands->direction;
-            input.players[hands->player].direction_right = hands->right;
+            for (const held *one = hands; one != NULL; one = one->beside) {
+                input.players[one->player].down = one->buttons;
+                input.players[one->player].direction_left = one->direction;
+                input.players[one->player].direction_right = one->right;
+            }
             for (size_t k = 0; k < hands->key_count; k++) {
                 input.keys.down[hands->keys[k]] = true;
             }
+            input.pointer = hands->pointer;
+            input.source = hands->source;
             break;
         }
         before -= how->script[i].frames;
     }
+    /* The lock is the hands', as a browser's is the player's; the cursor is the program's. */
+    input.pointer.cursor_hidden = ludo_stub_frame(&out->state)->pointer.cursor_hidden;
     find_edges(down, &input);
     return input;
 }
@@ -365,6 +427,7 @@ static void lose_image(const ludo_host_constants *constants, const char *name) {
 /* Adds to *out, whose stub is wired. */
 static void play_once(recorder *out, side on, const play *how) {
     const ludo_host host = {.context = out,
+                            .set_camera = on_set_camera,
                             .fill_rect = on_fill_rect,
                             .fill_ellipse = on_fill_ellipse,
                             .stroke_rect = on_stroke_rect,
@@ -372,11 +435,16 @@ static void play_once(recorder *out, side on, const play *how) {
                             .fill_text = on_fill_text,
                             .fill_sprite = on_fill_sprite,
                             .measure_text = on_measure_text,
+                            .image_size = on_image_size,
+                            .slice_image = on_slice_image,
                             .play = on_play,
                             .stop = on_stop,
                             .set_voice = on_set_voice,
                             .audio_cursor = on_audio_cursor,
                             .set_render_scale = on_set_render_scale,
+                            .set_cursor_visible = on_set_cursor_visible,
+                            .request_pointer_lock = on_request_pointer_lock,
+                            .release_pointer_lock = on_release_pointer_lock,
                             .storage_write = on_storage_write,
                             .storage_read = on_storage_read,
                             .print = on_print};
@@ -428,6 +496,7 @@ static void record_run(recorder *out, side on, const play *how) {
         out->state.memory = &out->arena;
         out->state.slots = slots;
         out->length = 0;
+        out->printed_length = 0;
         out->frame = 0;
         out->fault = NULL;
     }
@@ -563,6 +632,10 @@ static bool ended_well(const recorder *it, const play *how, const char *which, s
     (void)snprintf(words, sizeof words, "the %s run ended in frame %llu with %s, and not with %s",
                    which, (unsigned long long)it->frame, how_it_ended, wanted);
     say_words(why, words);
+    if (it->fault != NULL && it->printed_length != 0) {
+        say_words(why, "; the last it printed:");
+        say(why, it->text + it->printed, it->printed_length);
+    }
     return false;
 }
 

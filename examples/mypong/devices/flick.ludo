@@ -1,0 +1,34 @@
+-- The flick rule: a mouse player points a Twist by moving the mouse, up or down.
+
+use "precise"
+use "../rules/measures.ludo"
+use "../rules/paddle.ludo"
+
+const FAR_ENOUGH: f64 = 0.03 -- in Court units, from one step to the next
+
+pub type Flick = struct
+  last_aims: [2]?f64 = { [_] = none } -- in the last step, by player
+end
+
+-- The inputs for the next step: `inputs`, with a mouse player's direction their flick's, and their
+-- spot kept where a Paddle can go. Ask at every step, so that a flick points in one alone. In a
+-- Smash's `hitstop` inputs go unread, and a flick made meanwhile counts after it.
+--
+-- As a Twist begins, the mouse's place goes back to where the Paddle stands (mouse.ludo). That
+-- points the other way for a step, which a Paddle in a Stroke does not read; by the time it is free,
+-- the last spot is where it stands, so only what the hand does from then on is a flick.
+pub fn inputs(f: !Flick, given: [2]paddle.Input, hitstop: f64) -> [2]paddle.Input
+  return given if hitstop > 0.0
+  all: ![2]paddle.Input = given
+  for player in 0..<all.len do
+    if at := given[player].aim then
+      aim   := precise.clamp(at, -measures.PADDLE_MAX_Z, measures.PADDLE_MAX_Z)
+      moved := aim - (f.last_aims[player] or aim)
+      all![player].aim = aim
+      all![player].dir = 0.0
+      all![player].dir = precise.sign(moved) if precise.abs(moved) > FAR_ENOUGH
+    end
+    f!.last_aims[player] = all[player].aim
+  end
+  all
+end

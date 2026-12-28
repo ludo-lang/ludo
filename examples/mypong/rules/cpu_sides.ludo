@@ -1,0 +1,124 @@
+-- The CPU opponents of a Session, one for each side the CPU plays: it asks each for its input, and
+-- tells it what happened. The Session alone says which sides those are and whether they learn, and
+-- they draw from its random numbers, so a seed gives the same Match again.
+--
+-- At the Adaptive CPU level only the CPU opponent of a one-player Match learns. Saving it is up to
+-- the caller: `learnt` is what to save. In Attract mode both learn, each on its own.
+
+use "./adaptive.ludo"
+use "./cpu.ludo"
+use "./cpu_levels.ludo"
+use "./cpu_plan.ludo"
+use "./events.ludo"
+use "./measures.ludo"
+use "./mulberry.ludo"
+use "./paddle.ludo"
+use "./session.ludo"
+
+pub type CpuSides = struct
+  fresh: cpu.Cpu -- one that has seen no Ball yet
+  cpus:  [2]cpu.Cpu -- by player; that of a side the CPU doesn't play is never asked
+end
+
+-- Those of a Match or the Playground, at a CPU level of cpu_levels.ludo. The Adaptive one goes on
+-- from what it has `learnt`, once checked; {} is nothing. The fixed ones make no use of it.
+pub fn at_level(level: usize, learnt: adaptive.Learnt) -> CpuSides
+  fresh: !cpu.Cpu = { level = level }
+  fresh!.adaptive.learnt = adaptive.sound(learnt) if level == cpu_levels.ADAPTIVE
+  return { fresh = fresh, cpus = { [_] = fresh } }
+end
+
+-- Those of Attract mode, each Adaptive from a random skill. It draws them, cyan's first, so make
+-- them before the Session takes `random`.
+pub fn for_attract(random: !mulberry.Random) -> CpuSides
+  cyan: cpu.Cpu = {
+    level = cpu_levels.ADAPTIVE, adaptive = adaptive.of_skill(mulberry.next(random!)),
+  }
+  orange: cpu.Cpu = {
+    level = cpu_levels.ADAPTIVE, adaptive = adaptive.of_skill(mulberry.next(random!)),
+  }
+  return { fresh = { level = cpu_levels.ADAPTIVE }, cpus = { cyan, orange } }
+end
+
+-- `who` plays `player`'s side of the Playground from now on: with a new CPU opponent, if it's the CPU.
+pub fn change_hands(c: !CpuSides, s: !session.Session, player: usize, who: session.Side)
+  session.change_hands(s!, player, who)
+  c!.cpus[player] = c.fresh
+end
+
+-- Whether what happens in the Session teaches its Adaptive CPU opponents.
+fn teaches(s: !session.Session) -> bool
+  session.is_one_player_match(s!) or s.kind == session.Kind.attract
+end
+
+-- The inputs for the Session's next step: `inputs`, with each CPU side's its CPU opponent's own. In
+-- a Smash's hitstop inputs go unread, and asking would draw random numbers.
+pub fn inputs(c: !CpuSides, s: !session.Session, inputs: [2]paddle.Input, dt: f64) -> [2]paddle.Input
+  all: ![2]paddle.Input = inputs
+  return all if s.hitstop > 0.0
+  for player in 0..<all.len do
+    continue if s.sides[player] != session.Side.cpu
+    view: cpu_plan.View = {
+      ball = s.ball, me = s.paddles[player], opponent = s.paddles[measures.ORANGE - player],
+      rally = s.rally, in_rally = s.phase == session.Phase.rally,
+    }
+    learns := teaches(s!) and c.cpus[player].level == cpu_levels.ADAPTIVE
+    all![player] = cpu.think(c!.cpus[player], view, learns, s!.random, dt)
+  end
+  all
+end
+
+-- A CPU opponent that now plays nearest to another fixed CPU level.
+pub type Change = struct
+  level:    usize -- its new one
+  steps_up: bool -- or it eases off
+end
+
+-- Tells each CPU opponent what happened in the Session's last step. Returns the changes of level, by
+-- player.
+pub fn react(c: !CpuSides, s: !session.Session, happened: !List[events.Event]) -> [2]?Change
+  changes: ![2]?Change = { [_] = none }
+  for i in 0..<happened.len do
+    match happened[i] do
+      returned(it) then
+        cpu.returned(c!.cpus[it.player], it.kind)
+      end
+      side_touch(it) then
+        cpu.side_touched(c!.cpus[it.player]) if it.first
+      end
+      miss(left) then
+        changes! = rally_over(c!, s!, left.player, false)
+      end
+      ace(left) then
+        changes! = rally_over(c!, s!, left.player, true)
+      end
+      _ then
+        continue
+      end
+    end
+  end
+  changes
+end
+
+-- The Ball left past `loser`.
+fn rally_over(c: !CpuSides, s: !session.Session, loser: usize, ace: bool) -> [2]?Change
+  changes: ![2]?Change = { [_] = none }
+  return changes unless teaches(s!)
+  for player in 0..<changes.len do
+    continue if s.sides[player] != session.Side.cpu or c.cpus[player].level != cpu_levels.ADAPTIVE
+    was := adaptive.nearest(c.cpus[player].adaptive.learnt)
+    adaptive.rally_ended(c!.cpus[player].adaptive, player == loser, ace)
+    now := adaptive.nearest(c.cpus[player].adaptive.learnt)
+    changes![player] = { level = now, steps_up = player == loser } if now != was
+  end
+  changes
+end
+
+-- What the Adaptive CPU opponent of a one-player Match knows by now, to keep between visits; none in
+-- any other Session.
+pub fn learnt(c: !CpuSides, s: !session.Session) -> ?adaptive.Learnt
+  return none unless player := session.only_player(s!)
+  it := c.cpus[measures.ORANGE - player]
+  return none if it.level != cpu_levels.ADAPTIVE
+  it.adaptive.learnt
+end

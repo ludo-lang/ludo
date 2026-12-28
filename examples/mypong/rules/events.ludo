@@ -1,0 +1,77 @@
+-- What happened in a step, in order. The rules only tell: the CPU opponents, the sounds and the
+-- looks each take from it what concerns them. Where a Paddle did something, `player` is whose.
+
+use "./measures.ludo"
+
+pub type Event = enum
+  -- Each in its place, in the Opening. No Serves left in the Playground.
+  serves_in
+  paddles_in
+  ball_in
+  served(f64) -- towards this side
+  -- A Stroke of this player's Paddle.
+  twist(usize)
+  wind_up(WindUp)
+  swing(usize)
+  -- The Ball on the Court.
+  wall(measures.Spot)
+  end_wall(EndWall)
+  returned(Return)
+  side_touch(SideTouch)
+  stagger(usize)
+  -- The Ball left past a player: with no Return in the Rally, or with one.
+  ace(Left)
+  miss(Left)
+  extra_serve -- the Serve now waiting is one
+  finished(Finished)
+end
+
+pub type WindUp = struct
+  player: usize
+  step:   u32 -- the Twist's next, 2 or 3
+end
+
+-- The Ball bounced off an end Wall, in the Playground.
+pub type EndWall = struct
+  side: f64
+  z:    f64
+end
+
+pub type ReturnKind = enum
+  plain
+  smash
+  block
+end
+
+pub type Return = struct
+  player: usize
+  kind:   ReturnKind
+  wound:  u32 -- how far a Smash was wound up, 1 to 3; else 0
+  x:      f64
+  z:      f64
+end
+
+-- The Ball against a Paddle's ends or sides. It comes at every step they push against each other,
+-- and only the `first` is a Return.
+pub type SideTouch = struct
+  player: usize
+  first:  bool
+  x:      f64
+  z:      f64
+  nx:     f64 -- the way the Ball is pushed, one long
+  nz:     f64
+end
+
+pub type Left = struct
+  player: usize
+  side:   f64
+  z:      f64
+  earned: [2]u32 -- each player's Points for it
+end
+
+-- The Match is over.
+pub type Finished = struct
+  winner:    usize
+  points:    [2]u32
+  highscore: ?u32 -- the Points to compare with the Highscore, only for a one-player Match
+end

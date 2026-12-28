@@ -1,0 +1,170 @@
+-- A Rally's rules: its Speed steps and speed, its Rally length and each player's Returns, the
+-- Fire look and a Block's slowness, and every Return's kind and outgoing Ball.
+
+use "precise"
+use "./events.ludo"
+use "./measures.ludo"
+
+pub const SERVE_DX: f64 = 7.5
+
+const SMASH_STEP:           f64 = 3.75
+const MAX_DX:               f64 = 120.0
+const STAGGER_DX:           f64 = SERVE_DX + 3.0 * SMASH_STEP
+const PLAYGROUND_MAX_STEPS: f64 = 20.0
+const BLOCK_FACTOR:         f64 = 0.5
+const RETURN_MAX_ANGLE:     f64 = precise.PI / 3.0
+
+-- The Speed steps a Smash adds, for each wind-up.
+const SMASH_GAIN: [3]f64 = { 0.5, 1.0, 1.5 }
+
+const RETURN_DY:     [8]f64 = { -15.0, -10.0, -5.0, -1.25, 1.25, 5.0, 10.0, 15.0 }
+const ENGLISH:       f64 = 0.5
+const ENGLISH_CLAMP: f64 = 15.0
+
+pub type Rally = struct
+  steps:   f64 = 0.0      -- its Speed steps
+  speed:   f64 = SERVE_DX -- its speed across the Court
+  length:  u32 = 0        -- its Rally length
+  returns: [2]u32 = { [_] = 0 }
+  smashed: bool = false   -- the Ball flies with the Fire look
+  blocked: bool = false   -- the Ball flies slowed by a Block
+end
+
+-- The angle a Plain Return puts on the Ball along the face, from the segment it struck (0 top to
+-- 7 bottom) and the Paddle's speed along the Court (its English).
+pub fn english_on_face(segment: usize, paddle_vz: f64) -> f64
+  precise.clamp(RETURN_DY[segment] + paddle_vz * ENGLISH, -ENGLISH_CLAMP, ENGLISH_CLAMP)
+end
+
+-- The Ball's speed along the Court for a Return leaving at `across` speed across it, `on_face`
+-- along a face turned by `face_angle`: only the angle changes, held within RETURN_MAX_ANGLE of
+-- straight across.
+pub fn return_vz(across: f64, on_face: f64, face_angle: f64) -> f64
+  angle := precise.atan2(on_face, across) + face_angle
+  across * precise.tan(precise.clamp(angle, -RETURN_MAX_ANGLE, RETURN_MAX_ANGLE))
+end
+
+fn put_steps(r: !Rally, steps: f64)
+  r!.steps = steps
+  r!.speed = precise.min(SERVE_DX + steps * SMASH_STEP, MAX_DX)
+end
+
+fn end_look(r: !Rally)
+  r!.smashed = false
+  r!.blocked = false
+end
+
+fn count(r: !Rally, player: usize)
+  r!.length += 1
+  r!.returns[player] += 1
+end
+
+fn start_again(r: !Rally)
+  r!.length = 0
+  r!.returns = { [_] = 0 }
+  end_look(r!)
+end
+
+-- A Smash now would Stagger whatever meets it with a Plain Return or a Paddle's side.
+pub fn smashes_stagger(r: Rally) -> bool
+  r.speed >= STAGGER_DX - 0.01
+end
+
+-- The Ball as it flies now would Stagger a Paddle meeting it with a Plain Return or its side.
+pub fn staggers(r: Rally) -> bool
+  r.smashed and smashes_stagger(r)
+end
+
+-- A new Serve: no Returns yet and no look. A Match starts again from a Serve's speed, the
+-- Playground keeps the speed it was set to.
+pub fn serve(r: !Rally, keep_speed: bool)
+  start_again(r!)
+  put_steps(r!, 0.0) unless keep_speed
+end
+
+-- The Playground's speed, set by hand in Speed steps.
+pub fn set_steps(r: !Rally, steps: f64)
+  put_steps(r!, precise.clamp(steps, 0.0, PLAYGROUND_MAX_STEPS))
+end
+
+-- The Ball met a Playground end Wall: the look ends and the Rally length starts again. It goes
+-- back at the Rally's speed.
+pub fn wall_bounce(r: !Rally)
+  start_again(r!)
+end
+
+-- The Ball left the Court: the Fire look ends. The Rally length stays to be read.
+pub fn ball_left(r: !Rally)
+  r!.smashed = false
+end
+
+-- `player`'s Paddle touched the Ball with its side: a Return that never speeds the Rally up.
+-- Returns whether it Staggers the Paddle.
+pub fn side_touch(r: !Rally, player: usize) -> bool
+  staggered := staggers(r)
+  end_look(r!)
+  count(r!, player)
+  staggered
+end
+
+-- How a Paddle met the Ball on its face.
+pub type FaceTouch = struct
+  player:     usize
+  at:         f64  -- where along the face, -1 (top end) to 1 (bottom end)
+  swinging:   bool -- in a Swing's forward swing
+  face:       f64  -- the side its face is turned to, -1 or 1
+  wound:      u32  -- how far it was wound up, in Twist steps
+  paddle_vz:  f64  -- its speed along the Court
+  face_angle: f64  -- how far its face is turned
+  incoming:   f64  -- the Ball's speed across the Court
+end
+
+-- The Return it gives, and how the Ball leaves.
+pub type FaceReturn = struct
+  kind:     events.ReturnKind
+  wound:    u32 -- a Smash's
+  staggers: bool -- the Paddle
+  vx:       f64
+  vz:       f64
+end
+
+-- The forward swing Smashes off the Backward half and Blocks off the Forward half.
+fn kind_of(touch: FaceTouch) -> events.ReturnKind
+  return events.ReturnKind.plain unless touch.swinging
+  half := precise.first_nonzero(precise.sign(touch.at), touch.face)
+  return events.ReturnKind.smash if half == touch.face
+  events.ReturnKind.block
+end
+
+-- `touch.player`'s Paddle met the Ball on its face.
+pub fn face_return(r: !Rally, touch: FaceTouch) -> FaceReturn
+  kind := kind_of(touch)
+  staggered := kind == events.ReturnKind.plain and staggers(r)
+  end_look(r!)
+  wound:   u32 = 0
+  on_face: f64 = 0.0
+  across:  f64 = r.speed
+  match kind do
+    plain then
+      segment := precise.clamp(precise.floor((touch.at + 1.0) / 2.0 * 8.0), 0.0, 7.0) as usize
+      on_face = english_on_face(segment, touch.paddle_vz)
+    end
+    smash then
+      wound = touch.wound
+      put_steps(r!, r.steps + SMASH_GAIN[wound as usize - 1])
+      across = r.speed
+      r!.smashed = true
+    end
+    block then
+      across = precise.max(SERVE_DX, touch.incoming * BLOCK_FACTOR)
+      r!.blocked = true
+    end
+  end
+  count(r!, touch.player)
+  vx: f64 = across
+  vx = -across if touch.player == measures.ORANGE
+  return {
+    kind = kind, wound = wound, staggers = staggered,
+    vx = vx, vz = return_vz(across, on_face, touch.face_angle),
+  }
+end

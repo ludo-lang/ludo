@@ -13,7 +13,72 @@
 #define SETS(fields)                                                                               \
     FAULTY("$.audio.set($.audio.play({ " VOICE("1.0", "1.0", "0.0") " }), { " fields " })")
 
+/* A part of an image that is a bug, a call down (ch6 4.9.8.1). The stub's images are 64 by 64. */
+#define SLICED(position, size, number)                                                             \
+    "extern image sheet = \"art/sheet.png\"\n"                                                     \
+    "fn cut(x: f32) -> $.graphics.Image\n"                                                         \
+    "  sheet.slice_image({ position = " position ", size = " size                                  \
+    " })\nend\n" FRAME("  _ = cut(" number ")\n")
+
+/* A camera that is a bug, a call down (ch6 4.2.9.4). */
+#define LOOKED(fields)                                                                             \
+    "fn look(screen: !Target, zero: f32)\n  screen!.set_camera({ " fields                          \
+    " })\nend\n" FRAME("  look(screen!, 0.0)\n")
+
 static const compiled_program items[] = {
+    {.name = "a camera: each field left out, replaced, kept, and asked both ways",
+     .source =
+         "type Scene = struct\n  view: $.graphics.CameraDesc = {}\n  shakes: i32 = 0\nend\n"
+         "persist scene: !Scene = {}\n"
+         "persist view: !$.graphics.CameraDesc = { zoom = 0.5 }\n"
+         "fn told(at: $.vec2)\n"
+         "  text: ![64]u8 = { [_] = 0 }\n  $.print(format(text!, \"{} {}\", at.x, at.y))\nend\n"
+         "fn both(screen: Target, at: $.vec2) -> $.vec2\n"
+         "  told(screen.to_world(at))\n  told($.graphics.to_logical(screen, at))\n"
+         "  screen.to_world(screen.to_logical(at))\nend\n"
+         "fn turned(by: f32) -> $.graphics.CameraDesc\n"
+         "  { angle = by as $.Radians, position = $.vec2(by * 8.0, -by) }\nend\n"
+         "frame(screen: !Target, scratch: !Scratch)\n"
+         "  told(both(screen, $.vec2(0.1, -7.25)))\n"
+         "  screen!.set_camera(view)\n  told(both(screen, $.input.pointer_position()))\n"
+         "  screen!.set_camera(turned(0.7 + view.zoom))\n  told(both(screen, $.vec2(3.0, 900.5)))\n"
+         "  screen!.fill_rect({ position = view.position, size = $.vec2(1.0, 2.0),\n"
+         "    paint = $.rgb8(1, 2, 3) })\n"
+         "  screen!.set_camera(scene.view)\n  told(both(screen, $.vec2(5.5, 6.5)))\n"
+         "  $.graphics.set_camera(screen!, {})\n  told(both(screen, view.position))\n"
+         "  screen!.set_camera({ position = $.vec2(1000000.0, 0.001), zoom = 40.0 })\n"
+         "  view!.zoom *= 3.0\n  view!.angle = 2.5 as $.Radians\n  view!.position.y = -20.0\n"
+         "  scene!.view.zoom += 1.0\n"
+         "end\n",
+     .frames = 5},
+    {.name = "a camera of no zoom",
+     .source = LOOKED("zoom = zero"),
+     .frames = 1,
+     .fault = "assert"},
+    {.name = "a camera that would mirror",
+     .source = LOOKED("zoom = zero - 1.0"),
+     .frames = 1,
+     .fault = "assert"},
+    {.name = "a camera whose zoom is a NaN",
+     .source = LOOKED("zoom = zero / zero"),
+     .frames = 1,
+     .fault = "assert"},
+    {.name = "a camera of endless zoom",
+     .source = LOOKED("zoom = 1.0 / zero"),
+     .frames = 1,
+     .fault = "assert"},
+    {.name = "a camera that is nowhere",
+     .source = LOOKED("position = $.vec2(0.0, zero / zero)"),
+     .frames = 1,
+     .fault = "assert"},
+    {.name = "a camera that is endlessly far",
+     .source = LOOKED("position = $.vec2(1.0 / zero, 0.0)"),
+     .frames = 1,
+     .fault = "assert"},
+    {.name = "a camera whose angle is a NaN",
+     .source = LOOKED("angle = (zero / zero) as $.Radians"),
+     .frames = 1,
+     .fault = "assert"},
     {.name = "every shape, its blend left out and written",
      .source = "fn turned(screen: !Target, n: f32)\n"
                "  screen!.fill_ellipse({ paint = $.rgb8(1, 2, 3), size = $.vec2(n, 4.0),\n"
@@ -67,6 +132,63 @@ static const compiled_program items[] = {
          "  worn! = may_look(1) or rock\n"
          "end\n",
      .frames = 2},
+    {.name = "parts of images: kept, chosen, of parts, and drawn every way",
+     .source =
+         "extern image sheet = \"art/sheet.png\"\n"
+         "type Look = struct\n  image: $.graphics.Image\n  size: f32 = 8.0\nend\n"
+         "fn part(of: $.graphics.Image, x: f32, y: f32, w: f32, h: f32) -> $.graphics.Image\n"
+         "  of.slice_image({ size = $.vec2(w, h), position = $.vec2(x, y) })\nend\n"
+         "persist turn: !i32 = 0\n"
+         "persist worn: !$.graphics.Image = part(sheet, 32.0, 0.0, 32.0, 64.0)\n"
+         "row := part(sheet, 0.0, 32.0, 64.0, 32.0)\n"
+         "looks: [2]Look = { { image = part(row, 32.0, 0.0, 32.0, 32.0) },\n"
+         "  { image = row, size = 4.0 } }\n"
+         "frame(screen: !Target, scratch: !Scratch)\n"
+         "  for l in looks do\n"
+         "    screen!.fill_sprite({ image = l.image, position = $.vec2(1.0, 2.0),\n"
+         "      size = $.vec2(l.size, 9.0) })\n"
+         "  end\n"
+         "  box: $.graphics.Rect = { position = $.vec2(turn as f32, 1.0), size = $.vec2(3.0, 0.0) "
+         "}\n"
+         "  screen!.fill_sprite({ image = $.graphics.slice_image(worn, box),\n"
+         "    position = $.vec2(1.0, 2.0), size = $.vec2(3.0, 4.0), angle = 1.5 as $.Radians,\n"
+         "    flip_horizontal = true, paint = $.rgb8(9, 8, 7) })\n"
+         "  worn! = part($.graphics.debug_image, 0.0, 0.0, 16.0, 16.0) if turn == 2\n"
+         "  turn! += 1\n"
+         "end\n",
+     .frames = 5},
+    {.name = "a part that leaves its image",
+     .source = SLICED("$.vec2(x, 0.0)", "$.vec2(1.0, 1.0)", "64.0"),
+     .frames = 1,
+     .fault = "assert"},
+    {.name = "a part that begins before its image",
+     .source = SLICED("$.vec2(0.0, x)", "$.vec2(1.0, 1.0)", "-1.0"),
+     .frames = 1,
+     .fault = "assert"},
+    {.name = "a part that is too tall",
+     .source = SLICED("$.vec2(0.0, 63.0)", "$.vec2(1.0, x)", "2.0"),
+     .frames = 1,
+     .fault = "assert"},
+    {.name = "a part of less than nothing",
+     .source = SLICED("$.vec2(8.0, 8.0)", "$.vec2(x, 1.0)", "-8.0"),
+     .frames = 1,
+     .fault = "assert"},
+    {.name = "a part that begins inside a pixel",
+     .source = SLICED("$.vec2(x, 0.0)", "$.vec2(1.0, 1.0)", "0.5"),
+     .frames = 1,
+     .fault = "assert"},
+    {.name = "a part that is nowhere",
+     .source = SLICED("$.vec2(x / x, 0.0)", "$.vec2(1.0, 1.0)", "0.0"),
+     .frames = 1,
+     .fault = "assert"},
+    {.name = "a part that leaves the part it is of",
+     .source = "extern image sheet = \"art/sheet.png\"\n"
+               "row := $.graphics.slice_image(sheet, { position = $.vec2(0.0, 32.0),\n"
+               "  size = $.vec2(64.0, 8.0) })\n"
+               "below := row.slice_image({ position = $.vec2(0.0, 8.0), size = $.vec2(8.0, 8.0) "
+               "})\n" FRAME("  _ = below\n"),
+     .frames = 1,
+     .fault = "assert"},
     {.name = "text from everywhere it may come from, drawn and measured",
      .source =
          "persist name: !TextBuf[8] = {}\n"

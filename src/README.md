@@ -133,6 +133,13 @@ runs did differently: a call to the host, a printed line or the fault report, fl
 interpreted and compiled, the reference program among them, with every function it has. `make check` and `make asan` run both; where there is no generator for the
 machine, `test_compiled` says that it skips.
 
+`test_recordings` plays mypong's recorded Matches ([#271](https://github.com/ludo-lang/ludo/issues/271)):
+`examples/mypong/replay.ludo` runs the game's rules on both engines and compares every step with what
+the original game did, so a change in ludo that alters a rule is caught. `build/test_recordings
+plain_returns` plays one. Without a generator it plays them interpreted only.
+It also runs `unrecorded.ludo`, the rules that no recording shows, `heard.ludo`, what each event
+sounds like and says, and `heard_music.ludo`, what the Music plays and when.
+
 ## `ludo FILE.ludo` compiles on Linux
 
 Built by [#241](https://github.com/ludo-lang/ludo/issues/241), on Linux on x86-64 only so far, and
@@ -508,10 +515,10 @@ runner.
 - **`ludo_interp_global` lends a `persist` as a place.** That is how a test passes one to a
   function between two frames and sees it survive, with no frame body to run.
 - **A call under `$.` is a row.** `ludo_facade_calls` in `facades.c` holds each call's path
-  and signature, and `ludo_facade_types` each closed enum's variants. The callee's fact carries a
-  `ludo_facade_call`, and `eval_facade` has one case per value. The host gained one entry
-  point, `print`; `set_canvas` has none, because the driver reads the style with
-  `ludo_program_style` before the program runs.
+  and signature and whether only a frame may make it, and `ludo_facade_types` each closed enum's
+  variants. The callee's fact carries a `ludo_facade_call`, and `eval_facade` has one case per
+  value. The host gained one entry point, `print`; `set_canvas` has none, because the driver
+  reads the style with `ludo_program_style` before the program runs.
 - **An asset is bound by its declaration**, because two modules may each declare a `rock`.
   A binding with no `decl` names an item of the entry file. The loader reports the
   directory each asset's path leads to, so a path across a library boundary is refused; it
@@ -653,6 +660,16 @@ the declared images and slots, and turn the loop.
   middle of it, which then asks the engine for the call's place
   ([#171](https://github.com/ludo-lang/ludo/issues/171)). Where a save can be taken in, the window
   pauses with the message as it does at a fault. Anywhere else the run ends.
+- **A slice is an id of the host's** ([#268](https://github.com/ludo-lang/ludo/issues/268), ch6
+  §4.9.8). `interp/slice.c` keeps the image and the region behind it, each once, so a program may ask
+  for its slices again in every frame; they are never forgotten, and take 28 bytes or so each. The
+  engines check the region with `image_size` before the host is asked. A part is read 1/512 of a
+  pixel inside its edges, because a renderer may take the neighbour for a pixel centre on the edge.
+- **The camera is taken in where a shape becomes pixels** (`look` in `draw.c`,
+  [#269](https://github.com/ludo-lang/ludo/issues/269), ch6 §4.2.9). `set_camera` reaches the host,
+  and each engine keeps a copy for `to_world` and `to_logical`, which `interp/camera.c` works out
+  for both. A frame begins with the identity in all three. Under a turned camera a rect is drawn a
+  row of pixels at a time, as an ellipse and a line always are; under any other it stays one rect.
 - **Its sound is mixed here and pushed** ([#173](https://github.com/ludo-lang/ludo/issues/173)).
   `mixer.c` sums the voices and includes no SDL, so `make check` and `make asan` test it.
   `audio.c` queues its output once a turn, two 1/60 s steps ahead of the chunk the device
@@ -661,6 +678,14 @@ the declared images and slots, and turn the loop.
 - **The play cursor is derived**: SDL says only how much is queued, which falls a chunk at a
   time, so the cursor follows SDL's clock between two chunks and is held to what the device
   took. `make platform-check` prints its error. What the system buffers past SDL is not in it.
+- **The pointer is latched with the keys** (`input.c`,
+  [#266](https://github.com/ludo-lang/ludo/issues/266)). SDL says where it is in the window's units,
+  and the latch takes the fit out, so a resize moves the position without a move of the mouse.
+- **The lock is SDL's relative mode on a desktop, and the browser's own on the web**
+  ([#267](https://github.com/ludo-lang/ludo/issues/267), ch6 §6.4.11). SDL's relative mode in a
+  browser asks again at the next click after Esc and tells of no movement until then, so `web.c`
+  asks the browser itself, and hears what came of it as an event in SDL's queue, in order with the
+  mouse's. `let_go` in `driver/` frees the pointer when a run pauses or is over.
 - **`driver/` turns the loop over it**, which is the next section.
 
 ## `ludo FILE.ludo` plays the program
@@ -827,6 +852,8 @@ How it plays in the browser:
   silence, and the game goes on from there when the player returns.
 - **The browser keeps F1 to F12 and every key held with Ctrl, Alt or Cmd.** The program sees them
   too. All other keys are the game's, so the arrows and space do not scroll.
+- **The mouse is the game's over the tab**: the wheel does not scroll the page around it, and the
+  right button opens no menu.
 - **Saves are in the player's browser**, and are there before the program starts. They belong to the
   page's address and the entry file's name: **a game moved to a new address, or with its entry file
   renamed, starts its saves over**. An update at the same address keeps them.
@@ -835,9 +862,10 @@ How it plays in the browser:
 - **Where the browser refuses storage, the game plays without saves**, and the console has the usual
   warning.
 
-**`pages.yml` publishes Invaders** at <https://ludo-lang.github.io/ludo/invaders/> after each push to
-`main` that changes the web runner or the game. `make site` writes what it publishes, `build/site/`:
-the folder `make play-web` makes, and `web/site.html`, a root page with only a link to it.
+**`pages.yml` publishes Invaders** at <https://ludo-lang.github.io/ludo/invaders/> **and mypong** at
+<https://ludo-lang.github.io/ludo/mypong/> after each push to `main` that changes the web runner or
+one of the two games. `make site` writes what it publishes, `build/site/`: the folder that `make
+play-web` makes of each, and `web/site.html`, a root page with only the links to them.
 
 `make web-check` plays games in headless Chromium, with `tools/check-web.mjs`. It needs Node 22 and
 Playwright, found through `NODE_PATH` if it is not in a `node_modules` above the repository:
@@ -863,11 +891,11 @@ make sdl3       # download, verify and build the pinned SDL3 (Linux; once)
 make play       # build/play/ludo, the CLI that runs a program in a window; builds SDL3 if needed
 make play-windows     # build/windows/ludo.exe, the same for x86-64 Windows (zig cc only)
 make play-web GAME=F.ludo   # build/web/F/, a folder that plays the game in a browser (Emscripten)
-make site             # build/site/, what is published on GitHub Pages: Invaders and a link to it
+make site             # build/site/, what is published on GitHub Pages: Invaders, mypong and links to them
 make web-check        # build games that way and play them in headless Chromium
 make package-check    # what play-web copies and refuses; `make check` runs it too
 make platform-check   # test the SDL3 host and that CLI in a window, under UBSan
-make measure          # save-to-screen, cold start and check at three sizes, in a window (Linux x86-64)
+make measure          # save-to-screen, cold start and check at three sizes and of mypong, in a window (Linux x86-64)
 make measure-page     # the same, written to docs/save-to-screen.md with the machine it ran on
 ```
 

@@ -1,0 +1,41 @@
+-- The help's page on the controls around a Session: pausing it, and what follows a Match.
+
+use "../devices/prompts.ludo"
+use "./lines.ludo"
+
+pub fn page() -> lines.Page
+  return {
+    title = "DURING PLAY",
+    lines = {
+      lines.heading("At any time"),
+      lines.Line.control({
+        keys = {
+          lines.key_of(prompts.Control.pause), lines.key("Esc"), lines.between("or"), lines.key("P"),
+        },
+        on_gamepad = prompts.Control.pause, does = lines.says("Pause: volumes, back to title"),
+      }),
+      lines.words("Its menu can also clear the saved data."),
+      lines.Line.control({
+        keys = { lines.key("Shift"), lines.between("+"), lines.key("M"), lines.blank() },
+        does = lines.says("Sound on or off, on every screen"),
+      }),
+      lines.heading("When a Match is over"),
+      lines.Line.control({
+        keys = { lines.key_of(prompts.Control.fire), [_] = lines.blank() },
+        on_gamepad = prompts.Control.fire, does = lines.says("Play again, as does any Fire"),
+      }),
+      lines.Line.control({
+        keys = {
+          lines.key_of(prompts.Control.one_player), lines.key_of(prompts.Control.two_players),
+          lines.between("or"), lines.key_of(prompts.Control.playground),
+        },
+        does = lines.says("One player, two, or the Playground"),
+      }),
+      lines.Line.control({
+        keys = { lines.key_of(prompts.Control.title), [_] = lines.blank() },
+        on_gamepad = prompts.Control.title, does = lines.says("Back to title"),
+      }),
+      [_] = lines.Line.nothing,
+    },
+  }
+end

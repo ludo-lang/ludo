@@ -1,0 +1,164 @@
+-- A CPU opponent for one side. Each step it's shown the Court and returns an input like a player's:
+-- the Session doesn't know who made it. At the Adaptive CPU level it's also told what became of each
+-- Ball, and learns from it.
+
+use "precise"
+use "./adaptive.ludo"
+use "./cpu_levels.ludo"
+use "./cpu_plan.ludo"
+use "./events.ludo"
+use "./measures.ludo"
+use "./mulberry.ludo"
+use "./paddle.ludo"
+use "./stroke.ludo"
+
+const SWING_LEAD: f64 = 0.03 -- how long before they meet a Smash lets go, in seconds
+
+pub type Cpu = struct
+  level:    usize -- in cpu_levels.ludo
+  adaptive: adaptive.Adaptive = {} -- a fixed level leaves it as it is
+  -- The Shot with which the Ball coming at it last touched its Paddle; none if nothing of its did.
+  touch:    ?cpu_levels.Shot = none
+  plan:     cpu_plan.Plan = {} -- for the Ball coming at it, or the last one that did
+  coming:   bool = false -- the Ball is coming at it
+  recovers: bool = false -- it heads back to the middle until the Ball comes
+  settled:  bool = false -- whether it recovers was drawn at least once
+end
+
+-- How well it plays now.
+pub fn strength(c: Cpu) -> cpu_levels.Level
+  return adaptive.strength(c.adaptive.learnt) if c.level == cpu_levels.ADAPTIVE
+  cpu_levels.LEVELS[c.level]
+end
+
+-- How far from the Paddle's centre its driven end touches a Ricochet's Ball.
+fn ricochet_touch() -> f64
+  reach := measures.BALL_R + measures.CAPSULE_R
+  measures.CAPSULE_HALF + precise.sqrt(reach * reach - cpu_plan.RICOCHET_AT * cpu_plan.RICOCHET_AT)
+end
+
+-- Up or down for the Paddle towards a spot, or still once within `tight` of it.
+fn steer(me: paddle.Paddle, z: f64, tight: f64) -> f64
+  off := precise.clamp(z, -measures.PADDLE_MAX_Z, measures.PADDLE_MAX_Z) - me.z
+  return precise.sign(off) if precise.abs(off) > tight
+  0.0
+end
+
+-- How each Shot is played, `t` seconds before the Ball reaches the face at `z`.
+
+fn play_plain(plan: cpu_plan.Plan, me: paddle.Paddle, z: f64) -> paddle.Input
+  return { dir = steer(me, z - plan.rel, plan.tight), hustle = plan.hustle }
+end
+
+-- Drives through the Ball from DRIVE_T before they meet, so its English is at full speed.
+fn play_place(plan: cpu_plan.Plan, me: paddle.Paddle, t: f64, z: f64, dt: f64) -> paddle.Input
+  return { dir = plan.drive } if plan.drive != 0.0 and t <= cpu_plan.DRIVE_T
+  run_up := plan.drive * paddle.driven_in(cpu_plan.DRIVE_T, dt)
+  return { dir = steer(me, z - plan.rel - run_up, plan.tight), hustle = plan.hustle }
+end
+
+-- Lets the Ball pass beside the face, then drives the Paddle's end into it, unless it's already past
+-- the Paddle's centre, where the touch would send it back towards its own end.
+fn play_ricochet(plan: !cpu_plan.Plan, view: cpu_plan.View, face_z: f64, dt: f64) -> paddle.Input
+  me  := view.me
+  way := plan.drive
+  return { hustle = plan.hustle } if me.side * view.ball.x >= measures.PADDLE_X
+  t, z := cpu_plan.arrival_at_ricochet(plan, view.ball, me.side)
+  if not plan.struck then
+    plan!.struck = t <= paddle.time_to_drive(way * (z - me.z) - ricochet_touch(), dt)
+  end
+  return { dir = way } if plan.struck
+  spot := cpu_plan.ricochet_spot(way, z, face_z)
+  return { dir = steer(me, spot, precise.min(plan.tight, 0.1)), hustle = plan.hustle }
+end
+
+-- Lines the Ball up with its Backward half, Twists towards it as it nears, and lets go just before
+-- they meet. Too late to wind up, it meets the Ball with a Plain Return.
+fn play_smash(plan: !cpu_plan.Plan, me: paddle.Paddle, t: f64, z: f64) -> paddle.Input
+  half := plan.twist_to
+  if t <= SWING_LEAD then
+    plan!.shot = cpu_levels.Shot.plain
+    return { hustle = plan.hustle }
+  end
+  dir := steer(me, z - half * measures.PADDLE_HALF_H / 2.0, precise.min(plan.tight, 0.4))
+  rel := z - me.z
+  lined_up := dir == 0.0 and rel * half > 0.15 and precise.abs(rel) < measures.PADDLE_HALF_H - 0.1
+  return { dir = half, fire = true, hustle = plan.hustle } if t <= cpu_plan.TWIST_LEAD and lined_up
+  return { dir = dir, hustle = plan.hustle }
+end
+
+fn play(plan: !cpu_plan.Plan, view: cpu_plan.View, dt: f64) -> paddle.Input
+  me := view.me
+  t, z := cpu_plan.arrival_at_face(plan, view.ball, me.side)
+  if stroke.is_twisting(me.stroke) and plan.shot == cpu_levels.Shot.smash then
+    return { fire = t > SWING_LEAD, hustle = plan.hustle }
+  end
+  return { hustle = plan.hustle } unless stroke.is_upright(me.stroke)
+  match plan.shot do
+    plain then
+      return play_plain(plan, me, z)
+    end
+    smash then
+      return play_smash(plan!, me, t, z)
+    end
+    place then
+      return play_place(plan, me, t, z, dt)
+    end
+    ricochet then
+      return play_ricochet(plan!, view, z, dt)
+    end
+  end
+end
+
+-- Between Returns, it may head back to the middle.
+fn wait_for_ball(c: !Cpu, view: cpu_plan.View, learns: bool, random: !mulberry.Random) -> paddle.Input
+  if learns and c.coming and view.in_rally then
+    -- With no touch, something else turned the Ball.
+    if shot := c.touch then
+      adaptive.sent(c!.adaptive, shot, cpu_plan.side_reached(view.opponent, view.ball))
+    end
+  end
+  if c.coming or not c.settled then
+    c!.recovers = mulberry.next(random!) < strength(c).recover
+    c!.settled = true
+  end
+  c!.coming = false
+  dir: f64 = 0.0
+  dir = steer(view.me, 0.0, 0.6) if c.recovers and view.in_rally and stroke.is_upright(view.me.stroke)
+  return { dir = dir, hustle = c.plan.hustle }
+end
+
+fn meet_ball(c: !Cpu, view: cpu_plan.View, random: !mulberry.Random, dt: f64) -> paddle.Input
+  if not c.coming then
+    c!.coming = true
+    c!.touch = none
+    c!.plan = cpu_plan.of(view, strength(c), c.adaptive.learnt, random!, dt)
+  end
+  if c.plan.react > 0.0 then
+    c!.plan.react -= dt
+    return { hustle = c.plan.hustle }
+  end
+  play(c!.plan, view, dt)
+end
+
+-- Its input for one step of `dt`, shown the Court. One that `learns` counts the Shot it just played.
+-- Not to be asked in a Smash's hitstop.
+pub fn think(c: !Cpu, view: cpu_plan.View, learns: bool, random: !mulberry.Random, dt: f64) -> paddle.Input
+  comes := view.in_rally and view.ball.vx * view.me.side > 0.0
+  return meet_ball(c!, view, random!, dt) if comes
+  wait_for_ball(c!, view, learns, random!)
+end
+
+-- Told of a Return off its own Paddle's face. It counts as the Shot that met the Ball, not as
+-- planned: a Block, or a Smash wound up too late, is a Plain Return.
+pub fn returned(c: !Cpu, kind: events.ReturnKind)
+  c!.touch = cpu_levels.Shot.plain
+  c!.touch = cpu_levels.Shot.smash if kind == events.ReturnKind.smash
+  placed := kind == events.ReturnKind.plain and c.plan.shot == cpu_levels.Shot.place
+  c!.touch = cpu_levels.Shot.place if placed
+end
+
+-- Told of a first Side touch of its own Paddle.
+pub fn side_touched(c: !Cpu)
+  c!.touch = cpu_levels.Shot.ricochet
+end

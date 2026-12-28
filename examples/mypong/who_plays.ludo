@@ -1,0 +1,178 @@
+-- Which device plays which side and which one prompts name (devices/devices.ludo), with made-up
+-- gamepads. An assertion that fails stops the program. `make check` runs it, interpreted and compiled,
+-- and plays the game with gamepads and keys (src/driver/tests/test_compiled.c).
+
+use "./checks.ludo"
+use "./devices/controls.ludo"
+use "./devices/devices.ludo"
+use "./devices/gamepads.ludo"
+use "./devices/prompts.ludo"
+use "./looks/colours.ludo"
+use "./looks/prompt.ludo"
+use "./rules/measures.ludo"
+use "./rules/session.ludo"
+
+type Keys = enum
+  nothing
+  side
+  spare -- and its side's
+  whole
+end
+
+fn sides(cyan: session.Side, orange: session.Side) -> [2]session.Side
+  return { cyan, orange }
+end
+
+fn two_players() -> [2]session.Side
+  sides(session.Side.player, session.Side.player)
+end
+
+-- One frame of `dt` in which A went down on the gamepads in these slots, and nothing is held on others.
+fn a_frame(d: !devices.Devices, pressed: []usize, keyboard: devices.Keyboard, dt: f64)
+  pads: ![gamepads.SLOTS]gamepads.Gamepad = { [_] = {} }
+  for slot in 0..<gamepads.SLOTS do
+    pads![slot].joined = d.pads[slot].joined
+  end
+  for slot in pressed do
+    pads![slot] = { joined = true, pressed = true, held = { a = true } }
+  end
+  devices.update(d!, pads, keyboard, dt)
+end
+
+fn press(d: !devices.Devices, slots: []usize)
+  a_frame(d!, slots, {}, measures.FRAME)
+end
+
+fn expect(d: devices.Devices, who: [2]session.Side, player: usize, keys: Keys, slots: []usize)
+  with := devices.playing(d, who, player)
+  $.assert(with.whole_keyboard == (keys == Keys.whole), "the whole keyboard")
+  $.assert(with.side_keys == (keys == Keys.side or keys == Keys.spare), "a side's keys")
+  $.assert(with.spare_keys == (keys == Keys.spare), "the spare keys")
+  count: usize = 0
+  for slot in 0..<gamepads.SLOTS do
+    count += 1 if with.pads[slot]
+  end
+  $.assert(count == slots.len, "as many gamepads")
+  for slot in slots do
+    $.assert(with.pads[slot], "these gamepads")
+  end
+end
+
+-- Both sides are players'.
+fn expect_two(d: devices.Devices, cyan: Keys, cyan_slots: []usize, orange: Keys, orange_slots: []usize)
+  expect(d, two_players(), measures.CYAN, cyan, cyan_slots)
+  expect(d, two_players(), measures.ORANGE, orange, orange_slots)
+end
+
+fn with_no_gamepad_they_share_the_keyboard()
+  d: devices.Devices = {}
+  expect_two(d, Keys.side, {}, Keys.side, {})
+end
+
+fn the_first_gamepad_takes_orange_and_the_second_cyan()
+  d: !devices.Devices = {}
+  press(d!, { 1 })
+  expect_two(d, Keys.side, {}, Keys.nothing, { 1 })
+  press(d!, { 0 })
+  expect_two(d, Keys.nothing, { 0 }, Keys.nothing, { 1 })
+  press(d!, { 2 })
+  expect_two(d, Keys.nothing, { 0 }, Keys.nothing, { 1 })
+end
+
+fn two_pressed_together_take_a_side_each()
+  d: !devices.Devices = {}
+  press(d!, { 0, 1 })
+  expect_two(d, Keys.nothing, { 1 }, Keys.nothing, { 0 })
+end
+
+fn beside_slot_0_the_keyboard_has_spare_keys()
+  d: !devices.Devices = {}
+  press(d!, { 0 })
+  expect_two(d, Keys.spare, {}, Keys.nothing, { 0 })
+end
+
+-- ludo does not tell that a gamepad is gone.
+fn a_gamepad_left_alone_gives_its_side_back_for_a_key()
+  d: !devices.Devices = {}
+  press(d!, { 0, 1 })
+  of_orange: devices.Keyboard = { used_last = true, sides = { false, true } }
+  a_frame(d!, {}, of_orange, 1.0)
+  expect_two(d, Keys.nothing, { 1 }, Keys.nothing, { 0 })
+  a_frame(d!, {}, {}, 5.0)
+  expect_two(d, Keys.nothing, { 1 }, Keys.nothing, { 0 })
+  a_frame(d!, {}, of_orange, measures.FRAME)
+  expect_two(d, Keys.nothing, { 1 }, Keys.side, {})
+  press(d!, { 3 })
+  expect_two(d, Keys.nothing, { 1 }, Keys.nothing, { 3 })
+end
+
+fn a_lone_player_has_everything()
+  d: !devices.Devices = {}
+  press(d!, { 0, 2 })
+  alone := sides(session.Side.player, session.Side.cpu)
+  expect(d, alone, measures.CYAN, Keys.whole, { 0, 2 })
+  expect(d, alone, measures.ORANGE, Keys.nothing, {})
+  other := sides(session.Side.empty, session.Side.player)
+  expect(d, other, measures.CYAN, Keys.nothing, {})
+  expect(d, other, measures.ORANGE, Keys.whole, { 0, 2 })
+end
+
+fn is_label(cap: prompts.Cap, name: string) -> bool
+  match cap do
+    label(said) then return checks.is_text(said, name) end
+    _ then return false end
+  end
+end
+
+fn prompts_name_the_device_used_last()
+  d: !devices.Devices = {}
+  fire := prompts.Control.fire
+  again := prompts.Control.serve_again
+  $.assert(is_label(prompts.or_key(d, fire).caps[0], "Space"), "a key before any press")
+  press(d!, { 1 })
+  $.assert(is_label(prompts.or_key(d, fire).caps[0], "A"), "a button after a gamepad")
+  match prompts.shown(d, again) do
+    some(_) then $.panic("which has none for this") end
+    none then end
+  end
+  $.assert(is_label(prompts.or_key(d, again).caps[0], "R"), "so its key")
+  a_frame(d!, {}, {}, 9.0)
+  $.assert(is_label(prompts.or_key(d, fire).caps[0], "A"), "while nothing is pressed")
+  a_frame(d!, {}, { used_last = true }, measures.FRAME)
+  $.assert(is_label(prompts.or_key(d, fire).caps[0], "Space"), "a key after a key")
+end
+
+with_no_gamepad_they_share_the_keyboard()
+the_first_gamepad_takes_orange_and_the_second_cyan()
+two_pressed_together_take_a_side_each()
+beside_slot_0_the_keyboard_has_spare_keys()
+a_gamepad_left_alone_gives_its_side_back_for_a_key()
+a_lone_player_has_everything()
+prompts_name_the_device_used_last()
+$.print("each side has its device")
+
+-- And, with the real devices, a prompt, who goes up, and whether anyone is there.
+persist here:    !devices.Devices = {}
+persist touches: !u32 = 0
+
+frame(screen: !Target, scratch: !Scratch)
+  asked := controls.read(here!, two_players())
+  if chosen := asked.menu.choice then
+    $.print("back to the title") if chosen == controls.Choice.title
+  end
+  for player in 0..<asked.inputs.len do
+    if asked.inputs[player].dir < 0.0 then
+      line: ![16]u8 = { [_] = 0 }
+      $.print(format(line!, "P{} goes up", player + 1))
+    end
+  end
+  if asked.touched then
+    touches! += 1
+    room: ![24]u8 = { [_] = 0 }
+    $.print(format(room!, "someone, {}", touches))
+  end
+  items: [2]prompt.Item = {
+    prompt.Item.keys(prompts.or_key(here, prompts.Control.fire)), prompt.Item.words("play again"),
+  }
+  prompt.draw(screen!, items, 20.0, 20.0, colours.WHITE)
+end

@@ -1,0 +1,118 @@
+-- What is behind the Net, the Points and the pieces in play: the starfield, the Court's floor and
+-- the Backdrop, whose pattern is another one for each Serve and moves faster as the Rally speeds up.
+
+use "precise"
+use "../rules/session.ludo"
+use "./colours.ludo"
+use "./pen.ludo"
+use "./starfield.ludo"
+use "./view.ludo"
+
+-- The original's picture: a row for each pattern and a column for each of its frames, white and
+-- see-through. The original's tools/make_backdrop.py draws it.
+extern image tiles = "../art/backdrop.png"
+
+pub const FRAMES: f64 = 8.0 -- in each pattern
+
+const TILE_W:  f32 = 64.0
+const TILE_H:  f32 = 32.0
+const COLUMNS: u32 = 6 -- they fit the Court exactly
+const ROWS:    u32 = 8 -- the first and the last are cut off
+
+-- The top of the first row. A tile's corner is at the Court's centre.
+const TILES_TOP: f32 = view.HEIGHT / 2.0 - ROWS as f32 / 2.0 * TILE_H
+
+const COLOURS: [4]colours.Colour = {
+  colours.BLUE, colours.GREEN, colours.MAGENTA, colours.RED,
+}
+const ALPHA: f32 = 0.2
+
+-- In frames a second, and the Speed steps from which it goes that fast.
+const SLOW:        f64 = 1.0 / 0.32
+const MIDDLE:      f64 = 1.0 / 0.16
+const FAST:        f64 = 1.0 / 0.08
+const MIDDLE_FROM: f64 = 1.0
+const FAST_FROM:   f64 = 3.0
+
+const FADE_IN: f64 = 1.2 -- how much of a new pattern comes in each second
+
+-- How much is left, a frame later, of what something still has to go: e^(-2.5 / 60) as it changes
+-- speed, and e^(-4 / 60) as it leaves the end screen.
+const SPEED_LEFT: f64 = 0.9591894571091382
+const SHOWN_LEFT: f64 = 0.9355069850316178
+
+pub type Backdrop = struct
+  stars:    starfield.Starfield
+  pattern:  u32 = 0   -- the one showing, the Session's; 0 before the first
+  tile:     f64 = 0.0 -- where it is in its frames
+  rate:     f64 = 0.0 -- frames a second
+  arrived:  f64 = 0.0 -- how much of the pattern has come in, 0 to 1
+  shown:    f64 = 1.0 -- going to 0 once the Match is over
+  strength: f64 = 0.0 -- how strongly it shows, 0 to 1
+end
+
+pub fn start() -> Backdrop
+  { stars = starfield.start() }
+end
+
+fn rate_for(s: session.Session) -> f64
+  return 0.0 if s.phase != session.Phase.rally
+  return FAST if s.rally.steps >= FAST_FROM
+  return MIDDLE if s.rally.steps >= MIDDLE_FROM
+  return SLOW
+end
+
+-- One frame of `dt`, a sixtieth of a second. A Serve's new pattern starts still.
+pub fn update(b: !Backdrop, s: session.Session, dt: f64)
+  go_on(b!, s.backdrop_pattern, rate_for(s), s.finished, dt)
+end
+
+-- The same with no Session: a pattern goes by as in a Rally at a Serve's speed.
+pub fn go_by(b: !Backdrop, pattern: u32, dt: f64)
+  go_on(b!, pattern, SLOW, false, dt)
+end
+
+fn go_on(b: !Backdrop, pattern: u32, rate: f64, fades: bool, dt: f64)
+  if b.pattern != pattern then
+    b!.pattern = pattern
+    b!.tile = 0.0
+    b!.rate = 0.0
+    b!.arrived = 0.0
+  end
+  b!.rate = rate + (b.rate - rate) * SPEED_LEFT
+  b!.tile = (b.tile + b.rate * dt) % FRAMES
+  b!.arrived = precise.min(1.0, b.arrived + FADE_IN * dt)
+  shown: f64 = 1.0
+  shown = 0.0 if fades
+  b!.shown = shown + (b.shown - shown) * SHOWN_LEFT
+  b!.strength = b.shown * b.arrived * b.arrived
+end
+
+-- The pattern's tiles over the Court, laid out from its centre and cut off at its edges.
+fn draw_tiles(b: !Backdrop, screen: !Target)
+  row   := b.pattern - 1
+  alpha := ALPHA * b.strength as f32
+  for down in 0..<ROWS do
+    y := TILES_TOP + down as f32 * TILE_H
+    top: f32 = y
+    top = view.TOP if y < view.TOP
+    bottom: f32 = y + TILE_H
+    bottom = view.BOTTOM if bottom > view.BOTTOM
+    part := tiles.slice_image({
+      position = $.vec2(b.tile as u32 as f32 * TILE_W, row as f32 * TILE_H + top - y),
+      size     = $.vec2(TILE_W, bottom - top),
+    })
+    for across in 0..<COLUMNS do
+      pen.faint_image(screen!, part, view.LEFT + across as f32 * TILE_W, top, TILE_W, bottom - top,
+                      COLOURS[row as usize], alpha)
+    end
+  end
+end
+
+-- `time` is how long the game has run, for the starfield.
+pub fn draw(b: !Backdrop, screen: !Target, time: f64)
+  pen.rect(screen!, 0.0, 0.0, view.WIDTH, view.HEIGHT, colours.BLACK)
+  pen.rect(screen!, view.LEFT, view.TOP, view.COURT_W, view.COURT_H, colours.FLOOR)
+  starfield.draw(b!.stars, screen!, time)
+  draw_tiles(b!, screen!) if b.pattern > 0
+end

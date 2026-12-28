@@ -1,0 +1,124 @@
+-- The help: a page at a time of help/pages.ludo, with every control and the rules.
+
+use "../devices/controls.ludo"
+use "../devices/devices.ludo"
+use "../devices/prompts.ludo"
+use "../help/lines.ludo"
+use "../help/pages.ludo"
+use "../help/strokes.ludo"
+use "../looks/colours.ludo"
+use "../looks/letters.ludo"
+use "../looks/pen.ludo"
+use "../looks/prompt.ludo"
+use "../looks/view.ludo"
+use "../ring.ludo"
+use "../scenes.ludo"
+use "../sounds/effects.ludo"
+use "../sounds/voices.ludo"
+
+const X: f32 = view.WIDTH / 2.0
+
+const PANEL_X: f32 = 60.0
+const PANEL_Y: f32 = 25.0
+const PANEL_W: f32 = 360.0
+const PANEL_H: f32 = 220.0
+
+const TITLE_Y:     f32 = 36.0 -- its middle
+const DOTS_Y:      f32 = 52.0
+const TOP:         f32 = 58.0 -- of the first line
+const LINE_H:      f32 = 15.0
+const HEADING_GAP: f32 = 5.0
+const LEFT:        f32 = PANEL_X + 14.0
+const INSIDE:      f32 = LEFT + 6.0 -- where all but a heading begins
+const DOES_X:      f32 = PANEL_X + 130.0
+const PROMPT_Y:    f32 = PANEL_Y + PANEL_H - 19.0
+
+pub type Help = struct
+  page: usize = 0 -- in `pages.all`
+end
+
+pub fn update(h: !Help, asked: controls.Menu, voices: !voices.Voices) -> ?scenes.Scene
+  h!.page = ring.moved(h.page, asked.change, pages.COUNT)
+  closes: bool = asked.confirm
+  if choice := asked.choice then
+    closes = closes or choice == controls.Choice.title or choice == controls.Choice.help
+  end
+  if closes then
+    effects.play(voices!, effects.Effect.menu_back, {})
+    return scenes.Scene.title
+  end
+  effects.play(voices!, effects.Effect.menu_move, {}) if asked.change != 0
+  none
+end
+
+fn draw_words(screen: !Target, parts: [4]lines.Part, x: f32, y: f32)
+  at: f32 = x
+  for part in parts do
+    room: ![12]u8 = { [_] = 0 }
+    match part do
+      nothing then end
+      words(said) then
+        letters.write(screen!, said, at, y, 1.0, colours.WHITE)
+        at += letters.width(said, 1.0)
+      end
+      number(n) then
+        said := format(room!, "{}", n)
+        letters.write(screen!, said, at, y, 1.0, colours.WHITE)
+        at += letters.width(said, 1.0)
+      end
+    end
+  end
+end
+
+-- Draws a line at `y` and returns where the next one goes.
+fn draw_line(screen: !Target, line: lines.Line, y: f32, d: devices.Devices, time: f64) -> f32
+  match line do
+    nothing then return y end
+    heading(it) then
+      letters.write(screen!, it.words, LEFT, y + HEADING_GAP, 1.0, it.colour)
+      return y + LINE_H + HEADING_GAP
+    end
+    control(it) then
+      prompt.draw(screen!, lines.keys_of(it, d), INSIDE, y, colours.WHITE)
+      draw_words(screen!, it.does, DOES_X, y)
+      return y + LINE_H
+    end
+    words(parts) then
+      draw_words(screen!, parts, INSIDE, y)
+      return y + LINE_H
+    end
+    strokes then
+      strokes.draw(screen!, y, d, time)
+      return y + strokes.PICTURE_H
+    end
+  end
+end
+
+-- A dot for each page, the one showing lit.
+fn draw_dots(screen: !Target, at: usize)
+  for i in 0..<pages.COUNT do
+    colour := colours.WALL_DARK
+    colour = colours.YELLOW if i == at
+    x := X + (i as f32 - (pages.COUNT - 1) as f32 / 2.0) * 10.0
+    pen.disc(screen!, x, DOTS_Y, 2.0, colour)
+  end
+end
+
+-- Over the empty Court. `time` is how long the game has run.
+pub fn draw(screen: !Target, h: Help, d: devices.Devices, time: f64)
+  pen.faint_rect(screen!, PANEL_X, PANEL_Y, PANEL_W, PANEL_H, colours.BLACK, 0.88)
+  pen.outline(screen!, PANEL_X, PANEL_Y, PANEL_W, PANEL_H, colours.WALL_DARK)
+  page := pages.of(pages.all()[h.page])
+  letters.centred(screen!, page.title, X, TITLE_Y, 2.0, colours.CYAN)
+  draw_dots(screen!, h.page)
+  y: f32 = TOP
+  for line in page.lines do
+    y = draw_line(screen!, line, y, d, time)
+  end
+  turn: [4]prompt.Item = {
+    prompt.Item.keys(prompts.or_key(d, prompts.Control.menu_change)),
+    prompt.Item.words("turn the page  "),
+    prompt.Item.keys(prompts.or_key(d, prompts.Control.confirm)), prompt.Item.words("back to title"),
+  }
+  prompt.centred(screen!, turn, X, PROMPT_Y, colours.WALL)
+end

@@ -1,0 +1,90 @@
+-- The end screen: who won the Match and both players' Points, over the Court as it was left. Fire
+-- plays another one like it, 1, 2 and 3 start their kind of play, and X goes back to the title.
+
+use "../devices/controls.ludo"
+use "../devices/devices.ludo"
+use "../devices/prompts.ludo"
+use "../looks/colours.ludo"
+use "../looks/letters.ludo"
+use "../looks/pen.ludo"
+use "../looks/prompt.ludo"
+use "../looks/view.ludo"
+use "../rules/events.ludo"
+use "../rules/measures.ludo"
+use "../rules/session.ludo"
+use "../scenes.ludo"
+use "../sounds/effects.ludo"
+use "../sounds/voices.ludo"
+use "./play.ludo"
+use "./title_rows.ludo"
+
+const PAUSE: f64 = 0.6 -- so that a Fire meant for the Match doesn't skip the result
+const W:     f32 = 292.0
+const H:     f32 = 160.0
+const X:     f32 = view.WIDTH / 2.0
+const TOP:   f32 = (view.HEIGHT - H) / 2.0
+const LEFT:  f32 = X - W / 2.0
+
+pub type MatchEnd = struct
+  shown: f64 = 0.0 -- seconds
+end
+
+-- Leaves for `scene`, and is heard to.
+fn go(scene: scenes.Scene, voices: !voices.Voices) -> scenes.Scene
+  sound := effects.Effect.menu_confirm
+  sound = effects.Effect.menu_back if scene == scenes.Scene.title
+  effects.play(voices!, sound, {})
+  scene
+end
+
+-- `setup` is what was played, and is changed to the kind of play that was chosen.
+pub fn update(m: !MatchEnd, p: !play.Play, choice: ?controls.Choice, fire_pressed: bool,
+              setup: !play.Setup, voices: !voices.Voices) -> ?scenes.Scene
+  m!.shown += measures.FRAME
+  play.linger(p!)
+  if chosen := title_rows.setup_of(choice) then
+    setup! = chosen
+    return go(scenes.Scene.play, voices!)
+  end
+  if wanted := choice then
+    return go(scenes.Scene.title, voices!) if wanted == controls.Choice.title
+  end
+  return go(scenes.Scene.play, voices!) if fire_pressed and m.shown >= PAUSE
+  none
+end
+
+-- A lone player reads the result as their own.
+pub fn winner_text(sides: [2]session.Side, result: events.Finished) -> string
+  if _points := result.highscore then
+    return "YOU WIN" if sides[result.winner] == session.Side.player
+    return "CPU WINS"
+  end
+  return "CYAN WINS" if result.winner == measures.CYAN
+  return "ORANGE WINS"
+end
+
+-- Over the last frame of the Match, which play.ludo draws.
+pub fn draw(screen: !Target, p: play.Play, d: devices.Devices)
+  return unless result := p.result
+  winner := colours.PADDLES[result.winner]
+  pen.rect(screen!, LEFT, TOP, W, H, winner)
+  pen.rect(screen!, LEFT + 1.0, TOP + 1.0, W - 2.0, H - 2.0, colours.over(colours.FLOOR, colours.BLACK, 0.9))
+  letters.centred(screen!, winner_text(p.session.sides, result), X, TOP + 28.0, 3.0, winner)
+  letters.centred(screen!, "New Highscore!", X, TOP + 52.0, 1.0, colours.YELLOW) if p.new_highscore
+  letters.centred(screen!, "POINTS", X, TOP + 78.0, 1.0, colours.GREY)
+  for paddle in p.session.paddles do
+    letters.centred_number(screen!, result.points[paddle.player], X + paddle.side as f32 * 70.0, TOP + 76.0,
+                           2.0, colours.PADDLES[paddle.player])
+  end
+  again: [4]prompt.Item = {
+    prompt.Item.keys(prompts.or_key(d, prompts.Control.fire)), prompt.Item.words("play again  "),
+    prompt.Item.keys(prompts.or_key(d, prompts.Control.title)), prompt.Item.words("back to title"),
+  }
+  prompt.centred(screen!, again, X, TOP + H - 42.0, colours.WHITE)
+  kinds: [6]prompt.Item = {
+    prompt.Item.keys(prompts.or_key(d, prompts.Control.one_player)), prompt.Item.words("one player  "),
+    prompt.Item.keys(prompts.or_key(d, prompts.Control.two_players)), prompt.Item.words("two players  "),
+    prompt.Item.keys(prompts.or_key(d, prompts.Control.playground)), prompt.Item.words("Playground"),
+  }
+  prompt.centred(screen!, kinds, X, TOP + H - 22.0, colours.WHITE)
+end

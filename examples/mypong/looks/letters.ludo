@@ -1,0 +1,45 @@
+-- Text placed as the original places its own. A letter takes the same width here, so a line of the
+-- original's fits where it did; its letters are a quarter less high.
+
+use "./colours.ludo"
+use "./pen.ludo"
+
+-- At scale 1, in pixels: what a letter takes, and how far down its middle is in a line.
+pub const LETTER_W: f32 = 6.0
+pub const LINE_H:   f32 = 12.0
+const MIDDLE:       f32 = 6.5
+-- The font's letters leave the lowest row of their eight empty.
+const FONT_MIDDLE: f32 = 3.5 / 8.0
+
+pub fn width(text: []u8, scale: f32) -> f32
+  text.len as f32 * LETTER_W * scale
+end
+
+-- `x` and `y` are the top left of the line, in pixels.
+pub fn write(screen: !Target, text: []u8, x: f32, y: f32, scale: f32, colour: colours.Colour)
+  screen!.fill_text({
+    text      = text,
+    font      = $.graphics.default_font,
+    font_size = LETTER_W * scale * pen.PIXEL,
+    position  = pen.at(x, y + MIDDLE * scale),
+    anchor    = $.vec2(0.0, FONT_MIDDLE),
+    paint     = colours.paint(colour),
+  })
+end
+
+pub fn centred(screen: !Target, text: []u8, x: f32, y: f32, scale: f32, colour: colours.Colour)
+  write(screen!, text, x - width(text, scale) / 2.0, y - LINE_H * scale / 2.0, scale, colour)
+end
+
+-- On a patch of floor, for text where the Net would run through it.
+pub fn centred_on_floor(screen: !Target, text: []u8, x: f32, y: f32, scale: f32, colour: colours.Colour)
+  w := width(text, scale)
+  h := LINE_H * scale
+  pen.rect(screen!, x - w / 2.0 - 2.0, y - h / 2.0, w + 4.0, h, colours.FLOOR)
+  centred(screen!, text, x, y, scale, colour)
+end
+
+pub fn centred_number(screen: !Target, n: u32, x: f32, y: f32, scale: f32, colour: colours.Colour)
+  room: ![16]u8 = { [_] = 0 }
+  centred(screen!, format(room!, "{}", n), x, y, scale, colour)
+end

@@ -43,7 +43,7 @@ void show_all(runner *r) {
 }
 
 static void wait_for_a_fix(runner *r) {
-    settle_storage(r);
+    let_go(r);
     r->paused = true;
     r->reload_unseen = false; /* it is what stopped it that is seen */
     show_the_pause(r);

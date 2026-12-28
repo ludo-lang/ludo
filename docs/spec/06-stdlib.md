@@ -349,6 +349,13 @@ any field, is a **bug** and faults as `$.assert` does. (ADR-0074 §1.)
 **4.2.9.5** `measure_text` does not see the camera: it answers in world units.
 (ADR-0074 §1.)
 
+**4.2.9.6** **What §4.6.1.1, §4.8.6.2 and §4.8.6.3 say of device pixels counts them
+under the camera**, its `zoom` included. Small text under a turned camera is drawn with the
+same drawings at the same size, each turned about its own corner, which is on a whole pixel.
+At a quarter turn it is still whole. **Named cost: at any other angle a row of a glyph may
+be left out**, because none of its pixels lies on one of the device's. (Authored by
+repair — [#269](https://github.com/ludo-lang/ludo/issues/269).)
+
 ### 4.3 `Paint`
 
 **4.3.1**
@@ -697,8 +704,29 @@ chapter 8's. (ADR-0037, restating ADR-0022 §1's final sentence.)
 into another image**. Sprite sheets are handled this way; there is **no `source:
 Rect` field** on any sprite descriptor. (ADR-0009, *images*.)
 
+**4.9.8.1** `region` is **in pixels of `image`**, from its top-left corner. It MUST be of
+whole pixels and all inside the image, and its `size` MUST NOT be negative. Any other region
+is a **bug** and faults as `$.assert` does, with a message that gives the region. A region
+of no width or no height is legal, as an empty view is (ch3 §6.11.1), and draws
+nothing. (Authored by repair — [#268](https://github.com/ludo-lang/ludo/issues/268).)
+
+**4.9.8.2** **A slice is drawn as an image of the region's size would be**, turned, flipped and
+under a colour too, and no pixel of its parent from outside the region ever shows. A slice
+of a slice is a slice of the first one's parent, and its region counts from the corner of the
+slice it is taken from. (Authored by repair — [#268](https://github.com/ludo-lang/ludo/issues/268).)
+
+**4.9.8.3** **A slice reads its parent as it is now**, so an edited file (ch5 §8.6) shows in
+slices that were taken before. While the new picture is too small to have the region, the
+slice draws nothing. (Authored by repair — [#268](https://github.com/ludo-lang/ludo/issues/268).)
+
 **4.9.9** **A slice MUST NOT outlive its parent image.** (ADR-0009, *images*;
 #15's view lifetime rule, ch3 §6.)
+
+**4.9.9.1** **A slice of a declared image, or of `$.graphics.debug_image`, may be kept
+wherever an `Image` may**: in a field, an array, a container or a `persist`. The parent is
+the runner's for the whole run (ch5 §8.8), so nothing outlives it. §4.9.9 therefore binds
+only slices of an image that the program made (§4.9.3). (Authored by repair —
+[#268](https://github.com/ludo-lang/ludo/issues/268).)
 
 **4.9.10** `$.graphics.debug_image` is an **`Image` value**, mandated and reached
 explicitly. It is not an error-only behaviour, not a fallback an implementation
@@ -1224,6 +1252,10 @@ stick exists. (ADR-0011, *direction is a `Vec2`*.)
 are the triple, for buttons, keys and pointer buttons alike. (ADR-0011, *edge
 queries*.)
 
+**6.4.1.1** **A press that is over before the next frame is still seen.** It is down, and
+pressed, in the frame that follows it, and released in the one after. (Authored by repair —
+[#266](https://github.com/ludo-lang/ludo/issues/266).)
+
 **6.4.2** **The edge state is the runner's**, computed against the previous
 frame's snapshot. A program MUST NOT need a hand-rolled previous-frame latch.
 (ADR-0011, *edge queries*; *conformance*.)
@@ -1264,11 +1296,47 @@ canvas rect.** It MUST NOT be clamped. `pointer_over()` is what asks the
 question. (ADR-0011, *the pointer*, with ADR-0030 supplying the precondition that
 bars exist.)
 
+**6.4.10.1** `pointer_over()` is true while the pointer is over the canvas, and false in a
+bar, outside the window, and before a pointer was first seen. **A pointer that left the
+window keeps the last position it had there.** (Authored by repair —
+[#266](https://github.com/ludo-lang/ludo/issues/266).)
+
 **6.4.11** **Pointer lock is a request that can fail**, never a setter.
 (ADR-0011, *the pointer*.)
 
+**6.4.11.1** `pointer_motion()` is how far the pointer moved since the frame before, in canvas
+points, locked or not. Under a lock it goes on where a screen's edge would have stopped the
+pointer. The first place a pointer is seen at, and the way back from a lock, are no motion.
+(Authored by repair —
+[#267](https://github.com/ludo-lang/ludo/issues/267).)
+
+**6.4.11.2** **`pointer_locked()` is what is true at the latch**, never what was asked for: a
+request is granted at a later frame than the one that made it, or not at all, and nothing else
+reports it. A window without the keyboard MUST refuse, and a browser grants a lock only after the
+player's own click or key. A program that was refused MAY ask again, in every frame if it likes.
+**While the pointer is locked, `pointer_position()` and `pointer_over()` stay as they were**, and
+the pointer is back there when the lock ends. (Authored by repair —
+[#267](https://github.com/ludo-lang/ludo/issues/267).)
+
+**6.4.11.3** `set_cursor_visible` is a setting of the program's, which `cursor_visible()` gives
+from the next frame on; it is `true` at first. The cursor is not drawn under a lock either, and
+that does not change the setting. (Authored by repair —
+[#267](https://github.com/ludo-lang/ludo/issues/267).)
+
+**6.4.11.4** **The lock ends when the program releases it, when the window loses the keyboard, when
+the player takes the pointer back, as with Esc in a browser, when a fault pauses the program, when
+it starts again from its beginning, and when it ends.** Only another request brings it
+back. The cursor is also shown while a program is paused, and once it has ended. (Authored by repair —
+[#267](https://github.com/ludo-lang/ludo/issues/267).)
+
 **6.4.12** `scroll()` is a `Vec2` delta, and horizontal scroll exists.
 (ADR-0011, *the pointer*.)
+
+**6.4.12.1** It is how far the wheel turned since the frame before, and 1.0 is one notch; a
+trackpad gives fractions. **Its `y` points down, as the canvas's does (§4.1.1)**: rolling
+towards the player is positive. Its `x` points right. A player's own setting that turns
+scrolling around is applied. (Authored by repair —
+[#266](https://github.com/ludo-lang/ludo/issues/266).)
 
 ### 6.5 The raw layer
 
@@ -1388,6 +1456,12 @@ parameters or fewer, so §1.1.5 does not fire. (ADR-0011, *the mandated set*.)
 
 **6.6.3** `last_source()` is what a game reads to switch glyph art the instant the
 player switches devices. (ADR-0011, *the mandated set*.)
+
+**6.6.3.1 What counts as used** is a key that has a `Key` member (§6.5.2) going down, a
+pointer button going down, the wheel turning, the pointer moving, a pad's button going down,
+a stick outside its dead zone (§6.3.4.1) and a trigger that is down. Letting go of something
+is not using it. Before any of these it is `keyboard`. (Authored by repair —
+[#266](https://github.com/ludo-lang/ludo/issues/266).)
 
 **6.6.4** **`to_world` is not in `$.input`** — see §4.2.8. (ADR-0011, *the
 mandated set*.)

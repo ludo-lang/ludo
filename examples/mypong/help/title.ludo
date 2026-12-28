@@ -1,0 +1,56 @@
+-- The help's page on the title's menu and its keys.
+
+use "../devices/prompts.ludo"
+use "../looks/cpu_label.ludo"
+use "../rules/cpu_levels.ludo"
+use "./lines.ludo"
+
+pub fn page() -> lines.Page
+  adaptive := lines.Part.words(cpu_label.name(cpu_levels.ADAPTIVE))
+  return {
+    title = "TITLE",
+    lines = {
+      lines.heading("Through its menu"),
+      lines.Line.control({
+        keys = {
+          lines.key_of(prompts.Control.menu_move), lines.between("or"), lines.key_of(prompts.Control.move),
+          lines.blank(),
+        },
+        on_gamepad = prompts.Control.menu_move, does = lines.says("Move"),
+      }),
+      lines.Line.control({
+        keys = { lines.key_of(prompts.Control.confirm), [_] = lines.blank() },
+        on_gamepad = prompts.Control.confirm, does = lines.says("Choose"),
+      }),
+      lines.Line.control({
+        keys = { lines.key_of(prompts.Control.menu_change), [_] = lines.blank() },
+        on_gamepad = prompts.Control.menu_change, does = lines.says("Change a setting"),
+      }),
+      lines.heading("Or straight to it"),
+      lines.Line.control({
+        keys = {
+          lines.key_of(prompts.Control.one_player), lines.key_of(prompts.Control.two_players),
+          lines.between("or"), lines.key_of(prompts.Control.playground),
+        },
+        does = lines.says("One player, two, or the Playground"),
+      }),
+      lines.Line.control({
+        keys = { lines.key_of(prompts.Control.cpu_level), [_] = lines.blank() },
+        does = {
+          lines.Part.words("CPU level, "), lines.Part.words(cpu_label.name(cpu_levels.ROOKIE)),
+          lines.Part.words(" to "), adaptive,
+        },
+      }),
+      lines.Line.words({
+        adaptive, lines.Part.words(" steps up as it Misses, eases off as you do"), [_] = lines.Part.nothing,
+      }),
+      lines.Line.control({
+        keys = { lines.key_of(prompts.Control.mouse), [_] = lines.blank() },
+        does = lines.says("Who has the mouse"),
+      }),
+      lines.Line.control({
+        keys = { lines.key_of(prompts.Control.help), [_] = lines.blank() }, does = lines.says("This help"),
+      }),
+    },
+  }
+end

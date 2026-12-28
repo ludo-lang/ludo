@@ -111,7 +111,7 @@ runner *run_open(const char *path, uint64_t frames, run_files files, const engin
     r->status = r->path != NULL ? open_program(r, files) : exhausted();
     r->over = r->status != RAN || r->now->frame == 0;
     if (r->over) {
-        settle_storage(r);
+        let_go(r);
     }
     return r;
 }
@@ -124,7 +124,7 @@ static bool end(runner *r, int status) {
     r->over = true;
     r->status = status;
     if (!r->paused) { /* the fault has seen to it */
-        settle_storage(r);
+        let_go(r);
     }
     return false;
 }
@@ -211,7 +211,7 @@ int run_close(runner *r) {
     }
     if (r->platform != NULL) {
         if (!r->over && !r->paused) {
-            settle_storage(r);
+            let_go(r);
         }
     }
     if (r->running != NULL) {

@@ -1,5 +1,5 @@
 /* The two things a turn of the loop owes that need no window: the edges of
-   buttons and keys, and the 60 Hz. No clock and no input device is read here. */
+   buttons, keys and pointer buttons, and the 60 Hz. No clock and no input device is read here. */
 #ifndef LUDO_DRIVER_TURN_H
 #define LUDO_DRIVER_TURN_H
 
@@ -8,6 +8,7 @@
 typedef struct levels {
     uint16_t buttons[LUDO_PLAYER_COUNT];
     bool keys[LUDO_KEY_COUNT];
+    uint8_t pointer;
 } levels;
 
 /* ch6 6.4.2: sets pressed and released from the levels of this latch and the one

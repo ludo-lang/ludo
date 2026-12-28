@@ -1,0 +1,114 @@
+-- The title's menu, a row for each thing it offers, in order. Add a row here, and its key to `Choice`
+-- in devices/controls.ludo and to devices/prompts.ludo: it is then reached by moving to it and by
+-- its key.
+
+use "../devices/controls.ludo"
+use "../devices/prompts.ludo"
+use "../looks/cpu_label.ludo"
+use "../saved.ludo"
+use "../scenes.ludo"
+use "./play.ludo"
+
+pub const MOST: usize = 7 -- they fit the screen
+
+-- What is kept between visits and can be changed here.
+pub type Setting = enum
+  cpu_level
+  mouse
+end
+
+pub type Does = enum
+  start(play.Setup) -- a Session
+  change(Setting)
+  go(scenes.Scene)
+end
+
+pub type Row = struct
+  choice:  controls.Choice -- the one that goes straight to it
+  control: prompts.Control -- and its key
+  words:   string
+  does:    Does
+end
+
+pub fn rows() -> [MOST]?Row
+  return {
+    {
+      choice = controls.Choice.one_player, control = prompts.Control.one_player, words = "One player",
+      does = Does.start(play.one_player()),
+    },
+    {
+      choice = controls.Choice.two_players, control = prompts.Control.two_players, words = "Two players",
+      does = Does.start(play.two_players()),
+    },
+    {
+      choice = controls.Choice.playground, control = prompts.Control.playground, words = "Playground",
+      does = Does.start(play.playground()),
+    },
+    {
+      choice = controls.Choice.cpu_level, control = prompts.Control.cpu_level, words = "CPU level",
+      does = Does.change(Setting.cpu_level),
+    },
+    {
+      choice = controls.Choice.mouse, control = prompts.Control.mouse, words = "Mouse",
+      does = Does.change(Setting.mouse),
+    },
+    {
+      choice = controls.Choice.help, control = prompts.Control.help, words = "Help",
+      does = Does.go(scenes.Scene.help),
+    },
+    [_] = none,
+  }
+end
+
+pub fn count(all: [MOST]?Row) -> usize
+  n: usize = 0
+  for row in all do
+    if _it := row then
+      n += 1
+    end
+  end
+  n
+end
+
+-- Where `choice` is, or none if it has no row.
+pub fn place_of(all: [MOST]?Row, choice: ?controls.Choice) -> ?usize
+  return none unless wanted := choice
+  for i in 0..<all.len do
+    if row := all[i] then
+      return i if row.choice == wanted
+    end
+  end
+  none
+end
+
+-- The kind of play that `choice` starts, or none.
+pub fn setup_of(choice: ?controls.Choice) -> ?play.Setup
+  all := rows()
+  return none unless at := place_of(all, choice)
+  return none unless row := all[at]
+  match row.does do
+    start(setup) then return setup end
+    change(_) then return none end
+    go(_) then return none end
+  end
+end
+
+-- What a setting is at.
+pub fn value_of(setting: Setting, kept: saved.Saved) -> string
+  match setting do
+    cpu_level then return cpu_label.name(kept.cpu_level) end
+    mouse then
+      return "No one" unless player := kept.mouse_player
+      return "Player 1" if player == 0
+      return "Player 2"
+    end
+  end
+end
+
+-- One on for 1, one back for -1.
+pub fn change(setting: Setting, kept: !saved.Saved, by: i32)
+  match setting do
+    cpu_level then saved.change_cpu_level(kept!, by) end
+    mouse then saved.change_mouse_player(kept!, by) end
+  end
+end

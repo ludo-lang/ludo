@@ -1,0 +1,139 @@
+-- A Session being played: its steps, two to a frame, and what is drawn of them. `Setup` says its
+-- kind and who plays each side. Entering starts a new one, and a Match that finishes goes to its end
+-- screen.
+
+use "../cpu_progress.ludo"
+use "../devices/flick.ludo"
+use "../looks/backdrop.ludo"
+use "../looks/cpu_label.ludo"
+use "../looks/feedback.ludo"
+use "../looks/hud.ludo"
+use "../looks/impact.ludo"
+use "../looks/hitboxes.ludo"
+use "../looks/notice.ludo"
+use "../looks/playground_hud.ludo"
+use "../looks/view.ludo"
+use "../rules/cpu_sides.ludo"
+use "../rules/events.ludo"
+use "../rules/measures.ludo"
+use "../rules/mulberry.ludo"
+use "../rules/paddle.ludo"
+use "../rules/session.ludo"
+use "../saved.ludo"
+use "../scenes.ludo"
+use "../sounds/voices.ludo"
+
+-- How much of the last step to draw, 0 to 1. The original draws what a frame has left over, and a
+-- frame here is two whole steps: so all of it.
+const BLEND: f64 = 1.0
+
+pub type Setup = struct
+  kind:  session.Kind
+  sides: [2]session.Side
+end
+
+pub fn one_player() -> Setup
+  return { kind = session.Kind.a_match, sides = { session.Side.player, session.Side.cpu } }
+end
+
+pub fn two_players() -> Setup
+  return { kind = session.Kind.a_match, sides = { [_] = session.Side.player } }
+end
+
+-- The Playground, with the CPU opponent across the Court to begin with.
+pub fn playground() -> Setup
+  return { kind = session.Kind.playground, sides = { session.Side.player, session.Side.cpu } }
+end
+
+-- What the title shows when no one is there (attract.ludo).
+pub fn attract() -> Setup
+  return { kind = session.Kind.attract, sides = { [_] = session.Side.cpu } }
+end
+
+pub type Play = struct
+  session:       session.Session
+  cpus:          cpu_sides.CpuSides
+  flick:         flick.Flick = {}
+  hud:           hud.Hud = {}
+  feedback:      feedback.Feedback = {}
+  impact:        impact.Impact = {}
+  backdrop:      backdrop.Backdrop
+  playground:    playground_hud.PlaygroundHud = {} -- game.ludo keeps it up to date
+  result:        ?events.Finished = none -- once the Match is over
+  new_highscore: bool = false
+end
+
+-- The CPU opponents are at the CPU level in `kept`, the Adaptive one as it had learnt to play. Those
+-- of Attract mode have nothing to do with it, and are heard by no one.
+pub fn enter(setup: Setup, kept: saved.Saved, seed: u32) -> Play
+  random: !mulberry.Random = mulberry.seeded(seed)
+  cpus := cpu_sides.at_level(kept.cpu_level, kept.learnt)
+  shows_off := setup.kind == session.Kind.attract
+  cpus = cpu_sides.for_attract(random!) if shows_off -- it draws before the Session does
+  return {
+    session  = session.start(setup.kind, setup.sides, random),
+    cpus     = cpus,
+    feedback = { silent = shows_off },
+    backdrop = backdrop.start(),
+  }
+end
+
+-- What a step told, read before the next step.
+fn react(p: !Play, kept: !saved.Saved, happened: !List[events.Event], voices: !voices.Voices)
+  feedback.react(p!.feedback, happened!, p.session, voices!)
+  impact.react(p!.impact, happened, p.session)
+  cpu_progress.react(p!.cpus, p!.session, kept!, p!.feedback.notice, happened!)
+  for i in 0..<happened.len do
+    match happened[i] do
+      finished(it) then
+        p!.result = it
+        p!.new_highscore = saved.beat_highscore(kept!, it.highscore)
+      end
+      _ then
+        continue
+      end
+    end
+  end
+end
+
+-- One frame. Both its steps are given the same input: the first one sees what changed, and to the
+-- second it has been so for a step. A flick alone points in the first only.
+pub fn update(p: !Play, kept: !saved.Saved, inputs: [2]paddle.Input, happened: !List[events.Event],
+              voices: !voices.Voices) -> ?scenes.Scene
+  for _ in 0..<measures.STEPS do
+    happened!.truncate(0)
+    flicked := flick.inputs(p!.flick, inputs, p.session.hitstop)
+    all := cpu_sides.inputs(p!.cpus, p!.session, flicked, measures.DT)
+    session.step(p!.session, all, measures.DT, happened!)
+    react(p!, kept!, happened!, voices!)
+  end
+  impact.update(p!.impact, measures.FRAME)
+  hud.update(p!.hud, p.session, measures.FRAME)
+  linger(p!)
+  return scenes.Scene.match_end if p.session.finished
+  none
+end
+
+-- What goes on for a frame when the Match is over too, under the end screen.
+pub fn linger(p: !Play)
+  feedback.update(p!.feedback, measures.FRAME)
+  backdrop.update(p!.backdrop, p.session, measures.FRAME)
+end
+
+-- From the back to the front. `time` is how long the game has run, and `shows_hitboxes` is for the
+-- Playground alone. What it has around its Court is drawn after this (playground_hud.ludo).
+pub fn draw(p: !Play, screen: !Target, time: f64, shows_hitboxes: bool)
+  in_playground := p.session.kind == session.Kind.playground
+  impact.shake_the_picture(p!.impact, screen!)
+  backdrop.draw(p!.backdrop, screen!, time)
+  view.draw_net(screen!, p.session.rally.length)
+  hud.draw_on_floor(screen!, p.session)
+  playground_hud.draw_on_floor(screen!, p.playground, p.session.rally) if in_playground
+  impact.draw_under(p!.impact, screen!, time)
+  view.draw_pieces(screen!, p.session, p.impact.paddles, BLEND, time)
+  impact.draw_over(p!.impact, screen!)
+  hitboxes.draw(screen!, p.session) if in_playground and shows_hitboxes
+  notice.draw(screen!, p.feedback.notice)
+  hud.draw_over(screen!, p.hud, p.session, BLEND)
+  cpu_label.draw(screen!, p.cpus, p.session.sides) unless in_playground
+end

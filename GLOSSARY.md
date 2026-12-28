@@ -75,6 +75,12 @@ _Avoid_: pattern
 The single struct argument a facade call takes past two parameters, one type per call and never
 shared between calls — `VoiceDesc`, `SpriteDesc`.
 
+**Image slice**:
+A part of another image, its parent, that is an `Image` itself and is drawn as one; it shares the
+parent's pixels and does not outlive it (ADR-0009). It is no **view**, which is memory: a slice of a
+declared image may be kept.
+_Avoid_: slice alone (a view, to most readers), sub-image, source rectangle
+
 **Style**:
 The one aesthetic token a draw target carries: `crisp` (no anti-aliasing, nearest sampling at
 every scale) or `smooth` (anti-aliasing, linear sampling) (ADR-0031).
