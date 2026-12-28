@@ -6,7 +6,8 @@
 -- It goes through the title's menu to a whole Match of two players, from the Opening to its last
 -- Serve and the Extra Serves after it, back to the title, then to the last three Serves of one
 -- against the CPU at the Adaptive level, plays that again from its end screen, and goes back to the
--- title once more. Last it uses each of the Playground's controls. It stops the program if it does not get there. It keeps nothing.
+-- title once more. Last it uses each of the Playground's controls. It stops the program if it does
+-- not get there. It keeps nothing.
 
 use "precise"
 use "./chance.ludo"
