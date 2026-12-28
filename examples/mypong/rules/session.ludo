@@ -26,6 +26,13 @@ pub type Kind = enum
   playground -- end Walls, a speed set by hand, no Points and no end
 end
 
+-- Who plays a side.
+pub type Side = enum
+  player
+  cpu
+  empty -- no one, in the Playground only: its Paddle stands out of play
+end
+
 pub type Phase = enum
   opening
   serve
@@ -35,6 +42,7 @@ end
 
 pub type Session = struct
   kind:             Kind
+  sides:            [2]Side -- cyan's, then orange's
   phase:            Phase = Phase.opening
   phase_left:       f64 = 0.0 -- seconds until the Serve, or left in the phase, unless it's a Rally
   hitstop:          f64 = 0.0 -- seconds play stays frozen after a Smash
@@ -50,9 +58,10 @@ pub type Session = struct
   random:           mulberry.Random -- the only random numbers that the rules use
 end
 
-pub fn start(kind: Kind, random: mulberry.Random) -> Session
+pub fn start(kind: Kind, sides: [2]Side, random: mulberry.Random) -> Session
   made: !Session = {
     kind    = kind,
+    sides   = sides,
     court   = { end_walls = kind == Kind.playground },
     paddles = { paddle.of(measures.CYAN), paddle.of(measures.ORANGE) },
     random  = random,
@@ -114,21 +123,65 @@ fn ball_left(s: !Session, side: f64, happened: !List[events.Event])
   end
 end
 
+-- The player of a one-player Match, or none for any other Session.
+fn only_player(s: !Session) -> ?usize
+  return none if s.kind != Kind.a_match or s.sides[measures.CYAN] == s.sides[measures.ORANGE]
+  return measures.CYAN if s.sides[measures.CYAN] == Side.player
+  return measures.ORANGE
+end
+
+fn finish(s: !Session, winner: usize, happened: !List[events.Event])
+  s!.finished = true
+  highscore: ?u32 = none
+  if player := only_player(s!) then
+    highscore = s.points.points[player]
+  end
+  _ = happened!.push(events.Event.finished({
+    winner = winner, points = s.points.points, highscore = highscore,
+  }))
+end
+
 -- What follows an Ace or a Miss: the end of the Match, or the next Serve.
 fn after_out(s: !Session, happened: !List[events.Event])
   if winner := s.points.winner then
-    s!.finished = true
-    _ = happened!.push(events.Event.finished({ winner = winner, points = s.points.points }))
+    finish(s!, winner, happened!)
     return
   end
   _ = happened!.push(events.Event.extra_serve) if matches.is_extra_serve(s.points)
   new_serve(s!)
 end
 
+-- The Playground is also run by hand between steps: by `serve_again`, `set_steps` and `change_hands`.
+fn only_in_playground(s: !Session)
+  $.assert(s.kind == Kind.playground, "only the Playground is run by hand")
+end
+
+-- The Playground's Serve again, whatever is going on: to the only player when there is one, else to
+-- a random side, from a Serve's speed. It doesn't wait for the rest of an Opening.
+pub fn serve_again(s: !Session)
+  only_in_playground(s!)
+  cyan   := s.sides[measures.CYAN] == Side.player
+  orange := s.sides[measures.ORANGE] == Side.player
+  to_cyan: bool = cyan
+  to_cyan = mulberry.next(s!.random) < 0.5 if cyan == orange
+  s!.serve_to = measures.RIGHT
+  s!.serve_to = measures.LEFT if to_cyan
+  rally.set_steps(s!.rally, 0.0)
+  new_serve(s!)
+end
+
+-- `who` plays `player`'s side of the Playground from now on. The Paddle stays where it is, stopped
+-- and upright. The CPU opponents have a `change_hands` of their own, which calls this.
+pub fn change_hands(s: !Session, player: usize, who: Side)
+  only_in_playground(s!)
+  s!.sides[player] = who
+  paddle.release(s!.paddles[player])
+end
+
 -- Sets the Playground's speed in Speed steps. A Ball in flight takes it at once, unless a Block
 -- slows it.
 pub fn set_steps(s: !Session, steps: f64)
-  $.assert(s.kind == Kind.playground, "only the Playground is run by hand")
+  only_in_playground(s!)
   rally.set_steps(s!.rally, steps)
   return if s.phase != Phase.rally or s.rally.blocked
   way: f64 = 1.0
@@ -154,12 +207,15 @@ pub fn step(s: !Session, inputs: [2]paddle.Input, dt: f64, happened: !List[event
   opening.step(s!.opening, dt, happened!) unless opening.is_over(s.opening)
   if opening.paddles_are_in(s.opening) then
     for i in 0..<s.paddles.len do
-      paddle.step(s!.paddles[i], inputs[i], dt, happened!)
+      paddle.step(s!.paddles[i], inputs[i], dt, happened!) unless s.sides[i] == Side.empty
     end
   end
 
   if s.phase == Phase.rally then
-    match court.step(s!.court, s!.ball, s!.rally, s!.paddles, dt, happened!) do
+    in_play: [2]bool = {
+      s.sides[measures.CYAN] != Side.empty, s.sides[measures.ORANGE] != Side.empty,
+    }
+    match court.step(s!.court, s!.ball, s!.rally, s!.paddles, in_play, dt, happened!) do
       goes_on then
         return
       end

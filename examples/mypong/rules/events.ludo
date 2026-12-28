@@ -74,6 +74,7 @@ end
 
 -- The Match is over.
 pub type Finished = struct
-  winner: usize
-  points: [2]u32
+  winner:    usize
+  points:    [2]u32
+  highscore: ?u32 -- the Points to compare with the Highscore, only for a one-player Match
 end

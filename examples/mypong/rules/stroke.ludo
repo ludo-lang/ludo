@@ -39,6 +39,10 @@ pub fn is_upright(st: Stroke) -> bool
   st.phase == Phase.upright
 end
 
+pub fn is_twisting(st: Stroke) -> bool
+  st.phase == Phase.twist
+end
+
 pub fn is_swinging(st: Stroke) -> bool
   st.phase == Phase.swing
 end
@@ -124,4 +128,9 @@ pub fn stagger(st: !Stroke, duration: f64)
   st!.phase = Phase.stagger
   st!.left = duration
   st!.pending = false
+end
+
+-- Back upright with no Stroke left over, waiting for a fresh press of Fire. The face's side stays.
+pub fn reset(st: !Stroke)
+  st! = { face = st.face }
 end

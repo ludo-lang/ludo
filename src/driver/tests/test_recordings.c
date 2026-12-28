@@ -1,7 +1,7 @@
 /* mypong's recorded Matches (#271): each is played by examples/mypong/replay.ludo, interpreted
    and compiled, which compares every step with what the original did.
 
-     build/test_recordings                  all of them, and a changed rule
+     build/test_recordings                  all of them, unrecorded.ludo and changed rules
      build/test_recordings plain_returns    one or some
 
    A recording is text (examples/mypong/recordings/README.md) and is never edited. The program
@@ -19,9 +19,21 @@
 #define MYPONG "examples/mypong/"
 
 static const char *const recordings[] = {
-    "plain_returns",        "smashes",          "blocks",      "staggers",
-    "side_touches",         "english_at_speed", "extra_serve", "playground_end_walls",
+    "plain_returns",
+    "smashes",
+    "blocks",
+    "staggers",
+    "side_touches",
+    "english_at_speed",
+    "extra_serve",
+    "playground_end_walls",
     "playground_top_speed",
+    "playground_by_hand",
+    "cpu_rookie",
+    "cpu_club",
+    "cpu_pro",
+    "cpu_champion",
+    "cpu_on_both_sides",
 };
 
 /* More than the longest one needs, at replay.ludo's 120 steps a frame. */
@@ -224,6 +236,17 @@ static void check_recordings(const char *const *names, size_t count) {
     subject_close(&program);
 }
 
+/* The rules that no recording shows assert themselves, in a program of their own. */
+static void check_unrecorded(void) {
+    static const char *const shows[] = {"line='the unrecorded rules hold'"};
+    const engine *second = ludo_compiler_runs_here() ? &compiled : &interpreter;
+    const play how = {.frames = 1, .shows = shows, .show_count = 1};
+    subject program;
+    LUDO_CHECK(subject_open(&program, MYPONG "unrecorded.ludo"));
+    LUDO_CHECK(program.checked != NULL && plays_the_same(&program, &interpreter, second, &how));
+    subject_close(&program);
+}
+
 /* ---- What they show ------------------------------------------------------------------------ */
 
 /* Every kind of Return and every event, as the recordings' text has them. */
@@ -357,6 +380,11 @@ static const changed_rule changed_rules[] = {
      "line='playground_top_speed, step 470: ball.vx: expected 82.5, got 80.625'"},
     {"playground_top_speed", "MAX_STEPS: f64 = 20.0", "MAX_STEPS: f64 = 20.5",
      "line='playground_top_speed, step 470: ball.vx: expected 82.5, got 84.375'"},
+    /* What a CPU opponent decides, before it leads to anything; and one asked in a hitstop. */
+    {"cpu_rookie", "hustle = 0.55", "hustle = 0.5",
+     "line='cpu_rookie, step 576: in2.hustle: expected 0.55, got 0.5'"},
+    {"playground_by_hand", "return all if s.hitstop > 0.0", "",
+     "line='playground_by_hand, step 971: in2.dir: expected 0.0, got -1.0'"},
 };
 
 static void check_changed_rules(const char *folder) {
@@ -387,6 +415,7 @@ int main(int argc, char **argv) {
         (void)snprintf(folder, sizeof folder, "%s.files",
                        argc > 0 ? argv[0] : "build/test_recordings");
         check_recordings(recordings, sizeof recordings / sizeof recordings[0]);
+        check_unrecorded();
         check_shown();
         check_changed_rules(folder);
     }

@@ -85,6 +85,11 @@ fn tell(player: usize, change: stroke.Change, happened: !List[events.Event])
   end
 end
 
+-- A Paddle's speed one step on, pushed `dir` on the keys, capped at `top`.
+fn accelerate(vz: f64, dir: f64, top: f64, dt: f64) -> f64
+  precise.clamp(vz + dir * ACCEL * dt, -top, top)
+end
+
 -- The Stroke steps first; the Paddle moves only if it was and still is upright.
 pub fn step(p: !Paddle, input: Input, dt: f64, happened: !List[events.Event])
   hold(p!)
@@ -98,8 +103,7 @@ pub fn step(p: !Paddle, input: Input, dt: f64, happened: !List[events.Event])
   dir := input.dir
   p!.vz = 0.0 if dir == 0.0 or precise.sign(p.vz) != dir
   if dir != 0.0 then
-    top := SPEED * input.hustle
-    p!.vz = precise.clamp(p.vz + dir * ACCEL * dt, -top, top)
+    p!.vz = accelerate(p.vz, dir, SPEED * input.hustle, dt)
   end
   wanted := p.z + p.vz * dt
   p!.z = precise.clamp(wanted, -measures.PADDLE_MAX_Z, measures.PADDLE_MAX_Z)
@@ -111,6 +115,42 @@ pub fn stagger(p: !Paddle)
   stroke.stagger(p!.stroke, STAGGER_T)
   p!.rot = 0.0
   p!.vz = 0.0
+end
+
+-- Where it is, stopped, upright with no Stroke left over and waiting for a fresh press of Fire: a
+-- Playground side changing hands.
+pub fn release(p: !Paddle)
+  stroke.reset(p!.stroke)
+  p!.rot = 0.0
+  p!.vz = 0.0
+  hold(p!)
+end
+
+-- A Paddle driven flat out from a standstill, in steps of `dt`, moved as `step` moves one on the
+-- keys: how far it gets in `seconds`. It's how the CPU opponent plans what it can reach.
+pub fn driven_in(seconds: f64, dt: f64) -> f64
+  z:    f64 = 0.0
+  vz:   f64 = 0.0
+  time: f64 = 0.0
+  while time < seconds - 1.0e-9 do
+    vz = accelerate(vz, 1.0, SPEED, dt)
+    z += vz * dt
+    time += dt
+  end
+  z
+end
+
+-- The same drive: how long it takes to cover `distance`.
+pub fn time_to_drive(distance: f64, dt: f64) -> f64
+  z:    f64 = 0.0
+  vz:   f64 = 0.0
+  time: f64 = 0.0
+  while z < distance do
+    vz = accelerate(vz, 1.0, SPEED, dt)
+    z += vz * dt
+    time += dt
+  end
+  time
 end
 
 -- A Court point in the Paddle's own frame, `x` across it and `z` along it, with the Paddle at
