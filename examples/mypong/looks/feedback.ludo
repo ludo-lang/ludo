@@ -1,0 +1,199 @@
+-- Turns what happens in a Session into Sound effects, and into the short notices over the Court.
+
+use "../rules/events.ludo"
+use "../rules/measures.ludo"
+use "../rules/session.ludo"
+use "../sounds/effects.ludo"
+use "../sounds/voices.ludo"
+use "./colours.ludo"
+use "./letters.ludo"
+use "./view.ludo"
+
+const NOTICE_TIME:       f64 = 1.1 -- seconds
+const NOTICE_FADE:       f64 = 0.33
+const NOTICE_Z:          f64 = -3.5
+const NOTICE_SCALE:      f32 = 3.0
+const LONG_NOTICE_SCALE: f32 = 2.0
+const LONG:              f32 = view.COURT_W * 0.8 -- the widest at full size, in pixels
+const NOTICE_LENGTH:     usize = 40
+
+-- The Points sound after the Miss or the Ace has been heard, cyan's then orange's.
+const POINTS_DELAY: f64 = 0.45
+const POINTS_GAP:   f64 = 0.12
+const POINTS_PANS:  [2]f64 = { -0.4, 0.4 }
+-- The least time between two sounds of a Ball staying against a Paddle.
+const SIDE_TOUCH_GAP: f64 = 0.1
+
+type Notice = struct
+  text: [NOTICE_LENGTH]u8 = { [_] = 0 }
+  len:  usize = 0
+  wait: f64 = 0.0 -- seconds until it shows
+  left: f64 = 0.0 -- seconds it then has; 0 once it is gone
+end
+
+-- A `silent` one shows its notices but plays no Sound effect: Attract mode's.
+pub type Feedback = struct
+  silent:          bool = false
+  notice:          Notice = {}
+  side_touch_wait: [2]f64 = { [_] = 0.0 }
+end
+
+pub type When = struct
+  delay: f64 = 0.0 -- seconds from now
+  time:  f64 = NOTICE_TIME
+end
+
+-- Shows a line over the Court, in place of the last. The text is copied, so it may be in room of
+-- the caller's; what is past NOTICE_LENGTH letters is cut off.
+pub fn say(f: !Feedback, text: []u8, when: When)
+  notice: !Notice = { wait = when.delay, left = when.time }
+  for letter in text do
+    if notice.len < NOTICE_LENGTH then
+      notice!.text[notice.len] = letter
+      notice!.len += 1
+    end
+  end
+  f!.notice = notice
+end
+
+pub fn is_showing(f: Feedback) -> bool
+  f.notice.wait <= 0.0 and f.notice.left > 0.0
+end
+
+fn paddle_pan(player: usize) -> f64
+  side: f64 = measures.LEFT
+  side = measures.RIGHT if player == measures.ORANGE
+  side * measures.PADDLE_X / measures.HALF_W
+end
+
+-- Every Sound effect of a Session goes through here.
+fn play(f: Feedback, v: !voices.Voices, effect: effects.Effect, how: effects.How)
+  effects.play(v!, effect, how) unless f.silent
+end
+
+fn play_points(f: Feedback, v: !voices.Voices, earned: [2]u32)
+  after: f64 = POINTS_DELAY
+  for player in 0..<earned.len do
+    if earned[player] > 0 then
+      play(f, v!, effects.Effect.points, { pan = POINTS_PANS[player], after = after })
+      after += POINTS_GAP
+    end
+  end
+end
+
+-- Whether a Miss is bad news to whoever listens: a lone player's own. When two play, one scored.
+fn is_lost(player: usize, sides: [2]session.Side) -> bool
+  sides[player] == session.Side.player and sides[1 - player] != session.Side.player
+end
+
+fn play_return(f: Feedback, v: !voices.Voices, it: events.Return, steps: f64)
+  pan := it.x / measures.HALF_W
+  match it.kind do
+    plain then
+      play(f, v!, effects.Effect.plain_return, { pan = pan, speed_steps = steps })
+    end
+    smash then
+      play(f, v!, effects.Effect.smash, { pan = pan, wind_up = it.wound })
+    end
+    block then
+      play(f, v!, effects.Effect.block, { pan = pan })
+    end
+  end
+end
+
+-- Again and again while the Ball stays against the Paddle.
+fn play_side_touch(f: !Feedback, v: !voices.Voices, it: events.SideTouch)
+  return if f.side_touch_wait[it.player] > 0.0
+  f!.side_touch_wait[it.player] = SIDE_TOUCH_GAP
+  play(f, v!, effects.Effect.side_touch, { pan = it.x / measures.HALF_W })
+end
+
+fn answer(f: !Feedback, v: !voices.Voices, event: events.Event, s: session.Session)
+  match event do
+    serves_in then
+      play(f, v!, effects.Effect.opening, { arrival = 1 })
+    end
+    paddles_in then
+      play(f, v!, effects.Effect.opening, { arrival = 2 })
+    end
+    ball_in then
+      play(f, v!, effects.Effect.opening, { arrival = 3 })
+    end
+    served(_side) then
+      play(f, v!, effects.Effect.serve, {})
+    end
+    twist(player) then
+      play(f, v!, effects.Effect.twist, { wind_up = 1, pan = paddle_pan(player) })
+    end
+    wind_up(it) then
+      play(f, v!, effects.Effect.twist, { wind_up = it.step, pan = paddle_pan(it.player) })
+    end
+    swing(player) then
+      play(f, v!, effects.Effect.swing, { pan = paddle_pan(player) })
+    end
+    wall(at) then
+      play(f, v!, effects.Effect.wall_bounce, { pan = at.x / measures.HALF_W })
+    end
+    end_wall(at) then
+      play(f, v!, effects.Effect.wall_bounce, { pan = at.side })
+    end
+    returned(it) then
+      play_return(f, v!, it, s.rally.steps)
+    end
+    side_touch(it) then
+      play_side_touch(f!, v!, it)
+    end
+    stagger(player) then
+      play(f, v!, effects.Effect.stagger, { pan = paddle_pan(player) })
+    end
+    ace(it) then
+      play(f, v!, effects.Effect.ace, { pan = it.side })
+      play_points(f, v!, it.earned)
+    end
+    miss(it) then
+      effect: effects.Effect = effects.Effect.rally_won
+      effect = effects.Effect.miss if is_lost(it.player, s.sides)
+      play(f, v!, effect, { pan = it.side })
+      play_points(f, v!, it.earned)
+    end
+    extra_serve then
+      play(f, v!, effects.Effect.opening, { arrival = 3 }) -- the Ball arrives once more
+      say(f!, "EXTRA SERVE", {})
+    end
+    finished(_it) then
+      play(f, v!, effects.Effect.match_end, {})
+    end
+  end
+end
+
+-- What a step of `s` told, just after it.
+pub fn react(f: !Feedback, happened: !List[events.Event], s: session.Session, v: !voices.Voices)
+  for i in 0..<happened.len do
+    answer(f!, v!, happened[i], s)
+  end
+end
+
+-- One frame, after its steps.
+pub fn update(f: !Feedback, dt: f64)
+  for player in 0..<f.side_touch_wait.len do
+    f!.side_touch_wait[player] -= dt
+  end
+  if f.notice.wait > 0.0 then
+    f!.notice.wait -= dt
+  else
+    f!.notice.left -= dt
+  end
+end
+
+-- The notice, over everything on the Court.
+pub fn draw(screen: !Target, f: Feedback)
+  return unless is_showing(f)
+  text := f.notice.text[0..<f.notice.len]
+  x, y := view.to_screen(0.0, NOTICE_Z)
+  scale: f32 = NOTICE_SCALE
+  scale = LONG_NOTICE_SCALE if letters.width(text, scale) > LONG
+  shows: f64 = 1.0
+  shows = f.notice.left / NOTICE_FADE if f.notice.left < NOTICE_FADE
+  letters.centred(screen!, text, x, y, scale,
+                  colours.over(colours.FLOOR, colours.YELLOW, shows as f32))
+end

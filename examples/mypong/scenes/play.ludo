@@ -2,6 +2,7 @@
 
 use "../looks/backdrop.ludo"
 use "../looks/colours.ludo"
+use "../looks/feedback.ludo"
 use "../looks/hud.ludo"
 use "../looks/letters.ludo"
 use "../looks/view.ludo"
@@ -10,6 +11,7 @@ use "../rules/measures.ludo"
 use "../rules/mulberry.ludo"
 use "../rules/paddle.ludo"
 use "../rules/session.ludo"
+use "../sounds/voices.ludo"
 
 const STEPS: u32 = 2 -- in a frame
 pub const FRAME: f64 = STEPS as f64 * measures.DT
@@ -21,8 +23,9 @@ const BLEND: f64 = 1.0
 const AGAIN_Y: f32 = 93.0 -- where the original's notices are
 
 pub type Play = struct
-  session: session.Session
-  hud:     hud.Hud = {}
+  session:  session.Session
+  hud:      hud.Hud = {}
+  feedback: feedback.Feedback = {}
 end
 
 pub fn enter(seed: u32) -> Play
@@ -32,11 +35,14 @@ end
 
 -- One frame. Both its steps are given the same input: the first one sees what changed, and to the
 -- second it has been so for a step. What a step tells is read here, before the next step.
-pub fn update(p: !Play, inputs: [2]paddle.Input, happened: !List[events.Event])
+pub fn update(p: !Play, inputs: [2]paddle.Input, happened: !List[events.Event],
+              voices: !voices.Voices)
   for _ in 0..<STEPS do
     happened!.truncate(0)
     session.step(p!.session, inputs, measures.DT, happened!)
+    feedback.react(p!.feedback, happened!, p.session, voices!)
   end
+  feedback.update(p!.feedback, FRAME)
   hud.update(p!.hud, p.session, FRAME)
 end
 
@@ -46,6 +52,7 @@ pub fn draw(p: Play, screen: !Target, time: f64)
   view.draw_net(screen!, p.session.rally.length)
   hud.draw_on_floor(screen!, p.session)
   view.draw_pieces(screen!, p.session, BLEND, time)
+  feedback.draw(screen!, p.feedback)
   hud.draw_over(screen!, p.hud, p.session, BLEND)
   if p.session.finished then
     letters.centred(screen!, "PRESS 2 TO PLAY AGAIN", view.WIDTH / 2.0, AGAIN_Y, 2.0, colours.YELLOW)

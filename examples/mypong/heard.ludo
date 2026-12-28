@@ -1,0 +1,312 @@
+-- What is heard and said of each event, each tried on its own. An assertion that fails stops the
+-- program. `make check` runs it, interpreted and compiled (src/driver/tests/test_recordings.c).
+
+use "precise"
+use "./looks/feedback.ludo"
+use "./rules/events.ludo"
+use "./rules/measures.ludo"
+use "./rules/mulberry.ludo"
+use "./rules/session.ludo"
+use "./sounds/effects.ludo"
+use "./sounds/voices.ludo"
+
+const FRAME: f64 = 2.0 * measures.DT
+
+-- ---------------------------------------------------------------------------
+-- The voices
+-- ---------------------------------------------------------------------------
+
+fn a_note_starts_and_ends_at_the_nearest_frame()
+  v: !voices.Voices = {}
+  voices.add(v!, { waveform = $.audio.Waveform.square, frequency = 440.0, amplitude = 0.1,
+                   after = 0.055, hold = 0.1, decay = 0.05 })
+  for _ in 0..<3 as u32 do
+    voices.update(v!, FRAME)
+    $.assert(v.count == 1 and voices.is_waiting(v, 0), "55 ms are 3.3 frames")
+  end
+  for _ in 0..<6 as u32 do
+    voices.update(v!, FRAME)
+    $.assert(v.count == 1 and not voices.is_waiting(v, 0), "it is held for 100 ms")
+  end
+  voices.update(v!, FRAME)
+  $.assert(v.count == 0, "then its voice fades by itself")
+end
+
+fn a_note_that_only_decays_is_let_go_at_once()
+  v: !voices.Voices = {}
+  voices.add(v!, { waveform = $.audio.Waveform.sine, frequency = 440.0, amplitude = 0.1, decay = 0.2 })
+  voices.update(v!, FRAME)
+  $.assert(v.count == 0, "it ends by itself")
+end
+
+fn too_many_notes_are_left_out()
+  v: !voices.Voices = {}
+  for _ in 0..<voices.MOST + 5 do
+    effects.play(v!, effects.Effect.menu_move, {})
+  end
+  $.assert(v.count == voices.MOST, "the last ones have no room")
+end
+
+-- ---------------------------------------------------------------------------
+-- The effects, as sounds/effects.lua and the picked instruments of the original have them
+-- ---------------------------------------------------------------------------
+
+fn first_note(effect: effects.Effect, how: effects.How) -> voices.Note
+  v: !voices.Voices = {}
+  effects.play(v!, effect, how)
+  v.playing[0].note
+end
+
+fn near(a: f32, b: f32) -> bool
+  precise.abs(a as f64 / b as f64 - 1.0) < 0.001
+end
+
+fn a_plain_return_climbs_a_tone_for_each_speed_step()
+  slow := first_note(effects.Effect.plain_return, {})
+  $.assert(near(slow.frequency, 165.0), "an octave under 330 Hz")
+  faster := first_note(effects.Effect.plain_return, { speed_steps = 6.0 })
+  $.assert(near(faster.frequency, 330.0), "six Speed steps are an octave")
+  between := first_note(effects.Effect.plain_return, { speed_steps = 2.5 })
+  $.assert(near(between.frequency, 220.25), "two and a half are five semitones")
+  fastest := first_note(effects.Effect.plain_return, { speed_steps = 40.0 })
+  $.assert(near(fastest.frequency, 2640.0), "after 24 it climbs no more")
+end
+
+fn a_smash_gets_deeper_and_louder()
+  one := first_note(effects.Effect.smash, { wind_up = 1 })
+  two := first_note(effects.Effect.smash, { wind_up = 2 })
+  three := first_note(effects.Effect.smash, { wind_up = 3 })
+  $.assert(near(one.frequency, 200.23) and near(two.frequency, 150.0) and near(three.frequency, 112.37),
+           "five semitones apart")
+  $.assert(near(one.amplitude / three.amplitude, 0.6), "the first has 0.6 of the last's volume")
+  $.assert(near(two.amplitude / three.amplitude, 0.8), "and the second 0.8")
+end
+
+fn a_twist_and_the_opening_climb()
+  $.assert(near(first_note(effects.Effect.twist, { wind_up = 1 }).frequency, 196.0), "the first Twist")
+  $.assert(near(first_note(effects.Effect.twist, { wind_up = 3 }).frequency, 277.18), "six semitones up")
+  $.assert(near(first_note(effects.Effect.opening, { arrival = 1 }).frequency, 392.0), "the Serves left")
+  $.assert(near(first_note(effects.Effect.opening, { arrival = 2 }).frequency, 523.25), "a fourth up")
+  $.assert(near(first_note(effects.Effect.opening, { arrival = 3 }).frequency, 698.46), "and another")
+end
+
+fn is_heard(effect: effects.Effect)
+  v: !voices.Voices = {}
+  effects.play(v!, effect, { pan = 0.5 })
+  $.assert(v.count > 0, "it has a sound")
+  for i in 0..<v.count do
+    $.assert(v.playing[i].note.pan == 0.5, "all of it comes from its place")
+    $.assert(v.playing[i].note.amplitude > 0.0, "it can be heard")
+  end
+end
+
+fn the_menus_effects_are_ready()
+  is_heard(effects.Effect.menu_move)
+  is_heard(effects.Effect.menu_confirm)
+  is_heard(effects.Effect.menu_back)
+end
+
+-- ---------------------------------------------------------------------------
+-- What each event plays: the original's tests/feedback.lua
+-- ---------------------------------------------------------------------------
+
+fn a_session(cyan: session.Side, orange: session.Side) -> session.Session
+  session.start(session.Kind.a_match, { cyan, orange }, mulberry.seeded(1))
+end
+
+fn sounds_as(v: voices.Voices, effect: effects.Effect, how: effects.How) -> bool
+  expected: !voices.Voices = {}
+  effects.play(expected!, effect, how)
+  return false if v.count < expected.count
+  for i in 0..<expected.count do
+    a := v.playing[i].note
+    b := expected.playing[i].note
+    return false if a.frequency != b.frequency or a.amplitude != b.amplitude or a.after != b.after
+    return false if precise.abs(a.pan as f64 - b.pan as f64) > 0.000001
+  end
+  true
+end
+
+fn plays(happened: !List[events.Event], event: events.Event, effect: effects.Effect, how: effects.How)
+  s: !session.Session = a_session(session.Side.player, session.Side.cpu)
+  s!.rally.steps = 2.5
+  f: !feedback.Feedback = {}
+  v: !voices.Voices = {}
+  happened!.truncate(0)
+  _ = happened!.push(event)
+  feedback.react(f!, happened!, s, v!)
+  $.assert(sounds_as(v, effect, how), "an event has its Sound effect, from its place")
+end
+
+fn touch(player: usize, x: f64) -> events.Event
+  events.Event.side_touch({ player = player, first = true, x = x, z = 0.0, nx = 0.0, nz = 1.0 })
+end
+
+fn left(player: usize, side: f64, earned: [2]u32) -> events.Left
+  { player = player, side = side, z = 0.0, earned = earned }
+end
+
+fn returned(kind: events.ReturnKind, wound: u32, x: f64) -> events.Event
+  events.Event.returned({ player = 0, kind = kind, wound = wound, x = x, z = 0.0 })
+end
+
+fn each_event_has_its_sound_from_its_place(h: !List[events.Event])
+  plays(h!, events.Event.serves_in, effects.Effect.opening, { arrival = 1 })
+  plays(h!, events.Event.paddles_in, effects.Effect.opening, { arrival = 2 })
+  plays(h!, events.Event.ball_in, effects.Effect.opening, { arrival = 3 })
+  plays(h!, events.Event.served(1.0), effects.Effect.serve, {})
+  plays(h!, events.Event.twist(0), effects.Effect.twist, { wind_up = 1, pan = -0.875 })
+  plays(h!, events.Event.wind_up({ player = 1, step = 2 }), effects.Effect.twist,
+        { wind_up = 2, pan = 0.875 })
+  plays(h!, events.Event.swing(0), effects.Effect.swing, { pan = -0.875 })
+  plays(h!, events.Event.wall({ x = -8.0, z = 9.6 }), effects.Effect.wall_bounce, { pan = -0.5 })
+  plays(h!, events.Event.end_wall({ side = 1.0, z = 0.0 }), effects.Effect.wall_bounce, { pan = 1.0 })
+  plays(h!, returned(events.ReturnKind.plain, 0, 12.0), effects.Effect.plain_return,
+        { speed_steps = 2.5, pan = 0.75 })
+  plays(h!, returned(events.ReturnKind.smash, 3, -12.0), effects.Effect.smash, { wind_up = 3, pan = -0.75 })
+  plays(h!, returned(events.ReturnKind.block, 0, -12.0), effects.Effect.block, { pan = -0.75 })
+  plays(h!, touch(1, 13.6), effects.Effect.side_touch, { pan = 0.85 })
+  plays(h!, events.Event.stagger(1), effects.Effect.stagger, { pan = 0.875 })
+  plays(h!, events.Event.ace(left(0, -1.0, { 0, 0 })), effects.Effect.ace, { pan = -1.0 })
+  plays(h!, events.Event.extra_serve, effects.Effect.opening, { arrival = 3 })
+  plays(h!, events.Event.finished({ winner = 0, points = { 1, 0 }, highscore = none }),
+        effects.Effect.match_end, {})
+end
+
+fn miss_by(h: !List[events.Event], cyan: session.Side, orange: session.Side, player: usize,
+           effect: effects.Effect)
+  f: !feedback.Feedback = {}
+  v: !voices.Voices = {}
+  side: f64 = -1.0
+  side = 1.0 if player == 1
+  h!.truncate(0)
+  _ = h!.push(events.Event.miss(left(player, side, { 0, 0 })))
+  feedback.react(f!, h!, a_session(cyan, orange), v!)
+  $.assert(sounds_as(v, effect, { pan = side }), "a Miss is a loss to a lone player who made it")
+end
+
+fn only_a_lone_players_own_miss_sounds_like_a_loss(h: !List[events.Event])
+  miss_by(h!, session.Side.player, session.Side.cpu, 0, effects.Effect.miss)
+  miss_by(h!, session.Side.player, session.Side.cpu, 1, effects.Effect.rally_won)
+  miss_by(h!, session.Side.cpu, session.Side.player, 0, effects.Effect.rally_won)
+  miss_by(h!, session.Side.cpu, session.Side.player, 1, effects.Effect.miss)
+  miss_by(h!, session.Side.player, session.Side.player, 0, effects.Effect.rally_won)
+  miss_by(h!, session.Side.player, session.Side.player, 1, effects.Effect.rally_won)
+end
+
+-- How many Sound effects a Ball makes in a second against a Paddle, if it touches it every `every`
+-- steps. Each has one note.
+fn touches_heard(h: !List[events.Event], every: u32) -> u32
+  s := a_session(session.Side.player, session.Side.player)
+  f: !feedback.Feedback = {}
+  heard: u32 = 0
+  for step in 0..<120 as u32 do
+    v: !voices.Voices = {}
+    h!.truncate(0)
+    _ = h!.push(touch(0, -13.6)) if step % every == 0
+    feedback.react(f!, h!, s, v!)
+    feedback.update(f!, measures.DT)
+    heard += v.count as u32
+  end
+  heard
+end
+
+fn a_ball_against_a_paddle_sounds_ten_times_a_second_at_most(h: !List[events.Event])
+  resting := touches_heard(h!, 1)
+  $.assert(resting >= 5 and resting <= 10, "resting there")
+  again := touches_heard(h!, 3)
+  $.assert(again >= 5 and again <= 10, "coming back again and again")
+
+  f: !feedback.Feedback = {}
+  v: !voices.Voices = {}
+  h!.truncate(0)
+  _ = h!.push(touch(0, -13.6))
+  _ = h!.push(touch(1, 13.6))
+  feedback.react(f!, h!, a_session(session.Side.player, session.Side.player), v!)
+  $.assert(v.count == 2, "one Paddle's does not hush the other's")
+end
+
+fn the_points_are_heard_after_the_miss(h: !List[events.Event])
+  f: !feedback.Feedback = {}
+  v: !voices.Voices = {}
+  h!.truncate(0)
+  _ = h!.push(events.Event.miss(left(1, 1.0, { 20, 10 })))
+  feedback.react(f!, h!, a_session(session.Side.player, session.Side.cpu), v!)
+  expected: !voices.Voices = {}
+  effects.play(expected!, effects.Effect.rally_won, { pan = 1.0 })
+  effects.play(expected!, effects.Effect.points, { pan = -0.4, after = 0.45 })
+  effects.play(expected!, effects.Effect.points, { pan = 0.4, after = 0.57 })
+  $.assert(v.count == expected.count, "both players' Points")
+  for i in 0..<v.count do
+    $.assert(precise.abs(v.playing[i].note.after - expected.playing[i].note.after) < 0.000001
+             and v.playing[i].note.pan == expected.playing[i].note.pan, "cyan's, then orange's")
+  end
+end
+
+fn a_silent_one_only_shows_its_notices(h: !List[events.Event])
+  f: !feedback.Feedback = { silent = true }
+  v: !voices.Voices = {}
+  h!.truncate(0)
+  _ = h!.push(events.Event.serves_in)
+  _ = h!.push(touch(0, -13.6))
+  _ = h!.push(events.Event.miss(left(1, 1.0, { 20, 10 })))
+  _ = h!.push(events.Event.extra_serve)
+  feedback.react(f!, h!, a_session(session.Side.cpu, session.Side.cpu), v!)
+  $.assert(v.count == 0, "Attract mode makes no sound")
+  $.assert(feedback.is_showing(f), "but it says what happens")
+end
+
+-- ---------------------------------------------------------------------------
+-- The notices
+-- ---------------------------------------------------------------------------
+
+fn frames(f: !feedback.Feedback, n: u32)
+  for _ in 0..<n do
+    feedback.update(f!, FRAME)
+  end
+end
+
+fn a_notice_shows_for_a_moment()
+  f: !feedback.Feedback = {}
+  $.assert(not feedback.is_showing(f), "nothing to say")
+  feedback.say(f!, "EXTRA SERVE", {})
+  $.assert(feedback.is_showing(f), "at once")
+  frames(f!, 65)
+  $.assert(feedback.is_showing(f), "for 1.1 seconds")
+  frames(f!, 2)
+  $.assert(not feedback.is_showing(f), "and no longer")
+end
+
+fn a_notice_can_wait_and_last_longer()
+  f: !feedback.Feedback = {}
+  feedback.say(f!, "CPU STEPS UP: PRO", { delay = 0.45, time = 2.0 })
+  frames(f!, 26)
+  $.assert(not feedback.is_showing(f), "once the Points have been seen")
+  frames(f!, 2)
+  $.assert(feedback.is_showing(f), "0.45 seconds later")
+  frames(f!, 117)
+  $.assert(feedback.is_showing(f), "for two seconds")
+  frames(f!, 5)
+  $.assert(not feedback.is_showing(f), "and no longer")
+end
+
+persist happened: !List[events.Event] = List.from(heap, {})
+
+a_note_starts_and_ends_at_the_nearest_frame()
+a_note_that_only_decays_is_let_go_at_once()
+too_many_notes_are_left_out()
+a_plain_return_climbs_a_tone_for_each_speed_step()
+a_smash_gets_deeper_and_louder()
+a_twist_and_the_opening_climb()
+the_menus_effects_are_ready()
+each_event_has_its_sound_from_its_place(happened!)
+only_a_lone_players_own_miss_sounds_like_a_loss(happened!)
+a_ball_against_a_paddle_sounds_ten_times_a_second_at_most(happened!)
+the_points_are_heard_after_the_miss(happened!)
+a_silent_one_only_shows_its_notices(happened!)
+a_notice_shows_for_a_moment()
+a_notice_can_wait_and_last_longer()
+$.print("every event is heard as it should be")
+
+frame(screen: !Target, scratch: !Scratch)
+end

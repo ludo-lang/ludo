@@ -1,0 +1,272 @@
+-- The Sound effects: which there are, how each changes, and its notes. They are the versions that
+-- the author of the original picked by ear (its sounds/picks.lua), as near as five waveforms come.
+--
+--     effects.play(voices!, effects.Effect.smash, { wind_up = 2, pan = -0.5 })
+
+use "precise"
+use "./voices.ludo"
+
+pub type Effect = enum
+  plain_return
+  smash
+  block
+  side_touch
+  wall_bounce
+  twist
+  swing
+  stagger
+  serve
+  miss
+  rally_won
+  ace
+  points
+  opening
+  match_end
+  menu_move
+  menu_confirm
+  menu_back
+end
+
+-- What there is to say of one, for whoever asks.
+pub type How = struct
+  pan:         f64 = 0.0 -- where it happens, -1 (the Court's left end) to 1 (its right end)
+  after:       f64 = 0.0 -- seconds from now
+  speed_steps: f64 = 0.0 -- the Rally's, for a Plain Return
+  wind_up:     u32 = 1   -- 1 to 3, for a Smash or a Twist
+  arrival:     u32 = 1   -- for the Opening: 1 the Serves left, 2 the Paddles, 3 the Ball
+end
+
+-- A Plain Return goes up a tone for each Speed step, for so many steps.
+const SPEED_SEMITONES:  f64 = 2.0
+const MOST_SPEED_STEPS: f64 = 24.0
+-- A Smash gets deeper and louder with its wind-up. A Twist's notes climb.
+const SMASH_SEMITONES: [3]f64 = { 5.0, 0.0, -5.0 }
+const SMASH_VOLUMES:   [3]f32 = { 0.6, 0.8, 1.0 }
+const TWIST_SEMITONES: f64 = 3.0
+-- The Serves left, the Paddles and the Ball, each a fourth above the one before.
+const ARRIVAL_SEMITONES: f64 = 5.0
+
+-- What an effect's notes have in common.
+type Tune = struct
+  pan:    f32
+  after:  f64
+  pitch:  f64 = 0.0 -- semitones up
+  volume: f32 = 1.0
+end
+
+-- A note of an effect, whose own pitch, volume and time are given.
+fn add(v: !voices.Voices, tune: Tune, note: voices.Note)
+  tuned: !voices.Note = note
+  tuned!.frequency = note.frequency * voices.ratio(tune.pitch) as f32
+  add_pinned(v!, tune, tuned)
+end
+
+-- The same at one pitch, whatever the effect's: a click.
+fn add_pinned(v: !voices.Voices, tune: Tune, note: voices.Note)
+  tuned: !voices.Note = note
+  tuned!.amplitude = note.amplitude * tune.volume
+  tuned!.pan = tune.pan
+  tuned!.after = tune.after + note.after
+  voices.add(v!, tuned)
+end
+
+-- One that takes over from the note before it.
+fn joined(v: !voices.Voices, tune: Tune, frequency: f32, amplitude: f32, after: f64, hold: f64, decay: f64)
+  add(v!, tune, { waveform = $.audio.Waveform.square, frequency = frequency, amplitude = amplitude,
+                  after = after, hold = hold, decay = decay, joins = true })
+end
+
+fn square(v: !voices.Voices, tune: Tune, frequency: f32, amplitude: f32, after: f64, hold: f64, decay: f64)
+  add(v!, tune, { waveform = $.audio.Waveform.square, frequency = frequency, amplitude = amplitude,
+                  after = after, hold = hold, decay = decay })
+end
+
+-- A wooden knock over a round blip.
+fn plain_return(v: !voices.Voices, tune: Tune)
+  add(v!, tune, { waveform = $.audio.Waveform.triangle, frequency = 165.0, amplitude = 0.6, decay = 0.08 })
+  add_pinned(v!, tune, { waveform = $.audio.Waveform.sine, frequency = 1100.0, amplitude = 0.3,
+                         decay = 0.03 })
+end
+
+-- The crack of the strings over a deep pop.
+fn smash(v: !voices.Voices, tune: Tune)
+  add(v!, tune, { waveform = $.audio.Waveform.triangle, frequency = 150.0, amplitude = 0.7,
+                  decay = 0.19, slide = -12.0, slide_time = 0.12 })
+  add_pinned(v!, tune, { waveform = $.audio.Waveform.noise, amplitude = 0.3, decay = 0.07 })
+end
+
+-- The Ball sinking into something soft.
+fn block(v: !voices.Voices, tune: Tune)
+  add(v!, tune, { waveform = $.audio.Waveform.sine, frequency = 110.0, amplitude = 0.6,
+                  attack = 0.008, decay = 0.23, slide = -7.0, slide_time = 0.2 })
+  add_pinned(v!, tune, { waveform = $.audio.Waveform.triangle, frequency = 350.0, amplitude = 0.15,
+                         attack = 0.005, decay = 0.12, slide = -3.0, slide_time = 0.12 })
+  add_pinned(v!, tune, { waveform = $.audio.Waveform.noise, amplitude = 0.04, attack = 0.005, decay = 0.08 })
+end
+
+-- A low, very short blip.
+fn side_touch(v: !voices.Voices, tune: Tune)
+  add(v!, tune, { waveform = $.audio.Waveform.square, frequency = 200.0, amplitude = 0.3,
+                  decay = 0.04, slide = -4.0, slide_time = 0.02 })
+end
+
+-- A dull knock, with the wood of the table under it.
+fn wall_bounce(v: !voices.Voices, tune: Tune)
+  add(v!, tune, { waveform = $.audio.Waveform.sine, frequency = 260.0, amplitude = 0.7,
+                  decay = 0.13, slide = -12.0, slide_time = 0.025 })
+end
+
+-- A string being pulled tighter.
+fn twist(v: !voices.Voices, tune: Tune)
+  add(v!, tune, { waveform = $.audio.Waveform.saw, frequency = 196.0, amplitude = 0.3,
+                  decay = 0.06, slide = 1.5, slide_time = 0.06 })
+  add(v!, tune, { waveform = $.audio.Waveform.triangle, frequency = 196.0, amplitude = 0.4,
+                  decay = 0.16, slide = 3.0, slide_time = 0.12 })
+end
+
+-- An electronic sweep shooting up.
+fn swing(v: !voices.Voices, tune: Tune)
+  add(v!, tune, { waveform = $.audio.Waveform.triangle, frequency = 130.0, amplitude = 0.35,
+                  attack = 0.015, decay = 0.1, slide = 24.0, slide_time = 0.11 })
+end
+
+-- A low buzz that shakes and sinks.
+fn stagger(v: !voices.Voices, tune: Tune)
+  add(v!, tune, { waveform = $.audio.Waveform.square, frequency = 98.0, amplitude = 0.35,
+                  decay = 0.38, slide = -7.0, slide_time = 0.38, shake = 2.5 })
+end
+
+-- The Ball bounced once, then sent off.
+fn serve(v: !voices.Voices, tune: Tune)
+  add(v!, tune, { waveform = $.audio.Waveform.sine, frequency = 220.0, amplitude = 0.35,
+                  decay = 0.07, slide = -5.0, slide_time = 0.07 })
+  square(v!, tune, 440.0, 0.25, 0.13, 0.035, 0.07)
+end
+
+-- The scoreboard's buzzer: a square and a saw, a tritone apart.
+fn miss(v: !voices.Voices, tune: Tune)
+  square(v!, tune, 146.83, 0.24, 0.0, 0.33, 0.05)
+  add(v!, tune, { waveform = $.audio.Waveform.saw, frequency = 207.65, amplitude = 0.24,
+                  hold = 0.33, decay = 0.05 })
+end
+
+-- The goal horn: like the buzzer but in a major third, and jumping up a fourth.
+fn rally_won(v: !voices.Voices, tune: Tune)
+  square(v!, tune, 164.81, 0.22, 0.0, 0.11, 0.0)
+  joined(v!, tune, 220.0, 0.22, 0.11, 0.22, 0.09)
+  add(v!, tune, { waveform = $.audio.Waveform.saw, frequency = 207.65, amplitude = 0.22, hold = 0.11 })
+  add(v!, tune, { waveform = $.audio.Waveform.saw, frequency = 277.18, amplitude = 0.22,
+                  after = 0.11, hold = 0.22, decay = 0.09, joins = true })
+end
+
+-- A blip running up a chord in one breath.
+fn ace(v: !voices.Voices, tune: Tune)
+  square(v!, tune, 523.25, 0.25, 0.0, 0.06, 0.0)
+  joined(v!, tune, 698.46, 0.25, 0.06, 0.06, 0.0)
+  joined(v!, tune, 830.61, 0.25, 0.12, 0.06, 0.0)
+  joined(v!, tune, 1046.5, 0.25, 0.18, 0.02, 0.26)
+end
+
+-- Two soft blips a fourth apart.
+fn points(v: !voices.Voices, tune: Tune)
+  add(v!, tune, { waveform = $.audio.Waveform.triangle, frequency = 784.0, amplitude = 0.3,
+                  hold = 0.04, decay = 0.015 })
+  add(v!, tune, { waveform = $.audio.Waveform.triangle, frequency = 1046.5, amplitude = 0.3,
+                  after = 0.06, hold = 0.03, decay = 0.2 })
+end
+
+-- A machine waking up, a plain square beep.
+fn opening(v: !voices.Voices, tune: Tune)
+  square(v!, tune, 392.0, 0.2, 0.0, 0.08, 0.04)
+end
+
+-- A square climbing a major chord and holding the top, over a soft low note.
+fn match_end(v: !voices.Voices, tune: Tune)
+  square(v!, tune, 523.25, 0.22, 0.0, 0.13, 0.0)
+  joined(v!, tune, 659.26, 0.22, 0.13, 0.13, 0.0)
+  joined(v!, tune, 783.99, 0.22, 0.26, 0.13, 0.0)
+  joined(v!, tune, 1046.5, 0.22, 0.39, 0.31, 0.5)
+  add(v!, tune, { waveform = $.audio.Waveform.triangle, frequency = 523.25, amplitude = 0.3,
+                  hold = 0.7, decay = 0.5 })
+end
+
+-- The menus: one short blip, one that jumps up a fifth and one that falls a fifth.
+fn menu_move(v: !voices.Voices, tune: Tune)
+  square(v!, tune, 587.33, 0.15, 0.0, 0.0, 0.043)
+end
+
+fn menu_confirm(v: !voices.Voices, tune: Tune)
+  square(v!, tune, 587.33, 0.18, 0.0, 0.055, 0.0)
+  joined(v!, tune, 880.0, 0.18, 0.055, 0.055, 0.09)
+end
+
+fn menu_back(v: !voices.Voices, tune: Tune)
+  square(v!, tune, 587.33, 0.18, 0.0, 0.05, 0.0)
+  joined(v!, tune, 392.0, 0.18, 0.05, 0.045, 0.06)
+end
+
+-- They are heard from the end of the frame on.
+pub fn play(v: !voices.Voices, effect: Effect, how: How)
+  tune: !Tune = { pan = precise.clamp(how.pan, -1.0, 1.0) as f32, after = how.after }
+  match effect do
+    plain_return then
+      tune!.pitch = precise.min(how.speed_steps, MOST_SPEED_STEPS) * SPEED_SEMITONES
+      plain_return(v!, tune)
+    end
+    smash then
+      tune!.pitch = SMASH_SEMITONES[how.wind_up as usize - 1]
+      tune!.volume = SMASH_VOLUMES[how.wind_up as usize - 1]
+      smash(v!, tune)
+    end
+    block then
+      block(v!, tune)
+    end
+    side_touch then
+      side_touch(v!, tune)
+    end
+    wall_bounce then
+      wall_bounce(v!, tune)
+    end
+    twist then
+      tune!.pitch = (how.wind_up - 1) as f64 * TWIST_SEMITONES
+      twist(v!, tune)
+    end
+    swing then
+      swing(v!, tune)
+    end
+    stagger then
+      stagger(v!, tune)
+    end
+    serve then
+      serve(v!, tune)
+    end
+    miss then
+      miss(v!, tune)
+    end
+    rally_won then
+      rally_won(v!, tune)
+    end
+    ace then
+      ace(v!, tune)
+    end
+    points then
+      points(v!, tune)
+    end
+    opening then
+      tune!.pitch = (how.arrival - 1) as f64 * ARRIVAL_SEMITONES
+      opening(v!, tune)
+    end
+    match_end then
+      match_end(v!, tune)
+    end
+    menu_move then
+      menu_move(v!, tune)
+    end
+    menu_confirm then
+      menu_confirm(v!, tune)
+    end
+    menu_back then
+      menu_back(v!, tune)
+    end
+  end
+end

@@ -137,6 +137,8 @@ machine, `test_compiled` says that it skips.
 `examples/mypong/replay.ludo` runs the game's rules on both engines and compares every step with what
 the original game did, so a change in ludo that alters a rule is caught. `build/test_recordings
 plain_returns` plays one. Without a generator it plays them interpreted only.
+It also runs `unrecorded.ludo`, the rules that no recording shows, and `heard.ludo`, what each event
+sounds like and says.
 
 ## `ludo FILE.ludo` compiles on Linux
 
