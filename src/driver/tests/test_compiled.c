@@ -739,8 +739,7 @@ static void check_the_soundboard_of_mypong(void) {
     check_plays(MYPONG "soundboard.ludo", &how);
 }
 
-/* The Music (#282) by the jukebox's keys: the title theme, the Match's song, and that from its fifth
-   bar. */
+/* The Music (#282) by the jukebox's keys: the title theme, the Match's song, and its fifth bar. */
 static void check_the_jukebox_of_mypong(void) {
     static const ludo_key down[] = {LUDO_KEY_DOWN};
     static const ludo_key right[] = {LUDO_KEY_RIGHT};
