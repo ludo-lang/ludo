@@ -1,0 +1,129 @@
+-- The mouse, the easy way to play: whoever has it steers with the pointer and Fires with the left
+-- button. Its flicks are read in flick.ludo.
+--
+-- The pointer is locked while it plays, so that a click never lands on another window, and then
+-- the mouse keeps its place from the motion, inside the canvas. Where the lock is refused, or the
+-- player took the pointer back (Esc in a browser, another window on a desktop), it steers from
+-- where the pointer is, which is seen again, and the next press of the button asks for the lock.
+
+use "../looks/pen.ludo"
+use "../looks/view.ludo"
+use "../rules/paddle.ludo"
+use "../rules/session.ludo"
+
+const HEIGHT: f32 = view.HEIGHT * pen.PIXEL -- the canvas's
+
+-- What the hand did in a frame.
+pub type Hand = struct
+  locked:   bool = false
+  over:     bool = false -- the pointer is on the canvas
+  y:        f32 = 0.0    -- where it is, down the canvas; it stands still while it is locked
+  moved:    bool = false
+  motion:   f32 = 0.0    -- how far down
+  held:     bool = false -- the button
+  pressed:  bool = false
+end
+
+pub type Mouse = struct
+  player: ?usize -- who has it
+  steers: bool = false        -- it moved since a movement key was last held
+  y:      f32 = HEIGHT / 2.0  -- its place, down the canvas
+  adrift: bool = false        -- it moved under the lock: its place is not the pointer's
+  plays:  bool = false        -- in the last frame
+  wants:  bool = false        -- to ask for the lock, until it is there
+end
+
+-- What to do about the lock.
+pub type Grip = enum
+  leave
+  ask
+  let_go
+end
+
+pub fn look() -> Hand
+  motion := $.input.pointer_motion()
+  return {
+    locked  = $.input.pointer_locked(),
+    over    = $.input.pointer_over(),
+    y       = $.input.pointer_position().y,
+    moved   = motion.x != 0.0 or motion.y != 0.0,
+    motion  = motion.y,
+    held    = $.input.pointer_down($.input.PointerButton.left),
+    pressed = $.input.pointer_pressed($.input.PointerButton.left),
+  }
+end
+
+-- For a new Session: it steers once it moves.
+pub fn begin(m: !Mouse)
+  m!.steers = false
+end
+
+-- Whether the one who has it plays in a Session with these sides.
+pub fn has_side(m: Mouse, sides: [2]session.Side) -> bool
+  return sides[player] == session.Side.player if player := m.player
+  false
+end
+
+-- Takes the place on, and says whether it jumped: the first move after a lock is from where the
+-- hand had brought it to where the pointer is.
+fn follow(m: !Mouse, hand: Hand) -> bool
+  if hand.locked then
+    m!.y = clamp(m.y + hand.motion)
+    m!.adrift = m.adrift or hand.moved
+    return false
+  end
+  return false if not hand.moved and (m.adrift or not hand.over)
+  jumped := m.adrift
+  m!.adrift = false
+  m!.y = hand.y
+  jumped
+end
+
+fn clamp(y: f32) -> f32
+  return 0.0 if y < 0.0
+  return HEIGHT if y > HEIGHT
+  y
+end
+
+-- Adds the mouse to the inputs `given` by the other devices. A direction there takes over from it
+-- until it moves again. Once a frame.
+pub fn add_to(m: !Mouse, given: [2]paddle.Input, sides: [2]session.Side, hand: Hand) -> [2]paddle.Input
+  jumped := follow(m!, hand)
+  return given if not has_side(m, sides)
+  all: ![2]paddle.Input = given
+  if player := m.player then
+    m!.steers = m.steers or hand.moved
+    m!.steers = false if given[player].dir != 0.0
+    all![player].fire = given[player].fire or hand.held
+    -- With no spot for a frame, the jump is not taken for a flick.
+    all![player].aim = view.to_court_z(m.y / pen.PIXEL) if m.steers and not jumped
+  end
+  all
+end
+
+-- Once a frame, after the game: `plays` says whether the mouse plays in it. A browser grants the
+-- lock only soon after a click or a key, so it is asked for until it is there. Once the player has
+-- taken it back, only a press asks again.
+pub fn grip(m: !Mouse, hand: Hand, plays: bool) -> Grip
+  began := plays and not m.plays
+  ended := m.plays and not plays
+  m!.plays = plays
+  m!.wants = plays and not hand.locked and (m.wants or began or hand.pressed)
+  return Grip.let_go if ended
+  return Grip.ask if m.wants
+  Grip.leave
+end
+
+pub fn hold(grip: Grip)
+  match grip do
+    leave then
+      return
+    end
+    ask then
+      $.input.request_pointer_lock()
+    end
+    let_go then
+      $.input.release_pointer_lock()
+    end
+  end
+end

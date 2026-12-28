@@ -3,6 +3,7 @@
 -- tests/match_end.lua.
 
 use "./devices/controls.ludo"
+use "./devices/mouse.ludo"
 use "./game.ludo"
 use "./looks/cpu_label.ludo"
 use "./rules/adaptive.ludo"
@@ -185,6 +186,26 @@ fn fire_plays_the_same_again_once_the_result_was_seen(happened: !List[events.Eve
   end
 end
 
+-- The mouse is cyan's.
+fn a_click_plays_again_and_the_pointer_is_free_until_then(happened: !List[events.Event])
+  g: !game.Game = game.start({}, {})
+  frames(g!, 1, {}, happened!)
+  $.assert(g.grip == mouse.Grip.ask, "the lock is asked for in a Match")
+  decide(g!, 105, 60)
+  frames(g!, 1, { hand = { locked = true } }, happened!)
+  $.assert(g.scene == scenes.Scene.match_end and g.grip == mouse.Grip.let_go, "let go at its end")
+  frames(g!, 40, { hand = { over = true, moved = true } }, happened!)
+  $.assert(g.scene == scenes.Scene.match_end and g.grip == mouse.Grip.leave, "free")
+  frames(g!, 1, { hand = { over = true, held = true, pressed = true } }, happened!)
+  $.assert(g.scene == scenes.Scene.play and g.grip == mouse.Grip.ask, "a click plays again")
+  decide(g!, 105, 60)
+  frames(g!, 1, {}, happened!)
+  g!.mouse.player = none
+  frames(g!, 40, {}, happened!)
+  frames(g!, 1, { hand = { over = true, pressed = true } }, happened!)
+  $.assert(g.scene == scenes.Scene.match_end, "but not when no one has the mouse")
+end
+
 fn the_keys_choose_who_plays(happened: !List[events.Event])
   g: !game.Game = ended(105, 60, false, happened!)
   choose(g!, controls.Choice.one_player, happened!)
@@ -263,6 +284,7 @@ only_more_points_set_a_highscore()
 the_end_screen_says_who_won(happened!)
 a_one_player_match_can_set_the_highscore(happened!)
 fire_plays_the_same_again_once_the_result_was_seen(happened!)
+a_click_plays_again_and_the_pointer_is_free_until_then(happened!)
 the_keys_choose_who_plays(happened!)
 adaptive_tells_of_its_steps_and_is_kept(happened!)
 a_fixed_level_keeps_what_adaptive_had_learnt(happened!)

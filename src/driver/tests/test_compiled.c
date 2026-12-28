@@ -583,6 +583,41 @@ static void check_the_keys_of_mypong(void) {
     check_plays(MYPONG "mypong.ludo", &how);
 }
 
+/* Cyan's by the mouse: to the place its motion comes to, a flick each way, and the lock asked for,
+   lost and asked for again. */
+static void check_the_mouse_of_mypong(void) {
+    enum { LEFT = 1u << LUDO_POINTER_LEFT };
+    static const held moves[] = {
+        {.frames = 100, .pointer = {.position = {640.0f, 360.0f}, .over = true}},
+        {.frames = 10, .pointer = {.motion = {5.0f, -6.4f}, .locked = true}},
+        {.frames = 2, .pointer = {.locked = true, .down = LEFT}},
+        {.frames = 1, .pointer = {.motion = {0.0f, -40.0f}, .locked = true, .down = LEFT}},
+        {.frames = 40, .pointer = {.locked = true}},
+        {.frames = 10, .pointer = {.position = {640.0f, 360.0f}, .over = true}},
+        {.frames = 1, .pointer = {.position = {640.0f, 360.0f}, .over = true, .down = LEFT}},
+        {.frames = 1, .pointer = {.locked = true, .down = LEFT}},
+        {.frames = 1, .pointer = {.motion = {0.0f, 30.0f}, .locked = true, .down = LEFT}}};
+    static const char *const shows[] = {
+        "frame 1, request_pointer_lock",
+        "frame 100, request_pointer_lock",
+        /* 64 up from the middle; a Paddle's line goes 54.4 up and down from its own. */
+        "frame 110, stroke_line\ttarget=3\tpoint_a.x=192 (0x43400000)\tpoint_a.y=241.6",
+        "frame 113, fill_sprite",
+        "frame 153, stroke_line\ttarget=3\tpoint_a.x=192 (0x43400000)\tpoint_a.y=201.6",
+        "frame 163, stroke_line\ttarget=3\tpoint_a.x=192 (0x43400000)\tpoint_a.y=201.6",
+        "frame 164, request_pointer_lock",
+        "frame 166, fill_sprite",
+    };
+    const ludo_stub_answers answers = answers_for_mypong();
+    const play how = {.frames = 170,
+                      .answers = &answers,
+                      .script = moves,
+                      .script_count = sizeof moves / sizeof moves[0],
+                      .shows = shows,
+                      .show_count = sizeof shows / sizeof shows[0]};
+    check_plays(MYPONG "mypong.ludo", &how);
+}
+
 /* A lone player has the whole keyboard (#276): the up arrow, Left Shift. D chooses the next CPU
    level, which the engine before this one had left at Pro. */
 static void check_the_keys_of_a_lone_player(void) {
@@ -652,8 +687,6 @@ static void check_the_soundboard_of_mypong(void) {
     check_plays(MYPONG "soundboard.ludo", &how);
 }
 
-/* A whole Match, the end of one against the CPU, and its start once more, by its own scripted
-   players. */
 /* Where a Paddle's line begins as the Walls stop it, as above. */
 #define CYAN_AT_THE_TOP "stroke_line\ttarget=3\tpoint_a.x=192 (0x43400000)\tpoint_a.y=65.59"
 #define ORANGE_AT_THE_BOTTOM "stroke_line\ttarget=3\tpoint_a.x=1088 (0x44880000)\tpoint_a.y=545.6"
@@ -735,7 +768,8 @@ static void check_who_plays_mypong(void) {
     check_plays(MYPONG "who_plays.ludo", &how);
 }
 
-/* A whole Match and the start of another, by its own scripted players. */
+/* A whole Match, the end of one against the CPU, and its start once more, by its own scripted
+   players. */
 static void check_mypong_from_start_to_end(void) {
     static const char *const shows[] = {"line='an Extra Serve: 130 to 130, 0 Serves left'",
                                         "line='CYAN WINS, 180 to 130'",
@@ -1453,6 +1487,7 @@ static void check_what_plays(const char *folder) {
     check_two_gamepads_in_mypong();
     check_a_gamepad_and_the_keyboard_in_mypong();
     check_who_plays_mypong();
+    check_the_mouse_of_mypong();
     check_mypong_from_start_to_end();
     check_the_looks_of_mypong();
     check_the_project_libraries(folder);

@@ -281,7 +281,7 @@ end
 -- What the recording says a player, or a CPU opponent, did.
 fn input_of(values: []recording.Value, player: usize) -> paddle.Input
   on := player * (names.ORANGE_DIR - names.CYAN_DIR)
-  $.assert(values[names.CYAN_AIM + on].word == names.NONE, "a mouse player's spot is not ported yet")
+  $.assert(values[names.CYAN_AIM + on].word == names.NONE, "no recording has a mouse player")
   return {
     dir    = values[names.CYAN_DIR + on].number,
     fire   = values[names.CYAN_FIRE + on].word == names.TRUE,

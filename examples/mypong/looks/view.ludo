@@ -67,6 +67,11 @@ pub fn to_screen(x: f64, z: f64) -> f32, f32
   return CENTRE_X + x as f32 * SCALE, CENTRE_Y + z as f32 * SCALE
 end
 
+-- How far down the Court a height on the screen is.
+pub fn to_court_z(y: f32) -> f64
+  (y - CENTRE_Y) as f64 / SCALE as f64
+end
+
 -- The Ball's radius, in pixels.
 pub fn ball_r() -> f32
   measures.BALL_R as f32 * SCALE

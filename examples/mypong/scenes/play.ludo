@@ -5,6 +5,7 @@
 use "../cpu_progress.ludo"
 use "../devices/devices.ludo"
 use "../devices/prompts.ludo"
+use "../devices/flick.ludo"
 use "../looks/backdrop.ludo"
 use "../looks/colours.ludo"
 use "../looks/cpu_label.ludo"
@@ -49,6 +50,7 @@ end
 pub type Play = struct
   session:       session.Session
   cpus:          cpu_sides.CpuSides
+  flick:         flick.Flick = {}
   hud:           hud.Hud = {}
   feedback:      feedback.Feedback = {}
   impact:        impact.Impact = {}
@@ -85,12 +87,13 @@ fn react(p: !Play, kept: !saved.Saved, happened: !List[events.Event], voices: !v
 end
 
 -- One frame. Both its steps are given the same input: the first one sees what changed, and to the
--- second it has been so for a step.
+-- second it has been so for a step. A flick alone points in the first only.
 pub fn update(p: !Play, kept: !saved.Saved, inputs: [2]paddle.Input, happened: !List[events.Event],
               voices: !voices.Voices) -> ?scenes.Scene
   for _ in 0..<STEPS do
     happened!.truncate(0)
-    all := cpu_sides.inputs(p!.cpus, p!.session, inputs, measures.DT)
+    flicked := flick.inputs(p!.flick, inputs, p.session.hitstop)
+    all := cpu_sides.inputs(p!.cpus, p!.session, flicked, measures.DT)
     session.step(p!.session, all, measures.DT, happened!)
     react(p!, kept!, happened!, voices!)
   end

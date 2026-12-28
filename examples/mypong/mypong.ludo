@@ -4,6 +4,8 @@
 -- Cyan has W, S and Space, orange the up and down arrows and Right Shift. The first gamepad pressed
 -- plays orange and the second cyan, with A or the right trigger. Hold Fire with a direction to wind
 -- the Paddle up, and let go to swing it. A lone player has all of these.
+-- Cyan has the mouse too: the Paddle goes where it does, its left button is Fire, and a flick up
+-- or down with it held is the direction.
 -- 1 starts a Match against the CPU, 2 one between two players, and D changes the CPU level.
 --
 -- The rules are in rules/session.ludo and what it uses, the drawing in looks/, and the screens
@@ -11,6 +13,7 @@
 
 use "./chance.ludo"
 use "./devices/controls.ludo"
+use "./devices/mouse.ludo"
 use "./game.ludo"
 use "./rules/events.ludo"
 use "./saved.ludo"
@@ -28,6 +31,7 @@ persist happened: !List[events.Event] = List.from(heap, {})
 
 frame(screen: !Target, scratch: !Scratch)
   game.update(state!, controls.read(state!.devices, state.play.session.sides), happened!)
+  mouse.hold(state.grip)
   if state.chance.seed != kept then
     kept! = state.chance.seed
     _ = $.storage.write(last_seed, chance.to_bytes(state.chance))

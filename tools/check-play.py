@@ -257,6 +257,37 @@ def mypong_answers_two_players_keys(r):
     check(said == "", "mypong said something", said)
 
 
+def mypong_follows_the_mouse(r):
+    """#278: a real pointer. It is locked, so it can go on far past the window's edge."""
+    if not GENERATOR:
+        return
+    cyan = (0x75, 0xce, 0xc8)
+    running = subprocess.Popen([r.ludo, str(MYPONG / "mypong.ludo")], stderr=subprocess.PIPE,
+                               env=r.environment)
+
+    def moves_until(screen, holds, down):
+        until = time.monotonic() + 20
+        while not holds(screen.row()) and time.monotonic() < until:
+            screen.move(down)
+        return holds(screen.row())
+
+    try:
+        with Screen() as screen:
+            check(screen.wait_for(cyan) is not None, "mypong's Paddle does not arrive")
+            check(moves_until(screen, lambda row: cyan not in row, -40),
+                  "the mouse does not move cyan's Paddle")
+            for _ in range(30):  # to the canvas's edge and no further, whatever the hand does
+                screen.move(-100)
+            check(cyan not in screen.row(), "the Paddle comes back by itself")
+            screen.move(360 * screen.scale())
+            check(screen.wait_for(cyan, 2) is not None,
+                  "half the canvas down from its edge is not the middle")
+    finally:
+        running.kill()
+        said = running.communicate()[1].decode()
+    check(said == "", "mypong said something", said)
+
+
 def a_slot_of_a_mebibyte_reads_back(r):
     """ch6 8.18, in a program: what one run wrote, the next one reads."""
     path = r.program("mebibyte", "extern storage save\n"
@@ -518,6 +549,8 @@ class Screen:
         self.test = ctypes.CDLL("libXtst.so.6")
         self.test.XTestFakeKeyEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int,
                                                 ctypes.c_ulong]
+        self.test.XTestFakeRelativeMotionEvent.argtypes = [ctypes.c_void_p, ctypes.c_int,
+                                                           ctypes.c_int, ctypes.c_ulong]
         self.display = x.XOpenDisplay(None)
 
     def __enter__(self):
@@ -561,6 +594,12 @@ class Screen:
             self.test.XTestFakeKeyEvent(self.display, code, down, 0)
             self.x.XSync(self.display, 0)
             time.sleep(0.1)
+
+    def move(self, down):
+        """The mouse, so many pixels down and none across, as a hand moves it."""
+        self.test.XTestFakeRelativeMotionEvent(self.display, 0, round(down), 0)
+        self.x.XSync(self.display, 0)
+        time.sleep(0.03)
 
     def close_windows(self):
         """Asks every program's window to close, as its title bar's button does."""
@@ -815,6 +854,7 @@ def main():
         the_invaders_keep_their_best_score(r)
         mypong_keeps_what_a_visit_left(r)
         mypong_answers_two_players_keys(r)
+        mypong_follows_the_mouse(r)
         a_missing_asset_says_where_it_looked(r)
         a_save_goes_from_one_engine_to_the_other(r)
         a_program_is_compiled_where_it_can_be(r)

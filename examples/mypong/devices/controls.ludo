@@ -8,6 +8,7 @@ use "../rules/session.ludo"
 use "../scenes/play.ludo"
 use "./devices.ludo"
 use "./gamepads.ludo"
+use "./mouse.ludo"
 
 -- What the keys around a Session choose.
 pub type Choice = enum
@@ -18,8 +19,9 @@ end
 
 pub type Asked = struct
   inputs:       [2]paddle.Input = { [_] = {} } -- cyan's, then orange's
+  hand:         mouse.Hand = {} -- on the mouse, which a player may have too
   -- In this frame alone, for the screens around a Session.
-  fire_pressed: bool = false -- by a player of its sides
+  fire_pressed: bool = false -- by a player of its sides, but on the mouse
   chosen:       ?Choice = none
 end
 
@@ -131,7 +133,9 @@ end
 -- Once a frame, for the players of these sides. It brings `d` up to date first.
 pub fn read(d: !devices.Devices, sides: [2]session.Side) -> Asked
   devices.update(d!, gamepads.read(d.pads), read_keyboard(), play.FRAME)
-  asked: !Asked = { fire_pressed = is_fire_pressed(d, sides), chosen = read_choice() }
+  asked: !Asked = {
+    hand = mouse.look(), fire_pressed = is_fire_pressed(d, sides), chosen = read_choice(),
+  }
   for player in 0..<sides.len do
     asked!.inputs[player] = read_side(d, sides, player)
   end

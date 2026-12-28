@@ -4,8 +4,10 @@
 use "./chance.ludo"
 use "./devices/controls.ludo"
 use "./devices/devices.ludo"
+use "./devices/mouse.ludo"
 use "./looks/spare_keys.ludo"
 use "./rules/events.ludo"
+use "./rules/measures.ludo"
 use "./rules/session.ludo"
 use "./saved.ludo"
 use "./scenes.ludo"
@@ -17,6 +19,8 @@ pub type Game = struct
   time:      f64 = 0.0 -- seconds it has run
   frames:    u32 = 0
   devices:   devices.Devices = {} -- which one plays which side; devices/controls.ludo keeps it
+  mouse:     mouse.Mouse = { player = measures.CYAN } -- until a setting says who has it (#281)
+  grip:      mouse.Grip = mouse.Grip.leave -- what the entry file does about the lock
   chance:    chance.Chance
   saved:     saved.Saved -- what is kept between visits
   scene:     scenes.Scene = scenes.Scene.play
@@ -38,6 +42,7 @@ fn change(g: !Game, to: scenes.Scene)
   match to do
     play then
       g!.play = play.enter(g.setup, g.saved, chance.next(g!.chance, g.frames))
+      mouse.begin(g!.mouse)
     end
     match_end then
       g!.match_end = {}
@@ -72,19 +77,24 @@ pub fn update(g: !Game, asked: controls.Asked, happened: !List[events.Event])
   if chosen := asked.chosen then
     choose(g!, chosen)
   end
+  sides  := g.play.session.sides
+  inputs := mouse.add_to(g!.mouse, asked.inputs, sides, asked.hand)
   next: ?scenes.Scene = none
   match g.scene do
     play then
-      next = play.update(g!.play, g!.saved, asked.inputs, happened!, g!.voices)
+      next = play.update(g!.play, g!.saved, inputs, happened!, g!.voices)
     end
     match_end then
-      next = match_end.update(g!.match_end, g!.play, asked.fire_pressed)
+      clicked := asked.hand.pressed and mouse.has_side(g.mouse, sides)
+      next = match_end.update(g!.match_end, g!.play, asked.fire_pressed or clicked)
     end
   end
   if to := next then
     change(g!, to)
   end
   voices.update(g!.voices, play.FRAME)
+  g!.grip = mouse.grip(g!.mouse, asked.hand,
+                       g.scene == scenes.Scene.play and mouse.has_side(g.mouse, g.play.session.sides))
 end
 
 -- Changes nothing: `g` is lent because it is large.
