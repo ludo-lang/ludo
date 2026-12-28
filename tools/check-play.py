@@ -192,7 +192,7 @@ def mypong_plays_a_match(r):
     screen and one against the CPU (#276)."""
     result = r.run(MYPONG / "mypong.ludo", "--frames", "120")
     check(result.returncode == 0 and result.stderr == "", "mypong stopped", result.stderr)
-    result = r.run(MYPONG / "play_through.ludo", "--frames", "360")
+    result = r.run(MYPONG / "play_through.ludo", "--frames", "400")
     check(result.returncode == 0 and result.stderr == ""
           and result.stdout.endswith("PLAYED THROUGH\n"), "mypong was not played through",
           result.stdout + result.stderr)

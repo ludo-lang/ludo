@@ -23,7 +23,14 @@ pub fn page() -> lines.Page
       }),
       control(prompts.Control.cpu_level, "CPU level"),
       control(prompts.Control.serve_again, "Serve again, at a Serve's speed"),
-      control(prompts.Control.speed, "The Rally's speed"),
+      -- The arrows too: not every keyboard has a key that is + or - alone.
+      lines.Line.control({
+        keys = {
+          lines.key_of(prompts.Control.speed), lines.between("or"),
+          lines.key_of(prompts.Control.menu_change), lines.blank(),
+        },
+        does = lines.says("The Rally's speed"),
+      }),
       control(prompts.Control.hitboxes, "Show where the Ball can touch"),
       lines.Line.control({
         keys = {

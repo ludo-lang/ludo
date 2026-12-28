@@ -6,7 +6,9 @@ use "./devices/controls.ludo"
 use "./devices/devices.ludo"
 use "./devices/mouse.ludo"
 use "./looks/empty_court.ludo"
+use "./looks/playground_hud.ludo"
 use "./looks/spare_keys.ludo"
+use "./playground.ludo"
 use "./rules/events.ludo"
 use "./rules/session.ludo"
 use "./saved.ludo"
@@ -15,6 +17,7 @@ use "./scenes/help.ludo"
 use "./scenes/match_end.ludo"
 use "./scenes/play.ludo"
 use "./scenes/title.ludo"
+use "./sounds/effects.ludo"
 use "./sounds/music.ludo"
 use "./sounds/voices.ludo"
 
@@ -28,6 +31,7 @@ pub type Game = struct
   saved:       saved.Saved -- what is kept between visits
   scene:       scenes.Scene = scenes.Scene.title
   setup:       play.Setup -- what the next Session is
+  hitboxes:    bool = false -- shown in the Playground, whenever it is played in this visit
   title:       title.Title
   help:        help.Help = {}
   play:        play.Play -- the last one, which the end screen shows too
@@ -76,6 +80,18 @@ fn change(g: !Game, to: scenes.Scene)
   end
 end
 
+-- The Playground's own controls, once its steps are done: who plays a side then changes hands before
+-- the next frame's inputs are read, so that Fire held from before is no fresh press.
+fn play_by_hand(g: !Game, asked: controls.Asked) -> ?scenes.Scene
+  playground.use_controls(g!.play.session, g!.play.cpus, g!.saved, g!.hitboxes, g!.play.feedback.notice,
+                          asked.playground)
+  playground_hud.update(g!.play.playground, g.play.session, play.FRAME)
+  return none unless wanted := asked.menu.choice
+  return none if wanted != controls.Choice.title
+  effects.play(g!.voices, effects.Effect.menu_back, {})
+  scenes.Scene.title
+end
+
 -- One frame. `happened` is room for a step's events, kept from one frame to the next.
 pub fn update(g: !Game, asked: controls.Asked, happened: !List[events.Event])
   g!.time += play.FRAME
@@ -94,6 +110,7 @@ pub fn update(g: !Game, asked: controls.Asked, happened: !List[events.Event])
     end
     play then
       next = play.update(g!.play, g!.saved, inputs, happened!, g!.voices)
+      next = play_by_hand(g!, asked) if g.play.session.kind == session.Kind.playground
     end
     match_end then
       clicked := asked.hand.pressed and mouse.has_side(g.mouse, sides)
@@ -130,6 +147,9 @@ pub fn draw(g: !Game, screen: !Target)
 end
 
 fn draw_play(g: !Game, screen: !Target)
-  play.draw(g!.play, screen!, g.time)
+  play.draw(g!.play, screen!, g.time, g.hitboxes)
+  if g.play.session.kind == session.Kind.playground then
+    playground_hud.draw_around(screen!, g.play.session.sides, g.saved.cpu_level, g.devices)
+  end
   spare_keys.draw(screen!, g.devices, g.play.session.sides, g.play.hud)
 end

@@ -1,5 +1,6 @@
 -- What the players read during a Session: the Points and the Rally length on the Court's floor, the
--- Serves left on the top Wall, and a tag beside each Paddle at the start and as it changes hands.
+-- Serves left on the top Wall, and a tag beside each Paddle at the start and as it changes hands. The
+-- Playground has no Points and no Serves left: what it has of its own is in playground_hud.ludo.
 
 use "../rules/matches.ludo"
 use "../rules/measures.ludo"
@@ -41,13 +42,18 @@ pub fn update(h: !Hud, s: session.Session, dt: f64)
   end
 end
 
--- Drawn before the pieces in play, which pass over it.
-pub fn draw_on_floor(screen: !Target, s: session.Session)
+fn draw_points(screen: !Target, s: session.Session)
+  return if s.kind == session.Kind.playground
   for p in s.paddles do
     x, y := view.to_screen(p.side * POINTS_X, POINTS_Z)
     letters.centred_number(screen!, s.points.points[p.player], x, y, POINTS_SCALE,
                            colours.PADDLES_DARK[p.player])
   end
+end
+
+-- Drawn before the pieces in play, which pass over it.
+pub fn draw_on_floor(screen: !Target, s: session.Session)
+  draw_points(screen!, s)
   return if s.rally.length == 0
   x, y := view.to_screen(0.0, RALLY_Z)
   room: ![16]u8 = { [_] = 0 }
@@ -61,6 +67,7 @@ end
 
 -- Those left are lit and those used up are dark. In the Opening each pops up in its turn.
 fn draw_serves_left(screen: !Target, s: session.Session)
+  return if s.kind == session.Kind.playground
   for i in 0..<matches.SERVES do
     from_middle := i as f64 - (matches.SERVES - 1) as f64 / 2.0
     x, _ := view.to_screen(from_middle * SERVE_GAP, 0.0)
@@ -74,6 +81,7 @@ end
 -- Each tag follows its Paddle, then fades into the floor.
 fn draw_tags(screen: !Target, h: Hud, s: session.Session, blend: f64)
   for p in s.paddles do
+    continue if s.sides[p.player] == session.Side.empty
     age := h.tag_ages[p.player]
     faded: f64 = 0.0
     faded = age - TAG_HOLD if age > TAG_HOLD

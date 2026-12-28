@@ -1,0 +1,76 @@
+-- The Playground's own controls: what each does to the Session, its CPU opponents and what is kept.
+-- The rules behind them are the Session's, and the keys are read in devices/controls.ludo.
+
+use "./looks/cpu_label.ludo"
+use "./looks/notice.ludo"
+use "./looks/playground_hud.ludo"
+use "./rules/cpu_sides.ludo"
+use "./rules/measures.ludo"
+use "./rules/rally.ludo"
+use "./rules/session.ludo"
+use "./saved.ludo"
+
+-- The controls just pressed. The way back to the title is the menus' (`Choice.title`), so a gamepad
+-- has it too.
+pub type Pressed = struct
+  cyan_side:   bool = false
+  orange_side: bool = false
+  serve_again: bool = false
+  faster:      bool = false
+  slower:      bool = false
+  cpu_level:   bool = false
+  hitboxes:    bool = false
+end
+
+-- Who plays a side next.
+fn after(who: session.Side) -> session.Side
+  return session.Side.cpu if who == session.Side.player
+  return session.Side.empty if who == session.Side.cpu
+  return session.Side.player
+end
+
+fn name_of(who: session.Side) -> string
+  return "PLAYER" if who == session.Side.player
+  return "CPU" if who == session.Side.cpu
+  return "EMPTY"
+end
+
+fn switch_side(s: !session.Session, cpus: !cpu_sides.CpuSides, n: !notice.Notice, player: usize)
+  who := after(s.sides[player])
+  cpu_sides.change_hands(cpus!, s!, player, who)
+  side: string = "CYAN"
+  side = "ORANGE" if player == measures.ORANGE
+  room: ![24]u8 = { [_] = 0 }
+  notice.show(n!, format(room!, "{}: {}", side, name_of(who)), {})
+end
+
+fn speed_up(s: !session.Session, n: !notice.Notice, by: f64)
+  session.set_steps(s!, s.rally.steps + by)
+  told: string = ""
+  told = ": SMASHES STAGGER" if rally.smashes_stagger(s.rally)
+  steps: ![8]u8 = { [_] = 0 }
+  room:  ![32]u8 = { [_] = 0 }
+  notice.show(n!, format(room!, "SPEED {}{}", playground_hud.steps_of(steps!, s.rally.steps), told), {})
+end
+
+-- Between two frames of the Playground. `hitboxes` is whether they show.
+pub fn use_controls(s: !session.Session, cpus: !cpu_sides.CpuSides, kept: !saved.Saved, hitboxes: !bool,
+                    n: !notice.Notice, pressed: Pressed)
+  switch_side(s!, cpus!, n!, measures.CYAN) if pressed.cyan_side
+  switch_side(s!, cpus!, n!, measures.ORANGE) if pressed.orange_side
+  session.serve_again(s!) if pressed.serve_again
+  speed_up(s!, n!, 1.0) if pressed.faster
+  speed_up(s!, n!, -1.0) if pressed.slower
+  if pressed.cpu_level then
+    saved.change_cpu_level(kept!, 1)
+    cpus! = cpu_sides.at_level(kept.cpu_level, kept.learnt)
+    room: ![24]u8 = { [_] = 0 }
+    notice.show(n!, format(room!, "CPU: {}", cpu_label.name(kept.cpu_level)), {})
+  end
+  if pressed.hitboxes then
+    hitboxes! = not hitboxes
+    text: string = "HITBOXES OFF"
+    text = "HITBOXES ON" if hitboxes
+    notice.show(n!, text, {})
+  end
+end

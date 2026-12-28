@@ -1,5 +1,5 @@
 -- The end screen: who won the Match and both players' Points, over the Court as it was left. Fire
--- plays another one like it, 1 and 2 start their kind of play, and X goes back to the title.
+-- plays another one like it, 1, 2 and 3 start their kind of play, and X goes back to the title.
 
 use "../devices/controls.ludo"
 use "../devices/devices.ludo"
@@ -81,9 +81,10 @@ pub fn draw(screen: !Target, p: play.Play, d: devices.Devices)
     prompt.Item.keys(prompts.or_key(d, prompts.Control.title)), prompt.Item.words("back to title"),
   }
   prompt.centred(screen!, again, X, TOP + H - 42.0, colours.WHITE)
-  kinds: [4]prompt.Item = {
+  kinds: [6]prompt.Item = {
     prompt.Item.keys(prompts.or_key(d, prompts.Control.one_player)), prompt.Item.words("one player  "),
-    prompt.Item.keys(prompts.or_key(d, prompts.Control.two_players)), prompt.Item.words("two players"),
+    prompt.Item.keys(prompts.or_key(d, prompts.Control.two_players)), prompt.Item.words("two players  "),
+    prompt.Item.keys(prompts.or_key(d, prompts.Control.playground)), prompt.Item.words("Playground"),
   }
   prompt.centred(screen!, kinds, X, TOP + H - 22.0, colours.WHITE)
 end

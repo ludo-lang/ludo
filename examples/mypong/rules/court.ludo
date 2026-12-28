@@ -12,7 +12,7 @@ use "./stroke.ludo"
 const BALL_TOP:    f64 = -measures.HALF_H + measures.BALL_R
 const BALL_BOTTOM: f64 = measures.HALF_H - measures.BALL_R
 -- How far from a Paddle's centre, along it, the Ball still meets its face.
-const FACE_REACH: f64 = measures.PADDLE_HALF_H + measures.BALL_R
+pub const FACE_REACH: f64 = measures.PADDLE_HALF_H + measures.BALL_R
 -- How far from a Paddle's centre, across it, the Ball touches its face.
 const FACE_X: f64 = measures.PADDLE_W / 2.0 + measures.BALL_R
 -- How far from the line in a Paddle's middle the Ball touches its side.

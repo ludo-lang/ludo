@@ -41,6 +41,10 @@ pub fn rows() -> [MOST]?Row
       does = Does.start(play.two_players()),
     },
     {
+      choice = controls.Choice.playground, control = prompts.Control.playground, words = "Playground",
+      does = Does.start(play.playground()),
+    },
+    {
       choice = controls.Choice.cpu_level, control = prompts.Control.cpu_level, words = "CPU level",
       does = Does.change(Setting.cpu_level),
     },
