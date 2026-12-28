@@ -709,12 +709,10 @@ static void check_the_help_of_mypong(void) {
     static const ludo_key right[] = {LUDO_KEY_RIGHT};
     static const ludo_key left[] = {LUDO_KEY_LEFT};
     static const ludo_key space[] = {LUDO_KEY_SPACE};
-    static const held moves[] = {{.frames = 1, .keys = help, .key_count = 1},
-                                 {.frames = 1, .keys = right, .key_count = 1},
-                                 {.frames = 1, .keys = left, .key_count = 1},
-                                 {.frames = 1},
-                                 {.frames = 1, .keys = left, .key_count = 1},
-                                 {.frames = 1, .keys = space, .key_count = 1}};
+    static const held moves[] = {
+        {.frames = 1, .keys = help, .key_count = 1}, {.frames = 1, .keys = right, .key_count = 1},
+        {.frames = 1, .keys = left, .key_count = 1}, {.frames = 1},
+        {.frames = 1, .keys = left, .key_count = 1}, {.frames = 1, .keys = space, .key_count = 1}};
     static const char *const shows[] = {
         "frame 1, fill_text\ttarget=3\ttext='CONTROLS'",
         "frame 2, play\twaveform=1\tfrequency=587.", /* the menu moves */
@@ -737,12 +735,11 @@ static void check_the_help_of_mypong(void) {
 /* And with a gamepad alone: up from the first row to Help, A, a page back, and B to the title. */
 static void check_the_help_with_a_gamepad(void) {
     enum { A = 1u << LUDO_BUTTON_ONE, B = 1u << LUDO_BUTTON_TWO };
-    static const held moves[] = {
-        {.frames = 1, .direction = {0, -1}, .source = LUDO_SOURCE_GAMEPAD},
-        {.frames = 1, .buttons = A, .source = LUDO_SOURCE_GAMEPAD},
-        {.frames = 1, .direction = {-1, 0}, .source = LUDO_SOURCE_GAMEPAD},
-        {.frames = 1, .direction = {1, 0}, .source = LUDO_SOURCE_GAMEPAD},
-        {.frames = 1, .buttons = B, .source = LUDO_SOURCE_GAMEPAD}};
+    static const held moves[] = {{.frames = 1, .direction = {0, -1}, .source = LUDO_SOURCE_GAMEPAD},
+                                 {.frames = 1, .buttons = A, .source = LUDO_SOURCE_GAMEPAD},
+                                 {.frames = 1, .direction = {-1, 0}, .source = LUDO_SOURCE_GAMEPAD},
+                                 {.frames = 1, .direction = {1, 0}, .source = LUDO_SOURCE_GAMEPAD},
+                                 {.frames = 1, .buttons = B, .source = LUDO_SOURCE_GAMEPAD}};
     static const char *const shows[] = {
         "frame 2, fill_text\ttarget=3\ttext='CONTROLS'",
         "frame 3, fill_text\ttarget=3\ttext='DURING PLAY'",
