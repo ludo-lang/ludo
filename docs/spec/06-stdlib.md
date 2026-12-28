@@ -349,6 +349,13 @@ any field, is a **bug** and faults as `$.assert` does. (ADR-0074 §1.)
 **4.2.9.5** `measure_text` does not see the camera: it answers in world units.
 (ADR-0074 §1.)
 
+**4.2.9.6** **What §4.6.1.1, §4.8.6.2 and §4.8.6.3 say of device pixels counts them
+under the camera**, its `zoom` included. Small text under a turned camera is drawn with the
+same drawings at the same size, each turned about its own corner, which is on a whole pixel.
+At a quarter turn it is still whole. **Named cost: at any other angle a row of a glyph may
+be left out**, because none of its pixels lies on one of the device's. (Authored by
+repair — [#269](https://github.com/ludo-lang/ludo/issues/269).)
+
 ### 4.3 `Paint`
 
 **4.3.1**
@@ -1296,6 +1303,31 @@ window keeps the last position it had there.** (Authored by repair —
 
 **6.4.11** **Pointer lock is a request that can fail**, never a setter.
 (ADR-0011, *the pointer*.)
+
+**6.4.11.1** `pointer_motion()` is how far the pointer moved since the frame before, in canvas
+points, locked or not. Under a lock it goes on where a screen's edge would have stopped the
+pointer. The first place a pointer is seen at, and the way back from a lock, are no motion.
+(Authored by repair —
+[#267](https://github.com/ludo-lang/ludo/issues/267).)
+
+**6.4.11.2** **`pointer_locked()` is what is true at the latch**, never what was asked for: a
+request is granted at a later frame than the one that made it, or not at all, and nothing else
+reports it. A window without the keyboard MUST refuse, and a browser grants a lock only after the
+player's own click or key. A program that was refused MAY ask again, in every frame if it likes.
+**While the pointer is locked, `pointer_position()` and `pointer_over()` stay as they were**, and
+the pointer is back there when the lock ends. (Authored by repair —
+[#267](https://github.com/ludo-lang/ludo/issues/267).)
+
+**6.4.11.3** `set_cursor_visible` is a setting of the program's, which `cursor_visible()` gives
+from the next frame on; it is `true` at first. The cursor is not drawn under a lock either, and
+that does not change the setting. (Authored by repair —
+[#267](https://github.com/ludo-lang/ludo/issues/267).)
+
+**6.4.11.4** **The lock ends when the program releases it, when the window loses the keyboard, when
+the player takes the pointer back, as with Esc in a browser, when a fault pauses the program, when
+it starts again from its beginning, and when it ends.** Only another request brings it
+back. The cursor is also shown while a program is paused, and once it has ended. (Authored by repair —
+[#267](https://github.com/ludo-lang/ludo/issues/267).)
 
 **6.4.12** `scroll()` is a `Vec2` delta, and horizontal scroll exists.
 (ADR-0011, *the pointer*.)

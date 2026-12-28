@@ -22,7 +22,8 @@ typedef enum support_which {
     SUPPORT_CAST,        /* the ludo_type_kind it is of, the one it becomes, the value */
     SUPPORT_SCREEN,      /* the target the frame entry draws to */
     SUPPORT_CANVAS_SIZE, /* where to write the vec2 */
-    SUPPORT_PRINT,       /* the address of a support_view */
+    SUPPORT_CANVAS_CENTRE,
+    SUPPORT_PRINT, /* the address of a support_view */
     /* A call of the host's takes what the program's call takes (support_host.c): a struct as the
        address of its C twin below, and text as a support_view's. */
     SUPPORT_FILL_RECT,
@@ -32,7 +33,10 @@ typedef enum support_which {
     SUPPORT_FILL_SPRITE,
     SUPPORT_FILL_TEXT,
     SUPPORT_MEASURE_TEXT, /* and where to write a support_text_metrics */
-    /* The three that may be a bug (ch6 4.9.8.1, 5.7.8) take the call's node last. */
+    SUPPORT_TO_WORLD,     /* the target, the address of a vec2, where to write the other */
+    SUPPORT_TO_LOGICAL,
+    /* The four that may be a bug (ch6 4.2.9.4, 4.9.8.1, 5.7.8) take the call's node last. */
+    SUPPORT_SET_CAMERA,  /* the target, the address of a ludo_camera */
     SUPPORT_SLICE_IMAGE, /* the image, the address of a ludo_rect */
     SUPPORT_PLAY,
     SUPPORT_SET_VOICE,
@@ -55,7 +59,13 @@ typedef enum support_which {
     SUPPORT_POINTER_DOWN,
     SUPPORT_POINTER_PRESSED,
     SUPPORT_POINTER_RELEASED,
-    SUPPORT_SCROLL, /* where to write the vec2 */
+    SUPPORT_SCROLL,         /* where to write the vec2 */
+    SUPPORT_POINTER_MOTION, /* likewise */
+    SUPPORT_SET_CURSOR_VISIBLE,
+    SUPPORT_CURSOR_VISIBLE,
+    SUPPORT_REQUEST_POINTER_LOCK,
+    SUPPORT_RELEASE_POINTER_LOCK,
+    SUPPORT_POINTER_LOCKED,
     SUPPORT_RENDER_SCALE,
     SUPPORT_SET_RENDER_SCALE,
     SUPPORT_STORAGE_WRITE, /* the slot, the text, where the `() rescue WriteError` goes */
@@ -101,6 +111,7 @@ bool ludo_support_fmod_64(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_cast(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_screen(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_canvas_size(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_canvas_centre(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_print(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_fill_rect(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_fill_ellipse(ludo_compiled *run, uint64_t *cells);
@@ -109,6 +120,9 @@ bool ludo_support_stroke_line(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_fill_sprite(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_fill_text(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_measure_text(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_to_world(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_to_logical(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_set_camera(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_slice_image(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_play(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_set_voice(ludo_compiled *run, uint64_t *cells);
@@ -130,6 +144,12 @@ bool ludo_support_pointer_down(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_pointer_pressed(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_pointer_released(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_scroll(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_pointer_motion(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_set_cursor_visible(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_cursor_visible(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_request_pointer_lock(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_release_pointer_lock(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_pointer_locked(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_render_scale(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_set_render_scale(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_storage_write(ludo_compiled *run, uint64_t *cells);

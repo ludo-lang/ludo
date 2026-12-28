@@ -149,6 +149,13 @@ typedef struct {
     ludo_blend blend;
 } ludo_sprite_desc;
 
+/* ch6 4.2.9: what a target shows. */
+typedef struct {
+    ludo_vec2 position; /* the world point at the centre of the canvas */
+    float zoom;
+    float angle; /* Radians; of the camera, so the world appears to turn the other way */
+} ludo_camera;
+
 /* ch6 4.8.7: text is []u8, not a string -- what a program draws is not
    necessarily a literal. The bytes are the evaluator's and are valid only for
    the duration of the call. */
@@ -458,7 +465,10 @@ typedef enum {
 typedef struct {
     ludo_vec2 position; /* ch6 6.4.9, 6.4.10: in canvas points, and outside the canvas in a bar */
     ludo_vec2 scroll;   /* ch6 6.4.12: since the frame before, y down */
+    ludo_vec2 motion;   /* ch6 6.4.11.1: in canvas points, since the frame before */
     bool over;          /* the canvas */
+    bool locked;        /* ch6 6.4.11.2: what is true, and not what was asked for */
+    bool cursor_hidden; /* ch6 6.4.11.3: as the program last set it */
     uint8_t down;       /* level */
     uint8_t pressed;    /* edge, exactly this frame */
     uint8_t released;   /* edge, exactly this frame */
@@ -519,6 +529,11 @@ typedef struct {
 typedef struct ludo_host {
     void *context; /* platform/'s own state; the evaluator never reads it */
 
+    /* ch6 4.2.9: for every drawing call that follows it in the frame. The evaluator has checked
+       it (4.2.9.4). A host begins each frame with ludo_camera_identity (ch5 3.8). Nothing else
+       sees it: what measure_text answers and where the pointer is do not change. */
+    void (*set_camera)(void *context, ludo_target_id target, const ludo_camera *camera);
+
     /* $.graphics -- the five calls reference.ludo makes, and stroke_line. ch6 4.2.6:
        the target is a parameter and there is no $.graphics.screen() to fetch it. */
     void (*fill_rect)(void *context, ludo_target_id target, const ludo_rect_desc *desc);
@@ -556,6 +571,12 @@ typedef struct ludo_host {
     /* $.video. The getter is in ludo_frame_input; only the write is here. */
     void (*set_render_scale)(void *context, float scale);
 
+    /* $.input. Like it, each is seen in the next latch. ch6 6.4.11: a request may come to nothing,
+       at once or after some frames, and nobody is told but by the latch. */
+    void (*set_cursor_visible)(void *context, bool visible);
+    void (*request_pointer_lock)(void *context);
+    void (*release_pointer_lock)(void *context);
+
     /* $.storage. ch6 8.8: never blocks and reports no completion. ch6 8.10:
        oversize is the one failure the program can see, which is why this is the
        only entry point that returns a status. */
@@ -581,11 +602,21 @@ ludo_host_status ludo_host_check(const ludo_host *host);
    cannot demand. This assertion is that demand: the struct is one context
    pointer plus this many function pointers, so a new member breaks the build
    here and the author is sent to the places that mirror the list. */
-#define LUDO_HOST_ENTRY_POINT_COUNT 17
+#define LUDO_HOST_ENTRY_POINT_COUNT 21
 _Static_assert(sizeof(ludo_host) ==
                    sizeof(void *) + LUDO_HOST_ENTRY_POINT_COUNT * sizeof(void (*)(void)),
                "a ludo_host member was added or removed: update "
                "LUDO_HOST_ENTRY_POINT_COUNT, ludo_host_check, and any test host");
+
+/* ---------------------------------------------------------------------- */
+/* The camera's mapping, for a host and for the engines (ch6 4.2.9.1)      */
+/* ---------------------------------------------------------------------- */
+
+/* The canvas is constants' canvas_size. */
+ludo_camera ludo_camera_identity(ludo_vec2 canvas);
+/* From the world to the canvas, and back. The identity changes no bit of a point. */
+ludo_vec2 ludo_camera_to_logical(const ludo_camera *camera, ludo_vec2 canvas, ludo_vec2 point);
+ludo_vec2 ludo_camera_to_world(const ludo_camera *camera, ludo_vec2 canvas, ludo_vec2 point);
 
 /* ---------------------------------------------------------------------- */
 /* Parts of images, for a host to keep                                     */
@@ -670,6 +701,9 @@ typedef struct {
     /* ch6 8.10's oversize is the only failure the program can see, so it is a
        branch point like the other two rather than a special case. */
     ludo_host_status storage_write_status;
+
+    /* ch6 6.4.11: what comes of a request for the lock. */
+    bool grants_lock;
 
     /* What every slot held before the run; NULL, a slot never written (ch6 8.6). */
     const uint8_t *storage_bytes;

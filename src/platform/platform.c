@@ -75,6 +75,7 @@ bool ludo_platform_open(const ludo_platform_config *config, ludo_platform **out)
     if (config->style == LUDO_STYLE_SMOOTH) {
         ludo_draw_refuse(p, "set_canvas", "the smooth style");
     }
+    ludo_target_follow_lock(p);
     *out = p;
     return true;
 }
@@ -154,6 +155,7 @@ void ludo_platform_wire(ludo_platform *platform, ludo_host *host, ludo_host_cons
     ludo_draw_wire(host);
     ludo_audio_wire(host);
     ludo_storage_wire(host);
+    ludo_input_wire(host);
     *constants = (ludo_host_constants){
         .canvas_size = {LUDO_CANVAS_WIDTH, LUDO_CANVAS_HEIGHT},
         .style = platform->config.style,
@@ -189,6 +191,7 @@ bool ludo_platform_begin_frame(ludo_platform *platform, ludo_frame_input *input)
 
 bool ludo_platform_present(ludo_platform *platform, const ludo_overlay *overlay) {
     ludo_audio_fill(platform); /* first: showing a frame may wait */
+    ludo_input_show_cursor(platform);
     bool shown = ludo_draw_present(platform, overlay);
     ludo_storage_flush(platform);
     return shown;
@@ -198,7 +201,14 @@ bool ludo_platform_present_last(ludo_platform *platform, const ludo_overlay *ove
     return ludo_draw_present_last(platform, overlay);
 }
 
+void ludo_platform_free_pointer(ludo_platform *platform) {
+    ludo_input_free_pointer(platform);
+    (void)SDL_ShowCursor();
+}
+
 void ludo_platform_restart(ludo_platform *platform) {
+    platform->cursor_hidden = false;
+    ludo_platform_free_pointer(platform);
     ludo_audio_clear(platform);
     ludo_draw_forget(platform);
 }
