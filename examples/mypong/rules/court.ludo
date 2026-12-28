@@ -183,21 +183,27 @@ fn end_walls(ball: !Ball, r: !rally.Rally, happened: !List[events.Event])
   _ = happened!.push(events.Event.end_wall({ side = side, z = ball.z }))
 end
 
--- Moves the Ball for `dt`.
-pub fn step(c: !Court, ball: !Ball, r: !rally.Rally, paddles: ![2]paddle.Paddle, dt: f64,
-            happened: !List[events.Event]) -> Outcome
+-- Moves the Ball for `dt` against the Walls and the Paddles in play. One that isn't in play forgets
+-- its touch.
+pub fn step(c: !Court, ball: !Ball, r: !rally.Rally, paddles: ![2]paddle.Paddle, in_play: [2]bool,
+            dt: f64, happened: !List[events.Event]) -> Outcome
   x_before := ball.x
   z_before := ball.z
   ball!.x += ball.vx * dt
   ball!.z += ball.vz * dt
   walls(ball!, happened!)
   for i in 0..<paddles.len do
+    continue unless in_play[i]
     if along := face_hit(ball!, paddles![i], x_before, z_before) then
       return face_return(ball!, r!, paddles![i], along, happened!)
     end
   end
   for i in 0..<paddles.len do
-    side_touch(c!, ball!, r!, paddles![i], happened!)
+    if in_play[i] then
+      side_touch(c!, ball!, r!, paddles![i], happened!)
+    else
+      c!.touching[i] = false
+    end
   end
   if c.end_walls then
     end_walls(ball!, r!, happened!)

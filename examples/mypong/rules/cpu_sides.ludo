@@ -1,0 +1,40 @@
+-- The CPU opponents of a Session, one for each side the CPU plays: it asks each for its input. The
+-- Session alone says which sides those are, and they draw from its random numbers, so a seed gives
+-- the same Match again.
+
+use "./cpu.ludo"
+use "./cpu_plan.ludo"
+use "./measures.ludo"
+use "./paddle.ludo"
+use "./session.ludo"
+
+pub type CpuSides = struct
+  level: usize -- in cpu_levels.ludo
+  cpus:  [2]cpu.Cpu -- by player; that of a side the CPU doesn't play is never asked
+end
+
+pub fn at_level(level: usize) -> CpuSides
+  return { level = level, cpus = { [_] = { level = level } } }
+end
+
+-- `who` plays `player`'s side of the Playground from now on: with a new CPU opponent, if it's the CPU.
+pub fn change_hands(c: !CpuSides, s: !session.Session, player: usize, who: session.Side)
+  session.change_hands(s!, player, who)
+  c!.cpus[player] = { level = c.level }
+end
+
+-- The inputs for the Session's next step: `inputs`, with each CPU side's its CPU opponent's own. In
+-- a Smash's hitstop inputs go unread, and asking would draw random numbers.
+pub fn inputs(c: !CpuSides, s: !session.Session, inputs: [2]paddle.Input, dt: f64) -> [2]paddle.Input
+  all: ![2]paddle.Input = inputs
+  return all if s.hitstop > 0.0
+  for player in 0..<all.len do
+    continue if s.sides[player] != session.Side.cpu
+    view: cpu_plan.View = {
+      ball = s.ball, me = s.paddles[player], opponent = s.paddles[measures.ORANGE - player],
+      rally = s.rally, in_rally = s.phase == session.Phase.rally,
+    }
+    all![player] = cpu.think(c!.cpus[player], view, s!.random, dt)
+  end
+  all
+end

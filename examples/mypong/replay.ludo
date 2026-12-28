@@ -7,6 +7,7 @@
 
 use "./replay/names.ludo"
 use "./replay/recording.ludo"
+use "./rules/cpu_sides.ludo"
 use "./rules/events.ludo"
 use "./rules/measures.ludo"
 use "./rules/mulberry.ludo"
@@ -26,17 +27,30 @@ const STEPS_A_FRAME: u32 = 120
 type Replay = struct
   recording: recording.Recording
   session:   session.Session
+  cpus:      cpu_sides.CpuSides
   over:      bool = false
 end
 
 fn load() -> Replay
   $.panic("there is no recording in the slot") unless bytes := $.storage.read(recorded)
   r := recording.open(bytes)
-  $.assert(r.values[names.CYAN].word == names.PLAYER, "only a player's side is ported yet")
-  $.assert(r.values[names.ORANGE].word == names.PLAYER, "only a player's side is ported yet")
-  seed := r.values[names.SEED].number as u32
-  kind := kind_of(r.values[names.KIND].word)
-  return { recording = r, session = session.start(kind, mulberry.seeded(seed)) }
+  seed  := r.values[names.SEED].number as u32
+  kind  := kind_of(r.values[names.KIND].word)
+  sides: [2]session.Side = {
+    side_of(r.values[names.CYAN].word), side_of(r.values[names.ORANGE].word),
+  }
+  return {
+    recording = r,
+    session   = session.start(kind, sides, mulberry.seeded(seed)),
+    -- 0 without a CPU opponent.
+    cpus      = cpu_sides.at_level(r.values[names.LEVEL].number as usize),
+  }
+end
+
+fn side_of(name: usize) -> session.Side
+  return session.Side.player if name == names.PLAYER
+  $.assert(name == names.CPU, "a side is a player's or the CPU's")
+  session.Side.cpu
 end
 
 fn kind_of(name: usize) -> session.Kind
@@ -213,7 +227,7 @@ fn happening(event: events.Event) -> recording.Happening
   h
 end
 
--- What the recording says a player did.
+-- What the recording says a player, or a CPU opponent, did.
 fn input_of(values: []recording.Value, player: usize) -> paddle.Input
   on := player * (names.ORANGE_DIR - names.CYAN_DIR)
   $.assert(values[names.CYAN_AIM + on].word == names.NONE, "a mouse player's spot is not ported yet")
@@ -312,6 +326,24 @@ fn wrong_event(r: !recording.Recording, index: usize, got: usize, wanted: usize)
   $.panic(DIFFERENT)
 end
 
+-- Each CPU opponent's decision, before it leads to anything. In a Smash's hitstop there is none.
+fn compare_decisions(name: []u8, step: u32, s: !session.Session, got: [2]paddle.Input,
+                     values: []recording.Value)
+  return if s.hitstop > 0.0
+  for player in 0..<got.len do
+    continue if s.sides[player] != session.Side.cpu
+    on := player * (names.ORANGE_DIR - names.CYAN_DIR)
+    $.assert(values[names.CYAN_AIM + on].word == names.NONE, "a CPU opponent has no mouse")
+    decided(name, step, names.CYAN_DIR + on, recording.number(got[player].dir), values)
+    decided(name, step, names.CYAN_FIRE + on, recording.word(truth(got[player].fire)), values)
+    decided(name, step, names.CYAN_HUSTLE + on, recording.number(got[player].hustle), values)
+  end
+end
+
+fn decided(name: []u8, step: u32, what: usize, got: recording.Value, values: []recording.Value)
+  differs(name, { step = step }, what, got, values[what]) unless same(what, got, values[what])
+end
+
 persist replay:   !Replay = load()
 persist state:    ![names.STATE]recording.Value = { [_] = {} }
 persist happened: !List[events.Event] = List.from(heap, {})
@@ -322,9 +354,46 @@ fn compare(r: !Replay, got: ![names.STATE]recording.Value)
 end
 
 -- One of the Playground's own controls.
-fn control(s: !session.Session, name: usize)
-  $.assert(name == names.FASTER, "only `faster` is ported yet")
-  session.set_steps(s!, s.rally.steps + 1.0)
+fn control(r: !Replay, name: usize)
+  if name == names.FASTER then
+    session.set_steps(r!.session, r.session.rally.steps + 1.0)
+  elseif name == names.SLOWER then
+    session.set_steps(r!.session, r.session.rally.steps - 1.0)
+  elseif name == names.SERVE_AGAIN then
+    session.serve_again(r!.session)
+  elseif name == names.CYAN_SIDE then
+    switch_side(r!, measures.CYAN)
+  elseif name == names.ORANGE_SIDE then
+    switch_side(r!, measures.ORANGE)
+  elseif name == names.CPU_LEVEL then
+    r!.cpus = cpu_sides.at_level(r.cpus.level + 1)
+  else
+    $.panic("a control that is not ported")
+  end
+end
+
+fn switch_side(r: !Replay, player: usize)
+  who: session.Side = session.Side.player
+  match r.session.sides[player] do
+    player then
+      who = session.Side.cpu
+    end
+    cpu then
+      who = session.Side.empty
+    end
+    empty then
+      who = session.Side.player
+    end
+  end
+  cpu_sides.change_hands(r!.cpus, r!.session, player, who)
+end
+
+-- What a player did. Of a CPU opponent this gives nothing, so what it does comes from itself alone.
+fn player_input(r: !Replay, player: usize) -> paddle.Input
+  if r.session.sides[player] == session.Side.cpu then
+    return {}
+  end
+  input_of(r.recording.values[0..<r.recording.values.len], player)
 end
 
 -- The next step of both.
@@ -335,13 +404,15 @@ fn play(r: !Replay, bytes: []u8, got: ![names.STATE]recording.Value, happened: !
     $.print(format(said!, "{} plays the same: {} steps", r.recording.name[0..<r.recording.name_length], r.recording.at))
     return
   end
-  values := r.recording.values[0..<r.recording.values.len]
-  inputs: [2]paddle.Input = {
-    input_of(values, measures.CYAN), input_of(values, measures.ORANGE),
-  }
   for i in 0..<r.recording.control_count do
-    control(r!.session, r.recording.controls[i])
+    control(r!, r.recording.controls[i])
   end
+  players: [2]paddle.Input = {
+    player_input(r!, measures.CYAN), player_input(r!, measures.ORANGE),
+  }
+  inputs := cpu_sides.inputs(r!.cpus, r!.session, players, measures.DT)
+  compare_decisions(r.recording.name[0..<r.recording.name_length], r.recording.at, r!.session, inputs,
+                    r.recording.values)
   happened!.truncate(0)
   session.step(r!.session, inputs, measures.DT, happened!)
   compare_events(r!.recording, happened!)

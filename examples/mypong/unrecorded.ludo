@@ -1,0 +1,196 @@
+-- The rules that no recording shows, each tried on a Session of its own. An assertion that fails
+-- stops the program. `make check` runs it, interpreted and compiled, with the recordings
+-- (src/driver/tests/test_recordings.c).
+
+use "./rules/cpu_levels.ludo"
+use "./rules/cpu_plan.ludo"
+use "./rules/cpu_sides.ludo"
+use "./rules/court.ludo"
+use "./rules/events.ludo"
+use "./rules/measures.ludo"
+use "./rules/mulberry.ludo"
+use "./rules/paddle.ludo"
+use "./rules/rally.ludo"
+use "./rules/session.ludo"
+use "./rules/stroke.ludo"
+
+const DOWN: paddle.Input = { dir = 1.0 }
+const TWIST_DOWN: paddle.Input = { dir = 1.0, fire = true }
+
+-- Past the Opening and in a Rally.
+fn in_rally(kind: session.Kind, cyan: session.Side, orange: session.Side,
+            happened: !List[events.Event]) -> session.Session
+  s: !session.Session = session.start(kind, { cyan, orange }, mulberry.seeded(1))
+  while s.phase != session.Phase.rally do
+    session.step(s!, { [_] = {} }, measures.DT, happened!)
+  end
+  happened!.truncate(0)
+  s
+end
+
+fn playground(cyan: session.Side, orange: session.Side,
+            happened: !List[events.Event]) -> session.Session
+  in_rally(session.Kind.playground, cyan, orange, happened!)
+end
+
+-- ---------------------------------------------------------------------------
+-- A side of the Playground changes hands
+-- ---------------------------------------------------------------------------
+
+fn a_paddle_that_changes_hands_is_let_go(happened: !List[events.Event])
+  s: !session.Session = playground(session.Side.player, session.Side.player, happened!)
+  for _ in 0..<20 as u32 do
+    session.step(s!, { DOWN, {} }, measures.DT, happened!)
+  end
+  for _ in 0..<10 as u32 do
+    session.step(s!, { TWIST_DOWN, {} }, measures.DT, happened!)
+  end
+  $.assert(stroke.is_twisting(s.paddles[measures.CYAN].stroke), "a Twist to cut short")
+  z := s.paddles[measures.CYAN].z
+  session.change_hands(s!, measures.CYAN, session.Side.cpu)
+  p := s.paddles[measures.CYAN]
+  $.assert(p.z == z and p.vz == 0.0, "it stops where it is")
+  $.assert(stroke.is_upright(p.stroke) and p.rot == 0.0 and p.prev_rot == 0.0, "it is upright")
+  $.assert(p.stroke.face == 1.0, "its face stays turned to the same side")
+  session.step(s!, { TWIST_DOWN, {} }, measures.DT, happened!)
+  $.assert(stroke.is_upright(s.paddles[measures.CYAN].stroke), "Fire held from before is no fresh press")
+end
+
+-- Straight at orange's Paddle, until it is past where that stands.
+fn fly_at_orange(s: !session.Session, input: paddle.Input, happened: !List[events.Event])
+  happened!.truncate(0)
+  s!.ball = { x = 12.0, vx = 10.0 }
+  for _ in 0..<30 as u32 do
+    session.step(s!, { {}, input }, measures.DT, happened!)
+  end
+end
+
+fn an_empty_side_is_out_of_play(happened: !List[events.Event])
+  s: !session.Session = playground(session.Side.player, session.Side.empty, happened!)
+  fly_at_orange(s!, DOWN, happened!)
+  $.assert(s.paddles[measures.ORANGE].z == 0.0, "an empty side's Paddle doesn't move")
+  $.assert(happened.len == 0 and s.ball.vx > 0.0, "the Ball goes through it")
+  session.change_hands(s!, measures.ORANGE, session.Side.player)
+  fly_at_orange(s!, {}, happened!)
+  $.assert(s.ball.vx < 0.0, "back in play, it returns the Ball")
+  session.step(s!, { {}, DOWN }, measures.DT, happened!)
+  $.assert(s.paddles[measures.ORANGE].z > 0.0, "back in play, it moves")
+end
+
+-- Holds the Ball against the back of cyan's Paddle, and counts the Side touches that are a first.
+fn firsts_at_cyan(s: !session.Session, happened: !List[events.Event]) -> u32
+  happened!.truncate(0)
+  for _ in 0..<3 as u32 do
+    s!.ball = { x = -measures.PADDLE_X - 0.79, z = s.paddles[measures.CYAN].z, vx = 0.1 }
+    session.step(s!, { [_] = {} }, measures.DT, happened!)
+  end
+  firsts: u32 = 0
+  for i in 0..<happened.len do
+    match happened[i] do
+      side_touch(it) then
+        firsts += 1 if it.first
+      end
+      _ then
+        continue
+      end
+    end
+  end
+  firsts
+end
+
+fn a_touch_outlasts_a_change_of_hands_but_not_an_absence(happened: !List[events.Event])
+  s: !session.Session = playground(session.Side.player, session.Side.player, happened!)
+  $.assert(firsts_at_cyan(s!, happened!) == 1, "a Ball that rests on a Paddle is one Side touch")
+  session.change_hands(s!, measures.CYAN, session.Side.cpu)
+  $.assert(firsts_at_cyan(s!, happened!) == 0, "it stays that one in other hands")
+  session.change_hands(s!, measures.CYAN, session.Side.empty)
+  $.assert(firsts_at_cyan(s!, happened!) == 0, "an empty side has none")
+  session.change_hands(s!, measures.CYAN, session.Side.player)
+  $.assert(firsts_at_cyan(s!, happened!) == 1, "a Paddle that comes back starts afresh")
+end
+
+-- ---------------------------------------------------------------------------
+-- A Match
+-- ---------------------------------------------------------------------------
+
+fn fire_held_from_before_a_match_is_no_press(happened: !List[events.Event])
+  s: !session.Session = session.start(session.Kind.a_match, { [_] = session.Side.player }, mulberry.seeded(1))
+  while s.phase != session.Phase.rally do
+    session.step(s!, { [_] = TWIST_DOWN }, measures.DT, happened!)
+  end
+  $.assert(stroke.is_upright(s.paddles[measures.CYAN].stroke), "Fire was held from before the Match")
+end
+
+-- The Points to compare with the Highscore at the end of a Match that orange wins, 30 to 20.
+fn highscore_of(cyan: session.Side, orange: session.Side,
+            happened: !List[events.Event]) -> ?u32
+  s: !session.Session = in_rally(session.Kind.a_match, cyan, orange, happened!)
+  s!.points = { serves_left = 0, points = { 20, 30 }, winner = measures.ORANGE }
+  s!.phase = session.Phase.out
+  s!.phase_left = 0.0
+  session.step(s!, { [_] = {} }, measures.DT, happened!)
+  $.assert(s.finished and happened.len == 1, "the Match is over")
+  match happened[0] do
+    finished(it) then
+      return it.highscore
+    end
+    _ then
+      $.panic("the Match ends with its own event")
+    end
+  end
+end
+
+fn only_a_one_player_match_has_a_highscore(happened: !List[events.Event])
+  $.assert((highscore_of(session.Side.player, session.Side.cpu, happened!) or 0) == 20, "cyan's, who lost")
+  $.assert((highscore_of(session.Side.cpu, session.Side.player, happened!) or 0) == 30, "orange's")
+  $.assert((highscore_of(session.Side.player, session.Side.player, happened!) or 0) == 0, "two players' has none")
+  $.assert((highscore_of(session.Side.cpu, session.Side.cpu, happened!) or 0) == 0, "a Match without a player has none")
+end
+
+-- ---------------------------------------------------------------------------
+-- The CPU opponent
+-- ---------------------------------------------------------------------------
+
+-- How many of 30 Champions plan to Smash a Ball at `x` that would Stagger them.
+fn smashes_planned(x: f64) -> u32
+  view: !cpu_plan.View = {
+    ball = { x = x }, me = paddle.of(measures.ORANGE), opponent = paddle.of(measures.CYAN),
+    rally = { smashed = true }, in_rally = true,
+  }
+  rally.set_steps(view!.rally, 3.0)
+  view!.ball.vx = view.rally.speed
+  smashes: u32 = 0
+  for seed in 1..<31 as u32 do
+    random: !mulberry.Random = mulberry.seeded(seed)
+    plan := cpu_plan.of(view, cpu_levels.LEVELS[cpu_levels.CHAMPION], random!, measures.DT)
+    smashes += 1 if plan.shot == cpu_plan.Shot.smash
+  end
+  smashes
+end
+
+fn a_smash_takes_time_to_wind_up()
+  $.assert(smashes_planned(-8.0) >= 25, "a Champion Smashes back a Ball that would Stagger it")
+  $.assert(smashes_planned(8.0) == 0, "too near to wind up")
+end
+
+fn a_players_side_keeps_their_input(happened: !List[events.Event])
+  s: !session.Session = in_rally(session.Kind.a_match, session.Side.player, session.Side.cpu, happened!)
+  cpus: !cpu_sides.CpuSides = cpu_sides.at_level(cpu_levels.ROOKIE)
+  all := cpu_sides.inputs(cpus!, s!, { [_] = TWIST_DOWN }, measures.DT)
+  $.assert(all[measures.CYAN].fire, "cyan is a player's")
+  $.assert(not all[measures.ORANGE].fire, "orange's comes from the CPU opponent")
+end
+
+persist happened: !List[events.Event] = List.from(heap, {})
+
+a_paddle_that_changes_hands_is_let_go(happened!)
+an_empty_side_is_out_of_play(happened!)
+a_touch_outlasts_a_change_of_hands_but_not_an_absence(happened!)
+fire_held_from_before_a_match_is_no_press(happened!)
+only_a_one_player_match_has_a_highscore(happened!)
+a_smash_takes_time_to_wind_up()
+a_players_side_keeps_their_input(happened!)
+$.print("the unrecorded rules hold")
+
+frame(screen: !Target, scratch: !Scratch)
+end
