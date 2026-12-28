@@ -52,3 +52,17 @@ end
 pub fn paddles_are_in(o: Opening) -> bool
   o.time >= PADDLES_IN
 end
+
+-- Seconds since each began to arrive, below 0 before it does: a Serve left (the first is 0), the
+-- Paddles and the Ball. The drawing asks.
+pub fn since_serve(o: Opening, i: u32) -> f64
+  o.time - (FIRST_SERVE_AT + i as f64 * SERVE_GAP)
+end
+
+pub fn since_paddles(o: Opening) -> f64
+  o.time - PADDLES_AT
+end
+
+pub fn since_ball(o: Opening) -> f64
+  o.time - BALL_AT
+end

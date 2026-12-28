@@ -1,0 +1,106 @@
+-- Plays the game with no one at the devices, up to 40 frames in one, and says what it came to. The
+-- checks run it interpreted, compiled and in a browser:
+--
+--     build/play/ludo --frames 200 examples/mypong/play_through.ludo
+--
+-- It plays a whole Match, from the Opening to its last Serve and the Extra Serves after it, then
+-- asks for another. It stops the program if it does not get there. It keeps nothing.
+
+use "precise"
+use "./chance.ludo"
+use "./devices/controls.ludo"
+use "./game.ludo"
+use "./rules/events.ludo"
+use "./rules/matches.ludo"
+use "./rules/measures.ludo"
+use "./rules/paddle.ludo"
+use "./rules/session.ludo"
+
+const SPEED: u32 = 40
+const STUCK: u32 = 60 * 600
+
+-- A Match that ends level, so that Extra Serves decide it.
+const SEED: u64 = 7
+
+const NEAR: f64 = 4.0 -- Court units
+
+type Stage = enum
+  first_match
+  extra_serves
+  second_match
+  over
+end
+
+$.graphics.set_canvas($.graphics.Style.crisp)
+
+persist state:    !game.Game = game.start({ seed = SEED })
+persist happened: !List[events.Event] = List.from(heap, {})
+persist stage:    !Stage = Stage.first_match
+
+-- A player who goes to the Ball once it is near, and winds up for every third Return: well enough
+-- for Rallies, and badly enough for a short Match.
+fn follow(s: session.Session, player: usize) -> paddle.Input
+  p := s.paddles[player]
+  away := (s.ball.x - p.side * measures.PADDLE_X) * -p.side
+  return {} if s.ball.vx * p.side <= 0.0 or away > NEAR
+  off := s.ball.z - p.z
+  dir: f64 = 0.0
+  dir = precise.sign(off) if precise.abs(off) > 0.5
+  winds_up := s.rally.length % 3 == 2 and away < 4.0
+  dir = -1.0 if winds_up
+  return { dir = dir, fire = winds_up and away > 1.0 }
+end
+
+fn say_points(what: []u8, m: matches.Match)
+  said: ![80]u8 = { [_] = 0 }
+  $.print(format(said!, "{}: {} to {}, {} Serves left", what, m.points[measures.CYAN],
+                 m.points[measures.ORANGE], m.serves_left))
+end
+
+-- Where it has got to, and whether it asks for another Match.
+fn go_on(g: game.Game, at: !Stage) -> bool
+  s := g.play.session
+  match at do
+    first_match then
+      $.assert(not s.finished, "the Match ended without an Extra Serve")
+      if matches.is_extra_serve(s.points) and s.phase == session.Phase.serve then
+        say_points("an Extra Serve", s.points)
+        at! = Stage.extra_serves
+      end
+    end
+    extra_serves then
+      if s.finished then
+        say_points("the end", s.points)
+        at! = Stage.second_match
+        return true
+      end
+    end
+    second_match then
+      if s.phase == session.Phase.rally then
+        say_points("another Match", s.points)
+        $.print("PLAYED THROUGH")
+        at! = Stage.over
+      end
+    end
+    over then
+    end
+  end
+  false
+end
+
+fn play_on(g: !game.Game, at: !Stage, room: !List[events.Event])
+  asked: !controls.Asked = {}
+  asked!.chosen = controls.Choice.two_players if go_on(g, at!)
+  for player in 0..<asked.inputs.len do
+    asked!.inputs[player] = follow(g.play.session, player)
+  end
+  game.update(g!, asked, room!)
+  $.assert(g.frames < STUCK, "it is stuck")
+end
+
+frame(screen: !Target, scratch: !Scratch)
+  for _ in 0..<SPEED do
+    play_on(state!, stage!, happened!) if stage != Stage.over
+  end
+  game.draw(state, screen!)
+end

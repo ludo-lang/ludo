@@ -30,6 +30,7 @@ import zlib
 ROOT = Path(__file__).resolve().parent.parent
 REFERENCE = ROOT / "docs/spec/reference/reference.ludo"
 INVADERS = ROOT / "examples/invaders"
+MYPONG = ROOT / "examples/mypong"
 RECTANGLE = ROOT / "examples/rectangle/rectangle.ludo"
 LIBRARIES = ROOT / "libs"
 WINDOWS = os.name == "nt"
@@ -184,6 +185,47 @@ def the_invaders_keep_their_best_score(r):
                   and result.stdout == f"best {points}\n",
                   f"{how} saved a best score that was forgotten {reader}",
                   result.stdout + result.stderr)
+
+
+def mypong_plays_a_match(r):
+    """#275: the game itself, then its own scripted players, who go through a whole Match."""
+    result = r.run(MYPONG / "mypong.ludo", "--frames", "120")
+    check(result.returncode == 0 and result.stderr == "", "mypong stopped", result.stderr)
+    result = r.run(MYPONG / "play_through.ludo", "--frames", "200")
+    check(result.returncode == 0 and result.stderr == ""
+          and result.stdout.endswith("PLAYED THROUGH\n"), "mypong was not played through",
+          result.stdout + result.stderr)
+
+
+def mypong_answers_two_players_keys(r):
+    """#275: a real keyboard. Each Paddle leaves the middle row of the screen for its own key."""
+    if not GENERATOR:
+        return
+    cyan, orange = (0x75, 0xce, 0xc8), (0xd0, 0x78, 0x3c)
+    up_arrow = 0xFF52
+    running = subprocess.Popen([r.ludo, str(MYPONG / "mypong.ludo")], stderr=subprocess.PIPE,
+                               env=r.environment)
+
+    def leaves(screen, colour, key):
+        until = time.monotonic() + 20
+        while colour in screen.row() and time.monotonic() < until:
+            screen.press(key)
+        return colour not in screen.row()
+
+    try:
+        with Screen() as screen:
+            check(None not in (screen.wait_for(cyan), screen.wait_for(orange)),
+                  "mypong's Paddles do not arrive")
+            check(leaves(screen, cyan, ord("w")), "W does not move cyan's Paddle")
+            check(orange in screen.row(), "W moves orange's Paddle")
+            check(leaves(screen, orange, up_arrow), "the up arrow does not move orange's Paddle")
+            screen.press(ord("2"))
+            check(None not in (screen.wait_for(cyan), screen.wait_for(orange)),
+                  "2 does not start another Match")
+    finally:
+        running.kill()
+        said = running.communicate()[1].decode()
+    check(said == "", "mypong said something", said)
 
 
 def a_slot_of_a_mebibyte_reads_back(r):
@@ -727,6 +769,7 @@ def main():
             before = failures
             the_reference_program_plays(r)
             the_invaders_play(r)
+            mypong_plays_a_match(r)
             the_rectangle_plays(r)
             a_slot_of_a_mebibyte_reads_back(r)
             a_program_with_no_frame_needs_no_display(r)
@@ -741,6 +784,7 @@ def main():
         runners.append(r)
         the_examples_libraries_are_the_projects(r)
         the_invaders_keep_their_best_score(r)
+        mypong_answers_two_players_keys(r)
         a_missing_asset_says_where_it_looked(r)
         a_save_goes_from_one_engine_to_the_other(r)
         a_program_is_compiled_where_it_can_be(r)
