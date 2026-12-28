@@ -1,9 +1,12 @@
 -- A CPU opponent for one side. Each step it's shown the Court and returns an input like a player's:
--- the Session doesn't know who made it.
+-- the Session doesn't know who made it. At the Adaptive CPU level it's also told what became of each
+-- Ball, and learns from it.
 
 use "precise"
+use "./adaptive.ludo"
 use "./cpu_levels.ludo"
 use "./cpu_plan.ludo"
+use "./events.ludo"
 use "./measures.ludo"
 use "./mulberry.ludo"
 use "./paddle.ludo"
@@ -13,6 +16,9 @@ const SWING_LEAD: f64 = 0.03 -- how long before they meet a Smash lets go, in se
 
 pub type Cpu = struct
   level:    usize -- in cpu_levels.ludo
+  adaptive: adaptive.Adaptive = {} -- a fixed level leaves it as it is
+  -- The Shot with which the Ball coming at it last touched its Paddle; none if nothing of its did.
+  touch:    ?cpu_levels.Shot = none
   plan:     cpu_plan.Plan = {} -- for the Ball coming at it, or the last one that did
   coming:   bool = false -- the Ball is coming at it
   recovers: bool = false -- it heads back to the middle until the Ball comes
@@ -21,6 +27,7 @@ end
 
 -- How well it plays now.
 pub fn strength(c: Cpu) -> cpu_levels.Level
+  return adaptive.strength(c.adaptive.learnt) if c.level == cpu_levels.ADAPTIVE
   cpu_levels.LEVELS[c.level]
 end
 
@@ -70,7 +77,7 @@ end
 fn play_smash(plan: !cpu_plan.Plan, me: paddle.Paddle, t: f64, z: f64) -> paddle.Input
   half := plan.twist_to
   if t <= SWING_LEAD then
-    plan!.shot = cpu_plan.Shot.plain
+    plan!.shot = cpu_levels.Shot.plain
     return { hustle = plan.hustle }
   end
   dir := steer(me, z - half * measures.PADDLE_HALF_H / 2.0, precise.min(plan.tight, 0.4))
@@ -83,7 +90,7 @@ end
 fn play(plan: !cpu_plan.Plan, view: cpu_plan.View, dt: f64) -> paddle.Input
   me := view.me
   t, z := cpu_plan.arrival_at_face(plan, view.ball, me.side)
-  if stroke.is_twisting(me.stroke) and plan.shot == cpu_plan.Shot.smash then
+  if stroke.is_twisting(me.stroke) and plan.shot == cpu_levels.Shot.smash then
     return { fire = t > SWING_LEAD, hustle = plan.hustle }
   end
   return { hustle = plan.hustle } unless stroke.is_upright(me.stroke)
@@ -104,7 +111,13 @@ fn play(plan: !cpu_plan.Plan, view: cpu_plan.View, dt: f64) -> paddle.Input
 end
 
 -- Between Returns, it may head back to the middle.
-fn wait_for_ball(c: !Cpu, view: cpu_plan.View, random: !mulberry.Random) -> paddle.Input
+fn wait_for_ball(c: !Cpu, view: cpu_plan.View, learns: bool, random: !mulberry.Random) -> paddle.Input
+  if learns and c.coming and view.in_rally then
+    -- With no touch, something else turned the Ball.
+    if shot := c.touch then
+      adaptive.sent(c!.adaptive, shot, cpu_plan.side_reached(view.opponent, view.ball))
+    end
+  end
   if c.coming or not c.settled then
     c!.recovers = mulberry.next(random!) < strength(c).recover
     c!.settled = true
@@ -118,7 +131,8 @@ end
 fn meet_ball(c: !Cpu, view: cpu_plan.View, random: !mulberry.Random, dt: f64) -> paddle.Input
   if not c.coming then
     c!.coming = true
-    c!.plan = cpu_plan.of(view, strength(c), random!, dt)
+    c!.touch = none
+    c!.plan = cpu_plan.of(view, strength(c), c.adaptive.learnt, random!, dt)
   end
   if c.plan.react > 0.0 then
     c!.plan.react -= dt
@@ -127,9 +141,24 @@ fn meet_ball(c: !Cpu, view: cpu_plan.View, random: !mulberry.Random, dt: f64) ->
   play(c!.plan, view, dt)
 end
 
--- Its input for one step of `dt`, shown the Court. Not to be asked in a Smash's hitstop.
-pub fn think(c: !Cpu, view: cpu_plan.View, random: !mulberry.Random, dt: f64) -> paddle.Input
+-- Its input for one step of `dt`, shown the Court. One that `learns` counts the Shot it just played.
+-- Not to be asked in a Smash's hitstop.
+pub fn think(c: !Cpu, view: cpu_plan.View, learns: bool, random: !mulberry.Random, dt: f64) -> paddle.Input
   comes := view.in_rally and view.ball.vx * view.me.side > 0.0
   return meet_ball(c!, view, random!, dt) if comes
-  wait_for_ball(c!, view, random!)
+  wait_for_ball(c!, view, learns, random!)
+end
+
+-- Told of a Return off its own Paddle's face. It counts as the Shot that met the Ball, not as
+-- planned: a Block, or a Smash wound up too late, is a Plain Return.
+pub fn returned(c: !Cpu, kind: events.ReturnKind)
+  c!.touch = cpu_levels.Shot.plain
+  c!.touch = cpu_levels.Shot.smash if kind == events.ReturnKind.smash
+  placed := kind == events.ReturnKind.plain and c.plan.shot == cpu_levels.Shot.place
+  c!.touch = cpu_levels.Shot.place if placed
+end
+
+-- Told of a first Side touch of its own Paddle.
+pub fn side_touched(c: !Cpu)
+  c!.touch = cpu_levels.Shot.ricochet
 end

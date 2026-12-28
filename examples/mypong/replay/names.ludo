@@ -2,104 +2,120 @@
 -- A new name takes a constant and a row, both in their group, and the numbers after it move on.
 
 -- How things stand, in the order in which it is compared.
-pub const BALL_VX:        usize = 0
-pub const BALL_VZ:        usize = 1
-pub const BALL_X:         usize = 2
-pub const BALL_Z:         usize = 3
-pub const CYAN_POINTS:    usize = 4
-pub const CYAN_RETURNS:   usize = 5
-pub const CYAN_ROT:       usize = 6
-pub const CYAN_VZ:        usize = 7
-pub const CYAN_Z:         usize = 8
-pub const FROZEN:         usize = 9
-pub const ORANGE_POINTS:  usize = 10
-pub const ORANGE_RETURNS: usize = 11
-pub const ORANGE_ROT:     usize = 12
-pub const ORANGE_VZ:      usize = 13
-pub const ORANGE_Z:       usize = 14
-pub const PATTERN:        usize = 15
-pub const PHASE:          usize = 16
-pub const RALLY_BLOCKED:  usize = 17
-pub const RALLY_LENGTH:   usize = 18
-pub const RALLY_SMASHED:  usize = 19
-pub const RALLY_STEPS:    usize = 20
-pub const SERVE_TO:       usize = 21
-pub const SERVES_LEFT:    usize = 22
+pub const BALL_VX:             usize = 0
+pub const BALL_VZ:             usize = 1
+pub const BALL_X:              usize = 2
+pub const BALL_Z:              usize = 3
+pub const CPU_DOWN_MISSES:     usize = 4
+pub const CPU_DOWN_TRIES:      usize = 5
+pub const CPU_PLACE_MISSES:    usize = 6
+pub const CPU_PLACE_TRIES:     usize = 7
+pub const CPU_PLAIN_MISSES:    usize = 8
+pub const CPU_PLAIN_TRIES:     usize = 9
+pub const CPU_RICOCHET_MISSES: usize = 10
+pub const CPU_RICOCHET_TRIES:  usize = 11
+pub const CPU_SKILL:           usize = 12
+pub const CPU_SMASH_MISSES:    usize = 13
+pub const CPU_SMASH_TRIES:     usize = 14
+pub const CPU_UP_MISSES:       usize = 15
+pub const CPU_UP_TRIES:        usize = 16
+pub const CYAN_POINTS:         usize = 17
+pub const CYAN_RETURNS:        usize = 18
+pub const CYAN_ROT:            usize = 19
+pub const CYAN_SKILL:          usize = 20
+pub const CYAN_VZ:             usize = 21
+pub const CYAN_Z:              usize = 22
+pub const FROZEN:              usize = 23
+pub const ORANGE_POINTS:       usize = 24
+pub const ORANGE_RETURNS:      usize = 25
+pub const ORANGE_ROT:          usize = 26
+pub const ORANGE_SKILL:        usize = 27
+pub const ORANGE_VZ:           usize = 28
+pub const ORANGE_Z:            usize = 29
+pub const PATTERN:             usize = 30
+pub const PHASE:               usize = 31
+pub const RALLY_BLOCKED:       usize = 32
+pub const RALLY_LENGTH:        usize = 33
+pub const RALLY_SMASHED:       usize = 34
+pub const RALLY_STEPS:         usize = 35
+pub const SERVE_TO:            usize = 36
+pub const SERVES_LEFT:         usize = 37
 -- How many of them there are.
-pub const STATE:          usize = 23
+pub const STATE:               usize = 38
 
 -- The players' inputs.
-pub const CYAN_DIR:       usize = 23
-pub const CYAN_FIRE:      usize = 24
-pub const CYAN_AIM:       usize = 25
-pub const CYAN_HUSTLE:    usize = 26
-pub const ORANGE_DIR:     usize = 27
-pub const ORANGE_FIRE:    usize = 28
-pub const ORANGE_AIM:     usize = 29
-pub const ORANGE_HUSTLE:  usize = 30
+pub const CYAN_DIR:            usize = 38
+pub const CYAN_FIRE:           usize = 39
+pub const CYAN_AIM:            usize = 40
+pub const CYAN_HUSTLE:         usize = 41
+pub const ORANGE_DIR:          usize = 42
+pub const ORANGE_FIRE:         usize = 43
+pub const ORANGE_AIM:          usize = 44
+pub const ORANGE_HUSTLE:       usize = 45
 
 -- What it was recorded with. `kind` is a Return's too.
-pub const KIND:           usize = 31
-pub const CYAN:           usize = 32
-pub const ORANGE:         usize = 33
-pub const SEED:           usize = 34
-pub const STEPS:          usize = 35
-pub const LEVEL:          usize = 36
+pub const KIND:                usize = 46
+pub const CYAN:                usize = 47
+pub const ORANGE:              usize = 48
+pub const SEED:                usize = 49
+pub const STEPS:               usize = 50
+pub const LEVEL:               usize = 51
 
 -- An event's fields. `player` is also who plays a side.
-pub const CYAN_EARNED:    usize = 37
-pub const FIRST:          usize = 38
-pub const NX:             usize = 39
-pub const NZ:             usize = 40
-pub const ORANGE_EARNED:  usize = 41
-pub const PADDLE:         usize = 42
-pub const PLAYER:         usize = 43
-pub const SIDE:           usize = 44
-pub const STEP:           usize = 45
-pub const WINNER:         usize = 46
-pub const WOUND:          usize = 47
-pub const X:              usize = 48
-pub const Z:              usize = 49
+pub const CYAN_EARNED:         usize = 52
+pub const FIRST:               usize = 53
+pub const NX:                  usize = 54
+pub const NZ:                  usize = 55
+pub const ORANGE_EARNED:       usize = 56
+pub const PADDLE:              usize = 57
+pub const PLAYER:              usize = 58
+pub const SIDE:                usize = 59
+pub const STEP:                usize = 60
+pub const WINNER:              usize = 61
+pub const WOUND:               usize = 62
+pub const X:                   usize = 63
+pub const Z:                   usize = 64
 
 -- Events.
-pub const ACE:            usize = 50
-pub const BALL_IN:        usize = 51
-pub const END_WALL:       usize = 52
-pub const EXTRA_SERVE:    usize = 53
-pub const FINISHED:       usize = 54
-pub const MISS:           usize = 55
-pub const PADDLES_IN:     usize = 56
-pub const RETURNED:       usize = 57
-pub const SERVED:         usize = 58
-pub const SERVES_IN:      usize = 59
-pub const SIDE_TOUCH:     usize = 60
-pub const STAGGER:        usize = 61
-pub const SWING:          usize = 62
-pub const TWIST:          usize = 63
-pub const WALL:           usize = 64
-pub const WIND_UP:        usize = 65
+pub const ACE:                 usize = 65
+pub const BALL_IN:             usize = 66
+pub const END_WALL:            usize = 67
+pub const EXTRA_SERVE:         usize = 68
+pub const FINISHED:            usize = 69
+pub const MISS:                usize = 70
+pub const PADDLES_IN:          usize = 71
+pub const RETURNED:            usize = 72
+pub const SERVED:              usize = 73
+pub const SERVES_IN:           usize = 74
+pub const SIDE_TOUCH:          usize = 75
+pub const STAGGER:             usize = 76
+pub const SWING:               usize = 77
+pub const TWIST:               usize = 78
+pub const WALL:                usize = 79
+pub const WIND_UP:             usize = 80
 
 -- Words, and the Playground's own controls.
-pub const NONE:           usize = 66
-pub const TRUE:           usize = 67
-pub const FALSE:          usize = 68
-pub const MATCH:          usize = 69
-pub const OPENING:        usize = 70
-pub const SERVE:          usize = 71
-pub const RALLY:          usize = 72
-pub const OUT:            usize = 73
-pub const PLAIN:          usize = 74
-pub const SMASH:          usize = 75
-pub const BLOCK:          usize = 76
-pub const PLAYGROUND:     usize = 77
-pub const CPU:            usize = 78
-pub const FASTER:         usize = 79
-pub const SLOWER:         usize = 80
-pub const SERVE_AGAIN:    usize = 81
-pub const CYAN_SIDE:      usize = 82
-pub const ORANGE_SIDE:    usize = 83
-pub const CPU_LEVEL:      usize = 84
-const COUNT: usize = 85
+pub const NONE:                usize = 81
+pub const TRUE:                usize = 82
+pub const FALSE:               usize = 83
+pub const MATCH:               usize = 84
+pub const OPENING:             usize = 85
+pub const SERVE:               usize = 86
+pub const RALLY:               usize = 87
+pub const OUT:                 usize = 88
+pub const PLAIN:               usize = 89
+pub const SMASH:               usize = 90
+pub const BLOCK:               usize = 91
+pub const ATTRACT:             usize = 92
+pub const PLAYGROUND:          usize = 93
+pub const CPU:                 usize = 94
+pub const FASTER:              usize = 95
+pub const SLOWER:              usize = 96
+pub const SERVE_AGAIN:         usize = 97
+pub const CYAN_SIDE:           usize = 98
+pub const ORANGE_SIDE:         usize = 99
+pub const CPU_LEVEL:           usize = 100
+const COUNT:               usize = 101
 
 type Name = struct
   at:      usize
@@ -113,15 +129,30 @@ const NAMES: [COUNT]Name = {
   { at = BALL_VZ, text = "ball.vz", measure = true },
   { at = BALL_X, text = "ball.x", measure = true },
   { at = BALL_Z, text = "ball.z", measure = true },
+  { at = CPU_DOWN_MISSES, text = "cpu.down.misses" },
+  { at = CPU_DOWN_TRIES, text = "cpu.down.tries" },
+  { at = CPU_PLACE_MISSES, text = "cpu.place.misses" },
+  { at = CPU_PLACE_TRIES, text = "cpu.place.tries" },
+  { at = CPU_PLAIN_MISSES, text = "cpu.plain.misses" },
+  { at = CPU_PLAIN_TRIES, text = "cpu.plain.tries" },
+  { at = CPU_RICOCHET_MISSES, text = "cpu.ricochet.misses" },
+  { at = CPU_RICOCHET_TRIES, text = "cpu.ricochet.tries" },
+  { at = CPU_SKILL, text = "cpu.skill" },
+  { at = CPU_SMASH_MISSES, text = "cpu.smash.misses" },
+  { at = CPU_SMASH_TRIES, text = "cpu.smash.tries" },
+  { at = CPU_UP_MISSES, text = "cpu.up.misses" },
+  { at = CPU_UP_TRIES, text = "cpu.up.tries" },
   { at = CYAN_POINTS, text = "cyan.points" },
   { at = CYAN_RETURNS, text = "cyan.returns" },
   { at = CYAN_ROT, text = "cyan.rot", measure = true },
+  { at = CYAN_SKILL, text = "cyan.skill" },
   { at = CYAN_VZ, text = "cyan.vz", measure = true },
   { at = CYAN_Z, text = "cyan.z", measure = true },
   { at = FROZEN, text = "frozen" },
   { at = ORANGE_POINTS, text = "orange.points" },
   { at = ORANGE_RETURNS, text = "orange.returns" },
   { at = ORANGE_ROT, text = "orange.rot", measure = true },
+  { at = ORANGE_SKILL, text = "orange.skill" },
   { at = ORANGE_VZ, text = "orange.vz", measure = true },
   { at = ORANGE_Z, text = "orange.z", measure = true },
   { at = PATTERN, text = "pattern" },
@@ -191,6 +222,7 @@ const NAMES: [COUNT]Name = {
   { at = PLAIN, text = "plain" },
   { at = SMASH, text = "smash" },
   { at = BLOCK, text = "block" },
+  { at = ATTRACT, text = "attract" },
   { at = PLAYGROUND, text = "playground" },
   { at = CPU, text = "cpu" },
   { at = FASTER, text = "faster" },

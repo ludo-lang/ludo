@@ -34,6 +34,8 @@ static const char *const recordings[] = {
     "cpu_pro",
     "cpu_champion",
     "cpu_on_both_sides",
+    "cpu_adaptive",
+    "attract_mode",
 };
 
 /* More than the longest one needs, at replay.ludo's 120 steps a frame. */
@@ -385,6 +387,19 @@ static const changed_rule changed_rules[] = {
      "line='cpu_rookie, step 576: in2.hustle: expected 0.55, got 0.5'"},
     {"playground_by_hand", "return all if s.hitstop > 0.0", "",
      "line='playground_by_hand, step 971: in2.dir: expected 0.0, got -1.0'"},
+    /* What Adaptive learns: its steps, its counts, and what it does with them. */
+    {"cpu_adaptive", "ACE_WEIGHT: f64 = 1.5", "ACE_WEIGHT: f64 = 1.0",
+     "line='cpu_adaptive, step 632: cpu.skill: expected 1.025, got 1.15'"},
+    {"cpu_adaptive", "count(a!.learnt, last, 0, 1) unless lost or ace",
+     "count(a!.learnt, last, 0, 1) unless ace",
+     "line='cpu_adaptive, step 1832: cpu.down.misses: expected 2.0, got 3.0'"},
+    {"cpu_adaptive", "return -more_down * 0.6 if side < 0.0", "",
+     "line='cpu_adaptive, step 6296: in2.dir: expected 0.0, got -1.0'"},
+    {"cpu_adaptive", "/ (sum / 4.0), 0.5, 2.0)", "/ (sum / 4.0), 1.0, 1.0)",
+     "line='cpu_adaptive, step 4352: in2.dir: expected 0.0, got 1.0'"},
+    {"attract_mode", "cpus = { cyan, orange }", "cpus = { orange, cyan }",
+     "line='attract_mode, step 0: cyan.skill: expected 0.1851975687313825, got "
+     "1.0289740241132677'"},
 };
 
 static void check_changed_rules(const char *folder) {
