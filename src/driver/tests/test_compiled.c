@@ -709,8 +709,8 @@ static void check_the_title_with_a_gamepad(void) {
     check_plays(MYPONG "mypong.ludo", &how);
 }
 
-/* The Playground by its keys (#285), which are the title's too: 3 starts it, and 101 frames later it
-   is in play. + has two keys more, and X goes back. */
+/* The Playground by its keys (#285), which are the title's too: 3 starts it, and 101 frames later
+   it is in play. + has two keys more, and X goes back. */
 static void check_the_playground_of_mypong(void) {
     static const ludo_key three[] = {LUDO_KEY_DIGIT_3};
     static const ludo_key one[] = {LUDO_KEY_DIGIT_1};
@@ -885,8 +885,8 @@ static void check_who_plays_mypong(void) {
     check_plays(MYPONG "who_plays.ludo", &how);
 }
 
-/* The title, a whole Match, the title again, one against the CPU twice, the title once more, and the
-   Playground, by its own scripted players. */
+/* The title, a whole Match, the title again, one against the CPU twice, the title once more, and
+   the Playground, by its own scripted players. */
 static void check_mypong_from_start_to_end(void) {
     static const char *const shows[] = {"line='an Extra Serve: 175 to 175, 0 Serves left'",
                                         "line='ORANGE WINS, 175 to 180'",
