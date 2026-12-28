@@ -384,9 +384,10 @@ platform-test: $(BUILD)/test_platform $(BUILD)/play/ludo
 platform-check:
 	$(MAKE) BUILD="$(BUILD)/san" EXTRA="$(SAN) $(EXTRA)" platform-test
 
-# How long a save takes to reach the screen, a cold start and a check, at the three sizes of
-# ch8 6 (#254) and for mypong (#287). `measure` prints the numbers, and `measure-page` writes them to the page as
-# well. A slow number fails neither. Without a display: `xvfb-run -a make measure`.
+# How long a save takes to reach the screen, a cold start and a check, at the three sizes
+# of ch8 6 (#254) and for mypong (#287). `measure` prints the numbers, and `measure-page`
+# writes them to the page as well. A slow number fails neither. Without a display:
+# `xvfb-run -a make measure`.
 MEASURED = docs/save-to-screen.md
 .PHONY: measure measure-page
 measure: $(BUILD)/play/ludo
