@@ -174,7 +174,8 @@ user never authored into the reload set. (ADR-0013 §1.)
 transform set during one frame MUST NOT survive into the next. (ADR-0013 §6.)
 
 **3.9** A camera that persists across frames is therefore a `persist` value the
-entry applies to the target each frame. (ADR-0013 §6.)
+entry applies to the target each frame, with `set_camera`. (ADR-0013 §6; ch6
+§4.2.9.)
 
 **3.10** `scratch` is the **per-frame arena**, and its lifetime is exactly one
 entry call. The runner resets it at the frame boundary; the program MUST NOT

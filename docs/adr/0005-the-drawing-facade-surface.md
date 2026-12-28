@@ -47,6 +47,10 @@ status: accepted
 > convention was ever written**, and ADR-0022 §2 plus ADR-0034 §3 cover the fractional and
 > rotated cases as implementation-defined.
 
+> **Amended by [ADR-0074](0074-a-camera-is-the-one-way-to-set-a-targets-transform.md):**
+> the target's offset, scale and rotation are set by one call, `set_camera`, whose zoom is
+> uniform and positive.
+>
 > **Absorbed by [spec ch6 §4.1-§4.2, §4.7-§4.8](../spec/06-stdlib.md):** the chapter is normative; this ADR
 > keeps the argument.
 
