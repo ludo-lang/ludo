@@ -58,7 +58,7 @@ typedef enum ir_op {
     IR_FUNCTION,   /* to = the address of the function at index bits, which is good for one build */
     IR_ELEMENT,    /* to = the address `at` + b * bits, b a u64 and bits below 2^31 */
     IR_COPY_BYTES, /* bits bytes, from `from` to `at`; the same place, or two that do not overlap */
-    /* On an integer, ADD to DIVIDE and the shifts go to label when the result does not fit the
+    /* On an integer, ADD to DIVIDE go to label when the result does not fit the
        type, and to has then no meaning. On a float label is 0, and on an integer it is where the
        lowering knows that the result fits. */
     IR_ADD,
@@ -69,8 +69,8 @@ typedef enum ir_op {
     IR_AND,
     IR_OR,
     IR_XOR,
-    /* To label too when b is below 0, or not below the type's width. A shift to the left that
-       loses bits goes there from 32 bits and fewer, and not from 64 (#213 is open). */
+    /* To label when b is below 0, or not below the type's width. The bits that a shift to the left
+       pushes out are gone (ch2 8.3.1). */
     IR_SHIFT_LEFT,
     IR_SHIFT_RIGHT,
     IR_NEGATE, /* floats: the sign bit, a NaN's too */

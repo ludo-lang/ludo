@@ -82,23 +82,25 @@ static const compiled_program items[] = {
     UNSIGNED_BITS("u32", "4294967295", "31", "32", "2147483648"),
     UNSIGNED_BITS("u64", "18446744073709551615", "63", "64", "9223372036854775808"),
     UNSIGNED_BITS("usize", "18446744073709551615", "63", "64", "9223372036854775808"),
-    /* #213 is open: a shift to the left that loses bits faults in 32 bits and fewer, and drops
-       them in 64. */
-    FAULTS("overflow", "i8", "64", "<<", "1"),
-    FAULTS("overflow", "i16", "-32768", "<<", "1"),
-    FAULTS("overflow", "i32", "1", "<<", "31"),
-    FAULTS("overflow", "u8", "255", "<<", "1"),
-    FAULTS("overflow", "u16", "2", "<<", "15"),
-    FAULTS("overflow", "u32", "4294967295", "<<", "31"),
+    /* The bits that do not fit are dropped, at every width (ch2 8.3.1). */
+    GIVES("i8", "64", "<<", "1", "-128"),
+    GIVES("i8", "127", "<<", "2", "-4"),
+    GIVES("i16", "-32768", "<<", "1", "0"),
+    GIVES("i16", "20000", "<<", "3", "28928"),
+    GIVES("i32", "1", "<<", "31", "-2147483648"),
+    GIVES("i32", "2147483647", "<<", "1", "-2"),
     GIVES("i64", "9223372036854775807", "<<", "1", "-2"),
     GIVES("i64", "1", "<<", "63", "-9223372036854775808"),
+    GIVES("u8", "200", "<<", "1", "144"),
+    GIVES("u16", "2", "<<", "15", "0"),
+    GIVES("u32", "4294967295", "<<", "31", "2147483648"),
     GIVES("u64", "18446744073709551615", "<<", "1", "18446744073709551614"),
     GIVES("usize", "3", "<<", "63", "9223372036854775808"),
 
     {.name = "xorshift32",
      .source = "persist x: !u32 = 2463534242\n" FRAME(
-         "  x! = x ~ ((x & 0x7FFFF) << 13)\n  x! = x ~ (x >> 17)\n"
-         "  x! = x ~ ((x & 0x7FFFFFF) << 5)\n  $.assert(x == 723471715, \"Marsaglia's first\")\n"
+         "  x! = x ~ (x << 13)\n  x! = x ~ (x >> 17)\n"
+         "  x! = x ~ (x << 5)\n  $.assert(x == 723471715, \"Marsaglia's first\")\n"
          "  $.print(\"right\")\n"),
      .frames = 1},
 };

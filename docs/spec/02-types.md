@@ -661,6 +661,15 @@ cannot be caught, recovered from, or handled in the safe layer.** (#10 Q1, Q12.)
 **Float arithmetic is exempt**: infinity and NaN are values, because a frame loop
 MUST NOT abort on a degenerate normal. (#10 Q1.)
 
+**8.3.1** **A shift to the left drops the bits that do not fit, at every width.**
+`x << n` is the low bits of `x · 2ⁿ`, as many as the type has, and for a signed
+type the highest of them is its sign: at `u8`, `200 << 1` is 144, and at `i32`,
+`1 << 31` is the lowest `i32`. Losing bits is not an overflow. `>>` keeps the sign of
+a signed type and brings in zeros on an unsigned one. **A count that is negative,
+or not below the type's width, is integer overflow**, for `<<` and `>>` alike.
+**Named cost: `<<` used as a multiplication does not catch an overflow**; `*`
+does. ([ADR-0074](../adr/0074-a-shift-to-the-left-drops-the-bits-that-do-not-fit.md).)
+
 **8.4** **A stale handle is not a bug.** `pool.get(h)` yields `?Entity`, so a
 dead handle is an **absence** (§9). Only an `unsafe` dereference of a dead handle
 is a bug. (#10 Q1; #9.)

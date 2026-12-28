@@ -23,6 +23,17 @@ static void float_arithmetic(x64_generator *g, const ir_instruction *it) {
 
 enum { JO = 0x0F80, JC = 0x0F82, JAE = 0x0F83, JNE = 0x0F85 };
 
+/* rax cut to the type's width, and extended as its sign says. */
+static void cut_to(x64_generator *g, ir_type type, uint32_t to) {
+    static const struct {
+        unsigned flags;
+        uint32_t opcode;
+    } cuts[] = {
+        [IR_I8] = {X64_WIDE, 0x0FBE}, [IR_I16] = {X64_WIDE, 0x0FBF}, [IR_I32] = {X64_WIDE, 0x63},
+        [IR_U8] = {0, 0x0FB6},        [IR_U16] = {0, 0x0FB7},        [IR_U32] = {0, 0x8B}};
+    ludo_x64_op(g, cuts[type].flags, cuts[type].opcode, to, ludo_x64_reg(X64_RAX));
+}
+
 /* The result of a 64-bit operation, which was right if the type has 64 bits and the flags say so,
    or is right if it is the same once cut to the type. No product, sum or difference of two
    narrower integers goes wrong in 64 bits. */
@@ -34,13 +45,7 @@ static void check_fits(x64_generator *g, const ir_instruction *it) {
         ludo_x64_jump(g, ludo_ir_is_signed(it->type) ? JO : JC, it->label);
         return;
     }
-    static const struct {
-        unsigned flags;
-        uint32_t opcode;
-    } cuts[] = {
-        [IR_I8] = {X64_WIDE, 0x0FBE}, [IR_I16] = {X64_WIDE, 0x0FBF}, [IR_I32] = {X64_WIDE, 0x63},
-        [IR_U8] = {0, 0x0FB6},        [IR_U16] = {0, 0x0FB7},        [IR_U32] = {0, 0x8B}};
-    ludo_x64_op(g, cuts[it->type].flags, cuts[it->type].opcode, X64_RCX, ludo_x64_reg(X64_RAX));
+    cut_to(g, it->type, X64_RCX);
     ludo_x64_op(g, X64_WIDE, 0x39, X64_RCX, ludo_x64_reg(X64_RAX)); /* cmp rax, rcx */
     ludo_x64_jump(g, JNE, it->label);
 }
@@ -124,8 +129,8 @@ void ludo_x64_bits(x64_generator *g, const ir_instruction *it) {
     ludo_x64_store_temp(g, it->to, X64_RAX);
 }
 
-/* A count below 0 is a great one without its sign. A narrow value shifted to the left by less than
-   its width is whole in 64 bits, so check_fits sees what it lost. */
+/* A count below 0 is a great one without its sign. The bits that a shift to the left pushes out of
+   the type are gone (ch2 8.3.1). */
 void ludo_x64_shift(x64_generator *g, const ir_instruction *it) {
     enum { SHL = 4, SHR = 5, SAR = 7 };
     const uint32_t size = ludo_ir_size(it->type);
@@ -139,7 +144,7 @@ void ludo_x64_shift(x64_generator *g, const ir_instruction *it) {
     ludo_x64_jump(g, JAE, it->label);
     ludo_x64_op(g, X64_WIDE, 0xD3, shift, ludo_x64_reg(X64_RAX)); /* by cl */
     if (it->op == IR_SHIFT_LEFT && size < 8) {
-        check_fits(g, it);
+        cut_to(g, it->type, X64_RAX);
     }
     ludo_x64_store_temp(g, it->to, X64_RAX);
 }

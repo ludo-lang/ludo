@@ -108,13 +108,12 @@ fn is_finite(value: f32) -> bool
   value - value == 0.0
 end
 
--- Xorshift32. Each mask drops the bits that the shift to the left would push out, because
--- an implementation may stop the program on them.
+-- Xorshift32.
 fn next(g: !Generator) -> u32
   x: u32 = g.state
-  x = x ~ ((x & 0x7FFFF) << 13)
+  x = x ~ (x << 13)
   x = x ~ (x >> 17)
-  x = x ~ ((x & 0x7FFFFFF) << 5)
+  x = x ~ (x << 5)
   g!.state = x
   x
 end

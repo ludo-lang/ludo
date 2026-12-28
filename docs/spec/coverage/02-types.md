@@ -16,7 +16,7 @@ happened in each case.
 
 ---
 
-**Absorbed here:** ADR-0017, ADR-0043, ADR-0059, ADR-0062, ADR-0064, ADR-0068.
+**Absorbed here:** ADR-0017, ADR-0043, ADR-0059, ADR-0062, ADR-0064, ADR-0068, ADR-0074.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -467,6 +467,20 @@ literal beside a typed argument is. This one is a decision, so it has an ADR.
 | §2 A bare `{...}` for `T` itself, and the call's result | §5.9 |
 | §3 The two rejected rules | Rationale. **Explicitly dropped** |
 | §4 The cost | Rationale. **Explicitly dropped** |
+| §5 No #24 delta | Nothing to transcribe; ch1 §13 does not move |
+
+The repair opens no new hole.
+
+**Nothing said whether `<<` can overflow** ([#213](https://github.com/ludo-lang/ludo/issues/213)).
+§8.3 checks integer overflow, and ch6 §5.9.1 shifts bits out of 32. This one is a decision, so it has
+an ADR.
+
+| ADR-0074 clause | Landed |
+|---|---|
+| §1 The bits that do not fit are dropped at every width; a count outside the width is overflow | §8.3.1 |
+| §2 Why | Rationale. **Explicitly dropped** |
+| §3 The rejected rule | Rationale. **Explicitly dropped** |
+| §4 The cost | §8.3.1 |
 | §5 No #24 delta | Nothing to transcribe; ch1 §13 does not move |
 
 The repair opens no new hole.

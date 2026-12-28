@@ -186,7 +186,9 @@ static void check_accepts(void) {
            "const D: u32 = 1 << 31\nconst E: i64 = -9223372036854775807 - 1\n",
            "");
     expect("const A: u8 = 1 << 8\n", "bootstrap:check-constant-overflow");
-    expect("const A: i32 = 1 << 31\n", "bootstrap:check-constant-overflow");
+    expect("const A: i32 = 1 << 32\n", "bootstrap:check-constant-overflow");
+    /* ch2 8.3.1: a constant drops the same bits. */
+    expect("const A: i32 = 1 << 31\nconst B: [(A + 2147483647 + 2) as usize]u8 = {7}\n", "");
     expect("const A: usize = 3 - 4\n", "bootstrap:check-constant-overflow");
     expect("const A: i32 = 1 % 0\n", "bootstrap:check-constant-division");
     expect("const Z: i32 = 0\nconst A: bool = 1 / Z == 2\n", "bootstrap:check-constant-division");
