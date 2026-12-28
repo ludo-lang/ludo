@@ -75,7 +75,7 @@ static void banner(shown_text *shown, const char *place, const char *message) {
     if (place != NULL) {
         add(shown, place, LUDO_OVERLAY_CUT_START, HEADING);
     }
-    add(shown, message, LUDO_OVERLAY_CUT_END, place == NULL);
+    add(shown, message, LUDO_OVERLAY_TWO_ROWS, place == NULL);
 }
 
 void show_text(shown_text *shown, const char *entry, const char *path, const char *message) {

@@ -88,6 +88,17 @@ static shown_row wrap(const char *text, int columns, const char **rest) {
         .text = text, .length = length, .characters = (int)SDL_utf8strnlen(text, length)};
 }
 
+/* A row of a line, and *rest is what goes under it, or NULL. */
+static shown_row row_of(const ludo_overlay_line *line, const char *text, int columns,
+                        const char **rest) {
+    *rest = NULL;
+    if (line->fit == LUDO_OVERLAY_CUT_START) {
+        return cut(text, true, columns);
+    }
+    const bool is_last = line->fit == LUDO_OVERLAY_TWO_ROWS && text != line->text;
+    return is_last ? cut(text, false, columns) : wrap(text, columns, rest);
+}
+
 /* The rows there is room for. If that is not all of them, the last one says so. */
 static int lay_out(const ludo_overlay *overlay, int columns, int room, shown_row *rows) {
     int count = 0;
@@ -99,9 +110,7 @@ static int lay_out(const ludo_overlay *overlay, int columns, int room, shown_row
                 return count;
             }
             const char *rest = NULL;
-            rows[count] = line->fit == LUDO_OVERLAY_WRAP
-                              ? wrap(text, columns, &rest)
-                              : cut(text, line->fit == LUDO_OVERLAY_CUT_START, columns);
+            rows[count] = row_of(line, text, columns, &rest);
             rows[count++].heading = line->heading;
             text = rest;
         }

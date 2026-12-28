@@ -966,7 +966,7 @@ static bool reads(const fixture *f, SDL_Rect panel, const char *text, int size) 
 static void an_overlay_is_read_over_a_light_and_a_dark_game(void) {
     static const ludo_overlay_line lines[] = {
         {"main.ludo:12", LUDO_OVERLAY_CUT_START, true},
-        {"no name `spede` here", LUDO_OVERLAY_CUT_END, false}};
+        {"no name `spede` here", LUDO_OVERLAY_TWO_ROWS, false}};
     static const ludo_overlay overlay = {lines, 2};
     static const struct {
         int width;
@@ -1010,8 +1010,8 @@ static void an_overlay_too_long_for_the_window_is_cut(void) {
     const ludo_overlay_line lines[] = {
         {"/home/someone/games/a folder with a long name/and more/main.ludo:1204",
          LUDO_OVERLAY_CUT_START, true},
-        {"cannot assign a value of type `[128]Asteroid` to `rocks`, which is", LUDO_OVERLAY_CUT_END,
-         false}};
+        {"cannot assign a value of type `[128]Asteroid` to `rocks`, which is",
+         LUDO_OVERLAY_TWO_ROWS, false}};
     show_over(&f, WHITE, &(ludo_overlay){lines, 2});
     SDL_Rect panel = panel_of(&f, canvas, WHITE);
     LUDO_CHECK(panel.x > 0 && panel.x + panel.w < 320); /* the game is on both sides */
@@ -1054,6 +1054,37 @@ static void an_overlay_too_long_for_the_window_is_cut(void) {
     }
 }
 
+/* A banner's message is most often about a name, and the name is at its end (#260). */
+static void a_banner_goes_on_to_a_second_row(void) {
+    fixture f;
+    if (!open_host(&f, 320, 180)) { /* 38 characters to a row */
+        return;
+    }
+    const SDL_Rect canvas = {0, 0, 320, 180};
+    ludo_overlay_line lines[] = {
+        {"main.ludo:12", LUDO_OVERLAY_CUT_START, true},
+        {"nothing in scope has a name: `speed`", LUDO_OVERLAY_TWO_ROWS, false}};
+    show_over(&f, WHITE, &(ludo_overlay){lines, 2});
+    const SDL_Rect one_row = panel_of(&f, canvas, WHITE);
+    LUDO_CHECK(reads(&f, one_row, lines[1].text, 1));
+
+    lines[1].text = "nothing in scope has this name: `asteroid_speed`";
+    show_over(&f, WHITE, &(ludo_overlay){lines, 2});
+    SDL_Rect panel = panel_of(&f, canvas, WHITE);
+    LUDO_CHECK(reads(&f, panel, "nothing in scope has this name:", 1));
+    LUDO_CHECK(reads(&f, panel, "`asteroid_speed`", 1) && !reads(&f, panel, "...", 1));
+    LUDO_CHECK(panel.h == one_row.h + 11 && panel.h * 3 < canvas.h); /* the game stays in sight */
+
+    lines[1].text = "this message says much more than two rows of the window can hold, and so its "
+                    "end is only in the terminal";
+    show_over(&f, WHITE, &(ludo_overlay){lines, 2});
+    panel = panel_of(&f, canvas, WHITE);
+    LUDO_CHECK(reads(&f, panel, "this message says much more than two", 1));
+    LUDO_CHECK(reads(&f, panel, "rows of the window can hold, and so...", 1));
+    LUDO_CHECK(panel.h == one_row.h + 11 && panel.x + panel.w < canvas.w);
+    close_host(&f);
+}
+
 /* A line that wraps is there to its end: at spaces, inside a word that has a row of its own and
    more, and where the text has a newline. */
 static void an_overlay_wraps_where_it_is_asked_to(void) {
@@ -1067,7 +1098,7 @@ static void an_overlay_wraps_where_it_is_asked_to(void) {
         {"assert failed: no more than a hundred rocks at a time\nplease", LUDO_OVERLAY_WRAP, false},
         {"", LUDO_OVERLAY_WRAP, false},
         {"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJ", LUDO_OVERLAY_WRAP, false},
-        {"the last", LUDO_OVERLAY_CUT_END, false}};
+        {"the last", LUDO_OVERLAY_TWO_ROWS, false}};
     show_over(&f, WHITE, &(ludo_overlay){lines, SDL_arraysize(lines)});
     const SDL_Rect panel = panel_of(&f, canvas, WHITE);
     LUDO_CHECK(reads(&f, panel, "assert failed: no more than a hundred", 1));
@@ -2106,6 +2137,7 @@ int main(int argc, char **argv) {
     text_is_drawn_where_it_is_measured();
     an_overlay_is_read_over_a_light_and_a_dark_game();
     an_overlay_too_long_for_the_window_is_cut();
+    a_banner_goes_on_to_a_second_row();
     an_overlay_wraps_where_it_is_asked_to();
     a_pause_shows_the_last_picture();
     a_paused_window_can_be_resized();
