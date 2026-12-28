@@ -200,7 +200,7 @@ def mypong_plays_a_match(r):
 
 def mypong_keeps_what_a_visit_left(r):
     """#276: the Highscore, the CPU level, what Adaptive has learnt and who has the mouse (#281), from one visit to the next
-    and from one engine to the other. Damage costs the entry it is in."""
+    and from one engine to the other, where there are two. Damage costs the entry it is in."""
     path = r.directory / "visits/mypong.ludo"
     shutil.copytree(MYPONG, path.parent)
     source = path.read_text(encoding="utf-8")
@@ -210,20 +210,22 @@ def mypong_keeps_what_a_visit_left(r):
     uses = 'use "./rules/cpu_levels.ludo"\nuse "./rules/session.ludo"\n'
     path.write_text(uses + source.replace(frame, "\n" + last_serve + frame), encoding="utf-8")
 
+    one, other = ENGINES[0], ENGINES[-1]
+
     def visit(engine, says):
         result = r.run(path, engine, "--frames", "80")
         check((result.returncode, result.stdout, result.stderr) == (0, says + "\n", ""),
               f"mypong did not find what the last visit left {engine}: {says}",
               result.stdout + result.stderr)
 
-    visit(ENGINES[0], "level 1, highscore 0, skill 1.0, tries 0, mouse 0")
-    visit(ENGINES[1], "level 4, highscore 70, skill 1.25, tries 1, mouse 1")
-    visit(ENGINES[0], "level 4, highscore 70, skill 1.5, tries 2, mouse 2")
+    visit(one, "level 1, highscore 0, skill 1.0, tries 0, mouse 0")
+    visit(other, "level 4, highscore 70, skill 1.25, tries 1, mouse 1")
+    visit(one, "level 4, highscore 70, skill 1.5, tries 2, mouse 2")
     slot = r.files(path) / "saved_data.slot"
     slot.write_bytes(bytes([slot.read_bytes()[0] ^ 1]) + slot.read_bytes()[1:])
-    visit(ENGINES[1], "level 4, highscore 0, skill 1.75, tries 3, mouse 0")
+    visit(other, "level 4, highscore 0, skill 1.75, tries 3, mouse 0")
     slot.write_bytes(slot.read_bytes()[:18])  # the first two entries
-    visit(ENGINES[0], "level 4, highscore 70, skill 1.0, tries 0, mouse 0")
+    visit(one, "level 4, highscore 70, skill 1.0, tries 0, mouse 0")
 
 
 def choose_on_the_title(screen, keys):
