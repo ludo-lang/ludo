@@ -143,6 +143,12 @@ bool ludo_check_has_plain_field(checker *c, ludo_node_id name, ludo_type_id rece
     return (has_elements(c, receiver) || t->kind == LUDO_TYPE_TEXTBUF) && named(c, name, "len");
 }
 
+/* A facade's struct whose fields read as they are declared. Each of a VoicePatch is optional. */
+static bool fields_can_be_read(ludo_facade_type type) {
+    const ludo_facade_type_row *row = &ludo_facade_types[type];
+    return (row->required | row->defaulted) != 0 && type != LUDO_FACADE_VOICE_PATCH;
+}
+
 /* A field or component of a value of type receiver, named by the member
    node's token. */
 static ludo_type_id select_member(checker *c, ludo_node_id id, ludo_type_id receiver) {
@@ -164,7 +170,7 @@ static ludo_type_id select_member(checker *c, ludo_node_id id, ludo_type_id rece
         c->facts[id].index = index;
         return c->facts[field].type;
     }
-    if (kind == LUDO_TYPE_FACADE && ludo_facade_types[type_at(c, receiver)->facade].required != 0) {
+    if (kind == LUDO_TYPE_FACADE && fields_can_be_read(type_at(c, receiver)->facade)) {
         uint32_t index = 0;
         ludo_type_id type = 0;
         if (ludo_check_find_facade_field(c, type_at(c, receiver)->facade, id, &index, &type)) {

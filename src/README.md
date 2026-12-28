@@ -663,6 +663,11 @@ the declared images and slots, and turn the loop.
   for its slices again in every frame; they are never forgotten, and take 28 bytes or so each. The
   engines check the region with `image_size` before the host is asked. A part is read 1/512 of a
   pixel inside its edges, because a renderer may take the neighbour for a pixel centre on the edge.
+- **The camera is taken in where a shape becomes pixels** (`look` in `draw.c`,
+  [#269](https://github.com/ludo-lang/ludo/issues/269), ch6 §4.2.9). `set_camera` reaches the host,
+  and each engine keeps a copy for `to_world` and `to_logical`, which `interp/camera.c` works out
+  for both. A frame begins with the identity in all three. Under a turned camera a rect is drawn a
+  row of pixels at a time, as an ellipse and a line always are; under any other it stays one rect.
 - **Its sound is mixed here and pushed** ([#173](https://github.com/ludo-lang/ludo/issues/173)).
   `mixer.c` sums the voices and includes no SDL, so `make check` and `make asan` test it.
   `audio.c` queues its output once a turn, two 1/60 s steps ahead of the chunk the device
@@ -674,6 +679,11 @@ the declared images and slots, and turn the loop.
 - **The pointer is latched with the keys** (`input.c`,
   [#266](https://github.com/ludo-lang/ludo/issues/266)). SDL says where it is in the window's units,
   and the latch takes the fit out, so a resize moves the position without a move of the mouse.
+- **The lock is SDL's relative mode on a desktop, and the browser's own on the web**
+  ([#267](https://github.com/ludo-lang/ludo/issues/267), ch6 §6.4.11). SDL's relative mode in a
+  browser asks again at the next click after Esc and tells of no movement until then, so `web.c`
+  asks the browser itself, and hears what came of it as an event in SDL's queue, in order with the
+  mouse's. `let_go` in `driver/` frees the pointer when a run pauses or is over.
 - **`driver/` turns the loop over it**, which is the next section.
 
 ## `ludo FILE.ludo` plays the program

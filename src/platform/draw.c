@@ -87,6 +87,51 @@ static void drop(platform_picture *picture) {
     *picture = (platform_picture){0};
 }
 
+/* ---- The camera ------------------------------------------------------------------- */
+
+static void look(ludo_platform *p, const ludo_camera *camera) {
+    const platform_view *view = &p->view;
+    const double zoom = (double)camera->zoom;
+    const double cosine = cos((double)camera->angle);
+    const double sine = sin((double)camera->angle);
+    const double x = (double)camera->position.x;
+    const double y = (double)camera->position.y;
+    /* Where ch6 4.2.9.1 has the world's (0, 0), on the canvas. */
+    const double zero_x = (double)LUDO_CANVAS_WIDTH / 2.0 - zoom * (x * cosine + y * sine);
+    const double zero_y = (double)LUDO_CANVAS_HEIGHT / 2.0 - zoom * (y * cosine - x * sine);
+    p->world = (platform_world){.scale_x = (double)view->scale.x * zoom,
+                                .scale_y = (double)view->scale.y * zoom,
+                                .origin_x = (double)view->origin.x + (double)view->scale.x * zero_x,
+                                .origin_y = (double)view->origin.y + (double)view->scale.y * zero_y,
+                                .cosine = cosine,
+                                .sine = sine};
+}
+
+static void host_set_camera(void *context, ludo_target_id target, const ludo_camera *camera) {
+    ludo_platform *p = context;
+    if (p->drawing && target == LUDO_SCREEN) {
+        look(p, camera);
+    }
+}
+
+typedef struct point {
+    double x;
+    double y;
+} point;
+
+/* A point of the world, upright in the picture, and still in the world's units. */
+static point turned(const platform_world *world, double x, double y) {
+    return (point){x * world->cosine + y * world->sine, y * world->cosine - x * world->sine};
+}
+
+/* Where that is in the picture. */
+static SDL_FPoint placed(const platform_world *world, point at) {
+    return (SDL_FPoint){(float)(world->origin_x + at.x * world->scale_x),
+                        (float)(world->origin_y + at.y * world->scale_y)};
+}
+
+/* ---- A frame ---------------------------------------------------------------------- */
+
 void ludo_draw_begin(ludo_platform *p) {
     platform_view window = ludo_draw_window_view(p);
     p->view = window;
@@ -105,6 +150,9 @@ void ludo_draw_begin(ludo_platform *p) {
     }
     clear(p->renderer); /* the bars too (ch5 9.10) */
     clip_to(p->renderer, &p->view);
+    const ludo_camera identity =
+        ludo_camera_identity((ludo_vec2){LUDO_CANVAS_WIDTH, LUDO_CANVAS_HEIGHT});
+    look(p, &identity); /* ch5 3.8 */
     p->drawing = true;
 }
 
@@ -167,7 +215,9 @@ static bool may_draw(ludo_platform *p, ludo_target_id target, const char *call, 
         ludo_draw_refuse(p, call, "the multiply blend");
         return false;
     }
-    return p->drawing && target == LUDO_SCREEN;
+    const platform_world *world = &p->world; /* a camera may be too far away, or too near */
+    return p->drawing && target == LUDO_SCREEN && isfinite(world->origin_x) &&
+           isfinite(world->origin_y);
 }
 
 /* The same for a call whose paint has to be a colour. */
@@ -199,12 +249,44 @@ typedef struct span {
     int bottom;
 } span;
 
-/* The pixels of a logical rect. Empty when either size is not positive. */
-static span covered(const platform_view *view, float left, float top, float right, float bottom) {
-    return (span){pixel(view->origin.x + left * view->scale.x, view->left, view->right),
-                  pixel(view->origin.y + top * view->scale.y, view->top, view->bottom),
-                  pixel(view->origin.x + right * view->scale.x, view->left, view->right),
-                  pixel(view->origin.y + bottom * view->scale.y, view->top, view->bottom)};
+/* The first column, or row, of pixels not before a coordinate that is turned already. It is kept
+   in the view first, so that it fits a float. */
+static int column(const ludo_platform *p, double x) {
+    const double at = p->world.origin_x + x * p->world.scale_x;
+    return pixel((float)SDL_clamp(at, (double)p->view.left, (double)p->view.right), p->view.left,
+                 p->view.right);
+}
+
+static int row_of(const ludo_platform *p, double y) {
+    const double at = p->world.origin_y + y * p->world.scale_y;
+    return pixel((float)SDL_clamp(at, (double)p->view.top, (double)p->view.bottom), p->view.top,
+                 p->view.bottom);
+}
+
+/* The coordinate of a row of pixels' centre, turned. */
+static double centre_of(const ludo_platform *p, int row) {
+    return ((double)row + 0.5 - p->world.origin_y) / p->world.scale_y;
+}
+
+/* A rect of the world by its edges. */
+typedef struct box {
+    double left;
+    double top;
+    double right;
+    double bottom;
+} box;
+
+static box box_of(ludo_vec2 position, ludo_vec2 size) {
+    return (box){(double)position.x, (double)position.y, (double)(position.x + size.x),
+                 (double)(position.y + size.y)};
+}
+
+static bool has_area(const box *it) { return it->right > it->left && it->bottom > it->top; }
+
+/* The pixels of a box under a camera that is not turned. */
+static span covered(const ludo_platform *p, const box *it) {
+    return (span){column(p, it->left), row_of(p, it->top), column(p, it->right),
+                  row_of(p, it->bottom)};
 }
 
 /* SDL_RenderFillRects in batches, so that a shape needs no allocation. */
@@ -232,71 +314,11 @@ static void add(batch *b, int left, int top, int right, int bottom) {
         (SDL_FRect){(float)left, (float)top, (float)(right - left), (float)(bottom - top)};
 }
 
-static void host_fill_rect(void *context, ludo_target_id target, const ludo_rect_desc *desc) {
-    ludo_platform *p = context;
-    if (!may_fill(p, target, "fill_rect", &desc->paint, desc->blend)) {
-        return;
-    }
-    batch b = {.renderer = p->renderer};
-    span s = covered(&p->view, desc->position.x, desc->position.y, desc->position.x + desc->size.x,
-                     desc->position.y + desc->size.y);
-    set_color(p->renderer, desc->paint.color, desc->blend);
-    add(&b, s.left, s.top, s.right, s.bottom);
-    flush(&b);
-}
-
-/* Half a thickness, on an axis that has this many pixels to a unit. A stroke is a pixel thick at
-   least, or it could lie between two rows of them and not be there (ch6 4.6.1.1). That bit more
-   is what rounding may take from it. */
-static double half_of(double thickness, double scale) {
-    static const double LEAST = 0.5005;
-    const double half = thickness / 2.0;
-    return half * scale < 0.5 ? LEAST / scale : half;
-}
-
-/* The rect grown by half the thickness, less the rect shrunk by it (ch6 4.6.1).
-   Four bands that do not overlap, or a translucent corner would show twice. */
-static void host_stroke_rect(void *context, ludo_target_id target,
-                             const ludo_rect_stroke_desc *desc) {
-    ludo_platform *p = context;
-    if (!may_fill(p, target, "stroke_rect", &desc->paint, desc->blend)) {
-        return;
-    }
-    const float x = (float)half_of((double)desc->thickness, (double)p->view.scale.x);
-    const float y = (float)half_of((double)desc->thickness, (double)p->view.scale.y);
-    float left = desc->position.x;
-    float top = desc->position.y;
-    float right = left + desc->size.x;
-    float bottom = top + desc->size.y;
-    if (!(desc->thickness > 0.0f) || !(right >= left) || !(bottom >= top)) {
-        return;
-    }
-    batch b = {.renderer = p->renderer};
-    span outer = covered(&p->view, left - x, top - y, right + x, bottom + y);
-    span inner = covered(&p->view, left + x, top + y, right - x, bottom - y);
-    set_color(p->renderer, desc->paint.color, desc->blend);
-    if (inner.left >= inner.right || inner.top >= inner.bottom) { /* ch6 4.6.2 */
-        add(&b, outer.left, outer.top, outer.right, outer.bottom);
-    } else {
-        add(&b, outer.left, outer.top, outer.right, inner.top);
-        add(&b, outer.left, inner.top, inner.left, inner.bottom);
-        add(&b, inner.right, inner.top, outer.right, inner.bottom);
-        add(&b, outer.left, inner.bottom, outer.right, outer.bottom);
-    }
-    flush(&b);
-}
-
 /* What of a row a shape covers. Empty while left is not before right. */
 typedef struct run {
     double left;
     double right;
 } run;
-
-/* The row of a disc `down` below its centre. */
-static run disc_row(double center_x, double down, double radius) {
-    double across = sqrt(SDL_max(radius * radius - down * down, 0.0));
-    return (run){center_x - across, center_x + across};
-}
 
 /* Keeps the part of the row where low <= slope * x + offset <= high. */
 static void keep_between(run *row, double slope, double offset, double low, double high) {
@@ -312,16 +334,111 @@ static void keep_between(run *row, double slope, double offset, double low, doub
     row->right = SDL_min(row->right, SDL_max(one, other));
 }
 
-/* The first column, or row, of pixels not before a logical coordinate. It is kept
-   on the canvas first, so that it fits a float. */
-static int column(const platform_view *view, double x) {
-    float at = (float)SDL_clamp(x, 0.0, (double)LUDO_CANVAS_WIDTH);
-    return pixel(view->origin.x + at * view->scale.x, view->left, view->right);
+static run box_row(const platform_world *world, double at, const box *it) {
+    run row = {-INFINITY, INFINITY};
+    keep_between(&row, world->cosine, -world->sine * at, it->left, it->right);
+    keep_between(&row, world->sine, world->cosine * at, it->top, it->bottom);
+    return row;
 }
 
-static int row_of(const platform_view *view, double y) {
-    float at = (float)SDL_clamp(y, 0.0, (double)LUDO_CANVAS_HEIGHT);
-    return pixel(view->origin.y + at * view->scale.y, view->top, view->bottom);
+/* A box under a turned camera, one row of pixels at a time, less the hole in it. hole may be NULL,
+   and one with no area is none. */
+static void add_turned(batch *b, const ludo_platform *p, const box *it, const box *hole) {
+    const platform_world *world = &p->world;
+    if (!has_area(it)) {
+        return;
+    }
+    const bool holed = hole != NULL && has_area(hole);
+    const double one = -world->sine * it->left;
+    const double other = -world->sine * it->right;
+    const double high = world->cosine * it->top;
+    const double low = world->cosine * it->bottom;
+    const int bottom = row_of(p, SDL_max(one, other) + SDL_max(high, low));
+    for (int y = row_of(p, SDL_min(one, other) + SDL_min(high, low)); y < bottom; y++) {
+        const run row = box_row(world, centre_of(p, y), it);
+        if (!(row.left < row.right)) {
+            continue;
+        }
+        const run gap = holed ? box_row(world, centre_of(p, y), hole) : (run){0};
+        if (gap.left < gap.right) {
+            add(b, column(p, row.left), y, column(p, gap.left), y + 1);
+            add(b, column(p, gap.right), y, column(p, row.right), y + 1);
+        } else {
+            add(b, column(p, row.left), y, column(p, row.right), y + 1);
+        }
+    }
+}
+
+static void host_fill_rect(void *context, ludo_target_id target, const ludo_rect_desc *desc) {
+    ludo_platform *p = context;
+    if (!may_fill(p, target, "fill_rect", &desc->paint, desc->blend)) {
+        return;
+    }
+    batch b = {.renderer = p->renderer};
+    const box it = box_of(desc->position, desc->size);
+    set_color(p->renderer, desc->paint.color, desc->blend);
+    if (p->world.sine != 0.0) {
+        add_turned(&b, p, &it, NULL);
+    } else {
+        const span s = covered(p, &it);
+        add(&b, s.left, s.top, s.right, s.bottom);
+    }
+    flush(&b);
+}
+
+/* Half a thickness, on an axis that has this many pixels to a unit. A stroke is a pixel thick at
+   least, or it could lie between two rows of them and not be there (ch6 4.6.1.1). That bit more
+   is what rounding may take from it. */
+static double half_of(double thickness, double scale) {
+    static const double LEAST = 0.5005;
+    const double half = thickness / 2.0;
+    return half * scale < 0.5 ? LEAST / scale : half;
+}
+
+/* Four bands that do not overlap, or a translucent corner would show twice. */
+static void add_frame(batch *b, span outer, span inner) {
+    if (inner.left >= inner.right || inner.top >= inner.bottom) { /* ch6 4.6.2 */
+        add(b, outer.left, outer.top, outer.right, outer.bottom);
+        return;
+    }
+    add(b, outer.left, outer.top, outer.right, inner.top);
+    add(b, outer.left, inner.top, inner.left, inner.bottom);
+    add(b, inner.right, inner.top, outer.right, inner.bottom);
+    add(b, outer.left, inner.bottom, outer.right, outer.bottom);
+}
+
+/* The rect grown by half the thickness, less the rect shrunk by it (ch6 4.6.1). */
+static void host_stroke_rect(void *context, ludo_target_id target,
+                             const ludo_rect_stroke_desc *desc) {
+    ludo_platform *p = context;
+    if (!may_fill(p, target, "stroke_rect", &desc->paint, desc->blend)) {
+        return;
+    }
+    const platform_world *world = &p->world;
+    const bool upright = world->sine == 0.0;
+    const double thinner = SDL_min(world->scale_x, world->scale_y);
+    const double x = half_of((double)desc->thickness, upright ? world->scale_x : thinner);
+    const double y = half_of((double)desc->thickness, upright ? world->scale_y : thinner);
+    const box it = box_of(desc->position, desc->size);
+    if (!(desc->thickness > 0.0f) || !(it.right >= it.left) || !(it.bottom >= it.top)) {
+        return;
+    }
+    const box outer = {it.left - x, it.top - y, it.right + x, it.bottom + y};
+    const box inner = {it.left + x, it.top + y, it.right - x, it.bottom - y};
+    batch b = {.renderer = p->renderer};
+    set_color(p->renderer, desc->paint.color, desc->blend);
+    if (upright) {
+        add_frame(&b, covered(p, &outer), covered(p, &inner));
+    } else {
+        add_turned(&b, p, &outer, &inner);
+    }
+    flush(&b);
+}
+
+/* The row of a disc `down` below its centre. */
+static run disc_row(double center_x, double down, double radius) {
+    double across = sqrt(SDL_max(radius * radius - down * down, 0.0));
+    return (run){center_x - across, center_x + across};
 }
 
 /* The points within half the thickness of the segment, which has round caps then
@@ -334,12 +451,14 @@ static void host_stroke_line(void *context, ludo_target_id target, const ludo_li
     if (!may_fill(p, target, "stroke_line", &desc->paint, desc->blend)) {
         return;
     }
-    const platform_view *view = &p->view;
-    double half = half_of((double)desc->thickness, (double)SDL_min(view->scale.x, view->scale.y));
-    double a_x = (double)desc->point_a.x;
-    double a_y = (double)desc->point_a.y;
-    double b_x = (double)desc->point_b.x;
-    double b_y = (double)desc->point_b.y;
+    const platform_world *world = &p->world;
+    double half = half_of((double)desc->thickness, SDL_min(world->scale_x, world->scale_y));
+    const point one = turned(world, (double)desc->point_a.x, (double)desc->point_a.y);
+    const point other = turned(world, (double)desc->point_b.x, (double)desc->point_b.y);
+    double a_x = one.x;
+    double a_y = one.y;
+    double b_x = other.x;
+    double b_y = other.y;
     double length = hypot(b_x - a_x, b_y - a_y);
     if (!(desc->thickness > 0.0f) || !isfinite(half) || !isfinite(length)) {
         return;
@@ -348,11 +467,11 @@ static void host_stroke_line(void *context, ludo_target_id target, const ludo_li
     double along_x = length > 0.0 ? (b_x - a_x) / length : 1.0;
     double along_y = length > 0.0 ? (b_y - a_y) / length : 0.0;
     batch b = {.renderer = p->renderer};
-    int top = row_of(view, SDL_min(a_y, b_y) - half);
-    int bottom = row_of(view, SDL_max(a_y, b_y) + half);
+    int top = row_of(p, SDL_min(a_y, b_y) - half);
+    int bottom = row_of(p, SDL_max(a_y, b_y) + half);
     set_color(p->renderer, desc->paint.color, desc->blend);
     for (int y = top; y < bottom; y++) {
-        double at = ((double)y + 0.5 - (double)view->origin.y) / (double)view->scale.y;
+        double at = centre_of(p, y);
         double down = at - a_y;
         run row = disc_row(a_x, down, half);
         run cap = disc_row(b_x, at - b_y, half);
@@ -372,33 +491,39 @@ static void host_stroke_line(void *context, ludo_target_id target, const ludo_li
             row.left = empty ? others[i].left : SDL_min(row.left, others[i].left);
             row.right = empty ? others[i].right : SDL_max(row.right, others[i].right);
         }
-        add(&b, column(view, row.left), y, column(view, row.right), y + 1);
+        add(&b, column(p, row.left), y, column(p, row.right), y + 1);
     }
     flush(&b);
 }
 
-/* Inscribed in its box (ch6 4.6.6), one row of pixels at a time. */
+/* Inscribed in its box (ch6 4.6.6), one row of pixels at a time. With u and v from the centre,
+   turned, it is where a*u*u + 2*b*u*v + c*v*v <= 1. */
 static void host_fill_ellipse(void *context, ludo_target_id target, const ludo_ellipse_desc *desc) {
     ludo_platform *p = context;
     if (!may_fill(p, target, "fill_ellipse", &desc->paint, desc->blend)) {
         return;
     }
-    const platform_view *view = &p->view;
-    float radius_x = desc->size.x * view->scale.x / 2.0f;
-    float radius_y = desc->size.y * view->scale.y / 2.0f;
-    float center_x = view->origin.x + desc->position.x * view->scale.x + radius_x;
-    float center_y = view->origin.y + desc->position.y * view->scale.y + radius_y;
-    if (!(radius_x > 0.0f) || !(radius_y > 0.0f)) {
+    const platform_world *world = &p->world;
+    const double radius_x = (double)desc->size.x / 2.0;
+    const double radius_y = (double)desc->size.y / 2.0;
+    const point center =
+        turned(world, (double)desc->position.x + radius_x, (double)desc->position.y + radius_y);
+    if (!(radius_x > 0.0) || !(radius_y > 0.0) || !isfinite(radius_x) || !isfinite(radius_y)) {
         return;
     }
+    const double across = 1.0 / (radius_x * radius_x);
+    const double down = 1.0 / (radius_y * radius_y);
+    const double a = world->cosine * world->cosine * across + world->sine * world->sine * down;
+    const double b_of = world->cosine * world->sine * (down - across);
+    const double reach = hypot(radius_x * world->sine, radius_y * world->cosine);
     batch b = {.renderer = p->renderer};
-    int bottom = pixel(center_y + radius_y, view->top, view->bottom);
+    const int bottom = row_of(p, center.y + reach);
     set_color(p->renderer, desc->paint.color, desc->blend);
-    for (int y = pixel(center_y - radius_y, view->top, view->bottom); y < bottom; y++) {
-        float across = ((float)y + 0.5f - center_y) / radius_y;
-        float reach = radius_x * sqrtf(SDL_max(1.0f - across * across, 0.0f));
-        add(&b, pixel(center_x - reach, view->left, view->right), y,
-            pixel(center_x + reach, view->left, view->right), y + 1);
+    for (int y = row_of(p, center.y - reach); y < bottom; y++) {
+        const double v = centre_of(p, y) - center.y;
+        const double middle = center.x - b_of * v / a;
+        const double half = sqrt(SDL_max(a - v * v * across * down, 0.0)) / a;
+        add(&b, column(p, middle - half), y, column(p, middle + half), y + 1);
     }
     flush(&b);
 }
@@ -590,10 +715,9 @@ static void host_fill_sprite(void *context, ludo_target_id target, const ludo_sp
     for (size_t i = 0; i < SDL_arraysize(corners); i++) {
         float x = (corners[i].x - desc->rotation_anchor.x) * size.x;
         float y = (corners[i].y - desc->rotation_anchor.y) * size.y;
-        SDL_FPoint at = {
-            p->view.origin.x + (pivot.x + x * cosine - y * sine) * p->view.scale.x,
-            p->view.origin.y + (pivot.y + x * sine + y * cosine) * p->view.scale.y,
-        };
+        const point corner = {(double)(pivot.x + x * cosine - y * sine),
+                              (double)(pivot.y + x * sine + y * cosine)};
+        const SDL_FPoint at = placed(&p->world, turned(&p->world, corner.x, corner.y));
         if (!isfinite(at.x) || !isfinite(at.y)) {
             return;
         }
@@ -682,12 +806,23 @@ static ludo_text_metrics host_measure_text(void *context, const ludo_text_desc *
                    .size = {advance, desc->font_size}}};
 }
 
+static SDL_FPoint scaled(SDL_FPoint way, float by) { return (SDL_FPoint){way.x * by, way.y * by}; }
+
+static SDL_FPoint along(SDL_FPoint from, SDL_FPoint way, float by) {
+    return (SDL_FPoint){from.x + way.x * by, from.y + way.y * by};
+}
+
 /* Eight pixels or more to a character: the font as it is, scaled. Fewer: the largest of its small
-   drawings that fits, pixel for pixel, each character where it is measured to be (ch6 4.8.6.2). */
+   drawings that fits, pixel for pixel, each character where it is measured to be (ch6 4.8.6.2). A
+   turned one turns about its corner, which is on a whole pixel. */
 void ludo_draw_glyphs(ludo_platform *p, const char *text, size_t length, SDL_FPoint at,
-                      SDL_FPoint size, SDL_Color color, SDL_BlendMode blend) {
+                      SDL_FPoint right, SDL_FPoint down, SDL_Color color, SDL_BlendMode blend) {
+    const float width = hypotf(right.x, right.y);
+    const float height = hypotf(down.x, down.y);
+    const SDL_FPoint pixel_right = scaled(right, 1.0f / width); /* one long */
+    const SDL_FPoint pixel_down = scaled(down, 1.0f / height);
     int which = 0;
-    while (which < DRAWINGS - 1 && SDL_min(size.x, size.y) < (float)drawings[which].side) {
+    while (which < DRAWINGS - 1 && SDL_min(width, height) < (float)drawings[which].side) {
         which++;
     }
     const drawing *of = &drawings[which];
@@ -702,11 +837,23 @@ void ludo_draw_glyphs(ludo_platform *p, const char *text, size_t length, SDL_FPo
         const SDL_Point place = glyph_at(which, glyph);
         const SDL_FRect from = {(float)place.x, (float)place.y, (float)of->width,
                                 (float)of->height};
-        SDL_FRect to = {at.x + (float)i * size.x, at.y, size.x, size.y};
+        SDL_FPoint corner = along(at, right, (float)i);
+        SDL_FPoint across = right;
+        SDL_FPoint below = down;
         if (which != 0) {
-            to = (SDL_FRect){roundf(to.x), roundf(to.y + (size.y - from.h) / 2.0f), from.w, from.h};
+            corner = along(corner, pixel_down, (height - from.h) / 2.0f);
+            corner = (SDL_FPoint){roundf(corner.x), roundf(corner.y)};
+            across = scaled(pixel_right, from.w);
+            below = scaled(pixel_down, from.h);
         }
-        (void)SDL_RenderTexture(p->renderer, p->font, &from, &to);
+        if (right.y == 0.0f && right.x > 0.0f) {
+            const SDL_FRect to = {corner.x, corner.y, across.x, below.y};
+            (void)SDL_RenderTexture(p->renderer, p->font, &from, &to);
+        } else {
+            across = along(corner, across, 1.0f);
+            below = along(corner, below, 1.0f);
+            (void)SDL_RenderTextureAffine(p->renderer, p->font, &from, &corner, &across, &below);
+        }
     }
 }
 
@@ -721,21 +868,36 @@ static void host_fill_text(void *context, ludo_target_id target, const ludo_text
         return;
     }
     const ludo_color color = desc->paint.color;
-    const platform_view *view = &p->view;
-    SDL_FPoint size = {desc->font_size * view->scale.x, desc->font_size * view->scale.y};
-    SDL_FPoint at = {view->origin.x + bounds.position.x * view->scale.x,
-                     view->origin.y + bounds.position.y * view->scale.y};
+    const platform_world *world = &p->world;
+    const SDL_FPoint at =
+        placed(world, turned(world, (double)bounds.position.x, (double)bounds.position.y));
+    /* A character's width and height, as the ways they go in the picture. */
+    const point across = turned(world, (double)desc->font_size, 0.0);
+    const point below = turned(world, 0.0, (double)desc->font_size);
+    SDL_FPoint right = {(float)(across.x * world->scale_x), (float)(across.y * world->scale_y)};
+    SDL_FPoint down = {(float)(below.x * world->scale_x), (float)(below.y * world->scale_y)};
+    const float width = hypotf(right.x, right.y);
+    const float height = hypotf(down.x, down.y);
+    if (!isfinite(at.x) || !isfinite(at.y) || !isfinite(width) || !isfinite(height) ||
+        !(width > 0.0f) || !(height > 0.0f)) {
+        return;
+    }
     const float whole = (float)drawings[DRAWINGS - 1].side;
-    if (size.x < whole || size.y < whole) {
+    SDL_FPoint from = at;
+    if (width < whole || height < whole) {
         /* ch6 4.8.6.3: no letter is whole in fewer pixels, so it is no smaller than that. It grows
            from its anchor. */
         const float characters = bounds.size.x / desc->font_size;
-        const SDL_FPoint larger = {SDL_max(size.x, whole), SDL_max(size.y, whole)};
-        at.x = roundf(at.x - desc->anchor.x * characters * (larger.x - size.x));
-        at.y = roundf(at.y - desc->anchor.y * (larger.y - size.y));
-        size = larger;
+        const SDL_FPoint larger_right = scaled(right, SDL_max(width, whole) / width);
+        const SDL_FPoint larger_down = scaled(down, SDL_max(height, whole) / height);
+        from = along(along(from, right, desc->anchor.x * characters), down, desc->anchor.y);
+        from = along(along(from, larger_right, -desc->anchor.x * characters), larger_down,
+                     -desc->anchor.y);
+        from = (SDL_FPoint){roundf(from.x), roundf(from.y)};
+        right = larger_right;
+        down = larger_down;
     }
-    ludo_draw_glyphs(p, (const char *)desc->text, desc->text_len, at, size,
+    ludo_draw_glyphs(p, (const char *)desc->text, desc->text_len, from, right, down,
                      (SDL_Color){color.r, color.g, color.b, color.a}, blend_mode(desc->blend));
 }
 
@@ -760,6 +922,7 @@ void ludo_draw_close(ludo_platform *p) {
 }
 
 void ludo_draw_wire(ludo_host *host) {
+    host->set_camera = host_set_camera;
     host->fill_rect = host_fill_rect;
     host->fill_ellipse = host_fill_ellipse;
     host->stroke_rect = host_stroke_rect;

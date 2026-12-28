@@ -54,6 +54,17 @@ typedef struct platform_view {
     int bottom;
 } platform_view;
 
+/* The world to device pixels, under the camera (ch6 4.2.9): origin + scale * turned(point), where
+   turned is by the camera's angle, backwards. In doubles, for a camera far from (0, 0). */
+typedef struct platform_world {
+    double scale_x;
+    double scale_y;
+    double origin_x;
+    double origin_y;
+    double cosine;
+    double sine; /* 0 for a camera that is not turned: what is upright stays so */
+} platform_world;
+
 /* A picture to draw into, and where in its pixels the canvas is. */
 typedef struct platform_picture {
     SDL_Texture *pixels; /* NULL: none */
@@ -84,6 +95,7 @@ struct ludo_platform {
        or if config.keeps_picture: last is then the one that was shown. */
     bool drawing;
     platform_view view;
+    platform_world world; /* onto the view */
     platform_picture raster;
     platform_picture last;
     float render_scale;
@@ -107,10 +119,15 @@ struct ludo_platform {
     bool tapped_buttons[LUDO_PLAYER_COUNT][SDL_GAMEPAD_BUTTON_COUNT];
     bool connected[LUDO_PLAYER_COUNT]; /* has produced input (ch6 6.4.8) */
     /* The buttons are 1u << LUDO_POINTER_LEFT and so on, and tapped is as for a key. */
-    SDL_FPoint pointer_at; /* in the window's units, as SDL has it */
+    SDL_FPoint pointer_at; /* in the window's units, as SDL has it; stays while it is locked */
     bool pointer_inside;   /* the window */
+    bool pointer_placed;   /* false: the next place is where it is, and no move from the last */
+    bool wants_lock;       /* the program does; a browser may grant it later */
+    bool pointer_locked;
+    bool cursor_hidden; /* by the program, which a pause does not change */
     uint8_t pointer_down;
     uint8_t tapped_pointer;
+    ludo_vec2 moved;         /* since the last latch, in the window's units */
     ludo_vec2 scrolled;      /* since the last latch */
     ludo_source last_source; /* ch6 6.6.3 */
     bool close_requested;
@@ -134,6 +151,16 @@ extern const bool ludo_target_needs_opengl_window;
 /* A failure to keep a file that no write reported; false if there is none. */
 bool ludo_target_storage_failure(char *why, size_t capacity);
 
+/* In a browser, for LUDO_EVENT_LOCK to come. */
+void ludo_target_follow_lock(ludo_platform *p);
+/* Tries for the lock, or ends it. A desktop answers at once, with ludo_input_locked. A browser
+   answers later, with LUDO_EVENT_LOCK, whose user.code is 1 for a lock that began and 0 for one
+   that ended, the player's own Esc included. It is an event so that it is in order with the
+   mouse's: before and after it, SDL counts from different places. */
+void ludo_target_lock(ludo_platform *p);
+void ludo_target_unlock(ludo_platform *p);
+enum { LUDO_EVENT_LOCK = SDL_EVENT_USER };
+
 /* ---- window.c -------------------------------------------------------------------- */
 
 bool ludo_window_open(ludo_platform *p);
@@ -150,9 +177,10 @@ platform_view ludo_draw_window_view(const ludo_platform *p);
 bool ludo_draw_present(ludo_platform *p, const ludo_overlay *overlay);
 bool ludo_draw_present_last(ludo_platform *p, const ludo_overlay *overlay);
 void ludo_draw_forget(ludo_platform *p); /* the last picture */
-/* UTF-8 in the default font, each character as large as `size`, in the target's pixels. */
+/* UTF-8 in the default font. right and down are the sides of a character, in the target's pixels:
+   {size, 0} and {0, size} for level text. */
 void ludo_draw_glyphs(ludo_platform *p, const char *text, size_t length, SDL_FPoint at,
-                      SDL_FPoint size, SDL_Color color, SDL_BlendMode blend);
+                      SDL_FPoint right, SDL_FPoint down, SDL_Color color, SDL_BlendMode blend);
 void ludo_draw_wire(ludo_host *host);
 /* Remembers the first request of a frame that the host cannot serve. */
 void ludo_draw_refuse(ludo_platform *p, const char *what, const char *with);
@@ -177,6 +205,13 @@ void ludo_audio_wire(ludo_host *host);
 void ludo_input_event(ludo_platform *p, const SDL_Event *event);
 void ludo_input_latch(ludo_platform *p, ludo_frame_input *input);
 void ludo_input_close(ludo_platform *p);
+void ludo_input_wire(ludo_host *host);
+/* A lock began or ended. */
+void ludo_input_locked(ludo_platform *p, bool locked);
+/* Ends the lock, and drops a request that is not answered yet. */
+void ludo_input_free_pointer(ludo_platform *p);
+/* The cursor as the program set it. */
+void ludo_input_show_cursor(const ludo_platform *p);
 
 /* ---- storage.c ------------------------------------------------------------------- */
 

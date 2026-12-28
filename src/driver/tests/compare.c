@@ -115,6 +115,16 @@ static void add_paint(recorder *out, const ludo_paint *paint, ludo_blend blend) 
 
 /* ---- The host ------------------------------------------------------------------------ */
 
+static void on_set_camera(void *context, ludo_target_id target, const ludo_camera *camera) {
+    recorder *out = context;
+    begin(out, "set_camera");
+    add_integer(out, "target", target);
+    add_vec2(out, "position.x", "position.y", camera->position);
+    add_float(out, "zoom", camera->zoom);
+    add_float(out, "angle", camera->angle);
+    end(out);
+}
+
 static void on_fill_rect(void *context, ludo_target_id target, const ludo_rect_desc *desc) {
     recorder *out = context;
     begin(out, "fill_rect");
@@ -273,6 +283,28 @@ static void on_set_render_scale(void *context, float scale) {
     out->stub.set_render_scale(out->stub.context, scale);
 }
 
+static void on_set_cursor_visible(void *context, bool visible) {
+    recorder *out = context;
+    begin(out, "set_cursor_visible");
+    add_integer(out, "visible", visible);
+    end(out);
+    out->stub.set_cursor_visible(out->stub.context, visible);
+}
+
+static void on_request_pointer_lock(void *context) {
+    recorder *out = context;
+    begin(out, "request_pointer_lock");
+    end(out);
+    out->stub.request_pointer_lock(out->stub.context);
+}
+
+static void on_release_pointer_lock(void *context) {
+    recorder *out = context;
+    begin(out, "release_pointer_lock");
+    end(out);
+    out->stub.release_pointer_lock(out->stub.context);
+}
+
 static ludo_host_status on_storage_write(void *context, ludo_storage_id slot, const uint8_t *bytes,
                                          size_t length) {
     recorder *out = context;
@@ -372,6 +404,8 @@ static ludo_frame_input input_for(const recorder *out, const play *how, levels *
         }
         before -= how->script[i].frames;
     }
+    /* The lock is the hands', as a browser's is the player's; the cursor is the program's. */
+    input.pointer.cursor_hidden = ludo_stub_frame(&out->state)->pointer.cursor_hidden;
     find_edges(down, &input);
     return input;
 }
@@ -391,6 +425,7 @@ static void lose_image(const ludo_host_constants *constants, const char *name) {
 /* Adds to *out, whose stub is wired. */
 static void play_once(recorder *out, side on, const play *how) {
     const ludo_host host = {.context = out,
+                            .set_camera = on_set_camera,
                             .fill_rect = on_fill_rect,
                             .fill_ellipse = on_fill_ellipse,
                             .stroke_rect = on_stroke_rect,
@@ -405,6 +440,9 @@ static void play_once(recorder *out, side on, const play *how) {
                             .set_voice = on_set_voice,
                             .audio_cursor = on_audio_cursor,
                             .set_render_scale = on_set_render_scale,
+                            .set_cursor_visible = on_set_cursor_visible,
+                            .request_pointer_lock = on_request_pointer_lock,
+                            .release_pointer_lock = on_release_pointer_lock,
                             .storage_write = on_storage_write,
                             .storage_read = on_storage_read,
                             .print = on_print};

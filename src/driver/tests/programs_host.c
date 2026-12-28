@@ -20,7 +20,65 @@
     "  sheet.slice_image({ position = " position ", size = " size                                  \
     " })\nend\n" FRAME("  _ = cut(" number ")\n")
 
+/* A camera that is a bug, a call down (ch6 4.2.9.4). */
+#define LOOKED(fields)                                                                             \
+    "fn look(screen: !Target, zero: f32)\n  screen!.set_camera({ " fields                          \
+    " })\nend\n" FRAME("  look(screen!, 0.0)\n")
+
 static const compiled_program items[] = {
+    {.name = "a camera: each field left out, replaced, kept, and asked both ways",
+     .source =
+         "type Scene = struct\n  view: $.graphics.CameraDesc = {}\n  shakes: i32 = 0\nend\n"
+         "persist scene: !Scene = {}\n"
+         "persist view: !$.graphics.CameraDesc = { zoom = 0.5 }\n"
+         "fn told(at: $.vec2)\n"
+         "  text: ![64]u8 = { [_] = 0 }\n  $.print(format(text!, \"{} {}\", at.x, at.y))\nend\n"
+         "fn both(screen: Target, at: $.vec2) -> $.vec2\n"
+         "  told(screen.to_world(at))\n  told($.graphics.to_logical(screen, at))\n"
+         "  screen.to_world(screen.to_logical(at))\nend\n"
+         "fn turned(by: f32) -> $.graphics.CameraDesc\n"
+         "  { angle = by as $.Radians, position = $.vec2(by * 8.0, -by) }\nend\n"
+         "frame(screen: !Target, scratch: !Scratch)\n"
+         "  told(both(screen, $.vec2(0.1, -7.25)))\n"
+         "  screen!.set_camera(view)\n  told(both(screen, $.input.pointer_position()))\n"
+         "  screen!.set_camera(turned(0.7 + view.zoom))\n  told(both(screen, $.vec2(3.0, 900.5)))\n"
+         "  screen!.fill_rect({ position = view.position, size = $.vec2(1.0, 2.0),\n"
+         "    paint = $.rgb8(1, 2, 3) })\n"
+         "  screen!.set_camera(scene.view)\n  told(both(screen, $.vec2(5.5, 6.5)))\n"
+         "  $.graphics.set_camera(screen!, {})\n  told(both(screen, view.position))\n"
+         "  screen!.set_camera({ position = $.vec2(1000000.0, 0.001), zoom = 40.0 })\n"
+         "  view!.zoom *= 3.0\n  view!.angle = 2.5 as $.Radians\n  view!.position.y = -20.0\n"
+         "  scene!.view.zoom += 1.0\n"
+         "end\n",
+     .frames = 5},
+    {.name = "a camera of no zoom",
+     .source = LOOKED("zoom = zero"),
+     .frames = 1,
+     .fault = "assert"},
+    {.name = "a camera that would mirror",
+     .source = LOOKED("zoom = zero - 1.0"),
+     .frames = 1,
+     .fault = "assert"},
+    {.name = "a camera whose zoom is a NaN",
+     .source = LOOKED("zoom = zero / zero"),
+     .frames = 1,
+     .fault = "assert"},
+    {.name = "a camera of endless zoom",
+     .source = LOOKED("zoom = 1.0 / zero"),
+     .frames = 1,
+     .fault = "assert"},
+    {.name = "a camera that is nowhere",
+     .source = LOOKED("position = $.vec2(0.0, zero / zero)"),
+     .frames = 1,
+     .fault = "assert"},
+    {.name = "a camera that is endlessly far",
+     .source = LOOKED("position = $.vec2(1.0 / zero, 0.0)"),
+     .frames = 1,
+     .fault = "assert"},
+    {.name = "a camera whose angle is a NaN",
+     .source = LOOKED("angle = (zero / zero) as $.Radians"),
+     .frames = 1,
+     .fault = "assert"},
     {.name = "every shape, its blend left out and written",
      .source = "fn turned(screen: !Target, n: f32)\n"
                "  screen!.fill_ellipse({ paint = $.rgb8(1, 2, 3), size = $.vec2(n, 4.0),\n"

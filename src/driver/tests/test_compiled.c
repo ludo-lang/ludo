@@ -195,6 +195,49 @@ static void check_the_rectangle(void) {
     subject_close(&rectangle);
 }
 
+/* The cursor and the lock (ch6 6.4.11 to 6.4.11.3), over a host that grants each lock and one that
+   refuses it. The top level asks too. */
+static void check_the_lock(void) {
+    static const char source[] =
+        PUT_AT "fn told(what: string, on: bool)\n"
+               "  text: ![32]u8 = { [_] = 0 }\n"
+               "  $.print(format(text!, \"{} {}\", what, on))\nend\n"
+               "persist n: !i32 = 0\n"
+               "$.input.set_cursor_visible(false)\n" FRAME(
+                   "  far := $.input.pointer_motion()\n  put_at(screen!, far.x, far.y)\n"
+                   "  told(\"visible\", $.input.cursor_visible())\n"
+                   "  told(\"locked\", $.input.pointer_locked())\n"
+                   "  $.input.request_pointer_lock() if n == 0\n"
+                   "  $.input.set_cursor_visible(true) if n == 1\n"
+                   "  $.input.release_pointer_lock() if n == 2\n"
+                   "  n! += 1\n");
+    static const char *const granted[] = {
+        "request_pointer_lock", "release_pointer_lock", "line='locked true'",
+        "line='locked false'",  "line='visible true'",  "line='visible false'",
+        "position.x=3.25 ",     "position.y=-4 ",       "set_cursor_visible"};
+    static const char *const refused[] = {"request_pointer_lock", "line='locked false'",
+                                          "line='visible true'", "line='visible false'",
+                                          "position.x=0 "};
+    /* What the browser says goes, whatever the program asked for: Esc, in the third frame. */
+    static const held hands[] = {{.frames = 1, .pointer = {.motion = {-2.5f, 1.0f}}},
+                                 {.frames = 1, .pointer = {.motion = {7.0f, 0.0f}, .locked = true}},
+                                 {.frames = 2}};
+    static const char *const scripted[] = {"position.x=-2.5 ", "position.x=7 ",
+                                           "line='locked true'", "line='visible true'"};
+    subject program;
+    LUDO_CHECK(subject_from_source(&program, "lock.ludo", source));
+    if (program.checked != NULL) {
+        const play ways[] = {
+            {.frames = 5, .answers = &ludo_stub_answers_active, .shows = granted, .show_count = 9},
+            {.frames = 5, .answers = &ludo_stub_answers_quiet, .shows = refused, .show_count = 5},
+            {.frames = 5, .script = hands, .script_count = 3, .shows = scripted, .show_count = 4}};
+        for (size_t i = 0; i < sizeof ways / sizeof ways[0]; i++) {
+            LUDO_CHECK(plays_the_same(&program, &interpreter, &compiled, &ways[i]));
+        }
+    }
+    subject_close(&program);
+}
+
 /* Its mark is where the pointer is, in each button's colour, and larger by the wheel. */
 static void check_the_pointer_example(void) {
     static const held moves[] = {
@@ -220,6 +263,27 @@ static void check_the_pointer_example(void) {
         LUDO_CHECK(plays_the_same(&pointer, &interpreter, &compiled, &how));
     }
     subject_close(&pointer);
+}
+
+/* The mark goes where the hand does while the lock lasts, and stops at the canvas's edge. */
+static void check_the_lock_example(void) {
+    static const held moves[] = {
+        {.frames = 2, .pointer = {.motion = {50.0f, 50.0f}}},
+        {.frames = 1, .pointer = {.down = 1u << LUDO_POINTER_LEFT}},
+        {.frames = 1, .pointer = {.motion = {-100.0f, 20.0f}, .locked = true}},
+        {.frames = 1, .pointer = {.motion = {0.0f, 9000.0f}, .locked = true}},
+        {.frames = 1, .pointer = {.locked = true, .down = 1u << LUDO_POINTER_RIGHT}}};
+    static const char *const shows[] = {
+        "position.x=616 ", "position.y=336 ",      "position.x=516 ",      "position.y=356 ",
+        "position.y=696 ", "request_pointer_lock", "release_pointer_lock", "text='click to steer'"};
+    subject lock;
+    LUDO_CHECK(subject_open(&lock, "examples/lock/lock.ludo"));
+    if (lock.checked != NULL) {
+        const play how = {
+            .frames = 8, .script = moves, .script_count = 5, .shows = shows, .show_count = 8};
+        LUDO_CHECK(plays_the_same(&lock, &interpreter, &compiled, &how));
+    }
+    subject_close(&lock);
 }
 
 #define REFERENCE "docs/spec/reference/reference.ludo"
@@ -863,6 +927,7 @@ static void check_layouts(void) {
         "words: $.graphics.TextDesc = { text = \"\", font = $.graphics.default_font,\n"
         "  font_size = 1.0, position = zero, anchor = zero, paint = $.rgb8(0, 0, 0) }\n"
         "metrics := $.graphics.measure_text(words)\n"
+        "camera: $.graphics.CameraDesc = {}\n"
         "voice: $.audio.VoiceDesc = { waveform = $.audio.Waveform.sine, frequency = 1.0,\n"
         "  amplitude = 1.0, pan = 0.0 }\n"
         "patch: $.audio.VoicePatch = {}\n";
@@ -895,6 +960,7 @@ static void check_layouts(void) {
         {"words: $.graphics.TextDesc", sizeof(support_text_desc), _Alignof(support_text_desc)},
         {"metrics: $.graphics.TextMetrics", sizeof(support_text_metrics),
          _Alignof(support_text_metrics)},
+        {"camera: $.graphics.CameraDesc", sizeof(ludo_camera), _Alignof(ludo_camera)},
         {"voice: $.audio.VoiceDesc", sizeof(support_voice_desc), _Alignof(support_voice_desc)},
         {"patch: $.audio.VoicePatch", sizeof(support_voice_patch), _Alignof(support_voice_patch)}};
     const struct {
@@ -1143,7 +1209,9 @@ static void check_what_plays(const char *folder) {
     check_input();
     check_the_pointer();
     check_the_rectangle();
+    check_the_lock();
     check_the_pointer_example();
+    check_the_lock_example();
     check_the_reference_program();
     check_every_function_of_the_reference_program(folder);
     check_the_invaders();

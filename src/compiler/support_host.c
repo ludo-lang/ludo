@@ -1,4 +1,5 @@
 /* The host's calls (ch6), from values as compiled code has them. */
+#include "interp/camera.h"
 #include "interp/slice.h"
 #include "interp/voice.h"
 #include "run.h"
@@ -11,6 +12,12 @@ bool ludo_support_screen(ludo_compiled *run, uint64_t *cells) {
 
 bool ludo_support_canvas_size(ludo_compiled *run, uint64_t *cells) {
     *(ludo_vec2 *)ludo_cell_address(cells[0]) = run->constants->canvas_size;
+    return true;
+}
+
+bool ludo_support_canvas_centre(ludo_compiled *run, uint64_t *cells) {
+    *(ludo_vec2 *)ludo_cell_address(cells[0]) =
+        ludo_camera_identity(run->constants->canvas_size).position;
     return true;
 }
 
@@ -154,6 +161,31 @@ bool ludo_support_measure_text(ludo_compiled *run, uint64_t *cells) {
     const ludo_text_metrics found = run->host->measure_text(run->host->context, &desc);
     *(support_text_metrics *)ludo_cell_address(cells[1]) =
         (support_text_metrics){.advance = found.advance, .bounds = found.bounds};
+    return true;
+}
+
+bool ludo_support_set_camera(ludo_compiled *run, uint64_t *cells) {
+    const ludo_camera *camera = ludo_cell_address(cells[1]);
+    const char *problem = ludo_camera_problem(camera);
+    if (problem != NULL) {
+        return is_a_bug(run, cells[2], problem);
+    }
+    run->camera = *camera;
+    run->host->set_camera(run->host->context, (ludo_target_id)cells[0], camera);
+    return true;
+}
+
+bool ludo_support_to_world(ludo_compiled *run, uint64_t *cells) {
+    const ludo_vec2 *point = ludo_cell_address(cells[1]);
+    *(ludo_vec2 *)ludo_cell_address(cells[2]) =
+        ludo_camera_to_world(&run->camera, run->constants->canvas_size, *point);
+    return true;
+}
+
+bool ludo_support_to_logical(ludo_compiled *run, uint64_t *cells) {
+    const ludo_vec2 *point = ludo_cell_address(cells[1]);
+    *(ludo_vec2 *)ludo_cell_address(cells[2]) =
+        ludo_camera_to_logical(&run->camera, run->constants->canvas_size, *point);
     return true;
 }
 
@@ -330,6 +362,47 @@ bool ludo_support_pointer_over(ludo_compiled *run, uint64_t *cells) {
         return false;
     }
     cells[0] = run->input->pointer.over;
+    return true;
+}
+
+bool ludo_support_pointer_motion(ludo_compiled *run, uint64_t *cells) {
+    if (!has_latch(run, cells[1])) {
+        return false;
+    }
+    *(ludo_vec2 *)ludo_cell_address(cells[0]) = run->input->pointer.motion;
+    return true;
+}
+
+bool ludo_support_pointer_locked(ludo_compiled *run, uint64_t *cells) {
+    if (!has_latch(run, cells[0])) {
+        return false;
+    }
+    cells[0] = run->input->pointer.locked;
+    return true;
+}
+
+bool ludo_support_cursor_visible(ludo_compiled *run, uint64_t *cells) {
+    if (!has_latch(run, cells[0])) {
+        return false;
+    }
+    cells[0] = !run->input->pointer.cursor_hidden;
+    return true;
+}
+
+bool ludo_support_set_cursor_visible(ludo_compiled *run, uint64_t *cells) {
+    run->host->set_cursor_visible(run->host->context, (cells[0] & 1u) != 0);
+    return true;
+}
+
+bool ludo_support_request_pointer_lock(ludo_compiled *run, uint64_t *cells) {
+    (void)cells;
+    run->host->request_pointer_lock(run->host->context);
+    return true;
+}
+
+bool ludo_support_release_pointer_lock(ludo_compiled *run, uint64_t *cells) {
+    (void)cells;
+    run->host->release_pointer_lock(run->host->context);
     return true;
 }
 
