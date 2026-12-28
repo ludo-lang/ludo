@@ -3,6 +3,8 @@
 
 use "./chance.ludo"
 use "./devices/controls.ludo"
+use "./devices/devices.ludo"
+use "./looks/spare_keys.ludo"
 use "./rules/events.ludo"
 use "./rules/session.ludo"
 use "./saved.ludo"
@@ -14,6 +16,7 @@ use "./sounds/voices.ludo"
 pub type Game = struct
   time:      f64 = 0.0 -- seconds it has run
   frames:    u32 = 0
+  devices:   devices.Devices = {} -- which one plays which side; devices/controls.ludo keeps it
   chance:    chance.Chance
   saved:     saved.Saved -- what is kept between visits
   scene:     scenes.Scene = scenes.Scene.play
@@ -86,6 +89,7 @@ end
 
 -- Changes nothing: `g` is lent because it is large.
 pub fn draw(g: !Game, screen: !Target)
-  play.draw(g!.play, screen!, g.time)
-  match_end.draw(screen!, g.play) if g.scene == scenes.Scene.match_end
+  play.draw(g!.play, g.devices, screen!, g.time)
+  spare_keys.draw(screen!, g.devices, g.play.session.sides, g.play.hud)
+  match_end.draw(screen!, g.play, g.devices) if g.scene == scenes.Scene.match_end
 end

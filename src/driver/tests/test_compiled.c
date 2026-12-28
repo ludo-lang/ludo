@@ -654,6 +654,88 @@ static void check_the_soundboard_of_mypong(void) {
 
 /* A whole Match, the end of one against the CPU, and its start once more, by its own scripted
    players. */
+/* Where a Paddle's line begins as the Walls stop it, as above. */
+#define CYAN_AT_THE_TOP "stroke_line\ttarget=3\tpoint_a.x=192 (0x43400000)\tpoint_a.y=65.59"
+#define ORANGE_AT_THE_BOTTOM "stroke_line\ttarget=3\tpoint_a.x=1088 (0x44880000)\tpoint_a.y=545.6"
+
+/* Two gamepads (#277): the first one pressed has orange, whatever its slot, and the other cyan. */
+static void check_two_gamepads_in_mypong(void) {
+    static const held up = {.player = 0, .direction = {0, -1}};
+    static const held moves[] = {
+        {.frames = 1, .player = 1, .buttons = 1u << LUDO_BUTTON_ONE, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 1, .buttons = 1u << LUDO_BUTTON_ONE, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 98, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 60,
+         .player = 1,
+         .direction = {0, 1},
+         .source = LUDO_SOURCE_GAMEPAD,
+         .beside = &up}};
+    static const char *const shows[] = {"frame 160, " CYAN_AT_THE_TOP,
+                                        "frame 160, " ORANGE_AT_THE_BOTTOM};
+    const ludo_stub_answers answers = answers_for_mypong();
+    const play how = {.frames = 160,
+                      .answers = &answers,
+                      .script = moves,
+                      .script_count = sizeof moves / sizeof moves[0],
+                      .shows = shows,
+                      .show_count = sizeof shows / sizeof shows[0]};
+    check_plays(MYPONG "mypong.ludo", &how);
+}
+
+/* The keyboard and the gamepad in slot 0, which are one player to ludo (#277). The gamepad has
+   orange, and cyan's spare keys are told of. T and the stick move a Paddle each. W, which is also
+   that player's direction, moves cyan's alone. Then the gamepad goes still, as an unplugged one
+   does, and orange's Paddle with it: up for 10 frames, and in the same place 30 frames later. */
+static void check_a_gamepad_and_the_keyboard_in_mypong(void) {
+    static const ludo_key t[] = {LUDO_KEY_T};
+    static const ludo_key g[] = {LUDO_KEY_G};
+    static const ludo_key w[] = {LUDO_KEY_W};
+    static const held moves[] = {
+        {.frames = 1, .buttons = 1u << LUDO_BUTTON_ONE, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 99, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 60, .keys = t, .key_count = 1, .direction = {0, 1}},
+        {.frames = 100, .keys = g, .key_count = 1},
+        {.frames = 100, .keys = w, .key_count = 1, .direction = {0, -1}},
+        {.frames = 10, .direction = {0, -1}, .source = LUDO_SOURCE_GAMEPAD}};
+    static const char *const shows[] = {
+        "frame 97, fill_text\ttarget=3\ttext='T'",
+        "frame 160, " CYAN_AT_THE_TOP,
+        "frame 160, " ORANGE_AT_THE_BOTTOM,
+        "frame 260, stroke_line\ttarget=3\tpoint_a.x=192 (0x43400000)\tpoint_a.y=545.6",
+        "frame 360, " CYAN_AT_THE_TOP,
+        "frame 360, " ORANGE_AT_THE_BOTTOM,
+        "frame 371, stroke_line\ttarget=3\tpoint_a.x=1088 (0x44880000)\tpoint_a.y=482.6",
+        "frame 400, stroke_line\ttarget=3\tpoint_a.x=1088 (0x44880000)\tpoint_a.y=482.6",
+    };
+    const ludo_stub_answers answers = answers_for_mypong();
+    const play how = {.frames = 400,
+                      .answers = &answers,
+                      .script = moves,
+                      .script_count = sizeof moves / sizeof moves[0],
+                      .shows = shows,
+                      .show_count = sizeof shows / sizeof shows[0]};
+    check_plays(MYPONG "mypong.ludo", &how);
+}
+
+/* Which device plays which side, by the program's own assertions, and a prompt that names another
+   button in the very frame another device is used. */
+static void check_who_plays_mypong(void) {
+    static const ludo_key any[] = {LUDO_KEY_M};
+    static const held moves[] = {
+        {.frames = 2},
+        {.frames = 1, .buttons = 1u << LUDO_BUTTON_ONE, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 5, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 1, .keys = any, .key_count = 1}};
+    static const char *const shows[] = {
+        "line='each side has its device'", "frame 2, fill_text\ttarget=3\ttext='Space'",
+        "frame 3, fill_text\ttarget=3\ttext='A'", "frame 8, fill_text\ttarget=3\ttext='A'",
+        "frame 9, fill_text\ttarget=3\ttext='Space'"};
+    const play how = {
+        .frames = 9, .script = moves, .script_count = 4, .shows = shows, .show_count = 5};
+    check_plays(MYPONG "who_plays.ludo", &how);
+}
+
+/* A whole Match and the start of another, by its own scripted players. */
 static void check_mypong_from_start_to_end(void) {
     static const char *const shows[] = {"line='an Extra Serve: 130 to 130, 0 Serves left'",
                                         "line='CYAN WINS, 180 to 130'",
@@ -1368,6 +1450,9 @@ static void check_what_plays(const char *folder) {
     check_the_keys_of_a_lone_player();
     check_the_visits_of_mypong();
     check_the_soundboard_of_mypong();
+    check_two_gamepads_in_mypong();
+    check_a_gamepad_and_the_keyboard_in_mypong();
+    check_who_plays_mypong();
     check_mypong_from_start_to_end();
     check_the_looks_of_mypong();
     check_the_project_libraries(folder);

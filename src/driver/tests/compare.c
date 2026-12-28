@@ -392,9 +392,11 @@ static ludo_frame_input input_for(const recorder *out, const play *how, levels *
     for (size_t i = 0; i < how->script_count; i++) {
         const held *hands = &how->script[i];
         if (before < hands->frames) {
-            input.players[hands->player].down = hands->buttons;
-            input.players[hands->player].direction_left = hands->direction;
-            input.players[hands->player].direction_right = hands->right;
+            for (const held *one = hands; one != NULL; one = one->beside) {
+                input.players[one->player].down = one->buttons;
+                input.players[one->player].direction_left = one->direction;
+                input.players[one->player].direction_right = one->right;
+            }
             for (size_t k = 0; k < hands->key_count; k++) {
                 input.keys.down[hands->keys[k]] = true;
             }

@@ -1,9 +1,12 @@
 -- The end screen: who won the Match and both players' Points, over the Court as it was left. Fire
 -- plays another one like it.
 
+use "../devices/devices.ludo"
+use "../devices/prompts.ludo"
 use "../looks/colours.ludo"
 use "../looks/letters.ludo"
 use "../looks/pen.ludo"
+use "../looks/prompt.ludo"
 use "../looks/view.ludo"
 use "../rules/events.ludo"
 use "../rules/measures.ludo"
@@ -40,7 +43,7 @@ pub fn winner_text(sides: [2]session.Side, result: events.Finished) -> string
 end
 
 -- Over the last frame of the Match, which play.ludo draws.
-pub fn draw(screen: !Target, p: play.Play)
+pub fn draw(screen: !Target, p: play.Play, d: devices.Devices)
   return unless result := p.result
   winner := colours.PADDLES[result.winner]
   pen.rect(screen!, LEFT, TOP, W, H, winner)
@@ -52,6 +55,9 @@ pub fn draw(screen: !Target, p: play.Play)
     letters.centred_number(screen!, result.points[paddle.player], X + paddle.side as f32 * 70.0, TOP + 76.0,
                            2.0, colours.PADDLES[paddle.player])
   end
-  letters.centred(screen!, "Space: play again", X, TOP + H - 36.0, 1.0, colours.WHITE)
-  letters.centred(screen!, play.CHOICES, X, TOP + H - 16.0, 1.0, colours.WHITE)
+  again: [2]prompt.Item = {
+    prompt.Item.keys(prompts.or_key(d, prompts.Control.fire)), prompt.Item.words("play again"),
+  }
+  prompt.centred(screen!, again, X, TOP + H - 42.0, colours.WHITE)
+  play.draw_choices(screen!, d, TOP + H - 22.0)
 end

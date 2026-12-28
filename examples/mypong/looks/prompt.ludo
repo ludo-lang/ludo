@@ -1,0 +1,106 @@
+-- A line that says what to press: words, with the keys drawn as keys among them.
+--
+--     prompt.centred(screen!, {
+--       prompt.Item.keys(prompts.or_key(d, prompts.Control.fire)), prompt.Item.words("play again"),
+--     }, x, y, colours.WHITE)
+
+use "../devices/prompts.ludo"
+use "./colours.ludo"
+use "./letters.ludo"
+use "./pen.ludo"
+
+pub type Item = enum
+  words(string)
+  keys(prompts.Keys)
+end
+
+const GAP:      f32 = 5.0 -- between two items
+const KEY_GAP:  f32 = 2.0 -- and between two keys side by side
+const KEY_H:    f32 = 11.0
+const KEY_PAD:  f32 = 3.0
+const ARROW_W:  f32 = 5.0
+const TEXT_TOP: f32 = 2.0 -- how far down in a line of text its letters' cells start
+
+fn cap_width(cap: prompts.Cap) -> f32
+  match cap do
+    label(name) then return letters.width(name, 1.0) - 1.0 + KEY_PAD * 2.0 end
+    _ then return ARROW_W + KEY_PAD * 2.0 end
+  end
+end
+
+fn item_width(item: Item) -> f32
+  match item do
+    words(text) then return letters.width(text, 1.0) end
+    keys(k) then
+      w: f32 = -KEY_GAP
+      for i in 0..<k.count do
+        w += cap_width(k.caps[i]) + KEY_GAP
+      end
+      return w
+    end
+  end
+end
+
+pub fn width(items: []Item) -> f32
+  w: f32 = -GAP
+  for item in items do
+    w += item_width(item) + GAP
+  end
+  w
+end
+
+-- An arrow in the 5 by 7 pixels letters take, `x` and `y` its top left.
+fn draw_arrow(screen: !Target, cap: prompts.Cap, x: f32, y: f32, colour: colours.Colour)
+  for i in 0 as u32..<3 do
+    n := i as f32
+    long := 1.0 + n * 2.0
+    match cap do
+      up then pen.rect(screen!, x + 2.0 - n, y + 1.0 + n, long, 1.0, colour) end
+      down then pen.rect(screen!, x + 2.0 - n, y + 5.0 - n, long, 1.0, colour) end
+      left then pen.rect(screen!, x + n, y + 3.0 - n, 1.0, long, colour) end
+      right then pen.rect(screen!, x + 4.0 - n, y + 3.0 - n, 1.0, long, colour) end
+      label(_) then end
+    end
+  end
+  match cap do
+    up then pen.rect(screen!, x + 2.0, y + 1.0, 1.0, 5.0, colour) end
+    down then pen.rect(screen!, x + 2.0, y + 1.0, 1.0, 5.0, colour) end
+    _ then pen.rect(screen!, x, y + 3.0, 5.0, 1.0, colour) end
+  end
+end
+
+fn draw_cap(screen: !Target, cap: prompts.Cap, x: f32, y: f32)
+  w := cap_width(cap)
+  pen.rect(screen!, x, y + 2.0, w, KEY_H, colours.WALL_DARK) -- its side, below its top
+  pen.rect(screen!, x, y + 1.0, w, KEY_H - 1.0, colours.WALL)
+  pen.rect(screen!, x + 1.0, y, w - 2.0, 1.0, colours.WHITE)
+  match cap do
+    label(name) then
+      letters.write(screen!, name, x + KEY_PAD, y - TEXT_TOP + 1.0, 1.0, colours.SHADOW)
+    end
+    _ then draw_arrow(screen!, cap, x + KEY_PAD, y + 2.0, colours.SHADOW) end
+  end
+end
+
+-- Draws `items` from (x, y), in pixels, where a line of text at `y` would be.
+pub fn draw(screen: !Target, items: []Item, x: f32, y: f32, colour: colours.Colour)
+  at: f32 = x
+  for item in items do
+    match item do
+      words(text) then letters.write(screen!, text, at, y, 1.0, colour) end
+      keys(k) then
+        key_x: f32 = at
+        for i in 0..<k.count do
+          draw_cap(screen!, k.caps[i], key_x, y + 1.0)
+          key_x += cap_width(k.caps[i]) + KEY_GAP
+        end
+      end
+    end
+    at += item_width(item) + GAP
+  end
+end
+
+-- `x` is the middle of the line, and `y` its top.
+pub fn centred(screen: !Target, items: []Item, x: f32, y: f32, colour: colours.Colour)
+  draw(screen!, items, x - width(items) / 2.0, y, colour)
+end

@@ -1,8 +1,9 @@
 -- mypong: Pong with Twists, Smashes and Blocks, against the CPU or a friend.
 --
 -- Play it with `make play && build/play/ludo examples/mypong/mypong.ludo`.
--- Cyan has W, S and Space, orange the up and down arrows and Right Shift. Hold Fire with a
--- direction to wind the Paddle up, and let go to swing it. A lone player has all of these keys.
+-- Cyan has W, S and Space, orange the up and down arrows and Right Shift. The first gamepad pressed
+-- plays orange and the second cyan, with A or the right trigger. Hold Fire with a direction to wind
+-- the Paddle up, and let go to swing it. A lone player has all of these.
 -- 1 starts a Match against the CPU, 2 one between two players, and D changes the CPU level.
 --
 -- The rules are in rules/session.ludo and what it uses, the drawing in looks/, and the screens
@@ -26,7 +27,7 @@ persist saves:    !u32 = 0 -- how many of the game's saves are in the other one
 persist happened: !List[events.Event] = List.from(heap, {})
 
 frame(screen: !Target, scratch: !Scratch)
-  game.update(state!, controls.read(state.play.session.sides), happened!)
+  game.update(state!, controls.read(state!.devices, state.play.session.sides), happened!)
   if state.chance.seed != kept then
     kept! = state.chance.seed
     _ = $.storage.write(last_seed, chance.to_bytes(state.chance))

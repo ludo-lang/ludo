@@ -3,14 +3,16 @@
 -- screen.
 
 use "../cpu_progress.ludo"
+use "../devices/devices.ludo"
+use "../devices/prompts.ludo"
 use "../looks/backdrop.ludo"
 use "../looks/colours.ludo"
 use "../looks/cpu_label.ludo"
 use "../looks/feedback.ludo"
 use "../looks/hud.ludo"
 use "../looks/impact.ludo"
-use "../looks/letters.ludo"
 use "../looks/notice.ludo"
+use "../looks/prompt.ludo"
 use "../looks/view.ludo"
 use "../rules/cpu_sides.ludo"
 use "../rules/events.ludo"
@@ -29,9 +31,7 @@ pub const FRAME: f64 = STEPS as f64 * measures.DT
 -- frame here is two whole steps: so all of it.
 const BLEND: f64 = 1.0
 
--- What to play, until the title is there to say it (#281).
-pub const CHOICES: string = "1: one player   2: two players   D: CPU level"
-const CHOICES_Y: f32 = 5.0
+const CHOICES_Y: f32 = 206.0
 
 pub type Setup = struct
   kind:  session.Kind
@@ -107,8 +107,18 @@ pub fn linger(p: !Play)
   backdrop.update(p!.backdrop, p.session, FRAME)
 end
 
+-- What to play, until the title is there to say it (#281). `y` is the top of the line.
+pub fn draw_choices(screen: !Target, d: devices.Devices, y: f32)
+  items: [6]prompt.Item = {
+    prompt.Item.keys(prompts.or_key(d, prompts.Control.one_player)), prompt.Item.words("one player "),
+    prompt.Item.keys(prompts.or_key(d, prompts.Control.two_players)), prompt.Item.words("two players "),
+    prompt.Item.keys(prompts.or_key(d, prompts.Control.cpu_level)), prompt.Item.words("CPU level"),
+  }
+  prompt.centred(screen!, items, view.WIDTH / 2.0, y, colours.WHITE)
+end
+
 -- From the back to the front. `time` is how long the game has run.
-pub fn draw(p: !Play, screen: !Target, time: f64)
+pub fn draw(p: !Play, d: devices.Devices, screen: !Target, time: f64)
   impact.shake_the_picture(p!.impact, screen!)
   backdrop.draw(p!.backdrop, screen!, time)
   view.draw_net(screen!, p.session.rally.length)
@@ -119,7 +129,5 @@ pub fn draw(p: !Play, screen: !Target, time: f64)
   notice.draw(screen!, p.feedback.notice)
   hud.draw_over(screen!, p.hud, p.session, BLEND)
   cpu_label.draw(screen!, p.cpus, p.session.sides)
-  if p.session.phase == session.Phase.opening then
-    letters.centred(screen!, CHOICES, view.WIDTH / 2.0, CHOICES_Y, 1.0, colours.GREY)
-  end
+  draw_choices(screen!, d, CHOICES_Y) if p.session.phase == session.Phase.opening
 end
