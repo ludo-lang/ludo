@@ -291,6 +291,46 @@ async function mypongPlaysWithTwoPlayers(site) {
   await visit.close();
 }
 
+// Cyan's Paddle by the mouse. The click to play is what the browser wants to see for the lock, which
+// goes with Esc: then the Paddle is where the pointer is, and a click takes the lock again.
+async function mypongFollowsTheMouse(site) {
+  const visit = await site.play(site.build(MYPONG));
+  const { page } = visit;
+  const { mouse } = page;
+  const cyan = (y) => (picture) => shows(picture, { at: [192, y], colour: [0x75, 0xce, 0xc8] });
+  const YELLOW = [0xed, 0xf1, 0x71];
+  const turned = (y) => (picture) => {
+    for (let i = -20; i <= 20; i++) if (same(picture.at(180 + i, y), YELLOW)) return true;
+    return false;
+  };
+  const expect = async (holds, what) => check(holds(await visit.until(holds)), what, visit.errors.join("\n"));
+  const locks = (locked) => page.waitForFunction((it) => (document.pointerLockElement !== null) === it, locked, { timeout: WAIT })
+    .then(() => true, () => false);
+  check(await locks(true), "mypong does not lock the pointer");
+  await expect(cyan(360), "cyan's Paddle does not arrive");
+  await mouse.move(600, 300);
+  await mouse.move(600, 600);
+  await expect((picture) => cyan(600)(picture) && !cyan(360)(picture) && !turned(600)(picture), "the Paddle does not go where the hand does");
+  await mouse.down();
+  await sleep(100);
+  await mouse.move(600, 570);
+  await expect(turned(600), "a flick with the button held does not wind the Paddle up");
+  await mouse.up();
+
+  await page.evaluate(() => document.exitPointerLock()); // what Esc comes to
+  check(await locks(false), "the browser keeps the pointer");
+  await sleep(500);
+  check(await locks(false), "mypong takes the pointer back by itself");
+  check((await cursor(page)) !== "none", "the pointer is free and cannot be seen");
+  await mouse.move(600, 160);
+  await mouse.move(600, 150);
+  await expect((picture) => cyan(150)(picture) && !cyan(360)(picture), "the Paddle does not go to the free pointer");
+  await mouse.click(600, 150);
+  check(await locks(true), "a click does not lock the pointer again");
+  visit.noError("mypong with the mouse");
+  await visit.close();
+}
+
 // A whole Match and the start of another, by the game's own scripted players.
 async function mypongIsPlayedThrough(site) {
   const visit = await site.play(site.build(MYPONG_THROUGH));
@@ -1114,6 +1154,7 @@ const CASES = [
   invadersPlays,
   aPadStartsTheGame,
   mypongPlaysWithTwoPlayers,
+  mypongFollowsTheMouse,
   mypongIsPlayedThrough,
   thePictureFillsTheTab,
   theGameDoesNotScrollThePage,

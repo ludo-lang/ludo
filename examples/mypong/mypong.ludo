@@ -1,14 +1,17 @@
--- mypong: Pong with Twists, Smashes and Blocks, for two players on one keyboard.
+-- mypong: Pong with Twists, Smashes and Blocks, for two players on one keyboard and the mouse.
 --
 -- Play it with `make play && build/play/ludo examples/mypong/mypong.ludo`.
 -- Cyan has W, S and Space, orange the up and down arrows and Right Shift. Hold Fire with a
 -- direction to wind the Paddle up, and let go to swing it. 2 starts another Match.
+-- Cyan has the mouse too: the Paddle goes where it does, its left button is Fire, and a flick up
+-- or down with it held is the direction.
 --
 -- The rules are in rules/session.ludo and what it uses, the drawing in looks/, and the screens
 -- in scenes/. It is a port of github.com/adamico/mypong-nekomata.
 
 use "./chance.ludo"
 use "./devices/controls.ludo"
+use "./devices/mouse.ludo"
 use "./game.ludo"
 use "./rules/events.ludo"
 
@@ -22,6 +25,7 @@ persist happened: !List[events.Event] = List.from(heap, {})
 
 frame(screen: !Target, scratch: !Scratch)
   game.update(state!, controls.read(), happened!)
+  mouse.hold(state.grip)
   if state.chance.seed != kept then
     kept! = state.chance.seed
     _ = $.storage.write(last_seed, chance.to_bytes(state.chance))

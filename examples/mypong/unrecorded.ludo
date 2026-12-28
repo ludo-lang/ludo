@@ -2,6 +2,8 @@
 -- stops the program. `make check` runs it, interpreted and compiled, with the recordings
 -- (src/driver/tests/test_recordings.c).
 
+use "./devices/flick.ludo"
+use "./devices/mouse.ludo"
 use "./rules/adaptive.ludo"
 use "./rules/cpu.ludo"
 use "./rules/cpu_levels.ludo"
@@ -16,8 +18,13 @@ use "./rules/rally.ludo"
 use "./rules/session.ludo"
 use "./rules/stroke.ludo"
 
-const DOWN: paddle.Input = { dir = 1.0 }
-const TWIST_DOWN: paddle.Input = { dir = 1.0, fire = true }
+fn down() -> paddle.Input
+  return { dir = 1.0 }
+end
+
+fn twist_down() -> paddle.Input
+  return { dir = 1.0, fire = true }
+end
 
 -- Past the Opening and in a Rally.
 fn in_rally(kind: session.Kind, cyan: session.Side, orange: session.Side,
@@ -42,10 +49,10 @@ end
 fn a_paddle_that_changes_hands_is_let_go(happened: !List[events.Event])
   s: !session.Session = playground(session.Side.player, session.Side.player, happened!)
   for _ in 0..<20 as u32 do
-    session.step(s!, { DOWN, {} }, measures.DT, happened!)
+    session.step(s!, { down(), {} }, measures.DT, happened!)
   end
   for _ in 0..<10 as u32 do
-    session.step(s!, { TWIST_DOWN, {} }, measures.DT, happened!)
+    session.step(s!, { twist_down(), {} }, measures.DT, happened!)
   end
   $.assert(stroke.is_twisting(s.paddles[measures.CYAN].stroke), "a Twist to cut short")
   z := s.paddles[measures.CYAN].z
@@ -54,7 +61,7 @@ fn a_paddle_that_changes_hands_is_let_go(happened: !List[events.Event])
   $.assert(p.z == z and p.vz == 0.0, "it stops where it is")
   $.assert(stroke.is_upright(p.stroke) and p.rot == 0.0 and p.prev_rot == 0.0, "it is upright")
   $.assert(p.stroke.face == 1.0, "its face stays turned to the same side")
-  session.step(s!, { TWIST_DOWN, {} }, measures.DT, happened!)
+  session.step(s!, { twist_down(), {} }, measures.DT, happened!)
   $.assert(stroke.is_upright(s.paddles[measures.CYAN].stroke), "Fire held from before is no fresh press")
 end
 
@@ -69,13 +76,13 @@ end
 
 fn an_empty_side_is_out_of_play(happened: !List[events.Event])
   s: !session.Session = playground(session.Side.player, session.Side.empty, happened!)
-  fly_at_orange(s!, DOWN, happened!)
+  fly_at_orange(s!, down(), happened!)
   $.assert(s.paddles[measures.ORANGE].z == 0.0, "an empty side's Paddle doesn't move")
   $.assert(happened.len == 0 and s.ball.vx > 0.0, "the Ball goes through it")
   session.change_hands(s!, measures.ORANGE, session.Side.player)
   fly_at_orange(s!, {}, happened!)
   $.assert(s.ball.vx < 0.0, "back in play, it returns the Ball")
-  session.step(s!, { {}, DOWN }, measures.DT, happened!)
+  session.step(s!, { {}, down() }, measures.DT, happened!)
   $.assert(s.paddles[measures.ORANGE].z > 0.0, "back in play, it moves")
 end
 
@@ -118,7 +125,7 @@ end
 fn fire_held_from_before_a_match_is_no_press(happened: !List[events.Event])
   s: !session.Session = session.start(session.Kind.a_match, { [_] = session.Side.player }, mulberry.seeded(1))
   while s.phase != session.Phase.rally do
-    session.step(s!, { [_] = TWIST_DOWN }, measures.DT, happened!)
+    session.step(s!, { [_] = twist_down() }, measures.DT, happened!)
   end
   $.assert(stroke.is_upright(s.paddles[measures.CYAN].stroke), "Fire was held from before the Match")
 end
@@ -178,7 +185,7 @@ end
 fn a_players_side_keeps_their_input(happened: !List[events.Event])
   s: !session.Session = in_rally(session.Kind.a_match, session.Side.player, session.Side.cpu, happened!)
   cpus: !cpu_sides.CpuSides = cpu_sides.at_level(cpu_levels.ROOKIE, {})
-  all := cpu_sides.inputs(cpus!, s!, { [_] = TWIST_DOWN }, measures.DT)
+  all := cpu_sides.inputs(cpus!, s!, { [_] = twist_down() }, measures.DT)
   $.assert(all[measures.CYAN].fire, "cyan is a player's")
   $.assert(not all[measures.ORANGE].fire, "orange's comes from the CPU opponent")
 end
@@ -400,6 +407,215 @@ fn it_learns_only_in_a_one_player_match(happened: !List[events.Event])
   $.assert(not has_learnt(cpus!, s!), "a fixed level keeps nothing")
 end
 
+-- ---------------------------------------------------------------------------
+-- A mouse player's Paddle
+-- ---------------------------------------------------------------------------
+
+fn a_spot_is_gone_to_in_one_step(happened: !List[events.Event])
+  p: !paddle.Paddle = paddle.of(measures.CYAN)
+  paddle.step(p!, { aim = 5.0 }, measures.DT, happened!)
+  $.assert(p.z == 5.0 and p.prev_z == 0.0, "straight there, with no top speed")
+  $.assert(p.vz == 600.0, "as fast as that is")
+  paddle.step(p!, { aim = 5.0 }, measures.DT, happened!)
+  $.assert(p.z == 5.0 and p.vz == 0.0, "and it rests there")
+end
+
+fn a_spot_waits_while_the_paddle_is_in_a_stroke(happened: !List[events.Event])
+  p: !paddle.Paddle = paddle.of(measures.CYAN)
+  paddle.step(p!, {}, measures.DT, happened!)
+  for _ in 0..<12 as u32 do
+    paddle.step(p!, { dir = -1.0, fire = true, aim = 3.0 }, measures.DT, happened!)
+  end
+  $.assert(stroke.is_twisting(p.stroke), "a Twist")
+  $.assert(p.z == 0.0 and p.vz == 0.0, "it stands still")
+end
+
+-- What cyan's Paddle is given in a step with the mouse at `aim`.
+fn flicked(f: !flick.Flick, aim: ?f64) -> paddle.Input
+  flick.inputs(f!, { { aim = aim }, {} }, 0.0)[measures.CYAN]
+end
+
+fn a_flick_points_the_way_it_went_for_one_step()
+  f: !flick.Flick = {}
+  $.assert(flicked(f!, 2.0).dir == 0.0, "the first spot points nowhere")
+  $.assert(flicked(f!, 2.0).dir == 0.0, "nor does a still mouse")
+  $.assert(flicked(f!, 2.02).dir == 0.0, "nor one that barely trembles")
+  $.assert(flicked(f!, 2.12).dir == 1.0, "down")
+  $.assert(flicked(f!, 2.12).dir == 0.0, "the frame's other step stays still")
+  up := flicked(f!, 1.9)
+  $.assert(up.dir == -1.0, "up")
+  $.assert((up.aim or 0.0) == 1.9, "and the spot is passed on")
+end
+
+fn a_spot_past_the_end_of_the_court_points_no_further()
+  f: !flick.Flick = {}
+  _ = flicked(f!, 7.0)
+  down := flicked(f!, 30.0)
+  $.assert(down.dir == 1.0 and (down.aim or 0.0) == 7.5, "it stops where a Paddle does")
+  $.assert(flicked(f!, 40.0).dir == 0.0, "already there")
+  up := flicked(f!, -30.0)
+  $.assert(up.dir == -1.0 and (up.aim or 0.0) == -7.5, "at the other end too")
+end
+
+fn after_the_keys_the_mouse_starts_from_a_first_spot_again()
+  f: !flick.Flick = {}
+  _ = flicked(f!, 1.0)
+  keys := flick.inputs(f!, { { dir = -1.0 }, {} }, 0.0)[measures.CYAN]
+  $.assert(keys.dir == -1.0, "the keys point as they do")
+  $.assert(flicked(f!, 5.0).dir == 0.0, "a first spot")
+  $.assert(flicked(f!, 4.0).dir == -1.0, "and a flick from it")
+end
+
+fn a_flick_made_in_a_hitstop_counts_after_it()
+  f: !flick.Flick = {}
+  _ = flicked(f!, 1.0)
+  _ = flick.inputs(f!, { { aim = 3.0 }, {} }, 0.02)
+  $.assert(flicked(f!, 3.0).dir == 1.0, "once play goes on")
+end
+
+-- The way cyan's Paddle Twists once the hand goes from `at` to `to` with Fire held.
+fn twist_of_a_flick(at: f64, to: f64, happened: !List[events.Event]) -> f64
+  s: !session.Session = in_rally(session.Kind.playground, session.Side.player, session.Side.empty, happened!)
+  f: !flick.Flick = {}
+  aims: [4]f64 = { at, at, at, to }
+  for i in 0..<aims.len do
+    given: [2]paddle.Input = { { fire = i > 0, aim = aims[i] }, {} }
+    $.assert(stroke.is_upright(s.paddles[measures.CYAN].stroke), "Fire alone Twists nothing")
+    session.step(s!, flick.inputs(f!, given, s.hitstop), measures.DT, happened!)
+  end
+  p := s.paddles[measures.CYAN]
+  $.assert(stroke.is_twisting(p.stroke) and p.z == at, "it Twists where it was")
+  p.stroke.face
+end
+
+fn holding_fire_and_flicking_twists_the_way_of_the_flick(happened: !List[events.Event])
+  $.assert(twist_of_a_flick(2.0, 1.5, happened!) == -1.0, "up")
+  $.assert(twist_of_a_flick(2.0, 2.5, happened!) == 1.0, "down")
+end
+
+-- ---------------------------------------------------------------------------
+-- The mouse: the canvas is 720 down, and a Court unit is 32 of it
+-- ---------------------------------------------------------------------------
+
+fn two_players() -> [2]session.Side
+  { session.Side.player, session.Side.player }
+end
+
+-- What cyan, who has the mouse, does in a frame with `keys` held and `hand` moving it.
+fn steered(m: !mouse.Mouse, keys: paddle.Input, hand: mouse.Hand) -> paddle.Input
+  mouse.add_to(m!, { keys, {} }, two_players(), hand)[measures.CYAN]
+end
+
+fn is_at(input: paddle.Input, z: f64) -> bool
+  return input.dir == 0.0 and aim == z if aim := input.aim
+  false
+end
+
+fn is_left_alone(input: paddle.Input) -> bool
+  return false if _aim := input.aim
+  true
+end
+
+fn the_mouse_steers_from_the_first_time_it_moves()
+  m: !mouse.Mouse = { player = measures.CYAN }
+  $.assert(is_left_alone(steered(m!, {}, { over = true, y = 360.0 })), "before it moves")
+  $.assert(is_at(steered(m!, {}, { over = true, y = 456.0, moved = true }), 3.0), "to the pointer")
+  $.assert(is_at(steered(m!, {}, { over = true, y = 456.0 }), 3.0), "once it's still")
+end
+
+fn under_the_lock_the_place_is_kept_from_the_motion()
+  m: !mouse.Mouse = { player = measures.CYAN }
+  _ = steered(m!, {}, { over = true, y = 392.0 })
+  -- `y` stands still from here.
+  moves: mouse.Hand = { locked = true, y = 392.0, moved = true, motion = -64.0 }
+  $.assert(is_at(steered(m!, {}, moves), -1.0), "from where the pointer was")
+  $.assert(is_at(steered(m!, {}, moves), -3.0), "and on")
+  $.assert(is_at(steered(m!, {}, { locked = true, y = 392.0 }), -3.0), "a still hand")
+  $.assert(is_at(steered(m!, {}, { locked = true, moved = true, motion = -9000.0 }), -11.25), "it stops at the canvas's edge")
+  $.assert(is_at(steered(m!, {}, { locked = true, moved = true, motion = 32.0 }), -10.25), "and comes back from there")
+end
+
+fn a_mouse_never_seen_starts_from_the_middle()
+  m: !mouse.Mouse = { player = measures.CYAN }
+  _ = steered(m!, {}, {})
+  $.assert(is_at(steered(m!, {}, { locked = true, moved = true, motion = 32.0 }), 1.0), "the middle")
+end
+
+fn a_lock_that_ends_moves_nothing_until_the_hand_does()
+  m: !mouse.Mouse = { player = measures.CYAN }
+  _ = steered(m!, {}, { over = true, y = 360.0 })
+  _ = steered(m!, {}, { locked = true, y = 360.0, moved = true, motion = 160.0 })
+  $.assert(is_at(steered(m!, {}, { over = true, y = 360.0 }), 5.0), "it stays where it was")
+  -- The Paddle is given no spot for a frame, so that the jump is not taken for a flick.
+  $.assert(is_left_alone(steered(m!, {}, { over = true, y = 328.0, moved = true })), "the jump")
+  $.assert(is_at(steered(m!, {}, { over = true, y = 328.0 }), -1.0), "then to the pointer")
+end
+
+fn a_movement_key_takes_over_until_the_mouse_moves_again()
+  m: !mouse.Mouse = { player = measures.CYAN }
+  _ = steered(m!, {}, { over = true, y = 392.0, moved = true })
+  held := steered(m!, { dir = -1.0 }, { over = true, y = 424.0, moved = true })
+  $.assert(held.dir == -1.0 and is_left_alone(held), "with the key held")
+  $.assert(is_left_alone(steered(m!, {}, { over = true, y = 424.0 })), "with the key let go")
+  $.assert(is_at(steered(m!, {}, { over = true, y = 328.0, moved = true }), -1.0), "once it moves")
+end
+
+fn a_new_session_waits_for_the_mouse_to_move()
+  m: !mouse.Mouse = { player = measures.CYAN }
+  _ = steered(m!, {}, { over = true, y = 392.0, moved = true })
+  mouse.begin(m!)
+  $.assert(is_left_alone(steered(m!, {}, { over = true, y = 392.0 })), "it steers no more")
+  $.assert(is_at(steered(m!, {}, { over = true, y = 393.0, moved = true }), 1.03125), "until it moves")
+end
+
+-- Whose Fire the button is, and whose Paddle it steers: 0 no one's, 1 cyan's, 2 orange's.
+fn whose(player: ?usize, sides: [2]session.Side) -> u32
+  m: !mouse.Mouse = { player = player }
+  all := mouse.add_to(m!, { [_] = {} }, sides, { over = true, y = 392.0, moved = true, held = true })
+  sum: u32 = 0
+  for i in 0..<all.len do
+    $.assert(all[i].fire == not is_left_alone(all[i]), "Fire and the spot are one player's")
+    sum += i as u32 + 1 if all[i].fire
+  end
+  sum
+end
+
+fn the_mouse_is_only_its_players()
+  $.assert(whose(measures.CYAN, two_players()) == 1, "cyan's")
+  $.assert(whose(measures.ORANGE, two_players()) == 2, "orange's")
+  $.assert(whose(none, two_players()) == 0, "no one has it")
+  $.assert(whose(measures.ORANGE, { session.Side.player, session.Side.cpu }) == 0, "the CPU plays there")
+  $.assert(mouse.has_side({ player = measures.CYAN }, two_players()), "it plays")
+  $.assert(not mouse.has_side({ player = none }, two_players()), "it does not")
+end
+
+fn fire_on_a_key_stays_fire()
+  m: !mouse.Mouse = { player = measures.CYAN }
+  $.assert(steered(m!, { fire = true }, {}).fire, "with the button up")
+end
+
+fn the_lock_is_asked_for_until_it_is_there_and_again_at_a_press()
+  m: !mouse.Mouse = { player = measures.CYAN }
+  $.assert(mouse.grip(m!, {}, false) == mouse.Grip.leave, "outside play")
+  $.assert(mouse.grip(m!, {}, true) == mouse.Grip.ask, "as play begins")
+  $.assert(mouse.grip(m!, {}, true) == mouse.Grip.ask, "and on, since a browser waits for a key")
+  $.assert(mouse.grip(m!, { locked = true }, true) == mouse.Grip.leave, "it is there")
+  $.assert(mouse.grip(m!, {}, true) == mouse.Grip.leave, "Esc took it back")
+  $.assert(mouse.grip(m!, {}, true) == mouse.Grip.leave, "the pointer stays free")
+  $.assert(mouse.grip(m!, { pressed = true }, true) == mouse.Grip.ask, "a press asks again")
+  $.assert(mouse.grip(m!, {}, true) == mouse.Grip.ask, "a browser may refuse for a second")
+  $.assert(mouse.grip(m!, { locked = true }, true) == mouse.Grip.leave, "there again")
+  $.assert(mouse.grip(m!, { locked = true }, false) == mouse.Grip.let_go, "play is over")
+  $.assert(mouse.grip(m!, { pressed = true }, false) == mouse.Grip.leave, "free outside play")
+  $.assert(mouse.grip(m!, {}, true) == mouse.Grip.ask, "and at the next Match")
+end
+
+fn a_request_not_yet_granted_is_dropped_with_play()
+  m: !mouse.Mouse = { player = measures.CYAN }
+  _ = mouse.grip(m!, {}, true)
+  $.assert(mouse.grip(m!, {}, false) == mouse.Grip.let_go, "a browser could still grant it")
+end
+
 persist happened: !List[events.Event] = List.from(heap, {})
 
 a_paddle_that_changes_hands_is_let_go(happened!)
@@ -418,6 +634,23 @@ a_shot_counts_as_it_met_the_ball()
 an_approach_counts_one_shot_at_most(happened!)
 it_tells_when_it_nears_another_level(happened!)
 it_learns_only_in_a_one_player_match(happened!)
+a_spot_is_gone_to_in_one_step(happened!)
+a_spot_waits_while_the_paddle_is_in_a_stroke(happened!)
+a_flick_points_the_way_it_went_for_one_step()
+a_spot_past_the_end_of_the_court_points_no_further()
+after_the_keys_the_mouse_starts_from_a_first_spot_again()
+a_flick_made_in_a_hitstop_counts_after_it()
+holding_fire_and_flicking_twists_the_way_of_the_flick(happened!)
+the_mouse_steers_from_the_first_time_it_moves()
+under_the_lock_the_place_is_kept_from_the_motion()
+a_mouse_never_seen_starts_from_the_middle()
+a_lock_that_ends_moves_nothing_until_the_hand_does()
+a_movement_key_takes_over_until_the_mouse_moves_again()
+a_new_session_waits_for_the_mouse_to_move()
+the_mouse_is_only_its_players()
+fire_on_a_key_stays_fire()
+the_lock_is_asked_for_until_it_is_there_and_again_at_a_press()
+a_request_not_yet_granted_is_dropped_with_play()
 $.print("the unrecorded rules hold")
 
 frame(screen: !Target, scratch: !Scratch)

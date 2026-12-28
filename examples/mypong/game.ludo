@@ -3,7 +3,9 @@
 
 use "./chance.ludo"
 use "./devices/controls.ludo"
+use "./devices/mouse.ludo"
 use "./rules/events.ludo"
+use "./rules/measures.ludo"
 use "./scenes/play.ludo"
 
 pub type Game = struct
@@ -11,6 +13,8 @@ pub type Game = struct
   frames: u32 = 0
   chance: chance.Chance
   play:   play.Play
+  mouse:  mouse.Mouse = { player = measures.CYAN } -- until a setting says who has it (#281)
+  grip:   mouse.Grip = mouse.Grip.leave -- what the entry file does about the lock
 end
 
 pub fn start(kept: chance.Chance) -> Game
@@ -27,10 +31,15 @@ pub fn update(g: !Game, asked: controls.Asked, happened: !List[events.Event])
     match chosen do
       two_players then
         g!.play = play.enter(chance.next(g!.chance, g.frames))
+        mouse.begin(g!.mouse)
       end
     end
   end
-  play.update(g!.play, asked.inputs, happened!)
+  sides  := g.play.session.sides
+  inputs := mouse.add_to(g!.mouse, asked.inputs, sides, asked.hand)
+  play.update(g!.play, inputs, happened!)
+  plays := mouse.has_side(g.mouse, sides) and not g.play.session.finished
+  g!.grip = mouse.grip(g!.mouse, asked.hand, plays)
 end
 
 pub fn draw(g: Game, screen: !Target)

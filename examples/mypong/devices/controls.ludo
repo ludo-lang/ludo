@@ -1,6 +1,7 @@
 -- Turns the devices into what the players ask for in a frame. Everything that reads a device is in
 -- this folder, and the rest of the game is handed an `Asked`: so a script can play instead.
 
+use "./mouse.ludo"
 use "../rules/measures.ludo"
 use "../rules/paddle.ludo"
 
@@ -12,6 +13,7 @@ end
 pub type Asked = struct
   inputs: [2]paddle.Input = { [_] = {} } -- cyan's, then orange's
   chosen: ?Choice = none                 -- in this frame alone
+  hand:   mouse.Hand = {}                -- on the mouse, which a player may have too
 end
 
 fn dir(up: bool, down: bool) -> f64
@@ -45,7 +47,7 @@ end
 
 -- Once a frame.
 pub fn read() -> Asked
-  asked: !Asked = { chosen = read_choice() }
+  asked: !Asked = { chosen = read_choice(), hand = mouse.look() }
   asked!.inputs[measures.CYAN] = read_cyan()
   asked!.inputs[measures.ORANGE] = read_orange()
   asked

@@ -17,6 +17,7 @@ const TWIST_SLOPE: [4]f64 = { 0.0, 0.12, 0.25, 0.36 }
 pub type Input = struct
   dir:    f64 = 0.0  -- where they point: -1 up, 0 or 1 down
   fire:   bool = false
+  aim:    ?f64 = none -- a mouse player's spot, gone to at once
   hustle: f64 = 1.0  -- the share of the top speed on the keys
 end
 
@@ -98,6 +99,11 @@ pub fn step(p: !Paddle, input: Input, dt: f64, happened: !List[events.Event])
   if not was_upright or not stroke.is_upright(p.stroke) then
     turn(p!)
     p!.vz = 0.0
+    return
+  end
+  if aim := input.aim then
+    p!.vz = (aim - p.z) / dt
+    p!.z = aim
     return
   end
   dir := input.dir

@@ -1,5 +1,6 @@
 -- A Session being played: its steps, two to a frame, and what is drawn of them.
 
+use "../devices/flick.ludo"
 use "../looks/backdrop.ludo"
 use "../looks/colours.ludo"
 use "../looks/hud.ludo"
@@ -23,6 +24,7 @@ const AGAIN_Y: f32 = 93.0 -- where the original's notices are
 pub type Play = struct
   session: session.Session
   hud:     hud.Hud = {}
+  flick:   flick.Flick = {}
 end
 
 pub fn enter(seed: u32) -> Play
@@ -31,11 +33,13 @@ pub fn enter(seed: u32) -> Play
 end
 
 -- One frame. Both its steps are given the same input: the first one sees what changed, and to the
--- second it has been so for a step. What a step tells is read here, before the next step.
+-- second it has been so for a step. A flick alone points in the first only. What a step tells is
+-- read here, before the next step.
 pub fn update(p: !Play, inputs: [2]paddle.Input, happened: !List[events.Event])
   for _ in 0..<STEPS do
     happened!.truncate(0)
-    session.step(p!.session, inputs, measures.DT, happened!)
+    flicked := flick.inputs(p!.flick, inputs, p.session.hitstop)
+    session.step(p!.session, flicked, measures.DT, happened!)
   end
   hud.update(p!.hud, p.session, FRAME)
 end
