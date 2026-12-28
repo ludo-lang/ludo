@@ -118,6 +118,16 @@ fn draw_wall(screen: !Target, y: f32)
   pen.rect(screen!, LEFT, y + WALL_H - WALL_EDGE, COURT_W, WALL_EDGE, colours.WALL_DARK)
 end
 
+-- The Playground's end Wall whose left edge is at `x`, joining the top Wall to the bottom one.
+fn draw_end_wall(screen: !Target, x: f32)
+  top    := TOP - WALL_H
+  bottom := BOTTOM + WALL_H
+  pen.faint_rect(screen!, x + WALL_H, TOP + SHADOW_Y, SHADOW_X, COURT_H - SHADOW_Y, colours.SHADOW, SHADOW_ALPHA)
+  pen.rect(screen!, x, top, WALL_H, bottom - top - WALL_EDGE, colours.WALL)
+  pen.rect(screen!, x, top, WALL_H, 1.0, colours.WHITE)
+  pen.rect(screen!, x, bottom - WALL_EDGE, WALL_H, WALL_EDGE, colours.WALL_DARK)
+end
+
 -- Both Walls, for a screen with no pieces in play.
 pub fn draw_walls(screen: !Target)
   draw_wall(screen!, TOP - WALL_H)
@@ -225,10 +235,15 @@ end
 pub fn draw_pieces(screen: !Target, s: session.Session, pressed: [2]Pressed, blend: f64, time: f64)
   draw_wall(screen!, TOP - WALL_H)
   for p in s.paddles do
+    continue if s.sides[p.player] == session.Side.empty
     draw_paddle(screen!, p, pressed[p.player], opening.since_paddles(s.opening), blend, time)
   end
   if s.phase != session.Phase.out then
     draw_ball(screen!, s.ball, s.rally, opening.since_ball(s.opening), blend, time)
   end
   draw_wall(screen!, BOTTOM)
+  if s.court.end_walls then
+    draw_end_wall(screen!, LEFT - WALL_H)
+    draw_end_wall(screen!, RIGHT)
+  end
 end

@@ -9,7 +9,9 @@ use "../looks/cpu_label.ludo"
 use "../looks/feedback.ludo"
 use "../looks/hud.ludo"
 use "../looks/impact.ludo"
+use "../looks/hitboxes.ludo"
 use "../looks/notice.ludo"
+use "../looks/playground_hud.ludo"
 use "../looks/view.ludo"
 use "../rules/cpu_sides.ludo"
 use "../rules/events.ludo"
@@ -41,6 +43,11 @@ pub fn two_players() -> Setup
   return { kind = session.Kind.a_match, sides = { [_] = session.Side.player } }
 end
 
+-- The Playground, with the CPU opponent across the Court to begin with.
+pub fn playground() -> Setup
+  return { kind = session.Kind.playground, sides = { session.Side.player, session.Side.cpu } }
+end
+
 pub type Play = struct
   session:       session.Session
   cpus:          cpu_sides.CpuSides
@@ -49,6 +56,7 @@ pub type Play = struct
   feedback:      feedback.Feedback = {}
   impact:        impact.Impact = {}
   backdrop:      backdrop.Backdrop
+  playground:    playground_hud.PlaygroundHud = {} -- game.ludo keeps it up to date
   result:        ?events.Finished = none -- once the Match is over
   new_highscore: bool = false
 end
@@ -104,16 +112,20 @@ pub fn linger(p: !Play)
   backdrop.update(p!.backdrop, p.session, FRAME)
 end
 
--- From the back to the front. `time` is how long the game has run.
-pub fn draw(p: !Play, screen: !Target, time: f64)
+-- From the back to the front. `time` is how long the game has run, and `shows_hitboxes` is for the
+-- Playground alone. What it has around its Court is drawn after this (playground_hud.ludo).
+pub fn draw(p: !Play, screen: !Target, time: f64, shows_hitboxes: bool)
+  in_playground := p.session.kind == session.Kind.playground
   impact.shake_the_picture(p!.impact, screen!)
   backdrop.draw(p!.backdrop, screen!, time)
   view.draw_net(screen!, p.session.rally.length)
   hud.draw_on_floor(screen!, p.session)
+  playground_hud.draw_on_floor(screen!, p.playground, p.session.rally) if in_playground
   impact.draw_under(p!.impact, screen!, time)
   view.draw_pieces(screen!, p.session, p.impact.paddles, BLEND, time)
   impact.draw_over(p!.impact, screen!)
+  hitboxes.draw(screen!, p.session) if in_playground and shows_hitboxes
   notice.draw(screen!, p.feedback.notice)
   hud.draw_over(screen!, p.hud, p.session, BLEND)
-  cpu_label.draw(screen!, p.cpus, p.session.sides)
+  cpu_label.draw(screen!, p.cpus, p.session.sides) unless in_playground
 end

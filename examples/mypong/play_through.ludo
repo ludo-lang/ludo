@@ -1,17 +1,18 @@
 -- Plays the game with no one at the devices, up to 40 frames in one, and says what it came to. The
 -- checks run it interpreted, compiled and in a browser:
 --
---     build/play/ludo --frames 360 examples/mypong/play_through.ludo
+--     build/play/ludo --frames 400 examples/mypong/play_through.ludo
 --
 -- It goes through the title's menu to a whole Match of two players, from the Opening to its last
 -- Serve and the Extra Serves after it, back to the title, then to the last three Serves of one
 -- against the CPU at the Adaptive level, plays that again from its end screen, and goes back to the
--- title once more. It stops the program if it does not get there. It keeps nothing.
+-- title once more. Last it uses each of the Playground's controls. It stops the program if it does not get there. It keeps nothing.
 
 use "precise"
 use "./chance.ludo"
 use "./devices/controls.ludo"
 use "./game.ludo"
+use "./playground.ludo"
 use "./rules/cpu_levels.ludo"
 use "./rules/events.ludo"
 use "./rules/matches.ludo"
@@ -44,6 +45,7 @@ type Stage = enum
   the_same_again
   its_end
   the_last_title
+  the_playground
   over
 end
 
@@ -52,6 +54,7 @@ $.graphics.set_canvas($.graphics.Style.crisp)
 persist state:    !game.Game = game.start({ seed = SEED }, { cpu_level = cpu_levels.ADAPTIVE })
 persist happened: !List[events.Event] = List.from(heap, {})
 persist stage:    !Stage = Stage.the_title
+persist pressed:  !usize = 0
 
 -- A player who goes to the Ball once it is near, and winds up for every third Return: well enough
 -- for Rallies, and badly enough for a short Match.
@@ -87,8 +90,27 @@ fn say_learnt(g: game.Game)
                  learnt.skill, g.saved.saves))
 end
 
--- Where it has got to, and what it asks for but the players' own inputs.
-fn go_on(g: !game.Game, at: !Stage) -> controls.Asked
+-- Each of the Playground's controls in turn, two seconds of play after each.
+fn play_around(g: !game.Game, at: !Stage, pressed: !usize) -> controls.Asked
+  presses: [9]playground.Pressed = {
+    { hitboxes = true }, { faster = true }, { cyan_side = true }, { serve_again = true }, { cpu_level = true },
+    { slower = true }, { cyan_side = true }, { orange_side = true }, { cyan_side = true },
+  }
+  if g.scene == scenes.Scene.title then
+    $.assert(g.hitboxes and g.saved.cpu_level == cpu_levels.ROOKIE, "the Playground's controls do nothing")
+    $.print("PLAYED THROUGH")
+    at! = Stage.over
+    return {}
+  end
+  return {} if g.frames % 120 != 0
+  return { menu = { choice = controls.Choice.title } } if pressed == presses.len
+  pressed! += 1
+  return { playground = presses[pressed - 1] }
+end
+
+-- Where it has got to, and what it asks for but the players' own inputs. `pressed` is how many of the
+-- Playground's controls were.
+fn go_on(g: !game.Game, at: !Stage, pressed: !usize) -> controls.Asked
   s := g.play.session
   match at do
     the_title then
@@ -147,9 +169,12 @@ fn go_on(g: !game.Game, at: !Stage) -> controls.Asked
     end
     the_last_title then
       if g.title.age > SEEN then
-        $.print("PLAYED THROUGH")
-        at! = Stage.over
+        at! = Stage.the_playground
+        return { menu = { choice = controls.Choice.playground } }
       end
+    end
+    the_playground then
+      return play_around(g!, at!, pressed!)
     end
     over then
     end
@@ -157,8 +182,8 @@ fn go_on(g: !game.Game, at: !Stage) -> controls.Asked
   return {}
 end
 
-fn play_on(g: !game.Game, at: !Stage, room: !List[events.Event])
-  asked: !controls.Asked = go_on(g!, at!)
+fn play_on(g: !game.Game, at: !Stage, pressed: !usize, room: !List[events.Event])
+  asked: !controls.Asked = go_on(g!, at!, pressed!)
   for player in 0..<asked.inputs.len do
     asked!.inputs[player] = follow(g.play.session, player)
   end
@@ -168,7 +193,7 @@ end
 
 frame(screen: !Target, scratch: !Scratch)
   for _ in 0..<SPEED do
-    play_on(state!, stage!, happened!) if stage != Stage.over
+    play_on(state!, stage!, pressed!, happened!) if stage != Stage.over
   end
   game.draw(state!, screen!)
 end

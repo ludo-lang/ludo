@@ -635,6 +635,8 @@ static void check_the_title_and_a_lone_player(void) {
     static const held moves[] = {{.frames = 1, .keys = down, .key_count = 1},
                                  {.frames = 1},
                                  {.frames = 1, .keys = down, .key_count = 1},
+                                 {.frames = 1},
+                                 {.frames = 1, .keys = down, .key_count = 1},
                                  {.frames = 1, .keys = right, .key_count = 1},
                                  {.frames = 1, .keys = mouse, .key_count = 1},
                                  {.frames = 1, .keys = up, .key_count = 1},
@@ -647,19 +649,19 @@ static void check_the_title_and_a_lone_player(void) {
         "frame 1, fill_text\ttarget=3\ttext='CHAMPION'",
         "frame 1, fill_text\ttarget=3\ttext='Player 1'",
         "frame 1, play\twaveform=1\tfrequency=587.", /* the menu moves */
-        "frame 4, fill_text\ttarget=3\ttext='ADAPTIVE'",
-        "frame 5, fill_text\ttarget=3\ttext='Player 2'",
-        "frame 7, fill_text\ttarget=3\ttext='ROOKIE'",
-        "frame 8, storage_write",
-        "frame 9, fill_text\ttarget=3\ttext='CPU ROOKIE'",
-        "frame 109, fill_text\ttarget=3\ttext='CPU'",
-        "frame 168, stroke_line\ttarget=3\tpoint_a.x=192 (0x43400000)\tpoint_a.y=65.59",
-        "frame 169, fill_sprite",
+        "frame 6, fill_text\ttarget=3\ttext='ADAPTIVE'",
+        "frame 7, fill_text\ttarget=3\ttext='Player 2'",
+        "frame 9, fill_text\ttarget=3\ttext='ROOKIE'",
+        "frame 10, storage_write",
+        "frame 11, fill_text\ttarget=3\ttext='CPU ROOKIE'",
+        "frame 111, fill_text\ttarget=3\ttext='CPU'",
+        "frame 170, stroke_line\ttarget=3\tpoint_a.x=192 (0x43400000)\tpoint_a.y=65.59",
+        "frame 171, fill_sprite",
     };
     static const engine *const engines[] = {&interpreter, &compiled};
     const ludo_stub_answers answers = answers_for_mypong();
     for (size_t i = 0; i < 2; i++) {
-        const play how = {.frames = 169,
+        const play how = {.frames = 171,
                           .answers = &answers,
                           .script = moves,
                           .script_count = sizeof moves / sizeof moves[0],
@@ -678,23 +680,79 @@ static void check_the_title_with_a_gamepad(void) {
         {.frames = 1, .direction = {0, 1}, .source = LUDO_SOURCE_GAMEPAD},
         {.frames = 1, .source = LUDO_SOURCE_GAMEPAD},
         {.frames = 5, .direction = {0, 1}, .source = LUDO_SOURCE_GAMEPAD}, /* once, however long */
+        {.frames = 1, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 1, .direction = {0, 1}, .source = LUDO_SOURCE_GAMEPAD},
         {.frames = 1, .direction = {1, 0}, .source = LUDO_SOURCE_GAMEPAD},
         {.frames = 1, .direction = {0, 1}, .source = LUDO_SOURCE_GAMEPAD},
         {.frames = 1, .buttons = A, .source = LUDO_SOURCE_GAMEPAD},
         {.frames = 1, .direction = {0, -1}, .source = LUDO_SOURCE_GAMEPAD},
         {.frames = 1, .source = LUDO_SOURCE_GAMEPAD},
         {.frames = 1, .direction = {0, -1}, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 1, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 1, .direction = {0, -1}, .source = LUDO_SOURCE_GAMEPAD},
         {.frames = 1, .buttons = A, .source = LUDO_SOURCE_GAMEPAD}};
     static const char *const shows[] = {
         "frame 1, fill_text\ttarget=3\ttext='A'",
-        "frame 7, fill_text\ttarget=3\ttext='CLUB'",
-        "frame 8, fill_text\ttarget=3\ttext='PRO'",
-        "frame 9, fill_text\ttarget=3\ttext='No one'",
-        "frame 10, fill_text\ttarget=3\ttext='Player 1'",
-        "frame 111, fill_text\ttarget=3\ttext='P2'",
+        "frame 9, fill_text\ttarget=3\ttext='CLUB'",
+        "frame 10, fill_text\ttarget=3\ttext='PRO'",
+        "frame 11, fill_text\ttarget=3\ttext='No one'",
+        "frame 12, fill_text\ttarget=3\ttext='Player 1'",
+        "frame 115, fill_text\ttarget=3\ttext='P2'",
     };
     const ludo_stub_answers answers = answers_for_mypong();
-    const play how = {.frames = 112,
+    const play how = {.frames = 116,
+                      .answers = &answers,
+                      .script = moves,
+                      .script_count = sizeof moves / sizeof moves[0],
+                      .shows = shows,
+                      .show_count = sizeof shows / sizeof shows[0]};
+    check_plays(MYPONG "mypong.ludo", &how);
+}
+
+/* The Playground by its keys (#285), which are the title's too: 3 starts it, and 101 frames later it
+   is in play. + has two keys more, and X goes back. */
+static void check_the_playground_of_mypong(void) {
+    static const ludo_key three[] = {LUDO_KEY_DIGIT_3};
+    static const ludo_key one[] = {LUDO_KEY_DIGIT_1};
+    static const ludo_key two[] = {LUDO_KEY_DIGIT_2};
+    static const ludo_key again[] = {LUDO_KEY_R};
+    static const ludo_key plus[] = {LUDO_KEY_EQUALS};
+    static const ludo_key pad_plus[] = {LUDO_KEY_KEYPAD_ADD};
+    static const ludo_key right[] = {LUDO_KEY_RIGHT};
+    static const ludo_key minus[] = {LUDO_KEY_MINUS};
+    static const ludo_key level[] = {LUDO_KEY_D};
+    static const ludo_key shapes[] = {LUDO_KEY_H};
+    static const ludo_key back[] = {LUDO_KEY_X};
+    static const held moves[] = {{.frames = 1, .keys = three, .key_count = 1},
+                                 {.frames = 100},
+                                 {.frames = 1, .keys = one, .key_count = 1},
+                                 {.frames = 1, .keys = two, .key_count = 1},
+                                 {.frames = 1, .keys = plus, .key_count = 1},
+                                 {.frames = 1, .keys = pad_plus, .key_count = 1},
+                                 {.frames = 1, .keys = right, .key_count = 1},
+                                 {.frames = 1, .keys = minus, .key_count = 1},
+                                 {.frames = 1, .keys = level, .key_count = 1},
+                                 {.frames = 1, .keys = again, .key_count = 1},
+                                 {.frames = 1, .keys = shapes, .key_count = 1},
+                                 {.frames = 1, .keys = back, .key_count = 1}};
+    static const char *const shows[] = {
+        "frame 2, fill_text\ttarget=3\ttext='BALL'",
+        "frame 2, fill_text\ttarget=3\ttext='serve again '",
+        "frame 101, fill_text\ttarget=3\ttext='BALL 7.5'",
+        "frame 102, fill_text\ttarget=3\ttext='CYAN: CPU'",
+        "frame 103, fill_text\ttarget=3\ttext='ORANGE: EMPTY'",
+        "frame 104, fill_text\ttarget=3\ttext='SPEED 1'",
+        "frame 105, fill_text\ttarget=3\ttext='SPEED 2'",
+        "frame 106, fill_text\ttarget=3\ttext='SPEED 3: SMASHES STAGGER'",
+        "frame 106, fill_text\ttarget=3\ttext='BALL 18.8'",
+        "frame 107, fill_text\ttarget=3\ttext='SPEED 2'",
+        "frame 108, fill_text\ttarget=3\ttext='CPU: PRO'",
+        "frame 109, fill_text\ttarget=3\ttext='BALL'",
+        "frame 110, fill_text\ttarget=3\ttext='HITBOXES ON'",
+        "frame 111, fill_text\ttarget=3\ttext='Playground'",
+    };
+    const ludo_stub_answers answers = answers_for_mypong();
+    const play how = {.frames = 111,
                       .answers = &answers,
                       .script = moves,
                       .script_count = sizeof moves / sizeof moves[0],
@@ -827,8 +885,8 @@ static void check_who_plays_mypong(void) {
     check_plays(MYPONG "who_plays.ludo", &how);
 }
 
-/* The title, a whole Match, the title again, one against the CPU twice, and the title once more, by
-   its own scripted players. */
+/* The title, a whole Match, the title again, one against the CPU twice, the title once more, and the
+   Playground, by its own scripted players. */
 static void check_mypong_from_start_to_end(void) {
     static const char *const shows[] = {"line='an Extra Serve: 175 to 175, 0 Serves left'",
                                         "line='ORANGE WINS, 175 to 180'",
@@ -837,7 +895,7 @@ static void check_mypong_from_start_to_end(void) {
                                         "line='PLAYED THROUGH'",
                                         "text='EXTRA SERVE'"};
     const ludo_stub_answers answers = answers_for_mypong();
-    const play how = {.frames = 360,
+    const play how = {.frames = 400,
                       .answers = &answers,
                       .shows = shows,
                       .show_count = sizeof shows / sizeof shows[0]};
@@ -1542,6 +1600,7 @@ static void check_what_plays(const char *folder) {
     check_the_keys_of_mypong();
     check_the_title_and_a_lone_player();
     check_the_title_with_a_gamepad();
+    check_the_playground_of_mypong();
     check_the_visits_of_mypong();
     check_the_soundboard_of_mypong();
     check_two_gamepads_in_mypong();

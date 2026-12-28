@@ -1,12 +1,16 @@
 -- What the looks promise, tried on Sessions of their own with nothing drawn: how the Backdrop moves,
--- and that the sparks, ripples and shake change nothing of a Match and end. An assertion that fails
+-- that the sparks, ripples and shake change nothing of a Match and end, and what the Playground shows
+-- of its own. An assertion that fails
 -- stops the program. `make check` runs it, interpreted and compiled (src/driver/tests/test_compiled.c).
 
 use "precise"
 use "./looks/backdrop.ludo"
 use "./looks/colours.ludo"
+use "./looks/hitboxes.ludo"
 use "./looks/impact.ludo"
+use "./looks/playground_hud.ludo"
 use "./looks/sparks.ludo"
+use "./rules/court.ludo"
 use "./rules/events.ludo"
 use "./rules/measures.ludo"
 use "./rules/mulberry.ludo"
@@ -233,6 +237,152 @@ fn sparks_never_pile_up_past_their_most()
   $.assert(s.count == 0, "none a second later")
 end
 
+-- ---------------------------------------------------------------------------
+-- The Playground: that the hitboxes are the shapes that the Court's collisions use, and its words
+-- ---------------------------------------------------------------------------
+
+const PADDLES: usize = 10
+
+-- Cyan's then orange's: upright, and wound up one step and three to each face, away from the middle.
+fn paddles_every_way(happened: !List[events.Event]) -> [PADDLES]paddle.Paddle
+  winds: [5]f64 = { 0.0, -1.0, -3.0, 1.0, 3.0 }
+  all: ![PADDLES]paddle.Paddle = { [_] = paddle.of(measures.CYAN) }
+  for i in 0..<PADDLES do
+    p: !paddle.Paddle = paddle.of(i / 5)
+    p!.z = 2.0
+    paddle.step(p!, {}, measures.DT, happened!)
+    for _ in 0..<(precise.abs(winds[i % 5]) * 10.0) as u32 do
+      paddle.step(p!, { dir = precise.sign(winds[i % 5]), fire = true }, measures.DT, happened!)
+    end
+    paddle.hold(p!)
+    all![i] = p
+  end
+  all
+end
+
+type Met = enum
+  nothing
+  face
+  side
+end
+
+-- What a Ball there, going that way, meets of the Paddle alone in one step.
+fn met(p: paddle.Paddle, x: f64, z: f64, vx: f64, vz: f64, happened: !List[events.Event]) -> Met
+  c: !court.Court = { end_walls = false }
+  ball: !court.Ball = { x = x, z = z, vx = vx, vz = vz }
+  r: !rally.Rally = {}
+  both: ![2]paddle.Paddle = { [_] = p }
+  happened!.truncate(0)
+  _ = court.step(c!, ball!, r!, both!, { true, false }, measures.DT, happened!)
+  for i in 0..<happened.len do
+    match happened[i] do
+      returned(_) then return Met.face end
+      side_touch(_) then return Met.side end
+      _ then continue end
+    end
+  end
+  Met.nothing
+end
+
+fn a_ball_touches_a_body_where_it_crosses_the_outline(happened: !List[events.Event])
+  for p in paddles_every_way(happened!) do
+    corners := hitboxes.body(p)
+    checked: u32 = 0
+    for i in 0..<corners.len do
+      at     := corners[i]
+      before := corners[(i + corners.len - 1) % corners.len]
+      after  := corners[(i + 1) % corners.len]
+      -- Straight out of the outline there, which goes round the body.
+      out_x := after.z - before.z
+      out_z := before.x - after.x
+      long  := precise.hypot(out_x, out_z)
+      long = -long if (at.x - p.side * measures.PADDLE_X) * out_x + (at.z - p.z) * out_z < 0.0
+      out_x = out_x / long
+      out_z = out_z / long
+      if out_x * p.side > 0.1 then -- its back: a Ball in front meets the face first
+        near := measures.BALL_R - 0.02
+        off  := measures.BALL_R + 0.02
+        $.assert(met(p, at.x + out_x * near, at.z + out_z * near, out_x * -0.1, out_z * -0.1, happened!) == Met.side,
+                 "just inside it is a Side touch")
+        $.assert(met(p, at.x + out_x * off, at.z + out_z * off, out_x * -0.1, out_z * -0.1, happened!) == Met.nothing,
+                 "just outside it is none")
+        checked += 1
+      end
+    end
+    $.assert(checked > 8, "a back with corners to try")
+  end
+end
+
+fn a_ball_meets_a_face_along_its_line_and_nowhere_past_it(happened: !List[events.Event])
+  places: [4]f64 = { 0.02, 0.5, 0.98, 1.02 }
+  for p in paddles_every_way(happened!) do
+    for half in hitboxes.face(p) do
+      along_x := half.to.x - half.from.x
+      along_z := half.to.z - half.from.z
+      long    := precise.hypot(along_x, along_z)
+      long = -long if along_z * p.side < 0.0
+      in_x := along_z / long
+      in_z := -along_x / long
+      for at in places do
+        -- The Ball's leading edge crosses the line there, straight into the face.
+        x := half.from.x + along_x * at - in_x * (measures.BALL_R + 0.02)
+        z := half.from.z + along_z * at - in_z * (measures.BALL_R + 0.02)
+        returns := met(p, x, z, in_x * 6.0, in_z * 6.0, happened!) == Met.face
+        $.assert(returns == (at < 1.0), "a Return all along the line, and none past it")
+      end
+    end
+  end
+end
+
+fn a_turned_faces_halves_are_told_apart(happened: !List[events.Event])
+  all := paddles_every_way(happened!)
+  upright := hitboxes.face(all[0])
+  $.assert(not upright[0].forward and not upright[1].forward, "an upright one's are alike")
+  up := hitboxes.face(all[2])
+  $.assert(not up[0].forward and up[1].forward, "its face turned up: the bottom half Blocks")
+  down := hitboxes.face(all[4])
+  $.assert(down[0].forward and not down[1].forward, "and turned down, the top one")
+end
+
+fn is_text(text: []u8, words: []u8) -> bool
+  return false if text.len != words.len
+  for i in 0..<text.len do
+    return false if text[i] != words[i]
+  end
+  true
+end
+
+fn the_playground_tells_the_balls_speed()
+  room: ![48]u8 = { [_] = 0 }
+  $.assert(is_text(playground_hud.speed_of(room!, {}), "BALL"), "none before it flies")
+  $.assert(is_text(playground_hud.speed_of(room!, { speed = 7.5 }), "BALL 7.5"), "a Serve's")
+  $.assert(is_text(playground_hud.speed_of(room!, { speed = 11.96 }), "BALL 12.0"), "to a decimal")
+  $.assert(is_text(playground_hud.detail_of(room!, {}, { steps = 1.0, speed = 11.25 }),
+                   "x1.50 a Serve's    Speed steps: 1"), "the Rally's, while no Ball flies")
+  $.assert(is_text(playground_hud.detail_of(room!, { speed = 7.8 }, { steps = 1.5, speed = 13.125 }),
+                   "x1.04 a Serve's    Speed steps: 1.5"), "the Ball's, slowed by a Block")
+  $.assert(is_text(playground_hud.mark_of(room!, { change = 3.75 }), "+3.8"), "faster")
+  $.assert(is_text(playground_hud.mark_of(room!, { change = -0.5 }), "-0.5"), "slower")
+end
+
+fn the_playground_marks_what_changes_a_ball_in_flight(happened: !List[events.Event])
+  s: !session.Session =
+    session.start(session.Kind.playground, { [_] = session.Side.empty }, mulberry.seeded(1))
+  h: !playground_hud.PlaygroundHud = {}
+  for _ in 0..<600 as u32 do
+    session.step(s!, { [_] = {} }, measures.DT, happened!) if s.phase != session.Phase.rally
+    playground_hud.update(h!, s, FRAME)
+  end
+  $.assert(s.phase == session.Phase.rally and h.mark_left <= 0.0, "a Serve is no change")
+  session.set_steps(s!, 1.0)
+  playground_hud.update(h!, s, FRAME)
+  $.assert(near(h.change, 3.75, 1.0e-9) and h.mark_left > 0.0, "a Speed step is")
+  for _ in 0..<73 as u32 do
+    playground_hud.update(h!, s, FRAME)
+  end
+  $.assert(h.mark_left <= 0.0, "and it goes after 1.2 seconds")
+end
+
 persist happened: !List[events.Event] = List.from(heap, {})
 
 the_backdrop_is_still_until_the_ball_is_served(happened!)
@@ -244,6 +394,11 @@ a_shake_ends_and_leaves_nothing_displaced(happened!)
 a_weaker_shake_does_not_calm_a_harder_one(happened!)
 a_paddle_squashes_and_comes_back(happened!)
 sparks_never_pile_up_past_their_most()
+a_ball_touches_a_body_where_it_crosses_the_outline(happened!)
+a_ball_meets_a_face_along_its_line_and_nowhere_past_it(happened!)
+a_turned_faces_halves_are_told_apart(happened!)
+the_playground_tells_the_balls_speed()
+the_playground_marks_what_changes_a_ball_in_flight(happened!)
 $.print("the looks keep their promises")
 
 frame(screen: !Target, scratch: !Scratch)
