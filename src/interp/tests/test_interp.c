@@ -3560,6 +3560,23 @@ static void check_math_library(void) {
     free(source); /* ludo-allow-malloc */
 }
 
+static void check_precise_library(void) {
+    static const library_mistake mistakes[] = {
+        {"use \"precise\"\n_ = precise.clamp(5.0, 1.0, 0.0)\n", "precise.clamp: low is above high"},
+        {"use \"precise\"\n_ = precise.sqrt(-1.0)\n", "precise.sqrt: the value is below zero"},
+    };
+    test_file library = {.path = "libs/precise/precise.ludo"};
+    char *source = read_text(library.path, &library.length);
+    library.source = source;
+    check_library(&library, "src/interp/tests/libraries/precise.ludo", mistakes,
+                  sizeof mistakes / sizeof mistakes[0]);
+    if (source != NULL) {
+        refuse_with_library(&library, "use \"precise\"\nx: f32 = 90.0\n_ = precise.sin(x)\n",
+                            "bootstrap:check-mismatch");
+    }
+    free(source); /* ludo-allow-malloc */
+}
+
 #define WITH_DICE "use \"random\"\npersist dice: !random.Generator = random.seeded(7)\n"
 
 static void check_random_library(void) {
@@ -3639,5 +3656,6 @@ LUDO_TEST_MAIN({
     check_moved_list();
     check_no_frame();
     check_math_library();
+    check_precise_library();
     check_random_library();
 })

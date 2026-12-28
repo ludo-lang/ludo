@@ -386,17 +386,18 @@ static void check_the_best_score_of_the_invaders(void) {
 }
 
 /* Each project library's own test program asserts what it promises: the numbers of a seed are
-   Python's. A game plays them from its own copy of the library. */
-static void check_the_libraries_of_the_invaders(const char *folder) {
-    static const char *const names[] = {"math", "random"};
-    static const char *const folders[] = {"", "/libs", "/libs/math", "/libs/random"};
+   Python's. A game's own copies are the same files, which tools/check-play.py checks. */
+static void check_the_project_libraries(const char *folder) {
+    static const char *const names[] = {"math", "precise", "random"};
+    static const char *const folders[] = {"", "/libs", "/libs/math", "/libs/precise",
+                                          "/libs/random"};
     make_folders(folder, folders, sizeof folders / sizeof folders[0]);
-    for (size_t i = 0; i < 2; i++) {
+    for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {
         char from[512];
         char to[512];
         const play how = {0};
         subject program;
-        (void)snprintf(from, sizeof from, "examples/invaders/libs/%s/%s.ludo", names[i], names[i]);
+        (void)snprintf(from, sizeof from, "libs/%s/%s.ludo", names[i], names[i]);
         (void)snprintf(to, sizeof to, "%s/libs/%s/%s.ludo", folder, names[i], names[i]);
         LUDO_CHECK(copy_file(from, to, NULL, NULL));
         (void)snprintf(from, sizeof from, "src/interp/tests/libraries/%s.ludo", names[i]);
@@ -1066,7 +1067,7 @@ static void check_what_plays(const char *folder) {
     check_every_function_of_the_reference_program(folder);
     check_the_invaders();
     check_the_best_score_of_the_invaders();
-    check_the_libraries_of_the_invaders(folder);
+    check_the_project_libraries(folder);
     check_a_missing_image();
     check_no_memory_is_open_to_both();
     check_endless_recursion(&compiled, "fn on(xs: [10000000]u64) -> u64\n  on(xs) + 1\nend\n" FRAME(
