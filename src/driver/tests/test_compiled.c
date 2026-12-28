@@ -582,9 +582,10 @@ static void check_the_keys_of_mypong(void) {
     check_plays(MYPONG "mypong.ludo", &how);
 }
 
-/* Cyan's by the mouse, which 0 on the title gives them: to the place its motion comes to, a flick
-   each way, and the lock asked for and lost, which pauses (#283). Then Enter plays on, with the
-   lock asked for until it is there, and the pointer steers from where it is. */
+/* Cyan's by the mouse, which 0 on the title gives them: to the place its motion comes to, then a
+   flick each way, after which the Paddle goes on from where it stood, and the lock asked for and
+   lost, which pauses (#283). Then Enter plays on, with the lock asked for until it is there, and
+   the pointer steers from where it is. */
 static void check_the_mouse_of_mypong(void) {
     enum { LEFT = 1u << LUDO_POINTER_LEFT };
     static const ludo_key mouse[] = {LUDO_KEY_DIGIT_0};
@@ -597,6 +598,12 @@ static void check_the_mouse_of_mypong(void) {
         {.frames = 10, .pointer = {.motion = {5.0f, -6.4f}, .locked = true}},
         {.frames = 2, .pointer = {.locked = true, .down = LEFT}},
         {.frames = 1, .pointer = {.motion = {0.0f, -40.0f}, .locked = true, .down = LEFT}},
+        {.frames = 1, .pointer = {.motion = {0.0f, -90.0f}, .locked = true, .down = LEFT}},
+        {.frames = 39, .pointer = {.locked = true}},
+        {.frames = 1, .pointer = {.motion = {0.0f, -32.0f}, .locked = true}},
+        {.frames = 2, .pointer = {.locked = true, .down = LEFT}},
+        {.frames = 1, .pointer = {.motion = {0.0f, 40.0f}, .locked = true, .down = LEFT}},
+        {.frames = 1, .pointer = {.motion = {0.0f, 90.0f}, .locked = true, .down = LEFT}},
         {.frames = 40, .pointer = {.locked = true}},
         {.frames = 9, .pointer = {.position = {640.0f, 360.0f}, .over = true}},
         {.frames = 1,
@@ -612,16 +619,20 @@ static void check_the_mouse_of_mypong(void) {
         /* 64 up from the middle; a Paddle's line goes 54.4 up and down from its own. */
         "frame 112, stroke_line\ttarget=3\tpoint_a.x=192 (0x43400000)\tpoint_a.y=241.6",
         "frame 115, fill_sprite",
-        "frame 155, stroke_line\ttarget=3\tpoint_a.x=192 (0x43400000)\tpoint_a.y=201.6",
-        "frame 156, release_pointer_lock",
-        "frame 156, fill_text\ttarget=3\ttext='PAUSED'",
-        "frame 165, stroke_line\ttarget=3\tpoint_a.x=192 (0x43400000)\tpoint_a.y=201.6",
-        "frame 165, request_pointer_lock",
-        "frame 166, request_pointer_lock",
-        "frame 168, fill_sprite",
+        /* It stands in its Twist and its Swing, and so does the mouse's place. */
+        "frame 155, stroke_line\ttarget=3\tpoint_a.x=192 (0x43400000)\tpoint_a.y=241.6",
+        "frame 156, stroke_line\ttarget=3\tpoint_a.x=192 (0x43400000)\tpoint_a.y=209.6",
+        "frame 159, play\twaveform=2\tfrequency=233.0",
+        "frame 200, stroke_line\ttarget=3\tpoint_a.x=192 (0x43400000)\tpoint_a.y=209.6",
+        "frame 201, release_pointer_lock",
+        "frame 201, fill_text\ttarget=3\ttext='PAUSED'",
+        "frame 210, stroke_line\ttarget=3\tpoint_a.x=192 (0x43400000)\tpoint_a.y=209.6",
+        "frame 210, request_pointer_lock",
+        "frame 211, request_pointer_lock",
+        "frame 213, fill_sprite",
     };
     const ludo_stub_answers answers = answers_for_mypong();
-    const play how = {.frames = 172,
+    const play how = {.frames = 217,
                       .answers = &answers,
                       .script = moves,
                       .script_count = sizeof moves / sizeof moves[0],

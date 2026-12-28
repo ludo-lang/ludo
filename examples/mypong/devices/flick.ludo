@@ -13,6 +13,10 @@ end
 -- The inputs for the next step: `inputs`, with a mouse player's direction their flick's, and their
 -- spot kept where a Paddle can go. Ask at every step, so that a flick points in one alone. In a
 -- Smash's `hitstop` inputs go unread, and a flick made meanwhile counts after it.
+--
+-- As a Twist begins, the mouse's place goes back to where the Paddle stands (mouse.ludo). That
+-- points the other way for a step, which a Paddle in a Stroke does not read; by the time it is free,
+-- the last spot is where it stands, so only what the hand does from then on is a flick.
 pub fn inputs(f: !Flick, given: [2]paddle.Input, hitstop: f64) -> [2]paddle.Input
   return given if hitstop > 0.0
   all: ![2]paddle.Input = given
