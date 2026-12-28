@@ -19,10 +19,20 @@
 #define MYPONG "examples/mypong/"
 
 static const char *const recordings[] = {
-    "plain_returns",        "smashes",          "blocks",      "staggers",
-    "side_touches",         "english_at_speed", "extra_serve", "playground_end_walls",
-    "playground_top_speed", "playground_by_hand", "cpu_rookie",
-    "cpu_club",             "cpu_pro",          "cpu_champion",
+    "plain_returns",
+    "smashes",
+    "blocks",
+    "staggers",
+    "side_touches",
+    "english_at_speed",
+    "extra_serve",
+    "playground_end_walls",
+    "playground_top_speed",
+    "playground_by_hand",
+    "cpu_rookie",
+    "cpu_club",
+    "cpu_pro",
+    "cpu_champion",
     "cpu_on_both_sides",
 };
 
