@@ -111,15 +111,13 @@ static void reach_member(walk *w, ludo_node_id id) {
 }
 
 static bool needs_a_frame(uint32_t call) {
-    return call == LUDO_FACADE_DIRECTION || call == LUDO_FACADE_BUTTON_DOWN ||
-           call == LUDO_FACADE_BUTTON_PRESSED || call == LUDO_FACADE_BUTTON_RELEASED ||
-           call == LUDO_FACADE_KEY_DOWN || call == LUDO_FACADE_KEY_PRESSED ||
-           call == LUDO_FACADE_KEY_RELEASED || call == LUDO_FACADE_LAST_SOURCE ||
-           call == LUDO_FACADE_POINTER_POSITION || call == LUDO_FACADE_POINTER_OVER ||
-           call == LUDO_FACADE_POINTER_DOWN || call == LUDO_FACADE_POINTER_PRESSED ||
-           call == LUDO_FACADE_POINTER_RELEASED || call == LUDO_FACADE_SCROLL ||
-           call == LUDO_FACADE_POINTER_MOTION || call == LUDO_FACADE_CURSOR_VISIBLE ||
-           call == LUDO_FACADE_POINTER_LOCKED || call == LUDO_FACADE_RENDER_SCALE;
+    for (size_t i = 0; i < ludo_facade_call_count; i++) {
+        const facade_call_row *row = &ludo_facade_calls[i];
+        if (row->ref == LUDO_REF_FACADE && row->index == call) {
+            return row->in_frame;
+        }
+    }
+    return false;
 }
 
 static void report_read(walk *w, ludo_node_id callee) {
