@@ -1,11 +1,13 @@
 -- check-play.py and check-web.mjs put this in a copy of examples/mypong/mypong.ludo, before its
 -- frame: it says what the last visit kept, then has the CPU opponent miss the last Serve of a Match
--- at the Adaptive level. So a second visit has something to say.
+-- at the Adaptive level, and gives the mouse to the next player. So a second visit has something to say.
 told: ![80]u8 = { [_] = 0 }
-$.print(format(told!, "level {}, highscore {}, skill {}, tries {}", state.saved.cpu_level,
-               state.saved.highscore, state.saved.learnt.skill, state.saved.learnt.up.tries))
+$.print(format(told!, "level {}, highscore {}, skill {}, tries {}, mouse {}", state.saved.cpu_level,
+               state.saved.highscore, state.saved.learnt.skill, state.saved.learnt.up.tries,
+               saved.number_of(state.saved.mouse_player)))
+game.update(state!, { menu = { choice = controls.Choice.mouse } }, happened!)
 state!.saved.cpu_level = cpu_levels.ADAPTIVE
-game.update(state!, { chosen = controls.Choice.one_player }, happened!)
+game.update(state!, { menu = { choice = controls.Choice.one_player } }, happened!)
 state!.play.session.phase = session.Phase.rally
 state!.play.session.points.serves_left = 1
 state!.play.session.rally.length = 14

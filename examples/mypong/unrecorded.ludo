@@ -563,7 +563,7 @@ end
 fn a_new_session_waits_for_the_mouse_to_move()
   m: !mouse.Mouse = { player = measures.CYAN }
   _ = steered(m!, {}, { over = true, y = 392.0, moved = true })
-  mouse.begin(m!)
+  mouse.begin(m!, measures.CYAN)
   $.assert(is_left_alone(steered(m!, {}, { over = true, y = 392.0 })), "it steers no more")
   $.assert(is_at(steered(m!, {}, { over = true, y = 393.0, moved = true }), 1.03125), "until it moves")
 end

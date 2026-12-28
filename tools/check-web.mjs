@@ -270,8 +270,19 @@ async function invadersPlays(site) {
   await visit.close();
 }
 
+// The title (#281), whose keys go straight to their rows: "2" is a Match of two players. The middle of
+// the M is in cyan's colour.
+async function onMypongsTitle(visit, ...keys) {
+  const logo = (picture) => shows(picture, { at: [298, 170], colour: [0x75, 0xce, 0xc8] });
+  check(logo(await visit.until(logo)), "mypong does not open on its title", visit.errors.join("\n"));
+  for (const key of keys) {
+    await visit.page.keyboard.press(key);
+    await sleep(100);
+  }
+}
+
 // Two players on one keyboard (#275): each Paddle leaves the middle for its own key, winds up for
-// its own Fire, and 2 starts another Match. The other half of a turned Paddle has a yellow stripe.
+// its own Fire. The other half of a turned Paddle has a yellow stripe.
 async function mypongPlaysWithTwoPlayers(site) {
   const visit = await site.play(site.build(MYPONG));
   const { keyboard } = visit.page;
@@ -283,6 +294,7 @@ async function mypongPlaysWithTwoPlayers(site) {
     return false;
   };
   const expect = async (holds, what) => check(holds(await visit.until(holds)), what, visit.errors.join("\n"));
+  await onMypongsTitle(visit, "2");
   await expect((picture) => cyan(360)(picture) && orange(360)(picture), "mypong's Paddles do not arrive");
   await keyboard.down("w");
   await expect((picture) => cyan(120)(picture) && !cyan(360)(picture), "W does not take cyan's Paddle to the top");
@@ -297,14 +309,12 @@ async function mypongPlaysWithTwoPlayers(site) {
   await expect(turned(1100, 630), "Right Shift does not wind orange's Paddle up");
   await keyboard.up("ShiftRight");
   await keyboard.up("ArrowDown");
-  await keyboard.press("2");
-  await expect((picture) => cyan(360)(picture) && orange(360)(picture), "2 does not start another Match");
   visit.noError("mypong");
   await visit.close();
 }
 
-// Cyan's Paddle by the mouse. The click to play is what the browser wants to see for the lock, which
-// goes with Esc: then the Paddle is where the pointer is, and a click takes the lock again.
+// Cyan's Paddle by the mouse. The key on the title is what the browser wants to see for the lock,
+// which goes with Esc: then the Paddle is where the pointer is, and a click takes the lock again.
 async function mypongFollowsTheMouse(site) {
   const visit = await site.play(site.build(MYPONG));
   const { page } = visit;
@@ -318,6 +328,7 @@ async function mypongFollowsTheMouse(site) {
   const expect = async (holds, what) => check(holds(await visit.until(holds)), what, visit.errors.join("\n"));
   const locks = (locked) => page.waitForFunction((it) => (document.pointerLockElement !== null) === it, locked, { timeout: WAIT })
     .then(() => true, () => false);
+  await onMypongsTitle(visit, "0", "2"); // which gives player 1 the mouse
   check(await locks(true), "mypong does not lock the pointer");
   await expect(cyan(360), "cyan's Paddle does not arrive");
   await mouse.move(600, 300);
@@ -343,8 +354,8 @@ async function mypongFollowsTheMouse(site) {
   await visit.close();
 }
 
-// What a visit left is there after a reload (#276): the Highscore, the CPU level and what Adaptive
-// has learnt.
+// What a visit left is there after a reload (#276): the Highscore, the CPU level, what Adaptive
+// has learnt, and who has the mouse (#281).
 async function mypongKeepsWhatAVisitLeft(site) {
   const folder = path.join(site.scratch, "kept");
   await cp(path.dirname(MYPONG), folder, { recursive: true });
@@ -355,20 +366,20 @@ async function mypongKeepsWhatAVisitLeft(site) {
   await writeFile(entry, 'use "./rules/cpu_levels.ludo"\nuse "./rules/session.ludo"\n' +
     `${before}\n${lastServe}\nframe(${frame}`);
   const visit = await site.play(site.build(entry, "kept"));
-  check(await visit.heard("level 1, highscore 0, skill 1.0, tries 0"), "mypong's first visit found something",
+  check(await visit.heard("level 1, highscore 0, skill 1.0, tries 0, mouse 0"), "mypong's first visit found something",
         [...visit.lines, ...visit.errors].join("\n"));
   // The end screen, whose frame is in the winner's colour. The browser writes a save after its turn.
   const ended = (picture) => shows(picture, { at: [640, 148], colour: [0x75, 0xce, 0xc8] });
   check(ended(await visit.until(ended)), "mypong's Match has no end screen", visit.errors.join("\n"));
   await sleep(500);
   await visit.again();
-  check(await visit.heard("level 4, highscore 70, skill 1.25, tries 1"), "mypong forgot after a reload",
+  check(await visit.heard("level 4, highscore 70, skill 1.25, tries 1, mouse 1"), "mypong forgot after a reload",
         [...visit.lines, ...visit.errors].join("\n"));
   visit.noError("mypong's second visit");
   await visit.close();
 }
 
-// A whole Match, its end screen and one against the CPU, by the game's own scripted players.
+// The title, a whole Match, its end screen and one against the CPU, by the game's own scripted players.
 async function mypongIsPlayedThrough(site) {
   const visit = await site.play(site.build(MYPONG_THROUGH));
   check(await visit.heard("PLAYED THROUGH"), "mypong was not played through",
@@ -412,6 +423,7 @@ async function mypongPlaysWithAPadAndTheKeyboard(site) {
   const cyan = (y) => (picture) => shows(picture, { at: [192, y], colour: [0x75, 0xce, 0xc8] });
   const orange = (y) => (picture) => shows(picture, { at: [1088, y], colour: [0xd0, 0x78, 0x3c] });
   const expect = async (holds, what) => check(holds(await visit.until(holds)), what, visit.errors.join("\n"));
+  await onMypongsTitle(visit, "2");
   await expect((picture) => cyan(360)(picture) && orange(360)(picture), "mypong's Paddles do not arrive");
   await page.evaluate(() => window.plugIn());
   await sleep(300);

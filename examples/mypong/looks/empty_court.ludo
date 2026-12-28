@@ -1,0 +1,22 @@
+-- The Court behind the screens with nothing in play: a Backdrop pattern going by, and the Walls.
+
+use "./backdrop.ludo"
+use "./view.ludo"
+
+pub type EmptyCourt = struct
+  backdrop: backdrop.Backdrop
+  pattern:  u32 -- from 1
+end
+
+pub fn start(pattern: u32) -> EmptyCourt
+  return { backdrop = backdrop.start(), pattern = pattern }
+end
+
+pub fn update(c: !EmptyCourt, dt: f64)
+  backdrop.go_by(c!.backdrop, c.pattern, dt)
+end
+
+pub fn draw(c: !EmptyCourt, screen: !Target, time: f64)
+  backdrop.draw(c!.backdrop, screen!, time)
+  view.draw_walls(screen!)
+end

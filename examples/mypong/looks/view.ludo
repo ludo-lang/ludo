@@ -118,6 +118,12 @@ fn draw_wall(screen: !Target, y: f32)
   pen.rect(screen!, LEFT, y + WALL_H - WALL_EDGE, COURT_W, WALL_EDGE, colours.WALL_DARK)
 end
 
+-- Both Walls, for a screen with no pieces in play.
+pub fn draw_walls(screen: !Target)
+  draw_wall(screen!, TOP - WALL_H)
+  draw_wall(screen!, BOTTOM)
+end
+
 -- A Paddle as it is drawn: its centre, from there to one end of its line, and how thick it is
 -- around that. All in pixels.
 type Body = struct

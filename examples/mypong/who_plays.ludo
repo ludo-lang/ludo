@@ -164,7 +164,9 @@ $.print("each side has its device")
 persist here: !devices.Devices = {}
 
 frame(screen: !Target, scratch: !Scratch)
-  _ = controls.read(here!, two_players())
+  if chosen := controls.read(here!, two_players()).menu.choice then
+    $.print("back to the title") if chosen == controls.Choice.title
+  end
   items: [2]prompt.Item = {
     prompt.Item.keys(prompts.or_key(here, prompts.Control.fire)), prompt.Item.words("play again"),
   }

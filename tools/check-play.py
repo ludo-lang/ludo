@@ -192,14 +192,14 @@ def mypong_plays_a_match(r):
     screen and one against the CPU (#276)."""
     result = r.run(MYPONG / "mypong.ludo", "--frames", "120")
     check(result.returncode == 0 and result.stderr == "", "mypong stopped", result.stderr)
-    result = r.run(MYPONG / "play_through.ludo", "--frames", "300")
+    result = r.run(MYPONG / "play_through.ludo", "--frames", "360")
     check(result.returncode == 0 and result.stderr == ""
           and result.stdout.endswith("PLAYED THROUGH\n"), "mypong was not played through",
           result.stdout + result.stderr)
 
 
 def mypong_keeps_what_a_visit_left(r):
-    """#276: the Highscore, the CPU level and what Adaptive has learnt, from one visit to the next
+    """#276: the Highscore, the CPU level, what Adaptive has learnt and who has the mouse (#281), from one visit to the next
     and from one engine to the other. Damage costs the entry it is in."""
     path = r.directory / "visits/mypong.ludo"
     shutil.copytree(MYPONG, path.parent)
@@ -216,14 +216,24 @@ def mypong_keeps_what_a_visit_left(r):
               f"mypong did not find what the last visit left {engine}: {says}",
               result.stdout + result.stderr)
 
-    visit(ENGINES[0], "level 1, highscore 0, skill 1.0, tries 0")
-    visit(ENGINES[1], "level 4, highscore 70, skill 1.25, tries 1")
-    visit(ENGINES[0], "level 4, highscore 70, skill 1.5, tries 2")
+    visit(ENGINES[0], "level 1, highscore 0, skill 1.0, tries 0, mouse 0")
+    visit(ENGINES[1], "level 4, highscore 70, skill 1.25, tries 1, mouse 1")
+    visit(ENGINES[0], "level 4, highscore 70, skill 1.5, tries 2, mouse 2")
     slot = r.files(path) / "saved_data.slot"
     slot.write_bytes(bytes([slot.read_bytes()[0] ^ 1]) + slot.read_bytes()[1:])
-    visit(ENGINES[1], "level 4, highscore 0, skill 1.75, tries 3")
+    visit(ENGINES[1], "level 4, highscore 0, skill 1.75, tries 3, mouse 0")
     slot.write_bytes(slot.read_bytes()[:18])  # the first two entries
-    visit(ENGINES[0], "level 4, highscore 70, skill 1.0, tries 0")
+    visit(ENGINES[0], "level 4, highscore 70, skill 1.0, tries 0, mouse 0")
+
+
+def choose_on_the_title(screen, keys):
+    """#281: each key goes straight to its row, once the title and the logo are there."""
+    cyan, until = (0x75, 0xce, 0xc8), time.monotonic() + 20
+    while screen.count(cyan) < 10000 and time.monotonic() < until:
+        time.sleep(0.05)
+    check(screen.count(cyan) >= 10000, "mypong does not open on its title")
+    for key in keys:
+        screen.press(ord(key))
 
 
 def mypong_answers_two_players_keys(r):
@@ -243,14 +253,12 @@ def mypong_answers_two_players_keys(r):
 
     try:
         with Screen() as screen:
+            choose_on_the_title(screen, "2")
             check(None not in (screen.wait_for(cyan), screen.wait_for(orange)),
                   "mypong's Paddles do not arrive")
             check(leaves(screen, cyan, ord("w")), "W does not move cyan's Paddle")
             check(orange in screen.row(), "W moves orange's Paddle")
             check(leaves(screen, orange, up_arrow), "the up arrow does not move orange's Paddle")
-            screen.press(ord("2"))
-            check(None not in (screen.wait_for(cyan), screen.wait_for(orange)),
-                  "2 does not start another Match")
     finally:
         running.kill()
         said = running.communicate()[1].decode()
@@ -258,7 +266,7 @@ def mypong_answers_two_players_keys(r):
 
 
 def mypong_follows_the_mouse(r):
-    """#278: a real pointer. It is locked, so it can go on far past the window's edge."""
+    """#278: a real pointer, for player 1 by the title's setting. It is locked, so it can go on far past the window's edge."""
     if not GENERATOR:
         return
     cyan = (0x75, 0xce, 0xc8)
@@ -273,6 +281,7 @@ def mypong_follows_the_mouse(r):
 
     try:
         with Screen() as screen:
+            choose_on_the_title(screen, "02")
             check(screen.wait_for(cyan) is not None, "mypong's Paddle does not arrive")
             check(moves_until(screen, lambda row: cyan not in row, -40),
                   "the mouse does not move cyan's Paddle")

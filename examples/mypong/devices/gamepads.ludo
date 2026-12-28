@@ -108,11 +108,22 @@ fn without_keys(both: Held, before: Held) -> Held
   own
 end
 
-fn anything_new(now: Held, before: Held) -> bool
-  return true if (now.up and not before.up) or (now.down and not before.down)
-  return true if (now.left and not before.left) or (now.right and not before.right)
-  return true if (now.a and not before.a) or (now.b and not before.b)
-  return (now.trigger and not before.trigger) or (now.other and not before.other)
+-- What went down in this frame.
+fn fresh(now: Held, before: Held) -> Held
+  return {
+    up      = now.up and not before.up,
+    down    = now.down and not before.down,
+    left    = now.left and not before.left,
+    right   = now.right and not before.right,
+    a       = now.a and not before.a,
+    b       = now.b and not before.b,
+    trigger = now.trigger and not before.trigger,
+    other   = now.other and not before.other,
+  }
+end
+
+pub fn anything(h: Held) -> bool
+  h.up or h.down or h.left or h.right or h.a or h.b or h.trigger or h.other
 end
 
 -- Each gamepad in this frame, given what it was in the last one.
@@ -124,7 +135,7 @@ pub fn read(last: [SLOTS]Gamepad) -> [SLOTS]Gamepad
     held = without_keys(held, before) if slot == 0
     -- A key of a keyboard that is none of the three above can still look like slot 0's gamepad.
     is_its_own := slot > 0 or $.input.last_source() == $.input.Source.gamepad
-    pressed := is_its_own and anything_new(held, before)
+    pressed := is_its_own and anything(fresh(held, before))
     pads![slot] = {
       joined = last[slot].joined or pressed, pressed = pressed, held = held, before = before,
     }
@@ -139,4 +150,20 @@ end
 
 pub fn fire_pressed(pad: Gamepad) -> bool
   fire(pad.held) and not fire(pad.before)
+end
+
+-- What was just pressed on these gamepads, as one. The menus go by it.
+pub fn just_pressed(pads: [SLOTS]Gamepad) -> Held
+  all: !Held = {}
+  for pad in pads do
+    if pad.joined then
+      one := fresh(pad.held, pad.before)
+      all = {
+        up = all.up or one.up, down = all.down or one.down, left = all.left or one.left,
+        right = all.right or one.right, a = all.a or one.a, b = all.b or one.b,
+        trigger = all.trigger or one.trigger, other = all.other or one.other,
+      }
+    end
+  end
+  all
 end

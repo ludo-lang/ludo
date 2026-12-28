@@ -5,44 +5,60 @@ use "./chance.ludo"
 use "./devices/controls.ludo"
 use "./devices/devices.ludo"
 use "./devices/mouse.ludo"
+use "./looks/empty_court.ludo"
 use "./looks/spare_keys.ludo"
 use "./rules/events.ludo"
-use "./rules/measures.ludo"
 use "./rules/session.ludo"
 use "./saved.ludo"
 use "./scenes.ludo"
 use "./scenes/match_end.ludo"
 use "./scenes/play.ludo"
+use "./scenes/title.ludo"
 use "./sounds/voices.ludo"
 
 pub type Game = struct
-  time:      f64 = 0.0 -- seconds it has run
-  frames:    u32 = 0
-  devices:   devices.Devices = {} -- which one plays which side; devices/controls.ludo keeps it
-  mouse:     mouse.Mouse = { player = measures.CYAN } -- until a setting says who has it (#281)
-  grip:      mouse.Grip = mouse.Grip.leave -- what the entry file does about the lock
-  chance:    chance.Chance
-  saved:     saved.Saved -- what is kept between visits
-  scene:     scenes.Scene = scenes.Scene.play
-  setup:     play.Setup -- what the next Session is
-  play:      play.Play -- the last one, which the end screen shows too
-  match_end: match_end.MatchEnd = {}
-  voices:    voices.Voices = {} -- outside `play`, so that a sound rings on into the next screen
+  time:        f64 = 0.0 -- seconds it has run
+  frames:      u32 = 0
+  devices:     devices.Devices = {} -- which one plays which side; devices/controls.ludo keeps it
+  mouse:       mouse.Mouse = {}
+  grip:        mouse.Grip = mouse.Grip.leave -- what the entry file does about the lock
+  chance:      chance.Chance
+  saved:       saved.Saved -- what is kept between visits
+  scene:       scenes.Scene = scenes.Scene.title
+  setup:       play.Setup -- what the next Session is
+  title:       title.Title
+  play:        play.Play -- the last one, which the end screen shows too
+  match_end:   match_end.MatchEnd = {}
+  empty_court: empty_court.EmptyCourt -- behind the title
+  voices:      voices.Voices = {} -- outside `play`, so that a sound rings on into the next screen
+end
+
+-- A pattern for the Backdrop of an empty Court.
+fn any_pattern(c: !chance.Chance, stir: u32) -> u32
+  chance.next(c!, stir) % session.BACKDROP_PATTERNS + 1
 end
 
 pub fn start(seeds: chance.Chance, kept: saved.Saved) -> Game
   chances: !chance.Chance = seeds
-  setup := play.two_players()
-  seed := chance.next(chances!, 0)
-  return { chance = chances, saved = kept, setup = setup, play = play.enter(setup, kept, seed) }
+  setup   := play.one_player()
+  pattern := any_pattern(chances!, 0)
+  return {
+    chance = chances, saved = kept, setup = setup,
+    title = title.start(), empty_court = empty_court.start(pattern),
+    play = play.enter(setup, kept, 0), -- not to be played: it has to be something
+  }
 end
 
 fn change(g: !Game, to: scenes.Scene)
   g!.scene = to
   match to do
+    title then
+      title.enter(g!.title)
+      g!.empty_court = empty_court.start(any_pattern(g!.chance, g.frames))
+    end
     play then
       g!.play = play.enter(g.setup, g.saved, chance.next(g!.chance, g.frames))
-      mouse.begin(g!.mouse)
+      mouse.begin(g!.mouse, g.saved.mouse_player)
     end
     match_end then
       g!.match_end = {}
@@ -50,43 +66,25 @@ fn change(g: !Game, to: scenes.Scene)
   end
 end
 
--- Until the title is there (#281): each starts a Match at once. A new CPU level is seen in a Match
--- against it, and is chosen where the keys are shown, as D is next to S.
-fn choose(g: !Game, chosen: controls.Choice)
-  in_play := g.scene == scenes.Scene.play and g.play.session.phase != session.Phase.opening
-  match chosen do
-    one_player then
-      g!.setup = play.one_player()
-    end
-    two_players then
-      g!.setup = play.two_players()
-    end
-    cpu_level then
-      return if in_play
-      saved.change_cpu_level(g!.saved)
-      g!.setup = play.one_player()
-    end
-  end
-  change(g!, scenes.Scene.play)
-end
-
 -- One frame. `happened` is room for a step's events, kept from one frame to the next.
 pub fn update(g: !Game, asked: controls.Asked, happened: !List[events.Event])
   g!.time += play.FRAME
   g!.frames += 1
-  if chosen := asked.chosen then
-    choose(g!, chosen)
-  end
   sides  := g.play.session.sides
   inputs := mouse.add_to(g!.mouse, asked.inputs, sides, asked.hand)
   next: ?scenes.Scene = none
   match g.scene do
+    title then
+      empty_court.update(g!.empty_court, play.FRAME)
+      next = title.update(g!.title, asked.menu, g!.saved, g!.setup, g!.voices)
+    end
     play then
       next = play.update(g!.play, g!.saved, inputs, happened!, g!.voices)
     end
     match_end then
       clicked := asked.hand.pressed and mouse.has_side(g.mouse, sides)
-      next = match_end.update(g!.match_end, g!.play, asked.fire_pressed or clicked)
+      next = match_end.update(g!.match_end, g!.play, asked.menu.choice, asked.fire_pressed or clicked,
+                              g!.setup, g!.voices)
     end
   end
   if to := next then
@@ -99,7 +97,20 @@ end
 
 -- Changes nothing: `g` is lent because it is large.
 pub fn draw(g: !Game, screen: !Target)
-  play.draw(g!.play, g.devices, screen!, g.time)
+  match g.scene do
+    title then
+      empty_court.draw(g!.empty_court, screen!, g.time)
+      title.draw(g!.title, screen!, g.saved, g.devices, g.time)
+    end
+    play then draw_play(g!, screen!) end
+    match_end then
+      draw_play(g!, screen!)
+      match_end.draw(screen!, g.play, g.devices)
+    end
+  end
+end
+
+fn draw_play(g: !Game, screen: !Target)
+  play.draw(g!.play, screen!, g.time)
   spare_keys.draw(screen!, g.devices, g.play.session.sides, g.play.hud)
-  match_end.draw(screen!, g.play, g.devices) if g.scene == scenes.Scene.match_end
 end

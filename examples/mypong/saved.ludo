@@ -17,7 +17,8 @@ const PLACE:     usize = 5
 const RICOCHET:  usize = 6
 const UP:        usize = 7
 const DOWN:      usize = 8
-const ENTRIES:   usize = 9 -- how many there are
+const MOUSE:     usize = 9
+const ENTRIES:   usize = 10 -- how many there are
 
 -- An entry is two numbers of four bytes, the lowest first, then a byte that checks them.
 pub const ENTRY: usize = 9
@@ -27,10 +28,11 @@ const EIGHTHS: f64 = 8.0 -- a skill moves by eighths, so as a number of them it 
 const SKILLS:  u32 = 24 -- the highest
 
 pub type Saved = struct
-  highscore: u32 = 0 -- 0 until there is one
-  cpu_level: usize = cpu_levels.CLUB -- in cpu_levels.ludo, ADAPTIVE too
-  learnt:    adaptive.Learnt = {}
-  saves:     u32 = 0 -- how often `save` was asked for, in this visit
+  highscore:    u32 = 0 -- 0 until there is one
+  cpu_level:    usize = cpu_levels.CLUB -- in cpu_levels.ludo, ADAPTIVE too
+  learnt:       adaptive.Learnt = {}
+  mouse_player: ?usize = none -- who has the mouse
+  saves:        u32 = 0 -- how often `save` was asked for, in this visit
 end
 
 -- Has the entry file write it all at the end of the frame.
@@ -73,6 +75,17 @@ fn read(bytes: []u8, entry: usize) -> ?[2]u32
   numbers
 end
 
+-- A player as a number: 0 for no one, then 1 and 2.
+pub fn number_of(player: ?usize) -> u32
+  return 0 unless who := player
+  who as u32 + 1
+end
+
+fn player_of(number: u32) -> ?usize
+  return none if number == 0 or number > 2
+  number as usize - 1
+end
+
 fn put_count(bytes: ![SIZE]u8, entry: usize, count: adaptive.Count)
   put(bytes!, entry, count.tries, count.misses)
 end
@@ -93,6 +106,7 @@ pub fn to_bytes(s: Saved) -> [SIZE]u8
   put_count(bytes!, RICOCHET, s.learnt.ricochet)
   put_count(bytes!, UP, s.learnt.up)
   put_count(bytes!, DOWN, s.learnt.down)
+  put(bytes!, MOUSE, number_of(s.mouse_player), 0)
   bytes
 end
 
@@ -118,12 +132,27 @@ pub fn from_bytes(kept: ?[]u8) -> Saved
   if level := read(bytes, CPU_LEVEL) then
     s!.cpu_level = level[0] as usize if level[0] as usize <= cpu_levels.ADAPTIVE
   end
+  if number := read(bytes, MOUSE) then
+    s!.mouse_player = player_of(number[0])
+  end
   s
 end
 
--- The next CPU level, round from Adaptive to the weakest.
-pub fn change_cpu_level(s: !Saved)
-  s!.cpu_level = (s.cpu_level + 1) % (cpu_levels.ADAPTIVE + 1)
+-- `n` moved by 1 or -1, going round from `last` to 0.
+fn round(n: usize, by: i32, last: usize) -> usize
+  count := last as i32 + 1
+  return ((n as i32 + by + count) % count) as usize
+end
+
+-- The next CPU level for 1 and the one before for -1, round from Adaptive to the weakest.
+pub fn change_cpu_level(s: !Saved, by: i32)
+  s!.cpu_level = round(s.cpu_level, by, cpu_levels.ADAPTIVE)
+  save(s!)
+end
+
+-- The mouse goes from no one to player 1, then player 2, and round.
+pub fn change_mouse_player(s: !Saved, by: i32)
+  s!.mouse_player = player_of(round(number_of(s.mouse_player) as usize, by, 2) as u32)
   save(s!)
 end
 

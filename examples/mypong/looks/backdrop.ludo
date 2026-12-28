@@ -64,18 +64,26 @@ end
 
 -- One frame of `dt`, a sixtieth of a second. A Serve's new pattern starts still.
 pub fn update(b: !Backdrop, s: session.Session, dt: f64)
-  if b.pattern != s.backdrop_pattern then
-    b!.pattern = s.backdrop_pattern
+  go_on(b!, s.backdrop_pattern, rate_for(s), s.finished, dt)
+end
+
+-- The same with no Session: a pattern goes by as in a Rally at a Serve's speed.
+pub fn go_by(b: !Backdrop, pattern: u32, dt: f64)
+  go_on(b!, pattern, SLOW, false, dt)
+end
+
+fn go_on(b: !Backdrop, pattern: u32, rate: f64, fades: bool, dt: f64)
+  if b.pattern != pattern then
+    b!.pattern = pattern
     b!.tile = 0.0
     b!.rate = 0.0
     b!.arrived = 0.0
   end
-  rate := rate_for(s)
   b!.rate = rate + (b.rate - rate) * SPEED_LEFT
   b!.tile = (b.tile + b.rate * dt) % FRAMES
   b!.arrived = precise.min(1.0, b.arrived + FADE_IN * dt)
   shown: f64 = 1.0
-  shown = 0.0 if s.finished
+  shown = 0.0 if fades
   b!.shown = shown + (b.shown - shown) * SHOWN_LEFT
   b!.strength = b.shown * b.arrived * b.arrived
 end
