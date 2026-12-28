@@ -36,8 +36,9 @@ struct ludo_platform {
     ludo_rect_desc rect; /* the last one filled */
     char images[8][32];  /* what each one's file had when it was read; the first has the id 1 */
     int image_count;
-    int images_read; /* also those that could not be */
-    char sprite[32]; /* the picture in the last one drawn */
+    int images_read;        /* also those that could not be */
+    char sprite[32];        /* the picture in the last one drawn */
+    ludo_slice sprite_part; /* {0} for a whole one */
     ludo_vec2 sprite_position;
     uint64_t asked;     /* a hash of every call the program made, and what was in it */
     char overlay[2048]; /* the last frame's, a line each; empty for none */

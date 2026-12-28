@@ -181,6 +181,24 @@ static ludo_text_metrics on_measure_text(void *context, const ludo_text_desc *de
     return out->stub.measure_text(out->stub.context, desc);
 }
 
+static ludo_vec2 on_image_size(void *context, ludo_image_id image) {
+    recorder *out = context;
+    begin(out, "image_size");
+    add_integer(out, "image", image);
+    end(out);
+    return out->stub.image_size(out->stub.context, image);
+}
+
+static ludo_image_id on_slice_image(void *context, ludo_image_id image, const ludo_rect *region) {
+    recorder *out = context;
+    begin(out, "slice_image");
+    add_integer(out, "image", image);
+    add_vec2(out, "position.x", "position.y", region->position);
+    add_vec2(out, "size.x", "size.y", region->size);
+    end(out);
+    return out->stub.slice_image(out->stub.context, image, region);
+}
+
 static void on_fill_sprite(void *context, ludo_target_id target, const ludo_sprite_desc *desc) {
     recorder *out = context;
     begin(out, "fill_sprite");
@@ -372,6 +390,8 @@ static void play_once(recorder *out, side on, const play *how) {
                             .fill_text = on_fill_text,
                             .fill_sprite = on_fill_sprite,
                             .measure_text = on_measure_text,
+                            .image_size = on_image_size,
+                            .slice_image = on_slice_image,
                             .play = on_play,
                             .stop = on_stop,
                             .set_voice = on_set_voice,

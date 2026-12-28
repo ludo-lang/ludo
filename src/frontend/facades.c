@@ -358,6 +358,14 @@ const facade_call_row ludo_facade_calls[] = {
      .result = {LUDO_TYPE_FACADE, LUDO_FACADE_TEXT_METRICS},
      .params = {{LUDO_TYPE_FACADE, LUDO_FACADE_TEXT_DESC}},
      .count = 1},
+    /* ch6 4.9.8 */
+    {.module = "graphics",
+     .name = "slice_image",
+     .ref = LUDO_REF_FACADE,
+     .index = LUDO_FACADE_SLICE_IMAGE,
+     .result = {LUDO_TYPE_EXTERN, LUDO_EXTERN_IMAGE},
+     .params = {{LUDO_TYPE_EXTERN, LUDO_EXTERN_IMAGE}, {LUDO_TYPE_FACADE, LUDO_FACADE_RECT}},
+     .count = 2},
     /* ch6 5.2.1; its `int` is an i32 (ch6 1.8). */
     {.module = "audio",
      .name = "play",

@@ -667,6 +667,197 @@ static void sprites_draw_both_ways(void) {
     close_host(&f);
 }
 
+/* A picture whose every pixel is another colour, by more than `near_to` forgives, and none black.
+   Up to 128 by 128. */
+static ludo_color numbered(int x, int y) {
+    return (ludo_color){(uint8_t)(2 * x), (uint8_t)(2 * y), 200, 255};
+}
+
+static bool save_numbered(const char *path, int width, int height) {
+    SDL_Surface *s = SDL_CreateSurface(width, height, SDL_PIXELFORMAT_RGBA32);
+    bool made = s != NULL;
+    for (int i = 0; made && i < width * height; i++) {
+        const ludo_color it = numbered(i % width, i / width);
+        made = SDL_WriteSurfacePixel(s, i % width, i / width, it.r, it.g, it.b, 255);
+    }
+    made = made && SDL_SavePNG(s, path);
+    SDL_DestroySurface(s);
+    return made;
+}
+
+static ludo_image_id slice(fixture *f, ludo_image_id image, float x, float y, float w, float h) {
+    const ludo_rect region = {{x, y}, {w, h}};
+    return f->host.slice_image(f->host.context, image, &region);
+}
+
+/* The rule of ch6 4.11.4, and nothing else: each pixel of the frame has the texel that its centre
+   is in, or is black where it is outside the box. Boxes that have a pixel centre on an edge of
+   theirs, or of a texel, are no use here. */
+static bool shows_part(const fixture *f, SDL_FRect box, SDL_Rect region, bool flipped) {
+    for (int y = 0; f->frame != NULL && y < f->frame->h; y++) {
+        for (int x = 0; x < f->frame->w; x++) {
+            const float across = ((float)x + 0.5f - box.x) / box.w;
+            const float down = ((float)y + 0.5f - box.y) / box.h;
+            const bool inside = across > 0 && across < 1 && down > 0 && down < 1;
+            const int column = (int)((flipped ? 1.0f - across : across) * (float)region.w);
+            const int row = (int)(down * (float)region.h);
+            if (!shows(f, x, y, inside ? numbered(region.x + column, region.y + row) : BLACK)) {
+                return false;
+            }
+        }
+    }
+    return f->frame != NULL;
+}
+
+static ludo_image_id load_numbered(fixture *f, int width, int height) {
+    char path[512];
+    (void)snprintf(path, sizeof path, "%s/numbered.png", files);
+    LUDO_CHECK(save_numbered(path, width, height));
+    const ludo_image_id id = ludo_platform_load_image(f->platform, path);
+    LUDO_CHECK(id != LUDO_HANDLE_NONE);
+    return id;
+}
+
+/* ch6 4.9.8: exactly the region, larger, smaller, flipped, of one pixel, and of a slice. */
+static void a_slice_draws_its_region_and_no_more(void) {
+    static const struct {
+        SDL_Rect region;
+        SDL_FRect box;
+    } cases[] = {
+        {{16, 8, 16, 8}, {100, 100, 16, 8}},
+        {{16, 8, 16, 8}, {100, 100, 160, 80}},
+        {{16, 8, 16, 8}, {100, 100, 16 * 8 / 3.0f, 8 * 8 / 3.0f}},
+        {{21, 0, 7, 11}, {40 / 3.0f, 80 / 3.0f, 7 * 8 / 3.0f, 11 * 8 / 3.0f}},
+        {{5, 5, 1, 1}, {100, 100, 50, 30}},
+        {{5, 5, 2, 3}, {100, 100, 50, 30}},
+        {{0, 0, 15, 30}, {100, 100, 5, 10}}, /* a third of its size */
+        {{63, 31, 1, 1}, {100, 100, 9, 9}},
+        {{0, 0, 64, 32}, {100, 100, 64, 32}},
+    };
+    fixture f;
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    const ludo_image_id sheet = load_numbered(&f, 64, 32);
+    const ludo_vec2 size = f.host.image_size(f.host.context, sheet);
+    LUDO_CHECK(size.x == 64.0f && size.y == 32.0f);
+    for (size_t i = 0; i < SDL_arraysize(cases) * 2; i++) {
+        const SDL_Rect region = cases[i / 2].region;
+        const SDL_FRect box = cases[i / 2].box;
+        /* Of a band of the sheet, which is a slice itself. */
+        const ludo_image_id band = slice(&f, sheet, 0, (float)region.y, 64, (float)region.h);
+        const ludo_image_id part =
+            slice(&f, band, (float)region.x, 0, (float)region.w, (float)region.h);
+        LUDO_CHECK(f.host.image_size(f.host.context, part).x == (float)region.w);
+        begin(&f);
+        ludo_sprite_desc it = sprite_of(part, box.x, box.y, box.w, box.h);
+        it.anchor = (ludo_vec2){0, 0};
+        it.flip_horizontal = i % 2 == 1;
+        sprite(&f, it);
+        read_frame(&f);
+        const bool as = shows_part(&f, box, region, it.flip_horizontal);
+        if (!as) {
+            (void)fprintf(stderr, "case %zu\n", i);
+        }
+        LUDO_CHECK(as);
+        present(&f);
+    }
+    close_host(&f);
+}
+
+/* Red in the middle and white all round it. Pixel centres lie on the edges, and the sprite is
+   turned and flipped, so that one that reads past an edge shows white. */
+static void a_slice_never_shows_what_is_beside_it(void) {
+    fixture f;
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    char path[512];
+    (void)snprintf(path, sizeof path, "%s/island.png", files);
+    SDL_Surface *s = SDL_CreateSurface(48, 48, SDL_PIXELFORMAT_RGBA32);
+    const SDL_Rect island = {16, 16, 16, 16};
+    LUDO_CHECK(s != NULL &&
+               SDL_FillSurfaceRect(s, NULL, SDL_MapSurfaceRGBA(s, 255, 255, 255, 255)) &&
+               SDL_FillSurfaceRect(s, &island, SDL_MapSurfaceRGBA(s, 255, 0, 0, 255)) &&
+               SDL_SavePNG(s, path));
+    SDL_DestroySurface(s);
+    const ludo_image_id part =
+        slice(&f, ludo_platform_load_image(f.platform, path), 16, 16, 16, 16);
+    for (int painted = 0; painted < 2; painted++) {
+        begin(&f);
+        for (int i = 0; i < 24 * 13; i++) {
+            const float step = (float)(i % 24);
+            ludo_sprite_desc it =
+                sprite_of(part, 30.5f + 50.0f * step, 30.5f + 50 * (float)(i / 24), 8.0f + step,
+                          31.0f - step);
+            it.angle = (float)(i / 24) * SDL_PI_F / 12.0f; /* 0 and 90 and 180 degrees too */
+            it.flip_horizontal = i % 2 == 1;
+            it.flip_vertical = i % 3 == 1;
+            it.paint = painted != 0 ? solid(GREEN) : it.paint;
+            sprite(&f, it);
+        }
+        read_frame(&f);
+        size_t drawn = 0;
+        bool only = f.frame != NULL;
+        for (int y = 0; only && y < f.frame->h; y++) {
+            for (int x = 0; only && x < f.frame->w; x++) {
+                const bool black = near_to(pixel_at(&f, x, y), BLACK, 1);
+                only = black || shows(&f, x, y, painted != 0 ? GREEN : RED);
+                drawn += black ? 0 : 1;
+            }
+        }
+        LUDO_CHECK(only && drawn > 24 * 13 * 200);
+        present(&f);
+    }
+    close_host(&f);
+}
+
+/* How mypong lays its backdrop out (#280): tiles of 64 by 32 at 8/3 of their size, from the middle
+   of a box, cut off at its edges by a smaller slice. Seen whole, no tile has a seam. */
+static void tiles_fill_a_box_and_are_cut_at_its_edges(void) {
+    enum { WIDE = 64, HIGH = 32, FRAME_AT = 64, PATTERN_AT = 32 };
+    static const SDL_Rect court = {27, 30, 426, 219}; /* of 480 by 270 */
+    static const SDL_Point middle = {240, 139};
+    const float scale = 8 / 3.0f;
+    fixture f;
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    const ludo_image_id sheet = load_numbered(&f, 2 * WIDE, 2 * HIGH);
+    begin(&f);
+    for (int y = middle.y - 4 * HIGH; y < court.y + court.h; y += HIGH) {
+        for (int x = middle.x - 4 * WIDE; x < court.x + court.w; x += WIDE) {
+            const SDL_Rect tile = {x, y, WIDE, HIGH};
+            SDL_Rect seen;
+            if (!SDL_GetRectIntersection(&tile, &court, &seen)) {
+                continue;
+            }
+            const ludo_image_id part =
+                slice(&f, sheet, (float)(FRAME_AT + seen.x - x), (float)(PATTERN_AT + seen.y - y),
+                      (float)seen.w, (float)seen.h);
+            ludo_sprite_desc it = sprite_of(part, (float)seen.x * scale, (float)seen.y * scale,
+                                            (float)seen.w * scale, (float)seen.h * scale);
+            it.anchor = (ludo_vec2){0, 0};
+            sprite(&f, it);
+        }
+    }
+    read_frame(&f);
+    bool as = f.frame != NULL;
+    for (int y = 0; as && y < 720; y++) {
+        for (int x = 0; as && x < 1280; x++) {
+            const SDL_Point at = {(2 * x + 1) * 3 / 16, (2 * y + 1) * 3 / 16};
+            const int column = (at.x - middle.x + 4 * WIDE) % WIDE;
+            const int row = (at.y - middle.y + 4 * HIGH) % HIGH;
+            as = shows(&f, x, y,
+                       SDL_PointInRect(&at, &court) ? numbered(FRAME_AT + column, PATTERN_AT + row)
+                                                    : BLACK);
+        }
+    }
+    LUDO_CHECK(as);
+    present(&f);
+    close_host(&f);
+}
+
 static void an_image_that_cannot_be_read_says_why(void) {
     fixture f;
     if (!open_host(&f, 320, 180)) {
@@ -743,6 +934,20 @@ static void an_image_is_read_again_behind_its_handle(void) {
     LUDO_CHECK(draws_as(&f, id, GREEN));
     LUDO_CHECK(save_square(path, 1, BLUE));
     LUDO_CHECK(ludo_platform_reload_image(f.platform, id, path) && draws_as(&f, id, BLUE));
+
+    /* Its slices are of the new picture, and draw nothing while it has no such part. */
+    LUDO_CHECK(save_square(path, 300, GREEN) && ludo_platform_reload_image(f.platform, id, path));
+    const ludo_image_id part = slice(&f, id, 8, 8, 4, 4);
+    LUDO_CHECK(draws_as(&f, part, GREEN));
+    LUDO_CHECK(save_square(path, 12, RED) && ludo_platform_reload_image(f.platform, id, path) &&
+               draws_as(&f, part, RED));
+    LUDO_CHECK(save_square(path, 11, BLUE) && ludo_platform_reload_image(f.platform, id, path) &&
+               draws_as(&f, id, BLUE));
+    begin(&f);
+    sprite(&f, sprite_of(part, 200, 200, 80, 80));
+    read_frame(&f);
+    LUDO_CHECK(shows_rect(&f, (SDL_Rect){0, 0, 0, 0}, BLACK, BLACK));
+    present(&f);
 
     begin(&f); /* the other image is as it was */
     sprite(&f, sprite_of(other, 100, 100, 40, 40));
@@ -2250,6 +2455,9 @@ int main(int argc, char **argv) {
     a_line_that_is_not_one_draws_nothing();
     alpha_mixes_and_additive_adds();
     sprites_draw_both_ways();
+    a_slice_draws_its_region_and_no_more();
+    a_slice_never_shows_what_is_beside_it();
+    tiles_fill_a_box_and_are_cut_at_its_edges();
     an_image_that_cannot_be_read_says_why();
     an_image_is_read_again_behind_its_handle();
     the_font_is_ludo_8x8_version_1();

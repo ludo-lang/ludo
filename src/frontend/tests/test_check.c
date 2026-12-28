@@ -2905,6 +2905,25 @@ static const struct {
      "extern storage slot\n" FRAME(
          "  screen!.fill_sprite({ image = slot, position = $.vec2(0.0, 0.0),"
          " size = $.vec2(1.0, 1.0) })\n")},
+    /* ch6 4.9.8: part of an image is an Image, and may be kept wherever one may (4.9.9.1). */
+    {"", "extern image sheet = \"sheet.png\"\n"
+         "type Look = struct\n  image: $.graphics.Image\nend\n"
+         "fn tile(n: f32) -> $.graphics.Image\n"
+         "  sheet.slice_image({ position = $.vec2(n * 8.0, 0.0), size = $.vec2(8.0, 8.0) })\nend\n"
+         "whole: $.graphics.Rect = { position = $.vec2(0.0, 0.0), size = $.vec2(16.0, 8.0) }\n"
+         "persist kept: !$.graphics.Image = $.graphics.slice_image(sheet, whole)\n"
+         "looks: [2]Look = { { image = tile(0.0) }, { image = tile(1.0) } }\n" FRAME(
+             "  screen!.fill_sprite({ image = looks[1].image, position = $.vec2(0.0, 0.0),"
+             " size = $.vec2(1.0, 1.0) })\n  kept! = looks[0].image\n")},
+    {"bootstrap:check-arity",
+     "extern image sheet = \"sheet.png\"\n" FRAME("  _ = $.graphics.slice_image(sheet)\n")},
+    {"bootstrap:check-mismatch", "extern image sheet = \"sheet.png\"\n" FRAME(
+                                     "  _ = $.graphics.slice_image(sheet, $.vec2(8.0, 8.0))\n")},
+    {"bootstrap:check-mismatch",
+     "extern storage slot\n" FRAME("  _ = $.graphics.slice_image(slot, {"
+                                   " position = $.vec2(0.0, 0.0), size = $.vec2(1.0, 1.0) })\n")},
+    /* An image of the program's own, whose slices could outlive it (ch6 4.9.9), is not built. */
+    {"pending", FRAME("  _ = $.graphics.create_pixel_image($.vec2(8.0, 8.0))\n")},
     /* ch6 5.2, 3.7 */
     {"", FRAME("  v := $.audio.play({ waveform = $.audio.Waveform.saw, frequency = 1.0,"
                " amplitude = 1.0, pan = 0.0 })\n  $.audio.set(v, { pan = 0.5 })\n"

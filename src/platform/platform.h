@@ -92,6 +92,7 @@ struct ludo_platform {
     platform_image *images;
     size_t image_count;
     size_t image_capacity;
+    ludo_slices slices; /* of those */
 
     platform_slot *slots;
     size_t slot_count;

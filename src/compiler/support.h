@@ -32,7 +32,8 @@ typedef enum support_which {
     SUPPORT_FILL_SPRITE,
     SUPPORT_FILL_TEXT,
     SUPPORT_MEASURE_TEXT, /* and where to write a support_text_metrics */
-    /* The two that may be a bug (ch6 5.7.8) take the call's node last. */
+    /* The three that may be a bug (ch6 4.9.8.1, 5.7.8) take the call's node last. */
+    SUPPORT_SLICE_IMAGE, /* the image, the address of a ludo_rect */
     SUPPORT_PLAY,
     SUPPORT_SET_VOICE,
     SUPPORT_STOP,
@@ -101,6 +102,7 @@ bool ludo_support_stroke_line(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_fill_sprite(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_fill_text(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_measure_text(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_slice_image(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_play(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_set_voice(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_stop(ludo_compiled *run, uint64_t *cells);

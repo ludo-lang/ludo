@@ -697,8 +697,29 @@ chapter 8's. (ADR-0037, restating ADR-0022 §1's final sentence.)
 into another image**. Sprite sheets are handled this way; there is **no `source:
 Rect` field** on any sprite descriptor. (ADR-0009, *images*.)
 
+**4.9.8.1** `region` is **in pixels of `image`**, from its top-left corner. It MUST be of
+whole pixels and all inside the image, and its `size` MUST NOT be negative. Any other region
+is a **bug** and faults as `$.assert` does, with a message that gives the region. A region
+of no width or no height is legal, as an empty view is (ch3 §6.11.1), and draws
+nothing. (Authored by repair — [#268](https://github.com/ludo-lang/ludo/issues/268).)
+
+**4.9.8.2** **A slice is drawn as an image of the region's size would be**, turned, flipped and
+under a colour too, and no pixel of its parent from outside the region ever shows. A slice
+of a slice is a slice of the first one's parent, and its region counts from the corner of the
+slice it is taken from. (Authored by repair — [#268](https://github.com/ludo-lang/ludo/issues/268).)
+
+**4.9.8.3** **A slice reads its parent as it is now**, so an edited file (ch5 §8.6) shows in
+slices that were taken before. While the new picture is too small to have the region, the
+slice draws nothing. (Authored by repair — [#268](https://github.com/ludo-lang/ludo/issues/268).)
+
 **4.9.9** **A slice MUST NOT outlive its parent image.** (ADR-0009, *images*;
 #15's view lifetime rule, ch3 §6.)
+
+**4.9.9.1** **A slice of a declared image, or of `$.graphics.debug_image`, may be kept
+wherever an `Image` may**: in a field, an array, a container or a `persist`. The parent is
+the runner's for the whole run (ch5 §8.8), so nothing outlives it. §4.9.9 therefore binds
+only slices of an image that the program made (§4.9.3). (Authored by repair —
+[#268](https://github.com/ludo-lang/ludo/issues/268).)
 
 **4.9.10** `$.graphics.debug_image` is an **`Image` value**, mandated and reached
 explicitly. It is not an error-only behaviour, not a fallback an implementation
