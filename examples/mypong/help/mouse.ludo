@@ -12,6 +12,7 @@ pub fn page() -> lines.Page
       lines.words("Hold the button and flick up or down to Twist,"),
       lines.words("let go to Swing."),
       lines.words("A movement key takes over until the mouse moves."),
+      lines.words("Pause to have the pointer back."),
       lines.heading("Who has it"),
       lines.Line.control({
         keys = { lines.key_of(prompts.Control.mouse), [_] = lines.blank() },

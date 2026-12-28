@@ -11,6 +11,9 @@
 -- In the Playground, 1 and 2 change who plays each side, R serves again, + and - (or right and left)
 -- set the Rally's speed, D the CPU level, H shows where the Ball can touch, and X or B goes back.
 --
+-- Enter, Esc, P or Start pauses on any screen, for the volumes and the way back to the title. Shift
+-- and M turn all sound off and on.
+--
 -- The rules are in rules/session.ludo and what it uses, the drawing in looks/, and the screens
 -- in scenes/. It is a port of github.com/adamico/mypong-nekomata.
 

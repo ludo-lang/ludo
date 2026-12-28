@@ -50,8 +50,7 @@ end
 
 fn is_gamepad_used(pads: [gamepads.SLOTS]gamepads.Gamepad) -> bool
   for slot in 0..<gamepads.SLOTS do
-    -- Start is no part of what a gamepad plays with (gamepads.ludo).
-    return true if pads[slot].pressed or $.input.button_pressed($.input.Button.nine, slot as i32)
+    return true if pads[slot].pressed
   end
   false
 end

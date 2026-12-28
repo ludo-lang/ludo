@@ -192,15 +192,15 @@ def mypong_plays_a_match(r):
     screen, one against the CPU (#276), the help (#284), the Playground (#285) and Attract mode (#286)."""
     result = r.run(MYPONG / "mypong.ludo", "--frames", "120")
     check(result.returncode == 0 and result.stderr == "", "mypong stopped", result.stderr)
-    result = r.run(MYPONG / "play_through.ludo", "--frames", "600")
+    result = r.run(MYPONG / "play_through.ludo", "--frames", "660")
     check(result.returncode == 0 and result.stderr == ""
           and result.stdout.endswith("PLAYED THROUGH\n"), "mypong was not played through",
           result.stdout + result.stderr)
 
 
 def mypong_keeps_what_a_visit_left(r):
-    """#276: the Highscore, the CPU level, what Adaptive has learnt and who has the mouse (#281), from one visit to the next
-    and from one engine to the other, where there are two. Damage costs the entry it is in."""
+    """#276: the Highscore, the CPU level, what Adaptive has learnt, who has the mouse (#281), the
+    volumes and the sound's switch (#283), from one visit to the next and from one engine to the other, where there are two. Damage costs the entry it is in."""
     path = r.directory / "visits/mypong.ludo"
     shutil.copytree(MYPONG, path.parent)
     source = path.read_text(encoding="utf-8")
@@ -218,14 +218,14 @@ def mypong_keeps_what_a_visit_left(r):
               f"mypong did not find what the last visit left {engine}: {says}",
               result.stdout + result.stderr)
 
-    visit(one, "level 1, highscore 0, skill 1.0, tries 0, mouse 0")
-    visit(other, "level 4, highscore 70, skill 1.25, tries 1, mouse 1")
-    visit(one, "level 4, highscore 70, skill 1.5, tries 2, mouse 2")
+    visit(one, "level 1, highscore 0, skill 1.0, tries 0, mouse 0, music 10, sound true")
+    visit(other, "level 4, highscore 70, skill 1.25, tries 1, mouse 1, music 9, sound false")
+    visit(one, "level 4, highscore 70, skill 1.5, tries 2, mouse 2, music 8, sound true")
     slot = r.files(path) / "saved_data.slot"
     slot.write_bytes(bytes([slot.read_bytes()[0] ^ 1]) + slot.read_bytes()[1:])
-    visit(other, "level 4, highscore 0, skill 1.75, tries 3, mouse 0")
+    visit(other, "level 4, highscore 0, skill 1.75, tries 3, mouse 0, music 7, sound false")
     slot.write_bytes(slot.read_bytes()[:18])  # the first two entries
-    visit(one, "level 4, highscore 70, skill 1.0, tries 0, mouse 0")
+    visit(one, "level 4, highscore 70, skill 1.0, tries 0, mouse 0, music 10, sound true")
 
 
 def choose_on_the_title(screen, keys):

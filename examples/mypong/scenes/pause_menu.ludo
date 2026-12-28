@@ -1,0 +1,257 @@
+-- The pause menu, over whatever screen it was opened on. That screen stands still under it: game.ludo
+-- goes on with it once the menu says so. In the original this menu is Nekomata's.
+
+use "precise"
+use "../devices/controls.ludo"
+use "../devices/devices.ludo"
+use "../devices/prompts.ludo"
+use "../looks/colours.ludo"
+use "../looks/letters.ludo"
+use "../looks/pen.ludo"
+use "../looks/prompt.ludo"
+use "../looks/view.ludo"
+use "../rules/measures.ludo"
+use "../saved.ludo"
+use "../sounds/effects.ludo"
+use "../sounds/voices.ludo"
+use "../sounds/volumes.ludo"
+use "./play.ludo"
+
+pub type Row = enum
+  resume
+  music
+  effects
+  sound
+  title
+  clear
+  -- Its question's.
+  keep
+  forget
+end
+
+const MOST: usize = 6
+
+pub type Rows = struct
+  rows:  [MOST]Row = { [_] = Row.resume }
+  count: usize = 0
+end
+
+-- What the game is to do.
+pub type Then = enum
+  stay
+  resume
+  title
+  forget -- everything that is kept
+end
+
+-- When the browser takes the pointer back at Esc, the game may be told of the key a little later:
+-- that one is not to end the pause that it began.
+const SUDDEN: f64 = 0.3
+
+pub type PauseMenu = struct
+  offers_title: bool = false
+  sudden:       bool = false -- it opened as the pointer was taken back, and not by a key
+  asks:         bool = false -- whether to clear the saved data
+  at:           usize = 0
+  cursor:       f32 = 0.0 -- where it is drawn, on its way to `at`
+  age:          f64 = 0.0
+  voices:       voices.Voices = {} -- the menu's own, as the game's stand still
+end
+
+pub fn rows_of(m: PauseMenu) -> Rows
+  return { rows = { Row.keep, Row.forget, [_] = Row.resume }, count = 2 } if m.asks
+  if m.offers_title then
+    return { rows = { Row.resume, Row.music, Row.effects, Row.sound, Row.title, Row.clear }, count = 6 }
+  end
+  return { rows = { Row.resume, Row.music, Row.effects, Row.sound, Row.clear, Row.clear }, count = 5 }
+end
+
+pub fn row_at(m: PauseMenu) -> Row
+  rows_of(m).rows[m.at]
+end
+
+-- Opens or closes the question. It starts at the row that changes nothing.
+fn ask(m: !PauseMenu, asks: bool)
+  m!.asks = asks
+  m!.at = 0
+  m!.at = rows_of(m).count - 1 if not asks -- where the question came from
+  m!.cursor = m.at as f32
+end
+
+-- Changes what the row sets, and says whether there was anything to change.
+fn change(row: Row, kept: !saved.Saved, by: i32) -> bool
+  return saved.change_music_volume(kept!, by) if row == Row.music
+  return saved.change_effects_volume(kept!, by) if row == Row.effects
+  return false if row != Row.sound
+  saved.switch_sound(kept!)
+  true
+end
+
+fn sound(m: !PauseMenu, effect: effects.Effect)
+  effects.play(m!.voices, effect, {})
+end
+
+fn choose(m: !PauseMenu, row: Row, kept: !saved.Saved) -> Then
+  match row do
+    resume then return Then.resume end
+    title then return Then.title end
+    forget then return Then.forget end
+    music then end
+    effects then end
+    sound then
+      saved.switch_sound(kept!)
+      sound(m!, effects.Effect.menu_confirm)
+    end
+    clear then
+      ask(m!, true)
+      sound(m!, effects.Effect.menu_confirm)
+    end
+    keep then
+      ask(m!, false)
+      sound(m!, effects.Effect.menu_back)
+    end
+  end
+  Then.stay
+end
+
+fn step(m: !PauseMenu, asked: controls.Asked, kept: !saved.Saved) -> Then
+  if asked.pause.leaves and not (m.sudden and m.age < SUDDEN) then
+    return Then.resume if not m.asks
+    ask(m!, false)
+    sound(m!, effects.Effect.menu_back)
+    return Then.stay
+  end
+  rows  := rows_of(m)
+  count := rows.count as i32
+  m!.at = ((m.at as i32 + asked.menu.move + count) % count) as usize
+  row := rows.rows[m.at]
+  return choose(m!, row, kept!) if asked.menu.confirm or asked.pause.confirms
+  if asked.menu.change != 0 then
+    sound(m!, effects.Effect.menu_move) if change(row, kept!, asked.menu.change)
+    -- The Music stands still, so its volume is heard from the menu.
+    m!.voices.volume = volumes.loudness(kept, kept.music_volume) if row == Row.music
+  elseif asked.menu.move != 0 then
+    sound(m!, effects.Effect.menu_move)
+  end
+  Then.stay
+end
+
+-- One frame.
+pub fn update(m: !PauseMenu, asked: controls.Asked, kept: !saved.Saved) -> Then
+  m!.age += play.FRAME
+  m!.voices.volume = volumes.loudness(kept, kept.effects_volume)
+  then_what := step(m!, asked, kept!)
+  to := m.at as f32
+  m!.cursor = to + (m.cursor - to) * view.CURSOR_LEFT
+  voices.update(m!.voices, play.FRAME)
+  then_what
+end
+
+-- ---- Its looks ------------------------------------------------------------------------------
+
+const X:       f32 = view.WIDTH / 2.0
+const W:       f32 = 252.0
+const LEFT:    f32 = X - W / 2.0
+const ROW_H:   f32 = 15.0
+const HEAD_H:  f32 = 42.0 -- from its top to its first row
+const ASKED_H: f32 = 86.0 -- the same, with the question's words
+const FOOT_H:  f32 = 30.0
+const WORDS_X: f32 = LEFT + 22.0
+const RIGHT:   f32 = LEFT + W - 22.0 -- where a row's value ends
+
+const NOTCH_W: f32 = 6.0 -- a volume's step
+const NOTCH_H: f32 = 7.0
+
+fn words_of(row: Row) -> string
+  match row do
+    resume then return "Resume" end
+    music then return "Music" end
+    effects then return "Sound effects" end
+    sound then return "Sound" end
+    title then return "Back to title" end
+    clear then return "Clear saved data" end
+    keep then return "No, keep it" end
+    forget then return "Yes, clear it" end
+  end
+end
+
+fn draw_volume(screen: !Target, volume: u32, y: f32, colour: colours.Colour)
+  left := RIGHT - 11.0 - 5.0 - saved.FULL_VOLUME as f32 * NOTCH_W -- before the arrow's key
+  for i in 0..<saved.FULL_VOLUME do
+    x := left + i as f32 * NOTCH_W
+    if i < volume then
+      pen.rect(screen!, x, y + 3.0, NOTCH_W - 1.0, NOTCH_H, colour)
+    else
+      pen.rect(screen!, x, y + 3.0 + NOTCH_H - 2.0, NOTCH_W - 1.0, 2.0, colours.WALL_DARK)
+    end
+  end
+end
+
+-- The keys that change a row's value, either side of it.
+fn draw_arrows(screen: !Target, value_w: f32, y: f32, d: devices.Devices)
+  arrows := prompts.or_key(d, prompts.Control.menu_change)
+  right: [1]prompt.Item = { prompt.Item.keys({ caps = { [_] = arrows.caps[1] }, count = 1 }) }
+  left:  [1]prompt.Item = { prompt.Item.keys({ caps = { [_] = arrows.caps[0] }, count = 1 }) }
+  w := prompt.width(right)
+  prompt.draw(screen!, right, RIGHT - w, y, colours.WHITE)
+  prompt.draw(screen!, left, RIGHT - w - 5.0 - value_w - 5.0 - prompt.width(left), y, colours.WHITE)
+end
+
+fn draw_row(screen: !Target, row: Row, y: f32, is_at: bool, kept: saved.Saved, d: devices.Devices)
+  colour := colours.WHITE
+  colour = colours.YELLOW if is_at
+  letters.write(screen!, words_of(row), WORDS_X, y, 1.0, colour)
+  loud := colour
+  loud = colours.GREY if not kept.sound_on
+  if row == Row.music or row == Row.effects then
+    volume := kept.effects_volume
+    volume = kept.music_volume if row == Row.music
+    draw_volume(screen!, volume, y, loud)
+    draw_arrows(screen!, saved.FULL_VOLUME as f32 * NOTCH_W, y, d) if is_at
+  elseif row == Row.sound then
+    value: string = "Off"
+    value = "On" if kept.sound_on
+    room := saved.FULL_VOLUME as f32 * NOTCH_W
+    letters.write(screen!, value, RIGHT - 16.0 - room / 2.0 - letters.width(value, 1.0) / 2.0, y, 1.0, colour)
+    draw_arrows(screen!, room, y, d) if is_at
+  end
+end
+
+-- Two small Paddles, either side of the row, and a faint light over it, as in the title's menu.
+fn draw_cursor(screen: !Target, y: f32)
+  far := LEFT + W - 9.0
+  pen.faint_rect(screen!, LEFT + 6.0, y - 1.0, W - 12.0, ROW_H, colours.WHITE, 0.08)
+  pen.capsule(screen!, LEFT + 9.0, y + 2.0, LEFT + 9.0, y + 11.0, 2.0, colours.PADDLES[measures.CYAN])
+  pen.capsule(screen!, far, y + 2.0, far, y + 11.0, 2.0, colours.PADDLES[measures.ORANGE])
+end
+
+-- Over the screen that stands still.
+pub fn draw(screen: !Target, m: PauseMenu, kept: saved.Saved, d: devices.Devices)
+  rows := rows_of(m)
+  head: f32 = HEAD_H
+  head = ASKED_H if m.asks
+  h   := head + rows.count as f32 * ROW_H + FOOT_H
+  top := precise.floor(((view.HEIGHT - h) / 2.0) as f64) as f32 -- for sharp letters
+  pen.faint_rect(screen!, 0.0, 0.0, view.WIDTH, view.HEIGHT, colours.BLACK, 0.55)
+  pen.faint_rect(screen!, LEFT, top, W, h, colours.BLACK, 0.88)
+  pen.outline(screen!, LEFT, top, W, h, colours.WALL_DARK)
+  if m.asks then
+    letters.centred(screen!, "CLEAR SAVED DATA?", X, top + 20.0, 2.0, colours.YELLOW)
+    letters.centred(screen!, "The Highscore, the settings and what", X, top + 42.0, 1.0, colours.WHITE)
+    letters.centred(screen!, "the CPU has learnt go, and the game", X, top + 54.0, 1.0, colours.WHITE)
+    letters.centred(screen!, "starts again at its title.", X, top + 66.0, 1.0, colours.WHITE)
+  else
+    letters.centred(screen!, "PAUSED", X, top + 20.0, 2.0, colours.CYAN)
+  end
+  first := top + head
+  draw_cursor(screen!, first + m.cursor * ROW_H)
+  for i in 0..<rows.count do
+    draw_row(screen!, rows.rows[i], first + i as f32 * ROW_H, i == m.at, kept, d)
+  end
+  how: [6]prompt.Item = {
+    prompt.Item.keys(prompts.or_key(d, prompts.Control.menu_move)), prompt.Item.words("move  "),
+    prompt.Item.keys(prompts.or_key(d, prompts.Control.confirm)), prompt.Item.words("choose  "),
+    prompt.Item.keys(prompts.or_key(d, prompts.Control.back)), prompt.Item.words("back"),
+  }
+  prompt.centred(screen!, how, X, top + h - 19.0, colours.WALL)
+end

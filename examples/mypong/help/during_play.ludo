@@ -14,6 +14,7 @@ pub fn page() -> lines.Page
         },
         on_gamepad = prompts.Control.pause, does = lines.says("Pause: volumes, back to title"),
       }),
+      lines.words("Its menu can also clear the saved data."),
       lines.Line.control({
         keys = { lines.key("Shift"), lines.between("+"), lines.key("M"), lines.blank() },
         does = lines.says("Sound on or off, on every screen"),

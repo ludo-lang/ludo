@@ -31,6 +31,13 @@ pub type Menu = struct
   choice:  ?Choice = none -- by its own key
 end
 
+-- What was just asked of the pause, on any screen.
+pub type Pause = struct
+  opens:    bool = false
+  confirms: bool = false -- in its menu
+  leaves:   bool = false -- it, or its question
+end
+
 pub type Asked = struct
   inputs:       [2]paddle.Input = { [_] = {} } -- cyan's, then orange's
   hand:         mouse.Hand = {} -- on the mouse, which a player may have too
@@ -39,6 +46,8 @@ pub type Asked = struct
   menu:         Menu = {}
   playground:   playground.Pressed = {}
   touched:      bool = false -- was anything pressed or moved, on any device?
+  pause:        Pause = {}
+  sound:        bool = false -- all of it off or on
 end
 
 fn dir(up: bool, down: bool) -> f64
@@ -156,7 +165,7 @@ fn way(back: bool, on: bool) -> i32
   return 1
 end
 
--- Enter is not here: it is the pause menu's (#283).
+-- Enter is not here: it opens the pause menu, and chooses in that alone.
 fn read_menu(pads: [gamepads.SLOTS]gamepads.Gamepad) -> Menu
   pad := gamepads.just_pressed(pads)
   up:   [3]$.input.Key = { $.input.Key.up, $.input.Key.w, $.input.Key.z }
@@ -191,13 +200,28 @@ fn read_playground() -> playground.Pressed
   }
 end
 
+-- In the menu Enter chooses its row, which is the one that goes on playing at first: so there too the
+-- keys that opened it close it.
+fn read_pause(pads: [gamepads.SLOTS]gamepads.Gamepad) -> Pause
+  pad   := gamepads.just_pressed(pads)
+  enter := $.input.key_pressed($.input.Key.enter) or $.input.key_pressed($.input.Key.keypad_enter)
+  other := pad.start or $.input.key_pressed($.input.Key.escape) or $.input.key_pressed($.input.Key.p)
+  return { opens = enter or other, confirms = enter, leaves = other or pad.b }
+end
+
+fn is_sound_switched() -> bool
+  shift := $.input.key_down($.input.Key.left_shift) or $.input.key_down($.input.Key.right_shift)
+  shift and $.input.key_pressed($.input.Key.m)
+end
+
 -- Once a frame, for the players of these sides. It brings `d` up to date first.
 pub fn read(d: !devices.Devices, sides: [2]session.Side) -> Asked
   devices.update(d!, gamepads.read(d.pads), read_keyboard(), play.FRAME)
   hand := mouse.look()
   asked: !Asked = {
     hand = hand, fire_pressed = is_fire_pressed(d, sides), menu = read_menu(d.pads),
-    playground = read_playground(), touched = anyone.touched(hand, d.pads),
+    playground = read_playground(), touched = anyone.touched(hand, d.pads), pause = read_pause(d.pads),
+    sound = is_sound_switched(),
   }
   for player in 0..<sides.len do
     asked!.inputs[player] = read_side(d, sides, player)

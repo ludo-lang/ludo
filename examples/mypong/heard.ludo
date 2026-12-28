@@ -40,6 +40,28 @@ fn a_note_that_only_decays_is_let_go_at_once()
   $.assert(v.count == 0, "it ends by itself")
 end
 
+-- What a pause does, however long it takes.
+fn a_held_note_is_stopped_and_comes_back_for_the_rest_of_its_time()
+  v: !voices.Voices = {}
+  voices.add(v!, { waveform = $.audio.Waveform.square, frequency = 440.0, amplitude = 0.1, attack = 0.1,
+                   settle = 0.1, settles = 0.5, hold = 0.9, decay = 0.5 })
+  voices.add(v!, { waveform = $.audio.Waveform.sine, frequency = 220.0, amplitude = 0.1, after = 0.5,
+                   decay = 0.1 })
+  for _ in 0..<21 as u32 do
+    voices.update(v!, FRAME)
+  end
+  voices.stop_all(v!)
+  $.assert(v.count == 2 and voices.is_waiting(v, 0) and voices.is_waiting(v, 1), "nothing sounds")
+  $.assert(v.playing[0].note.amplitude == 0.05, "it had settled")
+  $.assert(v.playing[1].note.after == 0.5, "what waited still does")
+  voices.update(v!, FRAME)
+  $.assert(not voices.is_waiting(v, 0), "it sounds again")
+  for _ in 0..<38 as u32 do
+    voices.update(v!, FRAME)
+  end
+  $.assert(v.count == 1, "to its end")
+end
+
 fn too_many_notes_are_left_out()
   v: !voices.Voices = {}
   for _ in 0..<voices.MOST + 5 do
@@ -295,6 +317,7 @@ persist happened: !List[events.Event] = List.from(heap, {})
 
 a_note_starts_and_ends_at_the_nearest_frame()
 a_note_that_only_decays_is_let_go_at_once()
+a_held_note_is_stopped_and_comes_back_for_the_rest_of_its_time()
 too_many_notes_are_left_out()
 a_plain_return_climbs_a_tone_for_each_speed_step()
 a_smash_gets_deeper_and_louder()

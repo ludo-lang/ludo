@@ -1,6 +1,7 @@
 -- The notes the game plays. ludo starts a voice at once, at one pitch that can slide, and lets it
 -- decay from the start: so a note that comes later, is held or shakes is kept here, and the frame
--- sees to it. This is the only file that plays a voice.
+-- sees to it. It also knows every voice that may still sound, so that a pause can stop them all.
+-- This is the only file that plays a voice.
 
 pub const MOST: usize = 32 -- waiting or held at a time
 
@@ -34,7 +35,12 @@ const SHAKES: f64 = 18.0
 -- What starts or ends within half a frame does so now.
 const NOW: f64 = 1.0 / 120.0
 
-const STOPPING: f64 = 1.0 / 60.0 -- what a voice without a release takes to fall silent
+const STOPPING: f64 = 1.0 / 60.0 -- what a voice takes to fall silent, once it is stopped
+
+const RETURNS: f64 = 0.04 -- how long a held note takes to swell again after a pause
+
+const FADES:   usize = 24 -- held notes that fade at a time
+const RECENTS: usize = 64 -- voices that decay by themselves, the last ones
 
 pub type Playing = struct
   note:  Note = {}
@@ -42,10 +48,22 @@ pub type Playing = struct
   left:  f64 = 0.0             -- until it starts, then until it is let go
 end
 
+-- A note that was let go. ludo forgets a voice as it is let go, and what a release leaves of it
+-- cannot be stopped: so the frame does the fading.
+type Fade = struct
+  voice: ?$.audio.Voice = none
+  level: f32 = 0.0 -- its amplitude as it was let go
+  left:  f64 = 0.0
+  time:  f64 = 0.0 -- in all
+end
+
 pub type Voices = struct
   playing: [MOST]Playing = { [_] = {} }
   count:   usize = 0
   volume:  f32 = 1.0 -- of all the notes that start from now on
+  fades:   [FADES]Fade = { [_] = {} }
+  recents: [RECENTS]?$.audio.Voice = { [_] = none } -- in a ring
+  recent:  usize = 0 -- where the next one goes in it
 end
 
 -- How much higher a pitch is so many semitones up, or down. Between two semitones it is a straight
@@ -86,8 +104,6 @@ fn start(note: Note, volume: f32) -> $.audio.Voice
   falls = note.settle if held
   stays: f32 = 0.0
   stays = note.settles if held
-  release: f64 = 0.0
-  release = note.decay if held
   attack: f64 = note.attack
   attack = STOPPING if note.joins
   to := note.frequency * ratio(note.slide) as f32
@@ -99,7 +115,6 @@ fn start(note: Note, volume: f32) -> $.audio.Voice
     attack       = attack as f32,
     decay        = falls as f32,
     sustain      = stays,
-    release      = release as f32,
     pitch_offset = note.frequency - to,
     pitch_time   = note.slide_time as f32,
   })
@@ -112,8 +127,33 @@ fn shaken(note: Note, age: f64) -> f32
   note.frequency * ratio(semitones) as f32
 end
 
+-- Lets a held note go, a frame ago.
+fn let_go(v: !Voices, note: Note, voice: $.audio.Voice, dt: f64)
+  if note.decay - dt >= NOW then
+    for i in 0..<FADES do
+      if v.fades[i].left <= 0.0 then
+        v!.fades[i] = { voice = voice, level = note.amplitude * v.volume, left = note.decay, time = note.decay }
+        return
+      end
+    end
+  end
+  $.audio.stop(voice)
+end
+
+fn fade(f: !Fade, dt: f64)
+  return if f.left <= 0.0
+  return unless voice := f.voice
+  f!.left -= dt
+  if f.left < NOW then
+    $.audio.stop(voice)
+    f! = {}
+  else
+    $.audio.set(voice, { amplitude = f.level * (f.left / f.time) as f32 })
+  end
+end
+
 -- One frame of a note. Whether there is more to see to: a note without a hold decays by itself.
-fn go_on(p: !Playing, dt: f64, volume: f32) -> bool
+fn go_on(v: !Voices, p: !Playing, dt: f64) -> bool
   note := p.note
   lasts: f64 = note.attack + note.hold
   lasts = note.decay if note.shake > 0.0
@@ -121,7 +161,7 @@ fn go_on(p: !Playing, dt: f64, volume: f32) -> bool
     p!.left -= dt
     return false if p.left < NOW and note.shake > 0.0
     if p.left < NOW then
-      $.audio.stop(voice)
+      let_go(v!, note, voice, dt)
       return false
     end
     $.audio.set(voice, { frequency = shaken(note, lasts - p.left) }) if note.shake > 0.0
@@ -131,9 +171,13 @@ fn go_on(p: !Playing, dt: f64, volume: f32) -> bool
     p!.left -= dt
     return true
   end
-  p!.voice = start(note, volume)
+  begun := start(note, v.volume)
+  p!.voice = begun
   p!.left = lasts
-  note.hold > 0.0 or note.shake > 0.0
+  return true if note.hold > 0.0 or note.shake > 0.0
+  v!.recents[v.recent] = begun
+  v!.recent = (v.recent + 1) % RECENTS
+  false
 end
 
 -- Once a frame, after what plays notes in it. What is due starts here.
@@ -141,20 +185,66 @@ pub fn update(v: !Voices, dt: f64)
   kept: usize = 0
   for i in 0..<v.count do
     p: !Playing = v.playing[i]
-    if go_on(p!, dt, v.volume) then
+    if go_on(v!, p!, dt) then
       v!.playing[kept] = p
       kept += 1
     end
   end
   v!.count = kept
+  for i in 0..<FADES do
+    fade(v!.fades[i], dt)
+  end
 end
 
 -- What is held is let go, and what waits is never heard. What fades by itself goes on.
 pub fn silence(v: !Voices)
   for i in 0..<v.count do
-    if voice := v.playing[i].voice then
-      $.audio.stop(voice)
+    p := v.playing[i]
+    if voice := p.voice then
+      let_go(v!, p.note, voice, 0.0)
     end
   end
   v!.count = 0
+end
+
+-- What is left of a note that sounds, as one that is about to start.
+fn rest_of(p: Playing) -> Playing
+  note: !Note = p.note
+  note!.after = 0.0
+  note!.joins = false
+  if note.shake > 0.0 then
+    note!.decay = p.left
+  else
+    note!.attack = RETURNS
+    note!.hold = p.left
+    note!.frequency = note.frequency * ratio(note.slide) as f32
+    note!.slide = 0.0
+    note!.amplitude = note.amplitude * note.settles if note.settle > 0.0
+    note!.settle = 0.0
+  end
+  return { note = note }
+end
+
+-- Stops every voice at once. The next `update` starts what was held again, at the volume of then, and
+-- what waits goes on waiting; what was fading is over.
+pub fn stop_all(v: !Voices)
+  for i in 0..<v.count do
+    p := v.playing[i]
+    if voice := p.voice then
+      $.audio.stop(voice)
+      v!.playing[i] = rest_of(p)
+    end
+  end
+  for i in 0..<FADES do
+    if voice := v.fades[i].voice then
+      $.audio.stop(voice)
+    end
+    v!.fades[i] = {}
+  end
+  for i in 0..<RECENTS do
+    if voice := v.recents[i] then
+      $.audio.stop(voice)
+    end
+    v!.recents[i] = none
+  end
 end

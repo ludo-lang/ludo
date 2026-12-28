@@ -5,10 +5,14 @@ use "./chance.ludo"
 use "./devices/controls.ludo"
 use "./devices/devices.ludo"
 use "./devices/mouse.ludo"
+use "./looks/colours.ludo"
 use "./looks/empty_court.ludo"
+use "./looks/letters.ludo"
 use "./looks/playground_hud.ludo"
 use "./looks/spare_keys.ludo"
+use "./looks/view.ludo"
 use "./playground.ludo"
+use "./rules/paddle.ludo"
 use "./rules/events.ludo"
 use "./rules/session.ludo"
 use "./saved.ludo"
@@ -16,11 +20,15 @@ use "./scenes.ludo"
 use "./scenes/attract.ludo"
 use "./scenes/help.ludo"
 use "./scenes/match_end.ludo"
+use "./scenes/pause_menu.ludo"
 use "./scenes/play.ludo"
 use "./scenes/title.ludo"
 use "./sounds/effects.ludo"
 use "./sounds/music.ludo"
 use "./sounds/voices.ludo"
+use "./sounds/volumes.ludo"
+
+const SIGN_TIME: f64 = 1.1 -- seconds, as a notice
 
 pub type Game = struct
   time:        f64 = 0.0 -- seconds it has run
@@ -41,6 +49,12 @@ pub type Game = struct
   empty_court: empty_court.EmptyCourt -- behind the title and the help
   voices:      voices.Voices = {} -- outside `play`, so that a sound rings on into the next screen
   music:       music.Music = {}
+  paused:      bool = false -- the scene stands still, under the pause menu
+  pause_menu:  pause_menu.PauseMenu = {}
+  fires:       [2]bool = { [_] = false } -- was each player's Fire held, in the last frame played?
+  spent:       [2]bool = { [_] = false } -- it chose in the pause menu, and is not let go yet
+  is_back:     bool = false -- someone who ended a pause, just now, is there
+  sound_sign:  f64 = 0.0 -- seconds that the sound's switch still shows, once it was used
 end
 
 -- A pattern for the Backdrop of an empty Court.
@@ -98,17 +112,104 @@ fn play_by_hand(g: !Game, asked: controls.Asked) -> ?scenes.Scene
   scenes.Scene.title
 end
 
+-- ---- The pause ------------------------------------------------------------------------------
+
+fn pause(g: !Game, sudden: bool)
+  g!.paused = true
+  g!.pause_menu = { offers_title = g.scene != scenes.Scene.title and g.scene != scenes.Scene.help,
+                    sudden = sudden }
+  volumes.stop_all(g!.voices, g!.music)
+end
+
+-- The key that chose is still down in the next frame: it is no fresh Fire.
+fn resume(g: !Game, asked: controls.Asked)
+  g!.paused = false
+  for player in 0..<g.spent.len do
+    held := asked.inputs[player].fire or asked.hand.held
+    g!.spent[player] = held and not g.fires[player]
+  end
+  g!.is_back = true
+end
+
+-- As on a first visit, but for what is no player's doing.
+fn forget(g: !Game)
+  fresh: !Game = start(g.chance, { saves = g.saved.saves + 1 })
+  fresh!.time = g.time
+  fresh!.frames = g.frames
+  fresh!.devices = g.devices
+  fresh!.mouse = g.mouse
+  mouse.begin(fresh!.mouse, none)
+  g! = fresh
+end
+
+fn update_pause(g: !Game, asked: controls.Asked)
+  match pause_menu.update(g!.pause_menu, asked, g!.saved) do
+    stay then return end
+    resume then
+      resume(g!, asked)
+      effects.play(g!.voices, effects.Effect.menu_confirm, {})
+    end
+    title then
+      resume(g!, asked)
+      voices.silence(g!.voices) -- what the Match still had to say
+      change(g!, scenes.Scene.title)
+      effects.play(g!.voices, effects.Effect.menu_back, {})
+    end
+    forget then
+      forget(g!)
+      effects.play(g!.voices, effects.Effect.menu_back, {})
+    end
+  end
+end
+
+fn switch_sound(g: !Game)
+  saved.switch_sound(g!.saved)
+  volumes.stop_all(g!.voices, g!.music)
+  effects.play(g!.voices, effects.Effect.menu_confirm, {}) if not g.paused
+  g!.sound_sign = SIGN_TIME
+end
+
+-- Without a Fire that was pressed for something else.
+fn unspent(g: !Game, given: [2]paddle.Input) -> [2]paddle.Input
+  inputs: ![2]paddle.Input = given
+  for player in 0..<inputs.len do
+    g!.spent[player] = g.spent[player] and inputs[player].fire
+    inputs![player].fire = false if g.spent[player]
+    g!.fires[player] = inputs[player].fire
+  end
+  inputs
+end
+
+-- ---------------------------------------------------------------------------------------------
+
 -- One frame. `happened` is room for a step's events, kept from one frame to the next.
 pub fn update(g: !Game, asked: controls.Asked, happened: !List[events.Event])
-  g!.time += play.FRAME
   g!.frames += 1
+  switch_sound(g!) if asked.sound
+  if g.paused then
+    update_pause(g!, asked)
+  elseif asked.pause.opens or mouse.is_taken_back(g.mouse, asked.hand) then
+    pause(g!, not asked.pause.opens)
+  else
+    play_on(g!, asked, happened!)
+  end
+  plays := g.scene == scenes.Scene.play and mouse.has_side(g.mouse, g.play.session.sides)
+  g!.grip = mouse.grip(g!.mouse, asked.hand, plays and not g.paused)
+end
+
+-- One of the current screen.
+fn play_on(g: !Game, asked: controls.Asked, happened: !List[events.Event])
+  touched: bool = asked.touched or g.is_back
+  g!.is_back = false
+  g!.time += play.FRAME
+  g!.sound_sign -= play.FRAME if g.sound_sign > 0.0
   sides  := g.play.session.sides
-  inputs := mouse.add_to(g!.mouse, asked.inputs, sides, asked.hand)
+  inputs := unspent(g!, mouse.add_to(g!.mouse, asked.inputs, sides, asked.hand))
   next: ?scenes.Scene = none
   match g.scene do
     title then
       empty_court.update(g!.empty_court, play.FRAME)
-      next = title.update(g!.title, asked.menu, asked.touched, g!.saved, g!.setup, g!.voices)
+      next = title.update(g!.title, asked.menu, touched, g!.saved, g!.setup, g!.voices)
     end
     help then
       empty_court.update(g!.empty_court, play.FRAME)
@@ -119,7 +220,7 @@ pub fn update(g: !Game, asked: controls.Asked, happened: !List[events.Event])
       next = play_by_hand(g!, asked) if g.play.session.kind == session.Kind.playground
     end
     attract then
-      next = attract.update(g!.attract, g!.play, asked, happened!, g!.saved, g!.setup, g!.voices)
+      next = attract.update(g!.attract, g!.play, asked.menu.choice, touched, asked.inputs, happened!, g!.saved, g!.setup, g!.voices)
     end
     match_end then
       clicked := asked.hand.pressed and mouse.has_side(g.mouse, sides)
@@ -130,14 +231,24 @@ pub fn update(g: !Game, asked: controls.Asked, happened: !List[events.Event])
   if to := next then
     change(g!, to)
   end
+  volumes.set(g!.voices, g!.music, g.saved)
   music.update(g!.music, music.wanted(g.scene, g.setup.kind))
   voices.update(g!.voices, play.FRAME)
-  g!.grip = mouse.grip(g!.mouse, asked.hand,
-                       g.scene == scenes.Scene.play and mouse.has_side(g.mouse, g.play.session.sides))
 end
 
 -- Changes nothing: `g` is lent because it is large.
 pub fn draw(g: !Game, screen: !Target)
+  draw_scene(g!, screen!)
+  if g.paused then
+    pause_menu.draw(screen!, g.pause_menu, g.saved, g.devices)
+  elseif g.sound_sign > 0.0 then
+    words: string = "SOUND OFF"
+    words = "SOUND ON" if g.saved.sound_on
+    letters.centred(screen!, words, view.WIDTH / 2.0, 5.0, 1.0, colours.YELLOW)
+  end
+end
+
+fn draw_scene(g: !Game, screen: !Target)
   match g.scene do
     title then
       empty_court.draw(g!.empty_court, screen!, g.time)

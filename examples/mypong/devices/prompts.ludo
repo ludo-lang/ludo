@@ -14,6 +14,7 @@ pub type Control = enum
   menu_change
   confirm
   pause
+  back        -- out of the pause menu, or its question
   move
   fire
   trigger     -- a gamepad's other Fire
@@ -62,6 +63,7 @@ pub fn on_keyboard(control: Control) -> Keys
     menu_change then return two(Cap.left, Cap.right) end
     confirm then return one("Space") end
     pause then return one("Enter") end
+    back then return one("Esc") end
     move then return two(Cap.label("W"), Cap.label("S")) end
     fire then return one("Space") end
     trigger then return one("Space") end
@@ -85,7 +87,7 @@ pub fn on_gamepad(control: Control) -> ?Keys
   return one("A") if control == Control.fire or control == Control.confirm
   return one("Start") if control == Control.pause
   return one("RT") if control == Control.trigger
-  return one("B") if control == Control.title
+  return one("B") if control == Control.title or control == Control.back
   none
 end
 

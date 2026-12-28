@@ -13,6 +13,7 @@ use "../looks/prompt.ludo"
 use "../looks/view.ludo"
 use "../rules/events.ludo"
 use "../rules/measures.ludo"
+use "../rules/paddle.ludo"
 use "../saved.ludo"
 use "../scenes.ludo"
 use "../sounds/effects.ludo"
@@ -50,15 +51,15 @@ fn show_result(a: !Attract, p: !play.Play, result: events.Finished) -> ?scenes.S
 end
 
 -- `setup` is changed to the kind of play that was chosen.
-pub fn update(a: !Attract, p: !play.Play, asked: controls.Asked, happened: !List[events.Event],
-              kept: !saved.Saved, setup: !play.Setup, voices: !voices.Voices) -> ?scenes.Scene
-  if chosen := title_rows.setup_of(asked.menu.choice) then
+pub fn update(a: !Attract, p: !play.Play, choice: ?controls.Choice, touched: bool,
+              inputs: [2]paddle.Input, happened: !List[events.Event], kept: !saved.Saved, setup: !play.Setup, voices: !voices.Voices) -> ?scenes.Scene
+  if chosen := title_rows.setup_of(choice) then
     effects.play(voices!, effects.Effect.menu_confirm, {})
     setup! = chosen
     return scenes.Scene.play
   end
-  return scenes.Scene.title if asked.touched
-  _ = play.update(p!, kept!, asked.inputs, happened!, voices!)
+  return scenes.Scene.title if touched
+  _ = play.update(p!, kept!, inputs, happened!, voices!)
   return show_result(a!, p!, result) if result := p.result
   none
 end

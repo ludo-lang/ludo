@@ -315,7 +315,7 @@ async function mypongPlaysWithTwoPlayers(site) {
 }
 
 // Cyan's Paddle by the mouse. The key on the title is what the browser wants to see for the lock,
-// which goes with Esc: then the Paddle is where the pointer is, and a click takes the lock again.
+// which goes with Esc: then the game pauses (#283), with the pointer free, until a key plays on.
 async function mypongFollowsTheMouse(site) {
   const visit = await site.play(site.build(MYPONG));
   const { page } = visit;
@@ -344,19 +344,26 @@ async function mypongFollowsTheMouse(site) {
   await page.evaluate(() => document.exitPointerLock()); // what Esc comes to
   check(await locks(false), "the browser keeps the pointer");
   await sleep(500);
+  // The frame around the pause menu.
+  const paused = (picture) => shows(picture, { at: [305, 300], colour: [0x55, 0x55, 0x5f] });
+  await expect(paused, "mypong does not pause as the pointer is taken back");
   check(await locks(false), "mypong takes the pointer back by itself");
   check((await cursor(page)) !== "none", "the pointer is free and cannot be seen");
-  await mouse.move(600, 160);
-  await mouse.move(600, 150);
-  await expect((picture) => cyan(150)(picture) && !cyan(360)(picture), "the Paddle does not go to the free pointer");
-  await mouse.click(600, 150);
-  check(await locks(true), "a click does not lock the pointer again");
+  await page.keyboard.press("Enter");
+  await expect((picture) => !paused(picture) && cyan(600)(picture), "Enter does not go on with the Match");
+  check(await locks(true), "the pointer is not locked again");
+  await page.keyboard.press("p");
+  await expect(paused, "P does not pause");
+  check(await locks(false), "the pause menu keeps the pointer");
+  await page.keyboard.press("Space");
+  await expect((picture) => !paused(picture) && !turned(600)(picture), "Space does not go on");
+  check(await locks(true), "the pointer is not locked after the pause");
   visit.noError("mypong with the mouse");
   await visit.close();
 }
 
 // What a visit left is there after a reload (#276): the Highscore, the CPU level, what Adaptive
-// has learnt, and who has the mouse (#281).
+// has learnt, who has the mouse (#281), the volumes and the sound's switch (#283).
 async function mypongKeepsWhatAVisitLeft(site) {
   const folder = path.join(site.scratch, "kept");
   await cp(path.dirname(MYPONG), folder, { recursive: true });
@@ -367,14 +374,14 @@ async function mypongKeepsWhatAVisitLeft(site) {
   await writeFile(entry, 'use "./rules/cpu_levels.ludo"\nuse "./rules/session.ludo"\n' +
     `${before}\n${lastServe}\nframe(${frame}`);
   const visit = await site.play(site.build(entry, "kept"));
-  check(await visit.heard("level 1, highscore 0, skill 1.0, tries 0, mouse 0"), "mypong's first visit found something",
+  check(await visit.heard("level 1, highscore 0, skill 1.0, tries 0, mouse 0, music 10, sound true"), "mypong's first visit found something",
         [...visit.lines, ...visit.errors].join("\n"));
   // The end screen, whose frame is in the winner's colour. The browser writes a save after its turn.
   const ended = (picture) => shows(picture, { at: [640, 148], colour: [0x75, 0xce, 0xc8] });
   check(ended(await visit.until(ended)), "mypong's Match has no end screen", visit.errors.join("\n"));
   await sleep(500);
   await visit.again();
-  check(await visit.heard("level 4, highscore 70, skill 1.25, tries 1, mouse 1"), "mypong forgot after a reload",
+  check(await visit.heard("level 4, highscore 70, skill 1.25, tries 1, mouse 1, music 9, sound false"), "mypong forgot after a reload",
         [...visit.lines, ...visit.errors].join("\n"));
   visit.noError("mypong's second visit");
   await visit.close();

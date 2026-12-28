@@ -36,9 +36,6 @@ const KEY_X:   f32 = LEFT + 14.0
 const WORDS_X: f32 = LEFT + 34.0
 const RIGHT:   f32 = LEFT + MENU_W - 16.0 -- where a row's value ends
 
--- How much is left, a frame later, of the way that the cursor still has to go: e^(-22 / 60).
-const CURSOR_LEFT: f32 = 0.6930407
-
 const ATTRACT_WAIT: f64 = 10.0 -- seconds left alone, before Attract mode
 
 pub type Title = struct
@@ -65,7 +62,7 @@ pub fn update(t: !Title, asked: controls.Menu, touched: bool, kept: !saved.Saved
   t!.age += play.FRAME
   outcome := title_menu.step(t!.at, asked, kept!)
   to := t.at as f32
-  t!.cursor = to + (t.cursor - to) * CURSOR_LEFT
+  t!.cursor = to + (t.cursor - to) * view.CURSOR_LEFT
   if sound := outcome.sound then
     effects.play(voices!, sound, {})
   end

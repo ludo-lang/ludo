@@ -583,11 +583,13 @@ static void check_the_keys_of_mypong(void) {
 }
 
 /* Cyan's by the mouse, which 0 on the title gives them: to the place its motion comes to, a flick
-   each way, and the lock asked for, lost and asked for again. */
+   each way, and the lock asked for and lost, which pauses (#283). Then Enter plays on, with the
+   lock asked for until it is there, and the pointer steers from where it is. */
 static void check_the_mouse_of_mypong(void) {
     enum { LEFT = 1u << LUDO_POINTER_LEFT };
     static const ludo_key mouse[] = {LUDO_KEY_DIGIT_0};
     static const ludo_key two[] = {LUDO_KEY_DIGIT_2};
+    static const ludo_key enter[] = {LUDO_KEY_ENTER};
     static const held moves[] = {
         {.frames = 1, .keys = mouse, .key_count = 1},
         {.frames = 1, .keys = two, .key_count = 1},
@@ -596,8 +598,12 @@ static void check_the_mouse_of_mypong(void) {
         {.frames = 2, .pointer = {.locked = true, .down = LEFT}},
         {.frames = 1, .pointer = {.motion = {0.0f, -40.0f}, .locked = true, .down = LEFT}},
         {.frames = 40, .pointer = {.locked = true}},
-        {.frames = 10, .pointer = {.position = {640.0f, 360.0f}, .over = true}},
-        {.frames = 1, .pointer = {.position = {640.0f, 360.0f}, .over = true, .down = LEFT}},
+        {.frames = 9, .pointer = {.position = {640.0f, 360.0f}, .over = true}},
+        {.frames = 1,
+         .keys = enter,
+         .key_count = 1,
+         .pointer = {.position = {640.0f, 360.0f}, .over = true}},
+        {.frames = 1, .pointer = {.position = {640.0f, 360.0f}, .over = true}},
         {.frames = 1, .pointer = {.locked = true, .down = LEFT}},
         {.frames = 1, .pointer = {.motion = {0.0f, 30.0f}, .locked = true, .down = LEFT}}};
     static const char *const shows[] = {
@@ -607,7 +613,10 @@ static void check_the_mouse_of_mypong(void) {
         "frame 112, stroke_line\ttarget=3\tpoint_a.x=192 (0x43400000)\tpoint_a.y=241.6",
         "frame 115, fill_sprite",
         "frame 155, stroke_line\ttarget=3\tpoint_a.x=192 (0x43400000)\tpoint_a.y=201.6",
+        "frame 156, release_pointer_lock",
+        "frame 156, fill_text\ttarget=3\ttext='PAUSED'",
         "frame 165, stroke_line\ttarget=3\tpoint_a.x=192 (0x43400000)\tpoint_a.y=201.6",
+        "frame 165, request_pointer_lock",
         "frame 166, request_pointer_lock",
         "frame 168, fill_sprite",
     };
@@ -755,6 +764,80 @@ static void check_the_playground_of_mypong(void) {
     };
     const ludo_stub_answers answers = answers_for_mypong();
     const play how = {.frames = 111,
+                      .answers = &answers,
+                      .script = moves,
+                      .script_count = sizeof moves / sizeof moves[0],
+                      .shows = shows,
+                      .show_count = sizeof shows / sizeof shows[0]};
+    check_plays(MYPONG "mypong.ludo", &how);
+}
+
+/* The pause by its keys (#283), in a Match: P, the Music one softer, Esc, which goes on, then
+   Enter, Shift and M, and the title. */
+static void check_the_pause_of_mypong(void) {
+    static const ludo_key two[] = {LUDO_KEY_DIGIT_2};
+    static const ludo_key p[] = {LUDO_KEY_P};
+    static const ludo_key down[] = {LUDO_KEY_DOWN};
+    static const ludo_key up[] = {LUDO_KEY_UP};
+    static const ludo_key left[] = {LUDO_KEY_LEFT};
+    static const ludo_key escape[] = {LUDO_KEY_ESCAPE};
+    static const ludo_key enter[] = {LUDO_KEY_ENTER};
+    static const ludo_key shift_m[] = {LUDO_KEY_LEFT_SHIFT, LUDO_KEY_M};
+    static const held moves[] = {{.frames = 1, .keys = two, .key_count = 1},
+                                 {.frames = 100},
+                                 {.frames = 1, .keys = p, .key_count = 1},
+                                 {.frames = 1, .keys = down, .key_count = 1},
+                                 {.frames = 1, .keys = left, .key_count = 1},
+                                 {.frames = 1, .keys = escape, .key_count = 1},
+                                 {.frames = 5},
+                                 {.frames = 1, .keys = shift_m, .key_count = 2},
+                                 {.frames = 1},
+                                 {.frames = 1, .keys = enter, .key_count = 1},
+                                 {.frames = 1, .keys = up, .key_count = 1},
+                                 {.frames = 1},
+                                 {.frames = 1, .keys = up, .key_count = 1},
+                                 {.frames = 1, .keys = enter, .key_count = 1}};
+    static const char *const shows[] = {
+        "frame 102, stop\tvoice=", /* what sounds */
+        "frame 102, fill_text\ttarget=3\ttext='PAUSED'",
+        "frame 102, fill_text\ttarget=3\ttext='Esc'",
+        "frame 103, play\twaveform=1\tfrequency=587.", /* the menu moves */
+        "frame 104, storage_write",
+        "frame 106, play\twaveform=1\tfrequency=", /* and chooses */
+        "frame 111, fill_text\ttarget=3\ttext='SOUND OFF'",
+        "frame 111, storage_write",
+        "frame 113, fill_text\ttarget=3\ttext='Off'",
+        "frame 117, fill_text\ttarget=3\ttext='Two players'",
+    };
+    const ludo_stub_answers answers = answers_for_mypong();
+    const play how = {.frames = 117,
+                      .answers = &answers,
+                      .script = moves,
+                      .script_count = sizeof moves / sizeof moves[0],
+                      .shows = shows,
+                      .show_count = sizeof shows / sizeof shows[0]};
+    check_plays(MYPONG "mypong.ludo", &how);
+}
+
+/* And with a gamepad alone, on the title: Start, up to the last row, A, B out of the question, and
+   Start again. */
+static void check_the_pause_with_a_gamepad(void) {
+    enum { A = 1u << LUDO_BUTTON_ONE, B = 1u << LUDO_BUTTON_TWO, START = 1u << LUDO_BUTTON_NINE };
+    static const held moves[] = {{.frames = 1, .buttons = START, .source = LUDO_SOURCE_GAMEPAD},
+                                 {.frames = 1, .direction = {0, -1}, .source = LUDO_SOURCE_GAMEPAD},
+                                 {.frames = 1, .buttons = A, .source = LUDO_SOURCE_GAMEPAD},
+                                 {.frames = 1, .buttons = B, .source = LUDO_SOURCE_GAMEPAD},
+                                 {.frames = 1, .buttons = START, .source = LUDO_SOURCE_GAMEPAD},
+                                 {.frames = 1, .source = LUDO_SOURCE_GAMEPAD}};
+    static const char *const shows[] = {
+        "frame 1, fill_text\ttarget=3\ttext='PAUSED'",
+        "frame 1, fill_text\ttarget=3\ttext='B'",
+        "frame 3, fill_text\ttarget=3\ttext='CLEAR SAVED DATA?'",
+        "frame 4, fill_text\ttarget=3\ttext='PAUSED'",
+        "frame 6, play\twaveform=1\t",
+    };
+    const ludo_stub_answers answers = answers_for_mypong();
+    const play how = {.frames = 6,
                       .answers = &answers,
                       .script = moves,
                       .script_count = sizeof moves / sizeof moves[0],
@@ -925,7 +1008,7 @@ static void check_the_jukebox_of_mypong(void) {
                                 {.frames = 1, .keys = right, .key_count = 1}};
     static const char *const shows[] = {
         "frame 1, play\twaveform=2\tfrequency=493.8",
-        "frame 101, stop\tvoice=", /* what the title theme holds */
+        "frame 101, set_voice\tvoice=", /* what the title theme holds fades */
         "frame 101, play\twaveform=0\tfrequency=52.0",
         "frame 202, fill_text\ttarget=3\ttext='BAR 5 OF 56'",
         "frame 202, play\twaveform=2\tfrequency=493.8",
@@ -1035,11 +1118,11 @@ static void check_mypong_from_start_to_end(void) {
                                         "line='ORANGE WINS, 175 to 180'",
                                         "line='CPU WINS, 25 to 50'",
                                         "line='Highscore 25, the CPU at 0.25 after 4 saves'",
-                                        "line='CYAN WINS, 260 to 235'",
+                                        "line='ORANGE WINS, 290 to 300'",
                                         "line='PLAYED THROUGH'",
                                         "text='EXTRA SERVE'"};
     const ludo_stub_answers answers = answers_for_mypong();
-    const play how = {.frames = 600,
+    const play how = {.frames = 660,
                       .answers = &answers,
                       .shows = shows,
                       .show_count = sizeof shows / sizeof shows[0]};
@@ -1749,6 +1832,8 @@ static void check_what_plays(const char *folder) {
     check_the_playground_of_mypong();
     check_anyone_there_in_mypong();
     check_the_attract_mode_of_mypong();
+    check_the_pause_of_mypong();
+    check_the_pause_with_a_gamepad();
     check_the_visits_of_mypong();
     check_the_soundboard_of_mypong();
     check_the_jukebox_of_mypong();
