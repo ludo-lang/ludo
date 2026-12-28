@@ -1,0 +1,85 @@
+-- Ripples: rings that spread over the Court's floor from where something hit.
+
+use "precise"
+use "./colours.ludo"
+use "./pen.ludo"
+use "./view.ludo"
+
+const MOST:     usize = 24 -- at once: past it the oldest makes way
+const LIFE:     f64 = 0.35 -- seconds
+const START_R:  f32 = 4.0 -- pixels
+const ALPHA:    f32 = 0.8
+const WIDTH:    f32 = 2.0
+const SEGMENTS: u32 = 28
+
+type Ripple = struct
+  x:      f32 = 0.0 -- pixels
+  y:      f32 = 0.0
+  size:   f32 = 0.0 -- what it grows to around, in pixels
+  colour: colours.Colour = colours.WHITE
+  age:    f64 = 0.0 -- 0 to 1
+end
+
+pub type Ripples = struct
+  ripples: [MOST]Ripple = { [_] = {} } -- the oldest first
+  count:   usize = 0
+end
+
+fn drop_oldest(r: !Ripples)
+  for i in 1..<r.count do
+    r!.ripples[i - 1] = r.ripples[i]
+  end
+  r!.count -= 1
+end
+
+-- A ring from a point of the Court that grows to `size` pixels around.
+pub fn begin(r: !Ripples, x: f64, z: f64, size: f32, colour: colours.Colour)
+  drop_oldest(r!) if r.count == MOST
+  at_x, at_y := view.to_screen(x, z)
+  r!.ripples[r.count] = { x = at_x, y = at_y, size = size, colour = colour }
+  r!.count += 1
+end
+
+-- One frame of `dt`. They all last as long, so the oldest is the first to end.
+pub fn update(r: !Ripples, dt: f64)
+  for i in 0..<r.count do
+    r!.ripples[i].age += dt / LIFE
+  end
+  while r.count > 0 and r.ripples[0].age >= 1.0 do
+    drop_oldest(r!)
+  end
+end
+
+-- A ring, less what would lie past the Walls. Each side is as long as from one of its corners to
+-- the next, and turned as the way to its middle.
+fn draw_ring(screen: !Target, x: f32, y: f32, r: f32, colour: colours.Colour, alpha: f32)
+  half   := precise.PI / SEGMENTS as f64
+  middle := r * precise.cos(half) as f32
+  length := 2.0 * r * precise.sin(half) as f32
+  turn_x := precise.cos(2.0 * half) as f32
+  turn_y := precise.sin(2.0 * half) as f32
+  across: f32 = precise.cos(half) as f32
+  down:   f32 = precise.sin(half) as f32
+  for i in 0..<SEGMENTS do
+    reach: f32 = across * length * 0.5 -- how far up and down from its middle its corners are
+    reach = -reach if reach < 0.0
+    at_y := y + down * middle
+    if at_y - reach >= view.TOP and at_y + reach <= view.BOTTOM then
+      angle := (2 * i + 1) as f64 * half
+      pen.turned(screen!, x + across * middle, at_y, WIDTH, length, angle as f32, colour, alpha)
+    end
+    was := across
+    across = was * turn_x - down * turn_y
+    down = was * turn_y + down * turn_x
+  end
+end
+
+-- They spread fast, then slow down as they fade.
+pub fn draw(r: !Ripples, screen: !Target)
+  for i in 0..<r.count do
+    ripple := r.ripples[i]
+    left   := (1.0 - ripple.age) as f32
+    around := START_R + (ripple.size - START_R) * (1.0 - left * left)
+    draw_ring(screen!, ripple.x, ripple.y, around, ripple.colour, ALPHA * left)
+  end
+end

@@ -140,5 +140,5 @@ frame(screen: !Target, scratch: !Scratch)
   for _ in 0..<SPEED do
     play_on(state!, stage!, happened!) if stage != Stage.over
   end
-  game.draw(state, screen!)
+  game.draw(state!, screen!)
 end

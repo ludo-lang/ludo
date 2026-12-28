@@ -1,0 +1,120 @@
+-- What the Ball leaves behind it: a fire trail when Smashed, else fading copies, grey when Blocked.
+-- It is a list of the places the Ball has just been, so it bends where the Ball bounced.
+
+use "precise"
+use "../rules/rally.ludo"
+use "../rules/session.ludo"
+use "./colours.ludo"
+use "./pen.ludo"
+use "./view.ludo"
+
+const LENGTH:     usize = 26 -- places, one for each step
+const COPY_EVERY: usize = 3
+const COPY_ALPHA: f32 = 0.4
+const FULL_SPEED: f64 = 20.0 -- the Ball's speed at which its copies are at their clearest
+
+type Look = enum
+  plain
+  fire
+  dull
+end
+
+type Place = struct
+  x:     f32 = 0.0 -- pixels
+  y:     f32 = 0.0
+  look:  Look = Look.plain
+  clear: f32 = 0.0 -- 0 to 1
+end
+
+pub type Trail = struct
+  places: [LENGTH]Place = { [_] = {} } -- the newest first
+  count:  usize = 0
+end
+
+type Flame = struct
+  colour: colours.Colour
+  length: f32 -- how much of the trail's length it burns for
+  width:  f32 -- where it leaves the Ball, in Balls
+end
+
+-- From the outside in.
+const FLAMES: [3]Flame = {
+  { colour = colours.RED, length = 1.0, width = 1.15 },
+  { colour = colours.ORANGE, length = 0.65, width = 0.95 },
+  { colour = colours.YELLOW, length = 0.3, width = 0.6 },
+}
+const LICK:      f32 = 1.6 -- how far the flames waver, in pixels
+const LICK_RATE: f64 = 55.0 -- radians a second
+
+fn look_of(r: rally.Rally) -> Look
+  return Look.fire if r.smashed
+  return Look.dull if r.blocked
+  return Look.plain
+end
+
+-- One step of the Session. Each place keeps how the Ball looked there. With no Ball in play the
+-- trail runs out.
+pub fn follow(t: !Trail, s: session.Session)
+  if s.phase != session.Phase.rally then
+    t!.count -= 1 if t.count > 0
+    return
+  end
+  return if s.hitstop > 0.0
+  t!.count += 1 if t.count < LENGTH
+  for i in t.count>..1 do
+    t!.places[i] = t.places[i - 1]
+  end
+  x, y := view.to_screen(s.ball.x, s.ball.z)
+  t!.places[0] = {
+    x = x, y = y, look = look_of(s.rally),
+    clear = precise.min(1.0, precise.hypot(s.ball.vx, s.ball.vz) / FULL_SPEED) as f32,
+  }
+end
+
+-- `at` counts from the newest place, which is 1. A flame goes from each place to the next.
+fn draw_flame(t: !Trail, screen: !Target, flame: Flame, time: f64)
+  length := LENGTH as f32 * flame.length
+  last: usize = length as usize
+  last = t.count if t.count < last
+  near_x: f32 = 0.0
+  near_y: f32 = 0.0
+  for at in 2..<last + 1 do
+    place := t.places[at - 1]
+    return if place.look != Look.fire
+    along := at as f32 / length
+    r     := view.ball_r() * flame.width * (1.0 - along)
+    lick  := precise.sin(time * LICK_RATE + at as f64 * 1.3) as f32 * LICK * along * 2.0
+    y     := precise.clamp((place.y + lick) as f64, (view.TOP + r) as f64, (view.BOTTOM - r) as f64) as f32
+    if at == 2 then
+      near_x = place.x
+      near_y = y
+    end
+    thick: f32 = r
+    thick = 0.5 if r < 0.5
+    pen.capsule(screen!, near_x, near_y, place.x, y, thick, flame.colour)
+    near_x = place.x
+    near_y = y
+  end
+end
+
+fn draw_copies(t: !Trail, screen: !Target)
+  for i in t.count / COPY_EVERY + 1>..1 do
+    at    := i * COPY_EVERY
+    place := t.places[at - 1]
+    if place.look != Look.fire then
+      left := 1.0 - at as f32 / (LENGTH + 1) as f32
+      colour := colours.WHITE
+      colour = colours.GREY if place.look == Look.dull
+      pen.faint_disc(screen!, place.x, place.y, view.ball_r() * (0.4 + 0.5 * left), colour,
+                     COPY_ALPHA * left * place.clear)
+    end
+  end
+end
+
+-- `time` is how long the game has run, for the flames.
+pub fn draw(t: !Trail, screen: !Target, time: f64)
+  draw_copies(t!, screen!)
+  for flame in FLAMES do
+    draw_flame(t!, screen!, flame, time)
+  end
+end

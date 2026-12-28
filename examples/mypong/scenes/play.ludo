@@ -8,6 +8,7 @@ use "../looks/colours.ludo"
 use "../looks/cpu_label.ludo"
 use "../looks/feedback.ludo"
 use "../looks/hud.ludo"
+use "../looks/impact.ludo"
 use "../looks/letters.ludo"
 use "../looks/notice.ludo"
 use "../looks/view.ludo"
@@ -50,6 +51,8 @@ pub type Play = struct
   cpus:          cpu_sides.CpuSides
   hud:           hud.Hud = {}
   feedback:      feedback.Feedback = {}
+  impact:        impact.Impact = {}
+  backdrop:      backdrop.Backdrop
   result:        ?events.Finished = none -- once the Match is over
   new_highscore: bool = false
 end
@@ -57,14 +60,16 @@ end
 -- The CPU opponents are at the CPU level in `kept`, the Adaptive one as it had learnt to play.
 pub fn enter(setup: Setup, kept: saved.Saved, seed: u32) -> Play
   return {
-    session = session.start(setup.kind, setup.sides, mulberry.seeded(seed)),
-    cpus    = cpu_sides.at_level(kept.cpu_level, kept.learnt),
+    session  = session.start(setup.kind, setup.sides, mulberry.seeded(seed)),
+    cpus     = cpu_sides.at_level(kept.cpu_level, kept.learnt),
+    backdrop = backdrop.start(),
   }
 end
 
 -- What a step told, read before the next step.
 fn react(p: !Play, kept: !saved.Saved, happened: !List[events.Event], voices: !voices.Voices)
   feedback.react(p!.feedback, happened!, p.session, voices!)
+  impact.react(p!.impact, happened, p.session)
   cpu_progress.react(p!.cpus, p!.session, kept!, p!.feedback.notice, happened!)
   for i in 0..<happened.len do
     match happened[i] do
@@ -89,6 +94,7 @@ pub fn update(p: !Play, kept: !saved.Saved, inputs: [2]paddle.Input, happened: !
     session.step(p!.session, all, measures.DT, happened!)
     react(p!, kept!, happened!, voices!)
   end
+  impact.update(p!.impact, FRAME)
   hud.update(p!.hud, p.session, FRAME)
   linger(p!)
   return scenes.Scene.match_end if p.session.finished
@@ -98,14 +104,18 @@ end
 -- What goes on for a frame when the Match is over too, under the end screen.
 pub fn linger(p: !Play)
   feedback.update(p!.feedback, FRAME)
+  backdrop.update(p!.backdrop, p.session, FRAME)
 end
 
 -- From the back to the front. `time` is how long the game has run.
-pub fn draw(p: Play, screen: !Target, time: f64)
-  backdrop.draw(screen!)
+pub fn draw(p: !Play, screen: !Target, time: f64)
+  impact.shake_the_picture(p!.impact, screen!)
+  backdrop.draw(p!.backdrop, screen!, time)
   view.draw_net(screen!, p.session.rally.length)
   hud.draw_on_floor(screen!, p.session)
-  view.draw_pieces(screen!, p.session, BLEND, time)
+  impact.draw_under(p!.impact, screen!, time)
+  view.draw_pieces(screen!, p.session, p.impact.paddles, BLEND, time)
+  impact.draw_over(p!.impact, screen!)
   notice.draw(screen!, p.feedback.notice)
   hud.draw_over(screen!, p.hud, p.session, BLEND)
   cpu_label.draw(screen!, p.cpus, p.session.sides)

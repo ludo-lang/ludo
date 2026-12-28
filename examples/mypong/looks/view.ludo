@@ -16,7 +16,8 @@ pub const WIDTH:  f32 = 480.0
 pub const HEIGHT: f32 = 270.0
 pub const WALL_H: f32 = 10.0 -- how thick a Wall is
 
-const SCALE:    f32 = 12.0 -- pixels to a Court unit
+pub const SCALE: f32 = 12.0 -- pixels to a Court unit
+
 const CENTRE_X: f32 = WIDTH / 2.0
 const CENTRE_Y: f32 = HEIGHT / 2.0
 
@@ -47,9 +48,32 @@ const FLASH_HZ:     f64 = 12.0
 const FLICKER_HZ:   f64 = 20.0
 const STAGGER_RIM:  f32 = 2.0 -- how much of a Staggered Paddle keeps its colour
 
+-- How much of its size a squashed Paddle loses and gains, and how far a Return and a Block push a
+-- Paddle back, in pixels.
+const SQUASH_THIN: f64 = 0.35
+const SQUASH_LONG: f64 = 0.12
+const SQUASH_BACK: f64 = 2.0
+const GIVE_BACK:   f64 = 6.0
+
+-- How much is left, 0 to 1, of a Return's squash of a Paddle against its end of the Court and of its
+-- giving way to a Block. A hard Smash squashes it past 1.
+pub type Pressed = struct
+  squash: f64 = 0.0
+  give:   f64 = 0.0
+end
+
 -- Where a point of the Court is on the screen.
 pub fn to_screen(x: f64, z: f64) -> f32, f32
   return CENTRE_X + x as f32 * SCALE, CENTRE_Y + z as f32 * SCALE
+end
+
+-- The Ball's radius, in pixels.
+pub fn ball_r() -> f32
+  measures.BALL_R as f32 * SCALE
+end
+
+pub fn is_on_court(x: f32, y: f32) -> bool
+  x >= LEFT and x < RIGHT and y >= TOP and y < BOTTOM
 end
 
 pub fn between(before: f64, now: f64, blend: f64) -> f64
@@ -76,15 +100,14 @@ pub fn draw_net(screen: !Target, rally_length: u32)
     colour = colours.YELLOW if i < rally_length
     -- The original's first is half a gap down from the Court's exact top, on a whole pixel.
     y := TOP + 3.0 + i as f32 * NET_GAP
-    pen.rect(screen!, x, y, NET_W, NET_DASH, colours.over(colours.FLOOR, colour, NET_ALPHA))
+    pen.faint_rect(screen!, x, y, NET_W, NET_DASH, colour, NET_ALPHA)
   end
 end
 
 -- A Wall seen from above, `y` its top edge: its top, lit along the far edge, its side below that,
--- and its shadow on what is `under` it.
-fn draw_wall(screen: !Target, y: f32, under: colours.Colour)
-  shadow := colours.over(under, colours.SHADOW, SHADOW_ALPHA)
-  pen.rect(screen!, LEFT, y + WALL_H, COURT_W, SHADOW_Y, shadow)
+-- and its shadow.
+fn draw_wall(screen: !Target, y: f32)
+  pen.faint_rect(screen!, LEFT, y + WALL_H, COURT_W, SHADOW_Y, colours.SHADOW, SHADOW_ALPHA)
   pen.rect(screen!, LEFT, y, COURT_W, WALL_H - WALL_EDGE, colours.WALL)
   pen.rect(screen!, LEFT, y, COURT_W, 1.0, colours.WHITE)
   pen.rect(screen!, LEFT, y + WALL_H - WALL_EDGE, COURT_W, WALL_EDGE, colours.WALL_DARK)
@@ -132,13 +155,17 @@ fn body_of(player: usize, x: f32, y: f32, along: f32, r: f32, rot: f64) -> Body
 end
 
 -- In the Opening a Paddle pops up as a ball, then grows to its length.
-fn draw_paddle(screen: !Target, p: paddle.Paddle, since: f64, blend: f64, time: f64)
+fn draw_paddle(screen: !Target, p: paddle.Paddle, pressed: Pressed, since: f64, blend: f64,
+               time: f64)
   return if since <= 0.0
   staggered := stroke.is_staggered(p.stroke)
   x, y := to_screen(p.side * measures.PADDLE_X, between(p.prev_z, p.z, blend))
+  x += (p.side * (pressed.squash * SQUASH_BACK + pressed.give * GIVE_BACK)) as f32
   x += (precise.sin(time * TREMBLE_RATE) * TREMBLE) as f32 if staggered
   along := measures.CAPSULE_HALF as f32 * SCALE * pop(since - opening.PADDLE_POP, opening.PADDLE_GROW)
   r := measures.CAPSULE_R as f32 * SCALE * pop(since, opening.PADDLE_POP)
+  along = along * (1.0 + pressed.squash * SQUASH_LONG) as f32
+  r = r * (1.0 - pressed.squash * SQUASH_THIN) as f32
   body := body_of(p.player, x, y, along, r, between(p.prev_rot, p.rot, blend))
   if stroke.is_turned(p.stroke) then
     draw_turned(screen!, body, p.stroke.face as f32)
@@ -177,19 +204,20 @@ end
 fn draw_ball(screen: !Target, ball: court.Ball, now: rally.Rally, since: f64, blend: f64, time: f64)
   return if since <= 0.0
   x, y := to_screen(between(ball.prev_x, ball.x, blend), between(ball.prev_z, ball.z, blend))
-  r := measures.BALL_R as f32 * SCALE * pop(since, opening.BALL_POP)
+  r := ball_r() * pop(since, opening.BALL_POP)
   draw_ball_at(screen!, x, y, r, now, time)
 end
 
 -- The Walls and the pieces in play, `blend` (0 to 1) of the way from the Session's last step but
--- one to its last. `time` is how long the game has run, for what flickers.
-pub fn draw_pieces(screen: !Target, s: session.Session, blend: f64, time: f64)
-  draw_wall(screen!, TOP - WALL_H, colours.FLOOR)
+-- one to its last. `pressed` is each Paddle's, and `time` how long the game has run, for what
+-- flickers.
+pub fn draw_pieces(screen: !Target, s: session.Session, pressed: [2]Pressed, blend: f64, time: f64)
+  draw_wall(screen!, TOP - WALL_H)
   for p in s.paddles do
-    draw_paddle(screen!, p, opening.since_paddles(s.opening), blend, time)
+    draw_paddle(screen!, p, pressed[p.player], opening.since_paddles(s.opening), blend, time)
   end
   if s.phase != session.Phase.out then
     draw_ball(screen!, s.ball, s.rally, opening.since_ball(s.opening), blend, time)
   end
-  draw_wall(screen!, BOTTOM, colours.BLACK)
+  draw_wall(screen!, BOTTOM)
 end

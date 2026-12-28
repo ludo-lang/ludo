@@ -192,12 +192,16 @@ static ludo_text_metrics stub_measure_text(void *context, const ludo_text_desc *
     return state->answers.text_metrics;
 }
 
-/* Every whole image is 64 by 64: a program cannot ask, and only a slice that leaves it can tell. */
+/* Every whole image is the same size: a program cannot ask, and only a slice that leaves it can
+   tell. */
 static ludo_vec2 stub_image_size(void *context, ludo_image_id image) {
     const ludo_stub_state *state = state_of(context);
     const ludo_slice *part = state != NULL ? ludo_slice_of(&state->slices, image) : NULL;
-    return part != NULL ? (ludo_vec2){(float)part->width, (float)part->height}
-                        : (ludo_vec2){64.0f, 64.0f};
+    if (part != NULL) {
+        return (ludo_vec2){(float)part->width, (float)part->height};
+    }
+    return state != NULL && state->answers.image_size.x > 0.0f ? state->answers.image_size
+                                                               : (ludo_vec2){64.0f, 64.0f};
 }
 
 static ludo_image_id stub_slice_image(void *context, ludo_image_id image, const ludo_rect *region) {

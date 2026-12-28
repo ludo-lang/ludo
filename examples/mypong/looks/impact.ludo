@@ -1,0 +1,261 @@
+-- The weight of a Return, a Wall bounce or a Miss: turns the Session's events into sparks, ripples
+-- and shake, and into how a Paddle squashes and gives way. It only reads the Session.
+
+use "precise"
+use "../rules/events.ludo"
+use "../rules/measures.ludo"
+use "../rules/mulberry.ludo"
+use "../rules/session.ludo"
+use "./colours.ludo"
+use "./pen.ludo"
+use "./ripples.ludo"
+use "./sparks.ludo"
+use "./trail.ludo"
+use "./view.ludo"
+
+const FIRE: [4]colours.Colour = { colours.ORANGE, colours.YELLOW, colours.ORANGE, colours.RED }
+
+const SQUASH_T: f64 = 0.2 -- seconds
+const GIVE_T:   f64 = 0.28
+const FLASH_T:  f64 = 0.07
+const QUARTER:  f64 = precise.PI / 2.0
+
+const EMBER_DRIFT: f64 = 0.15 -- how much of the Ball's speed an ember keeps
+
+-- How a shake starts: how long it lasts, in seconds, and how far it goes, in pixels.
+type Jolt = struct
+  duration: f64
+  most:     f64
+end
+
+const SMASH_JOLTS: [3]Jolt = { -- by its wind-up
+  { duration = 0.16, most = 2.0 }, { duration = 0.2, most = 3.0 }, { duration = 0.26, most = 4.5 },
+}
+const STAGGER_JOLT: Jolt = { duration = 0.28, most = 3.5 }
+const MISS_JOLT:    Jolt = { duration = 0.35, most = 4.5 }
+
+-- It weakens evenly until it ends.
+pub type Shake = struct
+  left:     f64 = 0.0 -- seconds
+  duration: f64 = 1.0
+  most:     f64 = 0.0
+  x:        f32 = 0.0 -- how far the picture is moved in this frame, in canvas units
+  y:        f32 = 0.0
+end
+
+-- A disc of light where a Smash hit.
+type Flash = struct
+  x:    f32 = 0.0 -- pixels
+  y:    f32 = 0.0
+  r:    f32 = 0.0
+  left: f64 = 0.0 -- seconds
+end
+
+pub type Impact = struct
+  random:  mulberry.Random = { seed = 1 } -- the looks' own
+  sparks:  sparks.Sparks = {}
+  ripples: ripples.Ripples = {}
+  trail:   trail.Trail = {}
+  flashes: [2]Flash = { [_] = {} } -- a player's own: neither Smashes twice in one's time
+  shake:   Shake = {}
+  paddles: [2]view.Pressed = { [_] = {} }
+end
+
+-- Unless it is still shaking harder.
+fn jolt(i: !Impact, how: Jolt)
+  return if i.shake.most * i.shake.left / i.shake.duration > how.most
+  i!.shake.left = how.duration
+  i!.shake.duration = how.duration
+  i!.shake.most = how.most
+end
+
+fn squash(i: !Impact, player: usize, amount: f64)
+  i!.paddles[player].squash = precise.max(i.paddles[player].squash, amount)
+end
+
+fn throw(i: !Impact, burst: sparks.Burst, palette: []colours.Colour)
+  sparks.throw(i!.sparks, burst, palette, i!.random)
+end
+
+fn throw_one_colour(i: !Impact, burst: sparks.Burst, colour: colours.Colour)
+  palette: [1]colours.Colour = { colour }
+  throw(i!, burst, palette)
+end
+
+-- The angle from an end of the Court towards the Net.
+fn inwards(side: f64) -> f64
+  return 0.0 if side < 0.0
+  return precise.PI
+end
+
+fn show_return(i: !Impact, it: events.Return, side: f64)
+  colour := colours.PADDLES[it.player]
+  match it.kind do
+    plain then
+      squash(i!, it.player, 0.7)
+      ripples.begin(i!.ripples, it.x, it.z, 22.0, colour)
+      throw_one_colour(i!, {
+        x = it.x, z = it.z, count = 10, speed = 16.0, life = 0.35, towards = inwards(side), spread = 1.2,
+      }, colour)
+    end
+    smash then
+      wound := it.wound as f64
+      squash(i!, it.player, 0.7 + wound * 0.2)
+      jolt(i!, SMASH_JOLTS[it.wound as usize - 1])
+      x, y := view.to_screen(it.x, it.z)
+      i!.flashes[it.player] = { x = x, y = y, r = 9.0 + it.wound as f32 * 3.0, left = FLASH_T }
+      ripples.begin(i!.ripples, it.x, it.z, 34.0 + it.wound as f32 * 8.0, colour)
+      throw(i!, {
+        x = it.x, z = it.z, count = 12 + it.wound as usize * 12, speed = 20.0 + wound * 8.0,
+        life = 0.55, towards = inwards(side), spread = 1.4,
+      }, FIRE)
+    end
+    block then -- it soaks the hit up: no sparks
+      i!.paddles[it.player].give = 1.0
+      ripples.begin(i!.ripples, it.x, it.z, 16.0, colours.GREY)
+    end
+  end
+end
+
+-- The Ball left the Court: sparks fly back in, in the colour of the player it went for.
+fn show_left(i: !Impact, it: events.Left)
+  x := it.side * measures.HALF_W
+  colour := colours.PADDLES[1 - it.player]
+  jolt(i!, MISS_JOLT)
+  ripples.begin(i!.ripples, x, it.z, 50.0, colour)
+  throw_one_colour(i!, {
+    x = x, z = it.z, count = 50, speed = 36.0, life = 0.8, towards = inwards(it.side), spread = QUARTER,
+  }, colour)
+end
+
+fn show_wall(i: !Impact, x: f64, z: f64, towards: f64)
+  ripples.begin(i!.ripples, x, z, 18.0, colours.WALL)
+  throw_one_colour(i!, {
+    x = x, z = z, count = 6, speed = 12.0, life = 0.3, towards = towards, spread = 1.2,
+  }, colours.WALL)
+end
+
+fn show_side_touch(i: !Impact, it: events.SideTouch)
+  return unless it.first
+  colour := colours.PADDLES[it.player]
+  squash(i!, it.player, 0.4)
+  ripples.begin(i!.ripples, it.x, it.z, 14.0, colour)
+  throw_one_colour(i!, {
+    x = it.x, z = it.z, count = 6, speed = 14.0, life = 0.3,
+    towards = precise.atan2(it.nz, it.nx), spread = 0.9,
+  }, colour)
+end
+
+fn show_stagger(i: !Impact, side: f64, z: f64)
+  x := side * measures.PADDLE_X
+  jolt(i!, STAGGER_JOLT)
+  ripples.begin(i!.ripples, x, z, 44.0, colours.WHITE)
+  throw_one_colour(i!, { x = x, z = z, count = 16, speed = 22.0, life = 0.4 }, colours.WHITE)
+end
+
+fn show_paddles_in(i: !Impact, s: session.Session)
+  for p in s.paddles do
+    if s.sides[p.player] != session.Side.empty then
+      throw_one_colour(i!, {
+        x = p.side * measures.PADDLE_X, z = p.z, count = 10, speed = 14.0, life = 0.4,
+      }, colours.PADDLES[p.player])
+    end
+  end
+end
+
+fn show(i: !Impact, event: events.Event, s: session.Session)
+  match event do
+    paddles_in then
+      show_paddles_in(i!, s)
+    end
+    ball_in then
+      ripples.begin(i!.ripples, s.ball.x, s.ball.z, 20.0, colours.WHITE)
+    end
+    wall(it) then
+      down: f64 = QUARTER
+      down = -QUARTER if it.z > 0.0
+      show_wall(i!, it.x, it.z, down)
+    end
+    end_wall(it) then
+      show_wall(i!, it.side * measures.HALF_W, it.z, inwards(it.side))
+    end
+    returned(it) then
+      show_return(i!, it, s.paddles[it.player].side)
+    end
+    side_touch(it) then
+      show_side_touch(i!, it)
+    end
+    stagger(player) then
+      show_stagger(i!, s.paddles[player].side, s.paddles[player].z)
+    end
+    ace(it) then
+      show_left(i!, it)
+    end
+    miss(it) then
+      show_left(i!, it)
+    end
+    _ then
+    end
+  end
+end
+
+-- A Smashed Ball sheds embers all along its way.
+fn shed_embers(i: !Impact, s: session.Session)
+  return if s.phase != session.Phase.rally or not s.rally.smashed or s.hitstop > 0.0
+  throw(i!, {
+    x = s.ball.x, z = s.ball.z, count = 1, speed = 5.0, life = 0.45,
+    drift_x = s.ball.vx * EMBER_DRIFT, drift_z = s.ball.vz * EMBER_DRIFT,
+  }, FIRE)
+end
+
+-- Takes in what happened in one step of the Session, just after it.
+pub fn react(i: !Impact, happened: []events.Event, s: session.Session)
+  for n in 0..<happened.len do
+    show(i!, happened[n], s)
+  end
+  trail.follow(i!.trail, s)
+  shed_embers(i!, s)
+end
+
+-- Somewhere from -1 to 1 times `most`, in whole canvas units: so nothing changes size as it shakes.
+fn thrown(i: !Impact, most: f64) -> f32
+  precise.floor((mulberry.next(i!.random) * 2.0 - 1.0) * most * pen.PIXEL as f64 + 0.5) as f32
+end
+
+fn update_shake(i: !Impact, dt: f64)
+  most := i.shake.most * i.shake.left / i.shake.duration
+  i!.shake.x = thrown(i!, most)
+  i!.shake.y = thrown(i!, most)
+  i!.shake.left = precise.max(0.0, i.shake.left - dt)
+end
+
+-- One frame of `dt`.
+pub fn update(i: !Impact, dt: f64)
+  sparks.update(i!.sparks, dt as f32)
+  ripples.update(i!.ripples, dt)
+  update_shake(i!, dt)
+  for player in 0..<i.paddles.len do
+    i!.paddles[player].squash = precise.max(0.0, i.paddles[player].squash - dt / SQUASH_T)
+    i!.paddles[player].give = precise.max(0.0, i.paddles[player].give - dt / GIVE_T)
+    i!.flashes[player].left = precise.max(0.0, i.flashes[player].left - dt)
+  end
+end
+
+-- First thing in a frame: the whole picture moves with the shake. What it leaves is black.
+pub fn shake_the_picture(i: !Impact, screen: !Target)
+  screen!.set_camera({ position = $.vec2(640.0 - i.shake.x, 360.0 - i.shake.y) })
+end
+
+-- What lies under the Walls and the pieces in play. `time` is how long the game has run.
+pub fn draw_under(i: !Impact, screen: !Target, time: f64)
+  ripples.draw(i!.ripples, screen!)
+  trail.draw(i!.trail, screen!, time)
+end
+
+-- What flies over them.
+pub fn draw_over(i: !Impact, screen: !Target)
+  for flash in i.flashes do
+    pen.disc(screen!, flash.x, flash.y, flash.r * (flash.left / FLASH_T) as f32, colours.WHITE) if flash.left > 0.0
+  end
+  sparks.draw(i!.sparks, screen!)
+end

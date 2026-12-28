@@ -39,6 +39,19 @@ pub fn over(under: Colour, top: Colour, alpha: f32) -> Colour
   }
 end
 
+fn more(under: u8, top: u8, alpha: f32) -> u8
+  return 0 if top < under
+  return ((top - under) as f32 * alpha + 0.5) as u8
+end
+
+-- The light that turns `under` into what `top` comes to over it, for the additive blend. On anything
+-- else it adds as much, which is close where that is nearly as dark.
+pub fn light(under: Colour, top: Colour, alpha: f32) -> Colour
+  return {
+    r = more(under.r, top.r, alpha), g = more(under.g, top.g, alpha), b = more(under.b, top.b, alpha),
+  }
+end
+
 pub fn paint(colour: Colour) -> $.Color
   $.rgb8(colour.r, colour.g, colour.b)
 end

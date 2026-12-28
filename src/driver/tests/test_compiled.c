@@ -539,6 +539,13 @@ static void check_plays(const char *path, const play *how) {
     subject_close(&program);
 }
 
+/* mypong takes slices of the picture that has its Backdrop's tiles. */
+static ludo_stub_answers answers_for_mypong(void) {
+    ludo_stub_answers answers = ludo_stub_answers_quiet;
+    answers.image_size = (ludo_vec2){512.0f, 128.0f};
+    return answers;
+}
+
 /* mypong (#275), with a keyboard: the Paddles can move from frame 97. Cyan goes to the top Wall and
    orange to the bottom one, each taps Fire for a frame there, and then 2 starts another Match. */
 static void check_the_keys_of_mypong(void) {
@@ -556,7 +563,7 @@ static void check_the_keys_of_mypong(void) {
            225 down, where the Walls stop it. Its line goes 20.4 up and down from there. */
         "frame 160, stroke_line\ttarget=3\tpoint_a.x=192 (0x43400000)\tpoint_a.y=65.59",
         "frame 160, stroke_line\ttarget=3\tpoint_a.x=1088 (0x44880000)\tpoint_a.y=545.6",
-        "frame 161, fill_sprite", /* the lit half of a turned Paddle, one step of a Twist */
+        "\tsize.x=20.2666", /* the lit half of a turned Paddle, one step of a Twist, less its rim */
         "frame 97, fill_text\ttarget=3\ttext='P1'",
         "frame 262, storage_write", /* the seed of the second Match */
         "frame 358, fill_text\ttarget=3\ttext='P1'",
@@ -566,7 +573,9 @@ static void check_the_keys_of_mypong(void) {
         "amplitude=0.400000006 (0x3ecccccd)\tpan=-0.875",
         "amplitude=0.400000006 (0x3ecccccd)\tpan=0.875",
     };
+    const ludo_stub_answers answers = answers_for_mypong();
     const play how = {.frames = 360,
+                      .answers = &answers,
                       .script = moves,
                       .script_count = sizeof moves / sizeof moves[0],
                       .shows = shows,
@@ -596,8 +605,10 @@ static void check_the_keys_of_a_lone_player(void) {
         "frame 165, fill_sprite",
     };
     static const engine *const engines[] = {&interpreter, &compiled};
+    const ludo_stub_answers answers = answers_for_mypong();
     for (size_t i = 0; i < 2; i++) {
         const play how = {.frames = 165,
+                          .answers = &answers,
                           .script = moves,
                           .script_count = sizeof moves / sizeof moves[0],
                           .stored_by = engines[i],
@@ -650,8 +661,19 @@ static void check_mypong_from_start_to_end(void) {
                                         "line='Highscore 30, the CPU at 0.0 after 6 saves'",
                                         "line='PLAYED THROUGH'",
                                         "text='EXTRA SERVE'"};
-    const play how = {.frames = 300, .shows = shows, .show_count = sizeof shows / sizeof shows[0]};
+    const ludo_stub_answers answers = answers_for_mypong();
+    const play how = {.frames = 300,
+                      .answers = &answers,
+                      .shows = shows,
+                      .show_count = sizeof shows / sizeof shows[0]};
     check_plays(MYPONG "play_through.ludo", &how);
+}
+
+/* What mypong's looks promise (#280), as assertions of a program of their own. */
+static void check_the_looks_of_mypong(void) {
+    static const char *const shows[] = {"line='the looks keep their promises'"};
+    const play how = {.frames = 1, .shows = shows, .show_count = 1};
+    check_plays(MYPONG "unseen.ludo", &how);
 }
 
 /* Each project library's own test program asserts what it promises: the numbers of a seed are
@@ -1347,6 +1369,7 @@ static void check_what_plays(const char *folder) {
     check_the_visits_of_mypong();
     check_the_soundboard_of_mypong();
     check_mypong_from_start_to_end();
+    check_the_looks_of_mypong();
     check_the_project_libraries(folder);
     check_a_missing_image();
     check_no_memory_is_open_to_both();

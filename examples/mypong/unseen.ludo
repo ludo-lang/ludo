@@ -1,0 +1,250 @@
+-- What the looks promise, tried on Sessions of their own with nothing drawn: how the Backdrop moves,
+-- and that the sparks, ripples and shake change nothing of a Match and end. An assertion that fails
+-- stops the program. `make check` runs it, interpreted and compiled (src/driver/tests/test_compiled.c).
+
+use "precise"
+use "./looks/backdrop.ludo"
+use "./looks/colours.ludo"
+use "./looks/impact.ludo"
+use "./looks/sparks.ludo"
+use "./rules/events.ludo"
+use "./rules/measures.ludo"
+use "./rules/mulberry.ludo"
+use "./rules/paddle.ludo"
+use "./rules/rally.ludo"
+use "./rules/session.ludo"
+
+const FRAME: f64 = 1.0 / 60.0
+
+fn new_match(seed: u32) -> session.Session
+  session.start(session.Kind.a_match, { [_] = session.Side.player }, mulberry.seeded(seed))
+end
+
+fn near(a: f64, b: f64, within: f64) -> bool
+  precise.abs(a - b) <= within
+end
+
+-- ---------------------------------------------------------------------------
+-- The Backdrop
+-- ---------------------------------------------------------------------------
+
+fn play_until(phase: session.Phase, s: !session.Session, b: !backdrop.Backdrop,
+              happened: !List[events.Event])
+  for _ in 0..<1200 as u32 do
+    return if s.phase == phase
+    session.step(s!, { [_] = {} }, measures.DT, happened!)
+    session.step(s!, { [_] = {} }, measures.DT, happened!)
+    backdrop.update(b!, s, FRAME)
+  end
+  $.panic("the phase never came")
+end
+
+-- How many tiles of its pattern the Backdrop goes through in so many frames, the Session held as it is.
+fn tiles_in(frames: u32, b: !backdrop.Backdrop, s: session.Session) -> f64
+  gone: f64 = 0.0
+  for _ in 0..<frames do
+    before := b.tile
+    backdrop.update(b!, s, FRAME)
+    gone += (b.tile - before + backdrop.FRAMES) % backdrop.FRAMES
+  end
+  gone
+end
+
+fn the_backdrop_is_still_until_the_ball_is_served(happened: !List[events.Event])
+  s: !session.Session = new_match(1)
+  b: !backdrop.Backdrop = backdrop.start()
+  play_until(session.Phase.serve, s!, b!, happened!)
+  $.assert(tiles_in(30, b!, s) == 0.0, "it waits with the Ball")
+  play_until(session.Phase.rally, s!, b!, happened!)
+  $.assert(tiles_in(30, b!, s) > 0.0, "it moves with the Ball")
+end
+
+-- The original's: a tile lasts 0.32 seconds, 0.16 from one Speed step and 0.08 from three.
+fn the_backdrop_moves_faster_as_the_rally_speeds_up(happened: !List[events.Event])
+  s: !session.Session = new_match(1)
+  b: !backdrop.Backdrop = backdrop.start()
+  play_until(session.Phase.rally, s!, b!, happened!)
+  steps:  [3]f64 = { 0.0, 1.0, 3.0 }
+  speeds: [3]f64 = { 3.125, 6.25, 12.5 }
+  for i in 0..<steps.len do
+    rally.set_steps(s!.rally, steps[i])
+    _ = tiles_in(240, b!, s) -- it takes a moment to get there
+    $.assert(near(tiles_in(120, b!, s) / 2.0, speeds[i], 0.01), "tiles a second")
+  end
+end
+
+fn each_serve_fades_a_new_pattern_in(happened: !List[events.Event])
+  s: !session.Session = new_match(1)
+  b: !backdrop.Backdrop = backdrop.start()
+  play_until(session.Phase.rally, s!, b!, happened!)
+  last := b.pattern
+  $.assert(last >= 1 and last <= 4, "one of the four")
+  $.assert(b.strength > 0.9, "the first pattern is in by its Serve")
+  play_until(session.Phase.serve, s!, b!, happened!)
+  $.assert(b.pattern != last, "another pattern")
+  $.assert(b.strength < 0.1, "it starts faint")
+  $.assert(b.tile < 0.5, "it starts from its first tile")
+end
+
+fn the_backdrop_fades_out_once_the_match_is_over(happened: !List[events.Event])
+  s: !session.Session = new_match(1)
+  b: !backdrop.Backdrop = backdrop.start()
+  play_until(session.Phase.rally, s!, b!, happened!)
+  s!.finished = true
+  _ = tiles_in(120, b!, s)
+  $.assert(b.strength < 0.01, "nothing is left of it")
+end
+
+-- ---------------------------------------------------------------------------
+-- What each event looks like
+-- ---------------------------------------------------------------------------
+
+-- A player who follows the Ball with one half of the Paddle and Swings at it.
+fn swinging(s: session.Session, player: usize) -> paddle.Input
+  p := s.paddles[player]
+  gap    := s.ball.z - p.z
+  away   := precise.abs(p.side * measures.PADDLE_X - s.ball.x)
+  across := precise.abs(s.ball.vx)
+  reach  := across * 0.03 + 1.0
+  if s.ball.vx * p.side > 0.0 and away > reach and away < reach + across * 0.25 then
+    return { dir = 1.0, fire = true }
+  end
+  offset: f64 = 1.0
+  offset = -1.0 if player == measures.ORANGE
+  return {} if precise.abs(gap - offset) < 0.2
+  return { dir = precise.sign(gap - offset) }
+end
+
+type Seen = struct
+  plain: bool = false
+  smash: bool = false
+  block: bool = false
+  wall:  bool = false
+  left:  bool = false
+end
+
+fn see(seen: !Seen, event: events.Event)
+  match event do
+    returned(it) then
+      seen!.plain = true if it.kind == events.ReturnKind.plain
+      seen!.smash = true if it.kind == events.ReturnKind.smash
+      seen!.block = true if it.kind == events.ReturnKind.block
+    end
+    wall(_it) then
+      seen!.wall = true
+    end
+    miss(_it) then
+      seen!.left = true
+    end
+    _ then
+    end
+  end
+end
+
+fn the_looks_never_change_how_a_match_plays(happened: !List[events.Event])
+  plain: !session.Session = new_match(7)
+  shown: !session.Session = new_match(7)
+  i: !impact.Impact = {}
+  seen: !Seen = {}
+  for n in 0..<3600 as u32 do
+    happened!.truncate(0)
+    session.step(plain!, { swinging(plain, 0), swinging(plain, 1) }, measures.DT, happened!)
+    happened!.truncate(0)
+    session.step(shown!, { swinging(shown, 0), swinging(shown, 1) }, measures.DT, happened!)
+    for k in 0..<happened.len do
+      see(seen!, happened[k])
+    end
+    impact.react(i!, happened, shown)
+    impact.update(i!, FRAME) if n % 2 == 1
+    $.assert(plain.ball.x == shown.ball.x and plain.ball.z == shown.ball.z, "the Ball is elsewhere")
+    $.assert(plain.random.seed == shown.random.seed, "a random number of the rules was taken")
+  end
+  $.assert(seen.plain and seen.smash and seen.block and seen.wall and seen.left, "a Match with all of it")
+end
+
+fn missed() -> events.Event
+  events.Event.miss({ player = measures.ORANGE, side = 1.0, z = 0.0, earned = { [_] = 0 } })
+end
+
+fn smashed(wound: u32) -> events.Event
+  events.Event.returned({
+    player = measures.CYAN, kind = events.ReturnKind.smash, wound = wound, x = -13.0, z = 0.0,
+  })
+end
+
+fn tell(i: !impact.Impact, event: events.Event, happened: !List[events.Event])
+  happened!.truncate(0)
+  _ = happened!.push(event)
+  impact.react(i!, happened, new_match(1))
+end
+
+fn a_shake_ends_and_leaves_nothing_displaced(happened: !List[events.Event])
+  i: !impact.Impact = {}
+  tell(i!, missed(), happened!)
+  furthest: f32 = 0.0
+  for _ in 0..<21 as u32 do -- 0.35 seconds
+    impact.update(i!, FRAME)
+    furthest = i.shake.x if i.shake.x > furthest
+    $.assert(i.shake.x <= 12.0 and i.shake.x >= -12.0, "4.5 of the original's pixels at most")
+  end
+  $.assert(furthest > 0.0, "it shakes")
+  impact.update(i!, FRAME)
+  $.assert(i.shake.x == 0.0 and i.shake.y == 0.0, "the picture is back")
+  for _ in 0..<60 as u32 do
+    impact.update(i!, FRAME)
+  end
+  $.assert(i.sparks.count == 0 and i.ripples.count == 0, "and nothing is left of it")
+end
+
+fn a_weaker_shake_does_not_calm_a_harder_one(happened: !List[events.Event])
+  i: !impact.Impact = {}
+  tell(i!, missed(), happened!)
+  tell(i!, smashed(1), happened!)
+  $.assert(i.shake.most == 4.5, "still the Miss's")
+  for _ in 0..<15 as u32 do
+    impact.update(i!, FRAME)
+  end
+  tell(i!, smashed(1), happened!)
+  $.assert(i.shake.most == 2.0, "the Smash's, once that is weaker")
+end
+
+fn a_paddle_squashes_and_comes_back(happened: !List[events.Event])
+  i: !impact.Impact = {}
+  tell(i!, smashed(3), happened!)
+  $.assert(near(i.paddles[measures.CYAN].squash, 1.3, 1.0e-9), "a hard Smash squashes it most")
+  $.assert(i.paddles[measures.ORANGE].squash == 0.0, "the other is as it was")
+  for _ in 0..<16 as u32 do
+    impact.update(i!, FRAME)
+  end
+  $.assert(i.paddles[measures.CYAN].squash == 0.0, "it has its shape back")
+end
+
+fn sparks_never_pile_up_past_their_most()
+  s: !sparks.Sparks = {}
+  random: !mulberry.Random = mulberry.seeded(1)
+  palette: [1]colours.Colour = { colours.WHITE }
+  for _ in 0..<20 as u32 do
+    sparks.throw(s!, { x = 0.0, z = 0.0, count = 50, speed = 10.0, life = 1.0 }, palette, random!)
+  end
+  $.assert(s.count == sparks.MOST, "as many as there may be")
+  for _ in 0..<60 as u32 do
+    sparks.update(s!, FRAME as f32)
+  end
+  $.assert(s.count == 0, "none a second later")
+end
+
+persist happened: !List[events.Event] = List.from(heap, {})
+
+the_backdrop_is_still_until_the_ball_is_served(happened!)
+the_backdrop_moves_faster_as_the_rally_speeds_up(happened!)
+each_serve_fades_a_new_pattern_in(happened!)
+the_backdrop_fades_out_once_the_match_is_over(happened!)
+the_looks_never_change_how_a_match_plays(happened!)
+a_shake_ends_and_leaves_nothing_displaced(happened!)
+a_weaker_shake_does_not_calm_a_harder_one(happened!)
+a_paddle_squashes_and_comes_back(happened!)
+sparks_never_pile_up_past_their_most()
+$.print("the looks keep their promises")
+
+frame(screen: !Target, scratch: !Scratch)
+end

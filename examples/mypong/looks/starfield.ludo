@@ -1,0 +1,106 @@
+-- The starfield that everything floats over: stars that drift and twinkle, the brighter ones nearer
+-- and faster. They shine around the Court and show only faintly through its floor.
+
+use "precise"
+use "../rules/mulberry.ludo"
+use "./colours.ludo"
+use "./pen.ludo"
+use "./view.ludo"
+
+const COUNT:         usize = 260
+const SEED:          u32 = 14
+const SLOWEST:       f64 = 1.5 -- pixels a second
+const FASTEST:       f64 = 7.0
+const FAINTEST:      f64 = 0.2
+const LARGE_FROM:    f64 = 0.75 -- the brightness from which a star is two pixels wide
+const TINTED:        f64 = 0.3 -- how many of the stars have a colour
+const THROUGH_FLOOR: f32 = 0.12 -- how much of a star the Court's floor lets through
+
+const FRAMES_APART: usize = 5 -- it divides COUNT
+
+const TINTS: [5]colours.Colour = {
+  colours.BLUE, colours.YELLOW, colours.CYAN, colours.ORANGE, colours.RED,
+}
+
+type Star = struct
+  x:          f64 = 0.0
+  y:          f32 = 0.0
+  speed:      f64 = 0.0
+  brightness: f64 = 0.0
+  colour:     colours.Colour = colours.WHITE
+  twinkle:    f64 = 0.0 -- radians a second
+  phase:      f64 = 0.0
+end
+
+-- A star as it was when it was last looked at.
+type Shown = struct
+  position: $.vec2 = $.vec2(0.0, 0.0)
+  size:     $.vec2 = $.vec2(0.0, 0.0)
+  colour:   colours.Colour = colours.BLACK
+end
+
+pub type Starfield = struct
+  stars: [COUNT]Star = { [_] = {} }
+  shown: [COUNT]Shown = { [_] = {} }
+  next:  usize = 0 -- the first to look at again
+  drawn: bool = false
+end
+
+-- The numbers are drawn in the original's order, so every star is where it was.
+fn new_star(random: !mulberry.Random) -> Star
+  drawn := mulberry.next(random!)
+  near  := drawn * drawn * drawn -- most are far away
+  star: !Star = {
+    speed = SLOWEST + (FASTEST - SLOWEST) * near, brightness = FAINTEST + (1.0 - FAINTEST) * near,
+  }
+  star!.x = mulberry.next(random!) * view.WIDTH as f64
+  star!.y = precise.floor(mulberry.next(random!) * view.HEIGHT as f64) as f32
+  if mulberry.next(random!) < TINTED then
+    star!.colour = TINTS[(mulberry.next(random!) * TINTS.len as f64) as usize]
+  end
+  star!.twinkle = 0.8 + mulberry.next(random!) * 3.0
+  star!.phase = mulberry.next(random!) * precise.PI * 2.0
+  star
+end
+
+pub fn start() -> Starfield
+  field: !Starfield = {}
+  random: !mulberry.Random = mulberry.seeded(SEED)
+  for i in 0..<COUNT do
+    field!.stars[i] = new_star(random!)
+  end
+  field
+end
+
+fn look_at(star: Star, time: f64) -> Shown
+  x     := precise.floor((star.x + star.speed * time) % view.WIDTH as f64) as f32
+  shine := 0.75 + 0.25 * precise.sin(time * star.twinkle + star.phase)
+  alpha := (star.brightness * shine) as f32
+  under := colours.BLACK
+  if view.is_on_court(x, star.y) then
+    alpha = alpha * THROUGH_FLOOR
+    under = colours.FLOOR
+  end
+  size: f32 = 1.0
+  size = 2.0 if star.brightness >= LARGE_FROM
+  return {
+    position = pen.at(x, star.y), size = pen.at(size, size),
+    colour = colours.over(under, star.colour, alpha),
+  }
+end
+
+-- `time` is how long the game has run. They drift and twinkle so slowly that each is looked at again
+-- only once in some frames: it is most of what they cost.
+pub fn draw(field: !Starfield, screen: !Target, time: f64)
+  count: usize = COUNT / FRAMES_APART
+  count = COUNT unless field.drawn
+  field!.drawn = true
+  for i in field.next..<field.next + count do
+    field!.shown[i] = look_at(field.stars[i], time)
+  end
+  field!.next = (field.next + count) % COUNT
+  for i in 0..<COUNT do
+    star := field.shown[i]
+    screen!.fill_rect({ position = star.position, size = star.size, paint = colours.paint(star.colour) })
+  end
+end

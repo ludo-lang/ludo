@@ -35,5 +35,5 @@ frame(screen: !Target, scratch: !Scratch)
     saves! = state.saved.saves
     _ = $.storage.write(saved_data, saved.to_bytes(state.saved))
   end
-  game.draw(state, screen!)
+  game.draw(state!, screen!)
 end
