@@ -11,6 +11,10 @@ pub const PADDLE_W:      f64 = 0.8
 pub const PADDLE_X:      f64 = 14.0
 pub const PADDLE_MAX_Z:  f64 = HALF_H - PADDLE_HALF_H
 
+-- A Paddle's body is a capsule: a line this long either side of its centre, this thick around.
+pub const CAPSULE_HALF: f64 = PADDLE_HALF_H - PADDLE_W / 2.0
+pub const CAPSULE_R:    f64 = PADDLE_W / 2.0
+
 -- How far across the Ball must be to have left the Court.
 pub const EDGE_X: f64 = HALF_W + BALL_R * 2.0
 

@@ -18,14 +18,29 @@
 
 #define MYPONG "examples/mypong/"
 
-static const char *const recordings[] = {"plain_returns"};
+static const char *const recordings[] = {
+    "plain_returns",        "smashes",          "blocks",      "staggers",
+    "side_touches",         "english_at_speed", "extra_serve", "playground_end_walls",
+    "playground_top_speed",
+};
 
 /* More than the longest one needs, at replay.ludo's 120 steps a frame. */
 enum { FRAMES = 100 };
 
+/* Where `part` is in a text that does not end in a zero, or its length. */
+static size_t find(const char *text, size_t length, const char *part) {
+    const size_t size = strlen(part);
+    for (size_t at = 0; at + size <= length; at++) {
+        if (memcmp(text + at, part, size) == 0) {
+            return at;
+        }
+    }
+    return length;
+}
+
 /* ---- A recording as bytes --------------------------------------------------------------- */
 
-enum { END, STEP, FIELD, EVENT };
+enum { END, STEP, FIELD, EVENT, CONTROL };
 enum { WORD, WHOLE, NEGATIVE, REAL, MINUS };
 enum { NAMES_MAX = 255, NAME_MAX_LENGTH = 32, WHOLE_MAX = 65535 };
 
@@ -137,6 +152,9 @@ static void put_line(packed *out, char *line, bool is_step) {
         } else if (word[0] == '!') {
             put(out, EVENT);
             put_name(out, word + 1);
+        } else if (word[0] == '>') {
+            put(out, CONTROL);
+            put_name(out, word + 1);
         } else {
             put_field(out, word);
         }
@@ -206,6 +224,55 @@ static void check_recordings(const char *const *names, size_t count) {
     subject_close(&program);
 }
 
+/* ---- What they show ------------------------------------------------------------------------ */
+
+/* Every kind of Return and every event, as the recordings' text has them. */
+static const char *const shown[] = {
+    "!return kind=plain wound=0 ",
+    "!return kind=smash wound=1 ",
+    "!return kind=smash wound=2 ",
+    "!return kind=smash wound=3 ",
+    "!return kind=block wound=0 ",
+    "!side_touch ",
+    "!stagger ",
+    "!twist ",
+    "!wind_up ",
+    "!swing ",
+    "!wall ",
+    "!end_wall ",
+    "!served ",
+    "!ace ",
+    "!miss ",
+    "!extra_serve",
+    "!finished ",
+    "!serves_in",
+    "!paddles_in",
+    "!ball_in",
+};
+enum { SHOWN = sizeof shown / sizeof shown[0] };
+
+static void check_shown(void) {
+    bool seen[SHOWN] = {false};
+    for (size_t i = 0; i < sizeof recordings / sizeof recordings[0]; i++) {
+        ludo_arena arena = {0};
+        char path[256];
+        size_t length = 0;
+        (void)snprintf(path, sizeof path, MYPONG "recordings/%s.txt", recordings[i]);
+        const char *text = read_file(&arena, path, &length);
+        LUDO_CHECK(text != NULL);
+        for (size_t what = 0; text != NULL && what < SHOWN; what++) {
+            seen[what] = seen[what] || find(text, length, shown[what]) < length;
+        }
+        ludo_arena_destroy(&arena);
+    }
+    for (size_t what = 0; what < SHOWN; what++) {
+        if (!seen[what]) {
+            (void)fprintf(stderr, "no recording shows `%s`\n", shown[what]);
+        }
+        LUDO_CHECK(seen[what]);
+    }
+}
+
 /* ---- A changed rule ---------------------------------------------------------------------------
  */
 
@@ -222,17 +289,6 @@ static void make_folder_of(const char *path) {
 
 static bool write_part(FILE *file, const char *text, size_t length) {
     return fwrite(text, 1, length, file) == length;
-}
-
-/* Where `part` is in a text that does not end in a zero, or its length. */
-static size_t find(const char *text, size_t length, const char *part) {
-    const size_t size = strlen(part);
-    for (size_t at = 0; at + size <= length; at++) {
-        if (memcmp(text + at, part, size) == 0) {
-            return at;
-        }
-    }
-    return length;
 }
 
 /* Writes a file of the program, with `to` in the first place that says `from`. */
@@ -282,7 +338,7 @@ typedef struct changed_rule {
 
 static const changed_rule changed_rules[] = {
     /* How things stand. */
-    {"plain_returns", "SPEED: f64 = 15.0", "SPEED: f64 = 15.5",
+    {"plain_returns", "SPEED:     f64 = 15.0", "SPEED: f64 = 15.5",
      "line='plain_returns, step 374: cyan.vz: expected -15.0, got -15.5'"},
     /* A field of an event. */
     {"plain_returns", "ACE_BONUS:             u32 = 50", "ACE_BONUS: u32 = 60",
@@ -292,6 +348,15 @@ static const changed_rule changed_rules[] = {
      "line='plain_returns, step 122: event 1: expected serves_in, got none'"},
     {"plain_returns", "SERVE_POP:   f64 = 0.22", "SERVE_POP: f64 = 0.2",
      "line='plain_returns, step 119: event 1: expected none, got serves_in'"},
+    /* The Rally's top speed, and the one set by hand in the Playground: lower and higher. */
+    {"playground_top_speed", "MAX_DX:               f64 = 120.0", "MAX_DX: f64 = 119.5",
+     "line='playground_top_speed, step 1669: ball.vx: expected 120.0, got 119.5'"},
+    {"playground_top_speed", "MAX_DX:               f64 = 120.0", "MAX_DX: f64 = 120.5",
+     "line='playground_top_speed, step 1669: ball.vx: expected 120.0, got 120.5'"},
+    {"playground_top_speed", "MAX_STEPS: f64 = 20.0", "MAX_STEPS: f64 = 19.5",
+     "line='playground_top_speed, step 470: ball.vx: expected 82.5, got 80.625'"},
+    {"playground_top_speed", "MAX_STEPS: f64 = 20.0", "MAX_STEPS: f64 = 20.5",
+     "line='playground_top_speed, step 470: ball.vx: expected 82.5, got 84.375'"},
 };
 
 static void check_changed_rules(const char *folder) {
@@ -322,6 +387,7 @@ int main(int argc, char **argv) {
         (void)snprintf(folder, sizeof folder, "%s.files",
                        argc > 0 ? argv[0] : "build/test_recordings");
         check_recordings(recordings, sizeof recordings / sizeof recordings[0]);
+        check_shown();
         check_changed_rules(folder);
     }
     if (ludo_test_failures != 0) {

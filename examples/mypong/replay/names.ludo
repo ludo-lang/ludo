@@ -47,35 +47,52 @@ pub const STEPS:          usize = 35
 
 -- An event's fields. `player` is also who plays a side.
 pub const CYAN_EARNED:    usize = 36
-pub const ORANGE_EARNED:  usize = 37
-pub const PADDLE:         usize = 38
-pub const PLAYER:         usize = 39
-pub const SIDE:           usize = 40
-pub const WOUND:          usize = 41
-pub const X:              usize = 42
-pub const Z:              usize = 43
+pub const FIRST:          usize = 37
+pub const NX:             usize = 38
+pub const NZ:             usize = 39
+pub const ORANGE_EARNED:  usize = 40
+pub const PADDLE:         usize = 41
+pub const PLAYER:         usize = 42
+pub const SIDE:           usize = 43
+pub const STEP:           usize = 44
+pub const WINNER:         usize = 45
+pub const WOUND:          usize = 46
+pub const X:              usize = 47
+pub const Z:              usize = 48
 
 -- Events.
-pub const ACE:            usize = 44
-pub const BALL_IN:        usize = 45
-pub const MISS:           usize = 46
-pub const PADDLES_IN:     usize = 47
-pub const RETURNED:       usize = 48
-pub const SERVED:         usize = 49
-pub const SERVES_IN:      usize = 50
-pub const WALL:           usize = 51
+pub const ACE:            usize = 49
+pub const BALL_IN:        usize = 50
+pub const END_WALL:       usize = 51
+pub const EXTRA_SERVE:    usize = 52
+pub const FINISHED:       usize = 53
+pub const MISS:           usize = 54
+pub const PADDLES_IN:     usize = 55
+pub const RETURNED:       usize = 56
+pub const SERVED:         usize = 57
+pub const SERVES_IN:      usize = 58
+pub const SIDE_TOUCH:     usize = 59
+pub const STAGGER:        usize = 60
+pub const SWING:          usize = 61
+pub const TWIST:          usize = 62
+pub const WALL:           usize = 63
+pub const WIND_UP:        usize = 64
 
 -- Words.
-pub const NONE:           usize = 52
-pub const TRUE:           usize = 53
-pub const FALSE:          usize = 54
-pub const MATCH:          usize = 55
-pub const OPENING:        usize = 56
-pub const SERVE:          usize = 57
-pub const RALLY:          usize = 58
-pub const OUT:            usize = 59
-pub const PLAIN:          usize = 60
-const COUNT: usize = 61
+pub const NONE:           usize = 65
+pub const TRUE:           usize = 66
+pub const FALSE:          usize = 67
+pub const MATCH:          usize = 68
+pub const OPENING:        usize = 69
+pub const SERVE:          usize = 70
+pub const RALLY:          usize = 71
+pub const OUT:            usize = 72
+pub const PLAIN:          usize = 73
+pub const SMASH:          usize = 74
+pub const BLOCK:          usize = 75
+pub const PLAYGROUND:     usize = 76
+pub const FASTER:         usize = 77
+const COUNT: usize = 78
 
 type Name = struct
   at:      usize
@@ -125,22 +142,35 @@ const NAMES: [COUNT]Name = {
   { at = STEPS, text = "steps" },
   -- An event's fields. `player` is also who plays a side.
   { at = CYAN_EARNED, text = "cyan.earned" },
+  { at = FIRST, text = "first" },
+  { at = NX, text = "nx", measure = true },
+  { at = NZ, text = "nz", measure = true },
   { at = ORANGE_EARNED, text = "orange.earned" },
   { at = PADDLE, text = "paddle" },
   { at = PLAYER, text = "player" },
   { at = SIDE, text = "side" },
+  { at = STEP, text = "step" },
+  { at = WINNER, text = "winner" },
   { at = WOUND, text = "wound" },
   { at = X, text = "x", measure = true },
   { at = Z, text = "z", measure = true },
   -- Events.
   { at = ACE, text = "ace" },
   { at = BALL_IN, text = "ball_in" },
+  { at = END_WALL, text = "end_wall" },
+  { at = EXTRA_SERVE, text = "extra_serve" },
+  { at = FINISHED, text = "finished" },
   { at = MISS, text = "miss" },
   { at = PADDLES_IN, text = "paddles_in" },
   { at = RETURNED, text = "return" },
   { at = SERVED, text = "served" },
   { at = SERVES_IN, text = "serves_in" },
+  { at = SIDE_TOUCH, text = "side_touch" },
+  { at = STAGGER, text = "stagger" },
+  { at = SWING, text = "swing" },
+  { at = TWIST, text = "twist" },
   { at = WALL, text = "wall" },
+  { at = WIND_UP, text = "wind_up" },
   -- Words.
   { at = NONE, text = "none" },
   { at = TRUE, text = "true" },
@@ -151,6 +181,10 @@ const NAMES: [COUNT]Name = {
   { at = RALLY, text = "rally" },
   { at = OUT, text = "out" },
   { at = PLAIN, text = "plain" },
+  { at = SMASH, text = "smash" },
+  { at = BLOCK, text = "block" },
+  { at = PLAYGROUND, text = "playground" },
+  { at = FASTER, text = "faster" },
 }
 
 -- The number of the name that these bytes spell.

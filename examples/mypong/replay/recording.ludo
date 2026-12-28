@@ -8,6 +8,7 @@
 --   FIELD    a name and its value: of what it was recorded with before the first STEP, then of
 --            how things stand, or of the last EVENT of the step
 --   EVENT    a name
+--   CONTROL  a name: one of the Playground's own controls, pressed just before the step
 --   END      no more
 --
 -- A name is a byte: the first name is 0, the second 1. Where a name comes for the first time,
@@ -26,6 +27,7 @@ const END:   u8 = 0
 const STEP:  u8 = 1
 const FIELD: u8 = 2
 const EVENT: u8 = 3
+const CONTROL: u8 = 4
 
 const WORD:     u8 = 0
 const WHOLE:    u8 = 1
@@ -36,6 +38,7 @@ const MINUS:    u8 = 4
 const MAX_NAMES:  usize = 256
 const MAX_FIELDS: usize = 10
 const MAX_EVENTS: usize = 12
+const MAX_CONTROLS: usize = 4
 
 -- A number, or a word when `word` is not NUMBER.
 pub type Value = struct
@@ -77,6 +80,8 @@ pub type Recording = struct
   values:  [MAX_NAMES]Value = { [_] = { word = names.NONE } } -- by name, after that step
   events:  [MAX_EVENTS]Happening = { [_] = {} } -- what happened in it
   count:   usize = 0 -- of those
+  controls: [MAX_CONTROLS]usize = { [_] = 0 } -- pressed just before it, by name
+  control_count: usize = 0
   -- The rest is for reading on.
   next:    usize = 0 -- the byte to read next
   known:   [MAX_NAMES]usize = { [_] = 0 } -- the names so far, as names.ludo numbers them
@@ -103,6 +108,7 @@ pub fn advance(r: !Recording, bytes: []u8) -> bool
   return false if r.at as f64 == r.values[names.STEPS].number
   r!.at += 1
   r!.count = 0
+  r!.control_count = 0
   coast(r!)
   read_fields(r!, bytes) if r.at == r.pending
   true
@@ -139,6 +145,9 @@ fn read_fields(r: !Recording, bytes: []u8)
       r!.events[r.count].name = read_name(r!, bytes)
       r!.events[r.count].count = 0
       r!.count += 1
+    elseif what == CONTROL then
+      r!.controls[r.control_count] = read_name(r!, bytes)
+      r!.control_count += 1
     elseif what == STEP then
       r!.pending = read_whole(r!, bytes, 2) as u32
       return

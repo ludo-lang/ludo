@@ -17,6 +17,14 @@ pub const BACKDROP_PATTERNS: u32 = 4
 
 const SERVE_PAUSE: f64 = 1.0
 const OUT_PAUSE:   f64 = 0.8
+const PLAYGROUND_SERVE_PAUSE: f64 = 0.35
+-- How long a Smash freezes play: part of the rules.
+const SMASH_HITSTOP: f64 = 0.03
+
+pub type Kind = enum
+  a_match    -- `match` is a word of ludo's
+  playground -- end Walls, a speed set by hand, no Points and no end
+end
 
 pub type Phase = enum
   opening
@@ -26,24 +34,30 @@ pub type Phase = enum
 end
 
 pub type Session = struct
+  kind:             Kind
   phase:            Phase = Phase.opening
   phase_left:       f64 = 0.0 -- seconds until the Serve, or left in the phase, unless it's a Rally
   hitstop:          f64 = 0.0 -- seconds play stays frozen after a Smash
+  finished:         bool = false -- nothing happens any more
   opening:          opening.Opening = {}
   ball:             court.Ball = {}
   paddles:          [2]paddle.Paddle -- cyan's, then orange's
-  points:           matches.Match = {}
+  points:           matches.Match = {} -- the Playground leaves it as it is
   rally:            rally.Rally = {}
+  court:            court.Court
   serve_to:         f64 = measures.LEFT -- the side the next Serve goes to
   backdrop_pattern: u32 = 0 -- 1 to 4, another one for each Serve; 0 before the first
   random:           mulberry.Random -- the only random numbers that the rules use
 end
 
-pub fn start(random: mulberry.Random) -> Session
+pub fn start(kind: Kind, random: mulberry.Random) -> Session
   made: !Session = {
+    kind    = kind,
+    court   = { end_walls = kind == Kind.playground },
     paddles = { paddle.of(measures.CYAN), paddle.of(measures.ORANGE) },
     random  = random,
   }
+  made!.opening = opening.without_serves() if kind == Kind.playground
   new_serve(made!)
   made!.phase = Phase.opening
   made!.phase_left += opening.left(made.opening)
@@ -67,8 +81,9 @@ fn new_serve(s: !Session)
   choose_backdrop(s!)
   s!.phase = Phase.serve
   s!.phase_left = SERVE_PAUSE
+  s!.phase_left = PLAYGROUND_SERVE_PAUSE if s.kind == Kind.playground
   s!.ball = {}
-  rally.serve(s!.rally)
+  rally.serve(s!.rally, s.kind == Kind.playground)
 end
 
 fn launch(s: !Session, happened: !List[events.Event])
@@ -90,6 +105,7 @@ fn ball_left(s: !Session, side: f64, happened: !List[events.Event])
   s!.phase = Phase.out
   s!.phase_left = OUT_PAUSE
   s!.serve_to = side
+  rally.ball_left(s!.rally)
   left: events.Left = { player = player, side = side, z = s.ball.z, earned = earned }
   if ace then
     _ = happened!.push(events.Event.ace(left))
@@ -98,25 +114,61 @@ fn ball_left(s: !Session, side: f64, happened: !List[events.Event])
   end
 end
 
+-- What follows an Ace or a Miss: the end of the Match, or the next Serve.
+fn after_out(s: !Session, happened: !List[events.Event])
+  if winner := s.points.winner then
+    s!.finished = true
+    _ = happened!.push(events.Event.finished({ winner = winner, points = s.points.points }))
+    return
+  end
+  _ = happened!.push(events.Event.extra_serve) if matches.is_extra_serve(s.points)
+  new_serve(s!)
+end
+
+-- Sets the Playground's speed in Speed steps. A Ball in flight takes it at once, unless a Block
+-- slows it.
+pub fn set_steps(s: !Session, steps: f64)
+  $.assert(s.kind == Kind.playground, "only the Playground is run by hand")
+  rally.set_steps(s!.rally, steps)
+  return if s.phase != Phase.rally or s.rally.blocked
+  way: f64 = 1.0
+  way = -1.0 if s.ball.vx < 0.0
+  s!.ball.vx = way * s.rally.speed
+end
+
 -- One step of `dt` with each player's input. What happened is added to `happened`, which is the
--- caller's to empty.
+-- caller's to empty. In a Smash's hitstop nothing moves, and Fire and the directions go unread
+-- until it ends.
 pub fn step(s: !Session, inputs: [2]paddle.Input, dt: f64, happened: !List[events.Event])
+  return if s.finished
   s!.ball.prev_x = s.ball.x
   s!.ball.prev_z = s.ball.z
   for i in 0..<s.paddles.len do
     paddle.hold(s!.paddles[i])
   end
+  if s.hitstop > 0.0 then
+    s!.hitstop -= dt
+    return
+  end
 
   opening.step(s!.opening, dt, happened!) unless opening.is_over(s.opening)
   if opening.paddles_are_in(s.opening) then
     for i in 0..<s.paddles.len do
-      paddle.step(s!.paddles[i], inputs[i], dt)
+      paddle.step(s!.paddles[i], inputs[i], dt, happened!)
     end
   end
 
   if s.phase == Phase.rally then
-    if side := court.step(s!.ball, s!.rally, s.paddles, dt, happened!) then
-      ball_left(s!, side, happened!)
+    match court.step(s!.court, s!.ball, s!.rally, s!.paddles, dt, happened!) do
+      goes_on then
+        return
+      end
+      smashed then
+        s!.hitstop = SMASH_HITSTOP
+      end
+      left(side) then
+        ball_left(s!, side, happened!)
+      end
     end
     return
   end
@@ -127,6 +179,6 @@ pub fn step(s: !Session, inputs: [2]paddle.Input, dt: f64, happened: !List[event
   if s.phase == Phase.serve then
     launch(s!, happened!)
   else
-    new_serve(s!)
+    after_out(s!, happened!)
   end
 end

@@ -32,11 +32,17 @@ end
 fn load() -> Replay
   $.panic("there is no recording in the slot") unless bytes := $.storage.read(recorded)
   r := recording.open(bytes)
-  $.assert(r.values[names.KIND].word == names.MATCH, "only a Match is ported yet")
   $.assert(r.values[names.CYAN].word == names.PLAYER, "only a player's side is ported yet")
   $.assert(r.values[names.ORANGE].word == names.PLAYER, "only a player's side is ported yet")
   seed := r.values[names.SEED].number as u32
-  return { recording = r, session = session.start(mulberry.seeded(seed)) }
+  kind := kind_of(r.values[names.KIND].word)
+  return { recording = r, session = session.start(kind, mulberry.seeded(seed)) }
+end
+
+fn kind_of(name: usize) -> session.Kind
+  return session.Kind.playground if name == names.PLAYGROUND
+  $.assert(name == names.MATCH, "only a Match and the Playground are ported yet")
+  session.Kind.a_match
 end
 
 -- ---------------------------------------------------------------------------
@@ -81,15 +87,22 @@ fn state_of(s: !session.Session, state: ![names.STATE]recording.Value)
   state![names.RALLY_SMASHED].word = truth(s.rally.smashed)
   state![names.RALLY_STEPS].number = s.rally.steps
   state![names.SERVE_TO].number = s.serve_to
-  state![names.SERVES_LEFT].number = s.points.serves_left as f64
   for player in 0..<s.paddles.len do
     -- Orange's names are as far apart as cyan's.
     on := player * (names.ORANGE_Z - names.CYAN_Z)
-    state![names.CYAN_POINTS + on].number = s.points.points[player] as f64
     state![names.CYAN_RETURNS + on].number = s.rally.returns[player] as f64
     state![names.CYAN_ROT + on].number = s.paddles[player].rot
     state![names.CYAN_VZ + on].number = s.paddles[player].vz
     state![names.CYAN_Z + on].number = s.paddles[player].z
+  end
+  if s.kind == session.Kind.playground then
+    state![names.SERVES_LEFT].word = names.NONE
+    state![names.CYAN_POINTS].word = names.NONE
+    state![names.ORANGE_POINTS].word = names.NONE
+  else
+    state![names.SERVES_LEFT].number = s.points.serves_left as f64
+    state![names.CYAN_POINTS].number = s.points.points[measures.CYAN] as f64
+    state![names.ORANGE_POINTS].number = s.points.points[measures.ORANGE] as f64
   end
 end
 
@@ -113,7 +126,18 @@ fn return_name(kind: events.ReturnKind) -> usize
     plain then
       return names.PLAIN
     end
+    smash then
+      return names.SMASH
+    end
+    block then
+      return names.BLOCK
+    end
   end
+end
+
+fn by_paddle(h: !recording.Happening, name: usize, player: usize)
+  h!.name = name
+  recording.add(h!, names.PADDLE, player_number(player))
 end
 
 fn happening(event: events.Event) -> recording.Happening
@@ -132,24 +156,58 @@ fn happening(event: events.Event) -> recording.Happening
       h!.name = names.SERVED
       recording.add(h!, names.SIDE, recording.number(side))
     end
+    twist(player) then
+      by_paddle(h!, names.TWIST, player)
+    end
+    wind_up(it) then
+      by_paddle(h!, names.WIND_UP, it.player)
+      recording.add(h!, names.STEP, recording.number(it.step as f64))
+    end
+    swing(player) then
+      by_paddle(h!, names.SWING, player)
+    end
     wall(at) then
       h!.name = names.WALL
       recording.add(h!, names.X, recording.number(at.x))
       recording.add(h!, names.Z, recording.number(at.z))
     end
+    end_wall(it) then
+      h!.name = names.END_WALL
+      recording.add(h!, names.SIDE, recording.number(it.side))
+      recording.add(h!, names.Z, recording.number(it.z))
+    end
     returned(it) then
-      h!.name = names.RETURNED
+      by_paddle(h!, names.RETURNED, it.player)
       recording.add(h!, names.KIND, recording.word(return_name(it.kind)))
       recording.add(h!, names.WOUND, recording.number(it.wound as f64))
       recording.add(h!, names.X, recording.number(it.x))
       recording.add(h!, names.Z, recording.number(it.z))
-      recording.add(h!, names.PADDLE, player_number(it.player))
+    end
+    side_touch(it) then
+      by_paddle(h!, names.SIDE_TOUCH, it.player)
+      recording.add(h!, names.FIRST, recording.word(truth(it.first)))
+      recording.add(h!, names.X, recording.number(it.x))
+      recording.add(h!, names.Z, recording.number(it.z))
+      recording.add(h!, names.NX, recording.number(it.nx))
+      recording.add(h!, names.NZ, recording.number(it.nz))
+    end
+    stagger(player) then
+      by_paddle(h!, names.STAGGER, player)
     end
     ace(left) then
       return left_the_court(names.ACE, left)
     end
     miss(left) then
       return left_the_court(names.MISS, left)
+    end
+    extra_serve then
+      h!.name = names.EXTRA_SERVE
+    end
+    finished(it) then
+      h!.name = names.FINISHED
+      recording.add(h!, names.WINNER, player_number(it.winner))
+      recording.add(h!, names.CYAN_POINTS, recording.number(it.points[measures.CYAN] as f64))
+      recording.add(h!, names.ORANGE_POINTS, recording.number(it.points[measures.ORANGE] as f64))
     end
   end
   h
@@ -263,6 +321,12 @@ fn compare(r: !Replay, got: ![names.STATE]recording.Value)
   compare_state(r.recording.name[0..<r.recording.name_length], r.recording.at, got, r.recording.values)
 end
 
+-- One of the Playground's own controls.
+fn control(s: !session.Session, name: usize)
+  $.assert(name == names.FASTER, "only `faster` is ported yet")
+  session.set_steps(s!, s.rally.steps + 1.0)
+end
+
 -- The next step of both.
 fn play(r: !Replay, bytes: []u8, got: ![names.STATE]recording.Value, happened: !List[events.Event])
   if not recording.advance(r!.recording, bytes) then
@@ -275,6 +339,9 @@ fn play(r: !Replay, bytes: []u8, got: ![names.STATE]recording.Value, happened: !
   inputs: [2]paddle.Input = {
     input_of(values, measures.CYAN), input_of(values, measures.ORANGE),
   }
+  for i in 0..<r.recording.control_count do
+    control(r!.session, r.recording.controls[i])
+  end
   happened!.truncate(0)
   session.step(r!.session, inputs, measures.DT, happened!)
   compare_events(r!.recording, happened!)
