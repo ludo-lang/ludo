@@ -1,5 +1,5 @@
-/* The virtual controller and the keyboard (ch6 6): ch6 6.7.1's binding table and ch6
-   6.5's keys, latched once a frame. */
+/* The virtual controller, the keyboard and the pointer (ch6 6): ch6 6.7.1's binding table, ch6
+   6.5's keys and ch6 6.4.9's position, latched once a frame. */
 #include "platform.h"
 
 #include <math.h>
@@ -179,7 +179,50 @@ static void remove_pad(ludo_platform *p, SDL_JoystickID id) {
     }
 }
 
+/* 0 for one that is no PointerButton, such as a thumb's. */
+static uint8_t pointer_button(Uint8 button) {
+    switch (button) {
+    case SDL_BUTTON_LEFT:
+        return 1u << LUDO_POINTER_LEFT;
+    case SDL_BUTTON_MIDDLE:
+        return 1u << LUDO_POINTER_MIDDLE;
+    case SDL_BUTTON_RIGHT:
+        return 1u << LUDO_POINTER_RIGHT;
+    default: /* not-a-tag-enum */
+        return 0;
+    }
+}
+
+static void pointer_event(ludo_platform *p, const SDL_Event *event) {
+    if (event->type == SDL_EVENT_MOUSE_MOTION) {
+        p->pointer_at = (SDL_FPoint){event->motion.x, event->motion.y};
+        p->pointer_inside = true;
+        /* One that goes nowhere is the window that came to be under it. */
+        if (event->motion.xrel != 0.0f || event->motion.yrel != 0.0f) {
+            p->last_source = LUDO_SOURCE_MOUSE;
+        }
+    } else if (event->type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+        const uint8_t button = pointer_button(event->button.button);
+        p->pointer_down |= button;
+        p->tapped_pointer |= button;
+        p->last_source = button != 0 ? LUDO_SOURCE_MOUSE : p->last_source;
+    } else if (event->type == SDL_EVENT_MOUSE_BUTTON_UP) {
+        p->pointer_down &= (uint8_t)~pointer_button(event->button.button);
+    } else if (event->type == SDL_EVENT_MOUSE_WHEEL) {
+        p->scrolled.x += event->wheel.x;
+        p->scrolled.y -= event->wheel.y; /* SDL's is up, and the canvas's down */
+        p->last_source = LUDO_SOURCE_MOUSE;
+    } else if (event->type == SDL_EVENT_WINDOW_MOUSE_LEAVE) {
+        p->pointer_inside = false;
+    } else if (event->type == SDL_EVENT_WINDOW_FOCUS_LOST) {
+        p->pointer_down = 0; /* it may come up over another window, which nobody tells us */
+    }
+}
+
+static bool stick_or_trigger_in_use(const ludo_platform *p, size_t slot);
+
 void ludo_input_event(ludo_platform *p, const SDL_Event *event) {
+    pointer_event(p, event);
     if (event->type == SDL_EVENT_KEY_DOWN || event->type == SDL_EVENT_KEY_UP) {
         /* SDL sends the key ups itself when the window loses the keyboard. */
         SDL_Scancode key = event->key.scancode;
@@ -189,11 +232,21 @@ void ludo_input_event(ludo_platform *p, const SDL_Event *event) {
             }
             p->keys[key] = event->key.down;
             p->tapped_keys[key] = p->tapped_keys[key] || (event->key.down && !event->key.repeat);
+            /* A key the program cannot see (ch6 6.5.2) is none that was used. */
+            if (event->key.down && !event->key.repeat && p->named_keys[key] != LUDO_KEY_COUNT) {
+                p->last_source = LUDO_SOURCE_KEYBOARD;
+            }
         }
     } else if (event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
         int slot = slot_of(p, event->gbutton.which);
         if (slot >= 0 && event->gbutton.button < SDL_GAMEPAD_BUTTON_COUNT) {
             p->tapped_buttons[slot][event->gbutton.button] = true;
+            p->last_source = LUDO_SOURCE_GAMEPAD;
+        }
+    } else if (event->type == SDL_EVENT_GAMEPAD_AXIS_MOTION) {
+        int slot = slot_of(p, event->gaxis.which);
+        if (slot >= 0 && stick_or_trigger_in_use(p, (size_t)slot)) {
+            p->last_source = LUDO_SOURCE_GAMEPAD;
         }
     } else if (event->type == SDL_EVENT_GAMEPAD_ADDED) {
         if (slot_of(p, event->gdevice.which) < 0) {
@@ -254,6 +307,13 @@ static ludo_vec2 from_stick(const ludo_platform *p, size_t slot, SDL_GamepadAxis
 
 static bool still(ludo_vec2 v) { return v.x == 0.0f && v.y == 0.0f; }
 
+static bool stick_or_trigger_in_use(const ludo_platform *p, size_t slot) {
+    return !still(from_stick(p, slot, SDL_GAMEPAD_AXIS_LEFTX, SDL_GAMEPAD_AXIS_LEFTY)) ||
+           !still(from_stick(p, slot, SDL_GAMEPAD_AXIS_RIGHTX, SDL_GAMEPAD_AXIS_RIGHTY)) ||
+           pad_axis(p, slot, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) >= TRIGGER_DOWN ||
+           pad_axis(p, slot, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) >= TRIGGER_DOWN;
+}
+
 static bool bound_key(const ludo_platform *p, const binding *it) {
     for (size_t i = 0; i < SDL_arraysize(it->keys); i++) {
         if (it->keys[i] != SDL_SCANCODE_UNKNOWN && key(p, it->keys[i])) {
@@ -313,7 +373,26 @@ static ludo_vec2 right_direction(const ludo_platform *p, size_t slot) {
                           : pressed;
 }
 
+/* The fit is taken out here and not as the pointer moves: the window can change under it. */
+static void latch_pointer(ludo_platform *p, ludo_pointer_input *pointer) {
+    const platform_view view = ludo_draw_window_view(p);
+    SDL_FPoint pixel = {0.0f, 0.0f};
+    (void)SDL_RenderCoordinatesFromWindow(p->renderer, p->pointer_at.x, p->pointer_at.y, &pixel.x,
+                                          &pixel.y);
+    pointer->position = (ludo_vec2){(pixel.x - view.origin.x) / view.scale.x,
+                                    (pixel.y - view.origin.y) / view.scale.y};
+    pointer->over = p->pointer_inside && pointer->position.x >= 0.0f &&
+                    pointer->position.x < LUDO_CANVAS_WIDTH && pointer->position.y >= 0.0f &&
+                    pointer->position.y < LUDO_CANVAS_HEIGHT;
+    pointer->down = p->pointer_down | p->tapped_pointer;
+    pointer->scroll = p->scrolled;
+    p->tapped_pointer = 0;
+    p->scrolled = (ludo_vec2){0.0f, 0.0f};
+}
+
 void ludo_input_latch(ludo_platform *p, ludo_frame_input *input) {
+    latch_pointer(p, &input->pointer);
+    input->source = p->last_source;
     for (size_t i = 0; i < LUDO_PLAYER_COUNT; i++) {
         ludo_player_input *player = &input->players[i];
         player->direction_left = left_direction(p, i);

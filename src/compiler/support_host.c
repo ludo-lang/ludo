@@ -1,4 +1,5 @@
 /* The host's calls (ch6), from values as compiled code has them. */
+#include "interp/slice.h"
 #include "interp/voice.h"
 #include "run.h"
 #include "support.h"
@@ -36,6 +37,13 @@ bool ludo_support_declared(ludo_compiled *run, uint64_t *cells) {
                    ? ludo_image_of(run->constants, program, item)
                    : ludo_storage_of(run->constants, program, item);
     return true;
+}
+
+static bool is_a_bug(ludo_compiled *run, uint64_t node, const char *problem) {
+    const fault_state found = {
+        .kind = LUDO_FAULT_ASSERT, .node = (ludo_node_id)node, .reason = problem};
+    ludo_run_fault(run, &found);
+    return false;
 }
 
 /* ---- Drawing (ch6 4) -------------------------------------------------------------------- */
@@ -149,14 +157,22 @@ bool ludo_support_measure_text(ludo_compiled *run, uint64_t *cells) {
     return true;
 }
 
-/* ---- Sound (ch6 5) ---------------------------------------------------------------------- */
-
-static bool is_a_bug(ludo_compiled *run, uint64_t node, const char *problem) {
-    const fault_state found = {
-        .kind = LUDO_FAULT_ASSERT, .node = (ludo_node_id)node, .reason = problem};
-    ludo_run_fault(run, &found);
-    return false;
+bool ludo_support_slice_image(ludo_compiled *run, uint64_t *cells) {
+    const ludo_host *host = run->host;
+    const ludo_rect *region = ludo_cell_address(cells[1]);
+    const ludo_image_id of = (ludo_image_id)cells[0];
+    const ludo_vec2 image = host->image_size(host->context, of);
+    if (!ludo_slice_fits(image, region)) {
+        return is_a_bug(run, cells[2], ludo_slice_problem(&run->build->arena, image, region));
+    }
+    cells[0] = host->slice_image(host->context, of, region);
+    if (cells[0] == LUDO_HANDLE_NONE) {
+        run->status = LUDO_INTERP_OUT_OF_MEMORY;
+    }
+    return cells[0] != LUDO_HANDLE_NONE;
 }
+
+/* ---- Sound (ch6 5) ---------------------------------------------------------------------- */
 
 bool ludo_support_play(ludo_compiled *run, uint64_t *cells) {
     const support_voice_desc *of = ludo_cell_address(cells[0]);
@@ -283,6 +299,60 @@ bool ludo_support_key_pressed(ludo_compiled *run, uint64_t *cells) {
 
 bool ludo_support_key_released(ludo_compiled *run, uint64_t *cells) {
     return key(run, cells, ludo_input_key_released);
+}
+
+bool ludo_support_last_source(ludo_compiled *run, uint64_t *cells) {
+    if (!has_latch(run, cells[0])) {
+        return false;
+    }
+    cells[0] = (uint64_t)run->input->source;
+    return true;
+}
+
+bool ludo_support_pointer_position(ludo_compiled *run, uint64_t *cells) {
+    if (!has_latch(run, cells[1])) {
+        return false;
+    }
+    *(ludo_vec2 *)ludo_cell_address(cells[0]) = run->input->pointer.position;
+    return true;
+}
+
+bool ludo_support_scroll(ludo_compiled *run, uint64_t *cells) {
+    if (!has_latch(run, cells[1])) {
+        return false;
+    }
+    *(ludo_vec2 *)ludo_cell_address(cells[0]) = run->input->pointer.scroll;
+    return true;
+}
+
+bool ludo_support_pointer_over(ludo_compiled *run, uint64_t *cells) {
+    if (!has_latch(run, cells[0])) {
+        return false;
+    }
+    cells[0] = run->input->pointer.over;
+    return true;
+}
+
+typedef bool read_pointer(const ludo_frame_input *input, ludo_pointer_button button);
+
+static bool pointer(ludo_compiled *run, uint64_t *cells, read_pointer *reads) {
+    if (!has_latch(run, cells[1])) {
+        return false;
+    }
+    cells[0] = reads(run->input, (ludo_pointer_button)cells[0]);
+    return true;
+}
+
+bool ludo_support_pointer_down(ludo_compiled *run, uint64_t *cells) {
+    return pointer(run, cells, ludo_input_pointer_down);
+}
+
+bool ludo_support_pointer_pressed(ludo_compiled *run, uint64_t *cells) {
+    return pointer(run, cells, ludo_input_pointer_pressed);
+}
+
+bool ludo_support_pointer_released(ludo_compiled *run, uint64_t *cells) {
+    return pointer(run, cells, ludo_input_pointer_released);
 }
 
 bool ludo_support_render_scale(ludo_compiled *run, uint64_t *cells) {

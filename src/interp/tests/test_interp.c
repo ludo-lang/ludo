@@ -1,3 +1,4 @@
+#include "interp/slice.h"
 #include "ludo_interp.h"
 #include "test.h"
 #include "test_program.h"
@@ -1412,6 +1413,25 @@ static ludo_text_metrics record_measure_text(void *context, const ludo_text_desc
     return out->stub.measure_text(out->stub.context, desc);
 }
 
+static ludo_vec2 record_image_size(void *context, ludo_image_id image) {
+    recorder *out = context;
+    return out->stub.image_size(out->stub.context, image);
+}
+
+static ludo_image_id record_slice_image(void *context, ludo_image_id image,
+                                        const ludo_rect *region) {
+    recorder *out = context;
+    const ludo_image_id made = out->stub.slice_image(out->stub.context, image, region);
+    char line[256];
+    (void)snprintf(line, sizeof line, "slice_image %u", image);
+    add_vec2(line, sizeof line, region->position);
+    add_vec2(line, sizeof line, region->size);
+    const size_t used = strlen(line);
+    (void)snprintf(line + used, sizeof line - used, " is %u", made);
+    record_line(out, line);
+    return made;
+}
+
 static void record_fill_sprite(void *context, ludo_target_id target, const ludo_sprite_desc *desc) {
     char line[256];
     (void)snprintf(line, sizeof line, "fill_sprite %u image %u", target, desc->image);
@@ -1516,6 +1536,8 @@ static void recording_host(recorder *out, ludo_stub_state *state, ludo_host *hos
                         .fill_text = record_fill_text,
                         .fill_sprite = record_fill_sprite,
                         .measure_text = record_measure_text,
+                        .image_size = record_image_size,
+                        .slice_image = record_slice_image,
                         .play = record_play,
                         .stop = record_stop,
                         .set_voice = record_set_voice,
@@ -2188,6 +2210,11 @@ static void run_long(const ludo_checked_program *checked, size_t table,
 
 /* Small programs, each run for some turns under one table: what they ask of
    the host, and how they stop. */
+#define SLICES                                                                                     \
+    "slice_image 2 (0,32) (64,16) is 2147483648\n"                                                 \
+    "slice_image 2147483648 (48,8) (16,8) is 2147483649\n"                                         \
+    "fill_sprite 3 image 2147483649 (1,2) (3,4) (0.5,0.5) (0.5,0.5) 0 image 2147483649 alpha\n"
+
 static void check_frames(void) {
     static const char target[] = "frame(screen: !Target, scratch: !Scratch)\n";
     static const struct {
@@ -2338,6 +2365,21 @@ static void check_frames(void) {
          "  $.print(format(out!, \"{} {} {}\", m.advance, m.bounds.position.y, m.bounds.size.x))\n",
          "measure_text '' font 1 8 (0,0) (0,0) #000000ff alpha\n24.0 -12.0 24.0\n",
          LUDO_FAULT_NONE},
+        /* ch6 4.9.8: a slice of a slice is part of the image, and the same part is one image. */
+        {&ludo_stub_answers_quiet, 2, "",
+         "  row := $.graphics.slice_image($.graphics.debug_image, { position = $.vec2(0.0, 32.0),\n"
+         "    size = $.vec2(64.0, 16.0) })\n"
+         "  tile := row.slice_image({ position = $.vec2(48.0, 8.0), size = $.vec2(16.0, 8.0) })\n"
+         "  screen!.fill_sprite({ image = tile, position = $.vec2(1.0, 2.0),\n"
+         "    size = $.vec2(3.0, 4.0) })\n",
+         SLICES SLICES, LUDO_FAULT_NONE},
+        /* ch6 4.9.8.1 */
+        {&ludo_stub_answers_quiet, 1, "",
+         "  _ = $.graphics.slice_image($.graphics.debug_image, { position = $.vec2(60.0, 0.0),\n"
+         "    size = $.vec2(4.0, 64.0) })\n"
+         "  _ = $.graphics.slice_image($.graphics.debug_image, { position = $.vec2(60.0, 0.0),\n"
+         "    size = $.vec2(5.0, 64.0) })\n",
+         "slice_image 2 (60,0) (4,64) is 2147483648\n", LUDO_FAULT_ASSERT},
         /* ch2 17.2.1: a descriptor's text written as a literal, and replaced. */
         {&ludo_stub_answers_active, 1, "",
          "  desc: !$.graphics.TextDesc = { text = \"hi\", font = $.graphics.default_font,\n"
@@ -2399,6 +2441,28 @@ static void check_frames(void) {
          "  $.assert($.input.key_down(last) and not $.input.key_pressed(last), \"yen\")\n"
          "  $.assert($.input.key_released($.input.Key.end_key), \"end\")\n"
          "  $.assert(not $.input.key_down($.input.Key.a), \"a\")\n",
+         "", LUDO_FAULT_NONE},
+        /* ch6 6.4.9 to 6.4.12, 6.6.3. */
+        {&ludo_stub_answers_active, 1, "",
+         "  at := $.input.pointer_position()\n"
+         "  $.assert(at.x == 320.5 and at.y == -8.0, \"where, not clamped\")\n"
+         "  $.assert(not $.input.pointer_over(), \"it is in a bar\")\n"
+         "  turned := $.input.scroll()\n"
+         "  $.assert(turned.x == -1.0 and turned.y == 2.5, \"scroll\")\n"
+         "  left := $.input.PointerButton.left\n"
+         "  right := $.input.PointerButton.right\n"
+         "  $.assert($.input.pointer_down(left) and $.input.pointer_pressed(left), \"left\")\n"
+         "  $.assert(not $.input.pointer_released(left), \"left is held\")\n"
+         "  $.assert($.input.pointer_released(right) and not $.input.pointer_down(right), \"r\")\n"
+         "  $.assert(not $.input.pointer_down($.input.PointerButton.middle), \"middle\")\n"
+         "  $.assert($.input.last_source() == $.input.Source.mouse, \"the source\")\n",
+         "", LUDO_FAULT_NONE},
+        /* ch6 6.4.5: no mouse is one that does nothing. */
+        {&ludo_stub_answers_quiet, 1, "",
+         "  at := $.input.pointer_position() + $.input.scroll()\n"
+         "  $.assert(at.x == 0.0 and at.y == 0.0 and not $.input.pointer_over(), \"idle\")\n"
+         "  $.assert(not $.input.pointer_down($.input.PointerButton.left), \"up\")\n"
+         "  $.assert($.input.last_source() == $.input.Source.keyboard, \"at first\")\n",
          "", LUDO_FAULT_NONE},
         /* ch6 8.6, 8.13: absent until it is written, and then the last write. ch6
            8.6.1: a view read before a write keeps what it read. */
@@ -3606,6 +3670,39 @@ static void check_random_library(void) {
     free(source); /* ludo-allow-malloc */
 }
 
+static void check_slices(void) {
+    ludo_slices slices = {0};
+    ludo_arena arena = {0};
+    const ludo_rect row = {.position = {0.0f, 32.0f}, .size = {640.0f, 16.0f}};
+    const ludo_image_id first = ludo_slices_add(&slices, &arena, 7u, &row);
+    LUDO_CHECK(ludo_slice_of(&slices, 7u) == NULL);
+    ludo_image_id tiles[600] = {0};
+    for (size_t round = 0; round < 2; round++) {
+        for (size_t i = 0; i < 600; i++) {
+            const ludo_rect tile = {.position = {(float)i, 8.0f}, .size = {16.0f, 8.0f}};
+            const ludo_image_id made = ludo_slices_add(&slices, &arena, first, &tile);
+            LUDO_CHECK(round == 0 || made == tiles[i]); /* asked for again, it is no other */
+            tiles[i] = made;
+            const ludo_slice *it = ludo_slice_of(&slices, made);
+            LUDO_CHECK(it != NULL && it->image == 7u && it->x == (int32_t)i && it->y == 40 &&
+                       it->width == 16 && it->height == 8);
+        }
+    }
+    LUDO_CHECK(slices.count == 601);
+    ludo_arena_destroy(&arena);
+
+    /* What the fault says (ch6 4.9.8.1). */
+    const ludo_rect outside = {.position = {60.0f, 0.0f}, .size = {8.0f, 8.0f}};
+    const char *says = ludo_slice_problem(&arena, (ludo_vec2){64.0f, 32.0f}, &outside);
+    LUDO_CHECK(says != NULL && strcmp(says, "the region at (60, 0), 8 by 8, is not all inside the "
+                                            "image, which is 64 by 32") == 0);
+    const ludo_rect between = {.position = {0.5f, 0.0f}, .size = {8.0f, 8.0f}};
+    says = ludo_slice_problem(&arena, (ludo_vec2){64.0f, 32.0f}, &between);
+    LUDO_CHECK(says != NULL && strcmp(says, "the region at (0.5, 0), 8 by 8, is not of whole "
+                                            "pixels") == 0);
+    ludo_arena_destroy(&arena);
+}
+
 LUDO_TEST_MAIN({
     ludo_host host;
     ludo_host zeroed = {0};
@@ -3634,6 +3731,7 @@ LUDO_TEST_MAIN({
     check_render_scale_grid();
     check_stub_tables();
     check_stub_state();
+    check_slices();
     check_exempt_parse();
     check_regions();
     check_bands();

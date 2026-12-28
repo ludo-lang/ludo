@@ -355,7 +355,8 @@ ch6 4.4.1   case        draw-on-unmarked-target.ludo
 ch6 4.5.8   case        descriptor-without-paint.ludo
 ch6 4.7.2   none        a rule for implementations, not programs
 ch6 4.9.6   none        a rule for implementations, not programs
-ch6 4.9.9   unscheduled an image slice that outlives its parent; slices are in no band's region
+ch6 4.9.8.1 none        a fault at run time
+ch6 4.9.9   unscheduled an image slice that outlives its parent; only create_pixel_image's image ends, and it is not built
 ch6 4.10.2  none        names the stdlib does not have; using one is the unknown name of ch1 §2.6
 ch6 4.11.8  none        a rule for implementations, not programs
 ch6 4.11.9  none        a rule for implementations, not programs

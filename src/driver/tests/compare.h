@@ -20,7 +20,7 @@ bool subject_open(subject *out, const char *path);
 bool subject_from_source(subject *out, const char *name, const char *source);
 void subject_close(subject *it);
 
-/* One player's hands for so many frames, and the keyboard. */
+/* One player's hands for so many frames, the keyboard and the mouse. */
 typedef struct held {
     uint64_t frames;
     uint16_t buttons; /* 1u << LUDO_BUTTON_ONE, and so on */
@@ -29,6 +29,8 @@ typedef struct held {
     size_t player;   /* 0 is player one */
     const ludo_key *keys;
     size_t key_count;
+    ludo_pointer_input pointer; /* but its edges, which are made */
+    ludo_source source;
 } held;
 
 typedef struct play {

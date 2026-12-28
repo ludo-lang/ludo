@@ -2905,6 +2905,25 @@ static const struct {
      "extern storage slot\n" FRAME(
          "  screen!.fill_sprite({ image = slot, position = $.vec2(0.0, 0.0),"
          " size = $.vec2(1.0, 1.0) })\n")},
+    /* ch6 4.9.8: part of an image is an Image, and may be kept wherever one may (4.9.9.1). */
+    {"", "extern image sheet = \"sheet.png\"\n"
+         "type Look = struct\n  image: $.graphics.Image\nend\n"
+         "fn tile(n: f32) -> $.graphics.Image\n"
+         "  sheet.slice_image({ position = $.vec2(n * 8.0, 0.0), size = $.vec2(8.0, 8.0) })\nend\n"
+         "whole: $.graphics.Rect = { position = $.vec2(0.0, 0.0), size = $.vec2(16.0, 8.0) }\n"
+         "persist kept: !$.graphics.Image = $.graphics.slice_image(sheet, whole)\n"
+         "looks: [2]Look = { { image = tile(0.0) }, { image = tile(1.0) } }\n" FRAME(
+             "  screen!.fill_sprite({ image = looks[1].image, position = $.vec2(0.0, 0.0),"
+             " size = $.vec2(1.0, 1.0) })\n  kept! = looks[0].image\n")},
+    {"bootstrap:check-arity",
+     "extern image sheet = \"sheet.png\"\n" FRAME("  _ = $.graphics.slice_image(sheet)\n")},
+    {"bootstrap:check-mismatch", "extern image sheet = \"sheet.png\"\n" FRAME(
+                                     "  _ = $.graphics.slice_image(sheet, $.vec2(8.0, 8.0))\n")},
+    {"bootstrap:check-mismatch",
+     "extern storage slot\n" FRAME("  _ = $.graphics.slice_image(slot, {"
+                                   " position = $.vec2(0.0, 0.0), size = $.vec2(1.0, 1.0) })\n")},
+    /* An image of the program's own, whose slices could outlive it (ch6 4.9.9), is not built. */
+    {"pending", FRAME("  _ = $.graphics.create_pixel_image($.vec2(8.0, 8.0))\n")},
     /* ch6 5.2, 3.7 */
     {"", FRAME("  v := $.audio.play({ waveform = $.audio.Waveform.saw, frequency = 1.0,"
                " amplitude = 1.0, pan = 0.0 })\n  $.audio.set(v, { pan = 0.5 })\n"
@@ -2946,6 +2965,17 @@ static const struct {
     {"bootstrap:check-unknown-variant", FRAME("  _ = $.input.key_down($.input.Key.f13)\n")},
     {"bootstrap:check-mismatch", FRAME("  _ = $.input.key_down($.input.Button.one)\n")},
     {"bootstrap:check-arity", FRAME("  _ = $.input.key_down($.input.Key.a, 1)\n")},
+    /* ch6 6.6.1: the pointer, and what was used last. */
+    {"", FRAME("  at: $.vec2 = $.input.pointer_position() + $.input.scroll()\n"
+               "  _ = $.input.pointer_over() and $.input.pointer_down($.input.PointerButton.left)\n"
+               "  _ = $.input.pointer_pressed($.input.PointerButton.middle) or"
+               " $.input.pointer_released($.input.PointerButton.right)\n"
+               "  source: $.input.Source = $.input.last_source()\n"
+               "  _ = source == $.input.Source.keyboard or source == $.input.Source.mouse or"
+               " source == $.input.Source.gamepad\n")},
+    {"bootstrap:check-mismatch", FRAME("  _ = $.input.pointer_down($.input.Button.one)\n")},
+    {"bootstrap:check-arity", FRAME("  _ = $.input.pointer_down()\n")},
+    {"bootstrap:check-arity", FRAME("  _ = $.input.pointer_position(0)\n")},
     {"bootstrap:check-arity", FRAME("  _ = $.input.button_pressed()\n")},
     {"bootstrap:check-arity", FRAME("  _ = $.input.button_pressed($.input.Button.one, 3, 4)\n")},
     /* ch6 7.12: an argument off the grid is clamped, never refused. */
@@ -3251,6 +3281,13 @@ static void check_reads_before_the_first_frame(void) {
                                         "$.input.key_down($.input.Key.a)",
                                         "$.input.key_pressed($.input.Key.a)",
                                         "$.input.key_released($.input.Key.a)",
+                                        "$.input.pointer_position()",
+                                        "$.input.pointer_over()",
+                                        "$.input.pointer_down($.input.PointerButton.left)",
+                                        "$.input.pointer_pressed($.input.PointerButton.left)",
+                                        "$.input.pointer_released($.input.PointerButton.left)",
+                                        "$.input.scroll()",
+                                        "$.input.last_source()",
                                         "$.video.render_scale()"};
     for (size_t i = 0; i < sizeof reads / sizeof reads[0]; i++) {
         char body[256];

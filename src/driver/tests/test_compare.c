@@ -215,6 +215,10 @@ static void ask_for_text_and_sprites(void) {
     host->fill_text(host->context, whole(3), &drawn);
     const ludo_text_desc measured = words();
     (void)host->measure_text(host->context, &measured);
+    (void)host->image_size(host->context, whole(1));
+    ludo_rect region = {.position = vec2(1.0f, 2.0f)};
+    region.size = vec2(3.0f, 4.0f);
+    (void)host->slice_image(host->context, whole(1), &region);
     ludo_sprite_desc sprite = {.image = whole(1)};
     sprite.position = vec2(1.0f, 2.0f);
     sprite.size = vec2(3.0f, 4.0f);

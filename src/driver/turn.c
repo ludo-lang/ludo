@@ -13,6 +13,10 @@ void find_edges(levels *down, ludo_frame_input *input) {
         keys->released[i] = down->keys[i] && !keys->down[i];
         down->keys[i] = keys->down[i];
     }
+    ludo_pointer_input *pointer = &input->pointer;
+    pointer->pressed = (uint8_t)(pointer->down & ~down->pointer);
+    pointer->released = (uint8_t)(down->pointer & ~pointer->down);
+    down->pointer = pointer->down;
 }
 
 enum { TURNS_PER_SECOND = 60, NS_PER_SECOND = 1000000000 };

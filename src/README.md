@@ -658,6 +658,11 @@ the declared images and slots, and turn the loop.
   middle of it, which then asks the engine for the call's place
   ([#171](https://github.com/ludo-lang/ludo/issues/171)). Where a save can be taken in, the window
   pauses with the message as it does at a fault. Anywhere else the run ends.
+- **A slice is an id of the host's** ([#268](https://github.com/ludo-lang/ludo/issues/268), ch6
+  §4.9.8). `interp/slice.c` keeps the image and the region behind it, each once, so a program may ask
+  for its slices again in every frame; they are never forgotten, and take 28 bytes or so each. The
+  engines check the region with `image_size` before the host is asked. A part is read 1/512 of a
+  pixel inside its edges, because a renderer may take the neighbour for a pixel centre on the edge.
 - **Its sound is mixed here and pushed** ([#173](https://github.com/ludo-lang/ludo/issues/173)).
   `mixer.c` sums the voices and includes no SDL, so `make check` and `make asan` test it.
   `audio.c` queues its output once a turn, two 1/60 s steps ahead of the chunk the device
@@ -666,6 +671,9 @@ the declared images and slots, and turn the loop.
 - **The play cursor is derived**: SDL says only how much is queued, which falls a chunk at a
   time, so the cursor follows SDL's clock between two chunks and is held to what the device
   took. `make platform-check` prints its error. What the system buffers past SDL is not in it.
+- **The pointer is latched with the keys** (`input.c`,
+  [#266](https://github.com/ludo-lang/ludo/issues/266)). SDL says where it is in the window's units,
+  and the latch takes the fit out, so a resize moves the position without a move of the mouse.
 - **`driver/` turns the loop over it**, which is the next section.
 
 ## `ludo FILE.ludo` plays the program
@@ -832,6 +840,8 @@ How it plays in the browser:
   silence, and the game goes on from there when the player returns.
 - **The browser keeps F1 to F12 and every key held with Ctrl, Alt or Cmd.** The program sees them
   too. All other keys are the game's, so the arrows and space do not scroll.
+- **The mouse is the game's over the tab**: the wheel does not scroll the page around it, and the
+  right button opens no menu.
 - **Saves are in the player's browser**, and are there before the program starts. They belong to the
   page's address and the entry file's name: **a game moved to a new address, or with its entry file
   renamed, starts its saves over**. An update at the same address keeps them.

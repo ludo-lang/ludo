@@ -1,0 +1,65 @@
+-- A mark that follows the pointer. Each button gives it a colour, the wheel makes it larger and
+-- smaller, and a ring says when a button went down or came up. The word is what was used last.
+--
+-- Play it with `make play && build/play/ludo examples/pointer/pointer.ludo`.
+
+const SMALLEST: f32 = 16.0
+const LARGEST: f32 = 400.0
+const STEP: f32 = 8.0 -- for one notch of the wheel
+
+persist size: !f32 = 48.0
+persist ring: !f32 = 0.0 -- how much larger than the mark; 0.0 is none
+
+fn colour_of_the_mark() -> $.Color
+  return $.rgb8(230, 80, 70) if $.input.pointer_down($.input.PointerButton.left)
+  return $.rgb8(90, 200, 110) if $.input.pointer_down($.input.PointerButton.middle)
+  return $.rgb8(80, 140, 240) if $.input.pointer_down($.input.PointerButton.right)
+  $.rgb8(240, 230, 200)
+end
+
+fn any_button_moved() -> bool
+  buttons: [3]$.input.PointerButton = { $.input.PointerButton.left,
+    $.input.PointerButton.middle, $.input.PointerButton.right }
+  for b in buttons do
+    return true if $.input.pointer_pressed(b) or $.input.pointer_released(b)
+  end
+  false
+end
+
+fn name_of(source: $.input.Source) -> string
+  return "mouse" if source == $.input.Source.mouse
+  return "gamepad" if source == $.input.Source.gamepad
+  "keyboard"
+end
+
+fn square(at: $.vec2, size: f32) -> $.graphics.Rect
+  { position = at - $.vec2(size, size) * 0.5, size = $.vec2(size, size) }
+end
+
+frame(screen: !Target, scratch: !Scratch)
+  screen!.fill_rect({ position = $.vec2(0.0, 0.0), size = $.graphics.canvas_size,
+                      paint = $.rgb8(24, 26, 40) })
+
+  -- Rolling away from the player makes it larger: `y` points down, as the canvas's does.
+  size! -= $.input.scroll().y * STEP
+  size! = SMALLEST if size < SMALLEST
+  size! = LARGEST if size > LARGEST
+
+  ring! = 40.0 if any_button_moved()
+  at := $.input.pointer_position()
+  if ring > 0.0 then
+    around := square(at, size + ring)
+    screen!.stroke_rect({ position = around.position, size = around.size, thickness = 3.0,
+                          paint = $.rgb8(240, 230, 200) })
+    ring! -= 2.0
+  end
+  if $.input.pointer_over() then
+    mark := square(at, size)
+    screen!.fill_ellipse({ position = mark.position, size = mark.size,
+                           paint = colour_of_the_mark() })
+  end
+
+  screen!.fill_text({ text = name_of($.input.last_source()), font = $.graphics.default_font,
+                      font_size = 32.0, position = $.vec2(24.0, 24.0),
+                      anchor = $.vec2(0.0, 0.0), paint = $.rgb8(150, 155, 180) })
+end

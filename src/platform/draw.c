@@ -22,8 +22,8 @@ static int pixel(float edge, int low, int high) {
     return (int)ceilf(edge - 0.5f);
 }
 
-/* ch5 9.5: one k, centred. */
-static platform_view window_view(const ludo_platform *p) {
+/* One k, centred. */
+platform_view ludo_draw_window_view(const ludo_platform *p) {
     float width = (float)p->output_width;
     float height = (float)p->output_height;
     float k = SDL_min(width / LUDO_CANVAS_WIDTH, height / LUDO_CANVAS_HEIGHT);
@@ -88,7 +88,7 @@ static void drop(platform_picture *picture) {
 }
 
 void ludo_draw_begin(ludo_platform *p) {
-    platform_view window = window_view(p);
+    platform_view window = ludo_draw_window_view(p);
     p->view = window;
     p->render_scale = p->wanted_scale;
     const bool scaled = p->render_scale < LUDO_RENDER_SCALE_MAX;
@@ -111,7 +111,7 @@ void ludo_draw_begin(ludo_platform *p) {
 /* A picture, or black, and what is over it. With no picture given, the frame was drawn into the
    window itself. */
 static bool show(ludo_platform *p, const platform_picture *picture, const ludo_overlay *overlay) {
-    const platform_view window = window_view(p);
+    const platform_view window = ludo_draw_window_view(p);
     p->drawing = false;
     if (picture != NULL) {
         const SDL_FRect canvas = {window.origin.x, window.origin.y,
@@ -503,6 +503,46 @@ static bool make_debug_image(ludo_platform *p) {
     return made;
 }
 
+/* The image itself, or the one it is a slice of. NULL if there is none. */
+static const platform_image *image_behind(const ludo_platform *p, ludo_image_id image,
+                                          const ludo_slice **part) {
+    *part = ludo_slice_of(&p->slices, image);
+    const ludo_image_id behind = *part != NULL ? (*part)->image : image;
+    return behind != LUDO_HANDLE_NONE && behind <= p->image_count ? &p->images[behind - 1] : NULL;
+}
+
+static ludo_vec2 host_image_size(void *context, ludo_image_id image) {
+    const ludo_slice *part = NULL;
+    const platform_image *behind = image_behind(context, image, &part);
+    if (part != NULL) {
+        return (ludo_vec2){(float)part->width, (float)part->height};
+    }
+    return behind != NULL ? (ludo_vec2){(float)behind->pixels->w, (float)behind->pixels->h}
+                          : (ludo_vec2){0};
+}
+
+static ludo_image_id host_slice_image(void *context, ludo_image_id image, const ludo_rect *region) {
+    ludo_platform *p = context;
+    return ludo_slices_add(&p->slices, &p->arena, image, region);
+}
+
+/* How far inside a part of an image its outermost texels are read, in texels. A pixel centre may
+   lie on a sprite's edge, as a flipped or turned one's does, and the texel there is as well the
+   neighbour's. No drawing is large enough for the difference to be seen inside the part. */
+#define PART_INSET (1.0f / 512.0f)
+
+/* From one end of what is drawn to the other, along one axis of the texture. */
+typedef struct texels {
+    float from;
+    float to;
+} texels;
+
+static texels texels_of(int from, int count, int whole) {
+    const float inset = count != whole ? PART_INSET : 0.0f;
+    return (texels){((float)from + inset) / (float)whole,
+                    ((float)(from + count) - inset) / (float)whole};
+}
+
 /* A sprite's own image, stretched and not shifted, is its default paint and the
    ordinary sprite (ch6 4.7.3). A colour paints its silhouette (4.7.4). */
 static void host_fill_sprite(void *context, ludo_target_id target, const ludo_sprite_desc *desc) {
@@ -518,12 +558,19 @@ static void host_fill_sprite(void *context, ludo_target_id target, const ludo_sp
         ludo_draw_refuse(p, "fill_sprite", "a tiled or shifted paint");
         return;
     }
-    if (!may_draw(p, target, "fill_sprite", desc->blend) || desc->image == LUDO_HANDLE_NONE ||
-        desc->image > p->image_count || !(desc->size.x > 0.0f) || !(desc->size.y > 0.0f)) {
+    const ludo_slice *part = NULL;
+    const platform_image *image = image_behind(p, desc->image, &part);
+    if (!may_draw(p, target, "fill_sprite", desc->blend) || image == NULL ||
+        !(desc->size.x > 0.0f) || !(desc->size.y > 0.0f)) {
         return; /* a negative size is no flip (ch6 4.7.2) */
     }
-    const platform_image *image = &p->images[desc->image - 1];
     SDL_Texture *texture = silhouette ? image->silhouette : image->pixels;
+    const ludo_slice all = {.width = texture->w, .height = texture->h};
+    const ludo_slice region = part != NULL ? *part : all;
+    if (region.width == 0 || region.height == 0 || region.x + region.width > all.width ||
+        region.y + region.height > all.height) {
+        return; /* nothing of it, or the image was edited and is too small now (ch6 4.9.8.2) */
+    }
     ludo_color color = silhouette ? desc->paint.color : (ludo_color){255, 255, 255, 255};
     SDL_FColor tint = {(float)color.r / 255.0f, (float)color.g / 255.0f, (float)color.b / 255.0f,
                        (float)color.a / 255.0f};
@@ -535,6 +582,8 @@ static void host_fill_sprite(void *context, ludo_target_id target, const ludo_sp
     };
     float cosine = cosf(desc->angle);
     float sine = sinf(desc->angle);
+    const texels columns = texels_of(region.x, region.width, all.width);
+    const texels rows = texels_of(region.y, region.height, all.height);
     static const SDL_FPoint corners[4] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
     static const int triangles[6] = {0, 1, 2, 0, 2, 3};
     SDL_Vertex vertices[4];
@@ -548,8 +597,9 @@ static void host_fill_sprite(void *context, ludo_target_id target, const ludo_sp
         if (!isfinite(at.x) || !isfinite(at.y)) {
             return;
         }
-        SDL_FPoint texel = {desc->flip_horizontal ? 1.0f - corners[i].x : corners[i].x,
-                            desc->flip_vertical ? 1.0f - corners[i].y : corners[i].y};
+        const bool right = (corners[i].x > 0.0f) != desc->flip_horizontal;
+        const bool bottom = (corners[i].y > 0.0f) != desc->flip_vertical;
+        SDL_FPoint texel = {right ? columns.to : columns.from, bottom ? rows.to : rows.from};
         vertices[i] = (SDL_Vertex){at, tint, texel};
     }
     (void)SDL_SetTextureBlendMode(texture, blend_mode(desc->blend));
@@ -717,5 +767,7 @@ void ludo_draw_wire(ludo_host *host) {
     host->fill_text = host_fill_text;
     host->fill_sprite = host_fill_sprite;
     host->measure_text = host_measure_text;
+    host->image_size = host_image_size;
+    host->slice_image = host_slice_image;
     host->set_render_scale = host_set_render_scale;
 }

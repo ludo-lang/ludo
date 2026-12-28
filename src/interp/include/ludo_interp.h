@@ -25,8 +25,8 @@
  * an oversight: any target other than the screen; four of the ten drawing calls
  * ch6 4.4.1 mandates (the triangles, stroke_ellipse and stroke_sprite); ch6 5.2.1's
  * stop_all, get and underruns, and ch6 5.4.4's Clip with its loop region and
- * direction; push and free_space (ch6 5.5); the pointer and scroll escape
- * hatches (ch6 6.4.10 to 6.4.12) and text (6.5.6); and fullscreen (ch6 7). Each is an
+ * direction; push and free_space (ch6 5.5); the pointer's motion, lock and
+ * cursor (ch6 6.4.11, 6.6.1) and text (6.5.6); and fullscreen (ch6 7). Each is an
  * additive change to this header; none of them is on the way to running
  * reference.ludo, which is what this map is for.
  */
@@ -446,6 +446,27 @@ typedef struct {
     bool released[LUDO_KEY_COUNT]; /* edge, exactly this frame */
 } ludo_key_input;
 
+/* ch6 6.6.1's PointerButton, numbered as its declaration lists them. */
+typedef enum {
+    LUDO_POINTER_LEFT,
+    LUDO_POINTER_MIDDLE,
+    LUDO_POINTER_RIGHT,
+    LUDO_POINTER_BUTTON_COUNT
+} ludo_pointer_button;
+
+/* The buttons are masks, 1u << LUDO_POINTER_LEFT and so on. */
+typedef struct {
+    ludo_vec2 position; /* ch6 6.4.9, 6.4.10: in canvas points, and outside the canvas in a bar */
+    ludo_vec2 scroll;   /* ch6 6.4.12: since the frame before, y down */
+    bool over;          /* the canvas */
+    uint8_t down;       /* level */
+    uint8_t pressed;    /* edge, exactly this frame */
+    uint8_t released;   /* edge, exactly this frame */
+} ludo_pointer_input;
+
+/* ch6 6.6.1's Source, likewise. Zero is what a program reads before any input. */
+typedef enum { LUDO_SOURCE_KEYBOARD, LUDO_SOURCE_MOUSE, LUDO_SOURCE_GAMEPAD } ludo_source;
+
 /* ch6 6.4.4: slots, not devices, fixed at four. */
 #define LUDO_PLAYER_COUNT 4
 
@@ -474,6 +495,8 @@ typedef struct {
 typedef struct {
     ludo_player_input players[LUDO_PLAYER_COUNT];
     ludo_key_input keys;
+    ludo_pointer_input pointer;
+    ludo_source source; /* ch6 6.6.3 */
 
     /* ch6 7.11: the quantised grid value the host actually applied, never the
        argument a previous frame passed to set_render_scale. Thirteen legal
@@ -510,6 +533,14 @@ typedef struct ludo_host {
        with a value the program branches on -- one of the three the latch could
        not remove. */
     ludo_text_metrics (*measure_text)(void *context, const ludo_text_desc *desc);
+
+    /* ch6 4.9.8. image_size: in pixels, of a slice too. slice_image: the image that is this part of
+       the other, by another id; the evaluator has checked that it is inside, and of whole pixels
+       (4.9.8.1). LUDO_HANDLE_NONE when there is no memory. The same part has the same id each
+       time, so a program may ask for it in every frame (ludo_slices). An id stays good for as long
+       as the host does, whatever is read again behind the image (ch5 8.6). */
+    ludo_vec2 (*image_size)(void *context, ludo_image_id image);
+    ludo_image_id (*slice_image)(void *context, ludo_image_id image, const ludo_rect *region);
 
     /* $.audio. ch6 5.1.3: play returns a handle and never absence -- there is no
        voice cap, no stealing policy and no exhaustion to report. */
@@ -550,11 +581,41 @@ ludo_host_status ludo_host_check(const ludo_host *host);
    cannot demand. This assertion is that demand: the struct is one context
    pointer plus this many function pointers, so a new member breaks the build
    here and the author is sent to the places that mirror the list. */
-#define LUDO_HOST_ENTRY_POINT_COUNT 15
+#define LUDO_HOST_ENTRY_POINT_COUNT 17
 _Static_assert(sizeof(ludo_host) ==
                    sizeof(void *) + LUDO_HOST_ENTRY_POINT_COUNT * sizeof(void (*)(void)),
                "a ludo_host member was added or removed: update "
                "LUDO_HOST_ENTRY_POINT_COUNT, ludo_host_check, and any test host");
+
+/* ---------------------------------------------------------------------- */
+/* Parts of images, for a host to keep                                     */
+/* ---------------------------------------------------------------------- */
+
+/* A part of an image that is itself no part: a slice of a slice is one of what that is of. In
+   whole pixels. */
+typedef struct {
+    ludo_image_id image;
+    int32_t x;
+    int32_t y;
+    int32_t width; /* 0 is legal, as an empty view is, and draws nothing */
+    int32_t height;
+} ludo_slice;
+
+/* Every slice that was asked for, each once. {0} is none. Their ids have the top bit, so they are
+   no other image's if the host counts its own from 1. */
+typedef struct {
+    ludo_slice *items;
+    size_t count;
+    size_t capacity;
+    uint32_t *places; /* hashed: an index into items and 1, or 0 */
+    size_t place_count;
+} ludo_slices;
+
+/* NULL for an image that is no slice. Good until the next slice is made. */
+const ludo_slice *ludo_slice_of(const ludo_slices *slices, ludo_image_id image);
+/* What slice_image answers. All of it is the arena's. */
+ludo_image_id ludo_slices_add(ludo_slices *slices, ludo_arena *arena, ludo_image_id image,
+                              const ludo_rect *region);
 
 /* ---------------------------------------------------------------------- */
 /* The stub host (#134)                                                    */
@@ -652,9 +713,10 @@ typedef struct {
     uint64_t frame; /* frames advanced since wiring */
     uint32_t next_handle;
     /* Where a write is kept. The caller's to set once the host is wired; without
-       one a write is dropped, and every read is the table's answer. */
+       one a write is dropped, every read is the table's answer, and no image has parts. */
     ludo_arena *memory;
     ludo_stub_slot *slots;
+    ludo_slices slices;
 } ludo_stub_state;
 
 /* Wires state and host together from a table. The host's context is the state,
@@ -732,8 +794,8 @@ bool ludo_missing_image_report(const ludo_checked_program *program, const ludo_i
    gets subtly wrong. platform/'s SDL3 host and the stub call this one. */
 float ludo_quantise_render_scale(float scale);
 
-/* The latch, read. These are what $.input.direction and the three button
-   queries and the three key ones evaluate to; they take the snapshot rather than the host because
+/* The latch, read. These are what $.input.direction and the three queries each of buttons,
+   keys and pointer buttons evaluate to; they take the snapshot rather than the host because
    ch6 6.8.1 latched it before the frame entry ran.
 
    ch6 6.4.4 fixes four slots and 6.4.5 makes an absent device present and idle,
@@ -747,6 +809,9 @@ bool ludo_input_button_released(const ludo_frame_input *input, ludo_button butto
 bool ludo_input_key_down(const ludo_frame_input *input, ludo_key key);
 bool ludo_input_key_pressed(const ludo_frame_input *input, ludo_key key);
 bool ludo_input_key_released(const ludo_frame_input *input, ludo_key key);
+bool ludo_input_pointer_down(const ludo_frame_input *input, ludo_pointer_button button);
+bool ludo_input_pointer_pressed(const ludo_frame_input *input, ludo_pointer_button button);
+bool ludo_input_pointer_released(const ludo_frame_input *input, ludo_pointer_button button);
 
 /* ---------------------------------------------------------------------- */
 /* The evaluator (#143)                                                    */

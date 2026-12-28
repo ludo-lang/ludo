@@ -20,12 +20,14 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { crc32, deflateSync } from "node:zlib";
 
 // require, not import: only require looks in NODE_PATH.
 const { chromium } = createRequire(import.meta.url)("playwright");
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const INVADERS = path.join(ROOT, "examples/invaders/invaders.ludo");
+const POINTER = path.join(ROOT, "examples/pointer/pointer.ludo");
 const REFERENCE = path.join(ROOT, "docs/spec/reference/reference.ludo");
 const ROCK = path.join(ROOT, "docs/spec/reference/art/rock.png");
 const WAIT = 20_000;
@@ -317,8 +319,8 @@ async function fillsTheTab(site, ratio) {
   await visit.close();
 }
 
-// In a frame of a page that is longer than the tab, where an unhandled key scrolls that page.
-async function keysDoNotScrollThePage(site) {
+// In a frame of a page that is longer than the tab, where an unhandled key or wheel scrolls that page.
+async function theGameDoesNotScrollThePage(site) {
   site.build(INVADERS);
   const visit = await site.visit("/embed.html");
   const { page } = visit;
@@ -333,6 +335,10 @@ async function keysDoNotScrollThePage(site) {
   const game = await visit.until((picture) => shows(picture, FRAMED_SHIELD));
   check(shows(game, FRAMED_SHIELD), "the click did not give the game in a frame the keyboard");
   check((await scrolled()) === 0, "a key of the game scrolled the page around it");
+  await page.mouse.move(320, 180);
+  await page.mouse.wheel(0, 300);
+  await sleep(300);
+  check((await scrolled()) === 0, "the wheel over the game scrolled the page around it");
   await page.mouse.click(320, 700); // and out of it, where the same key does scroll
   await page.keyboard.press("ArrowDown");
   await page.waitForFunction(() => scrollY > 0, null, { timeout: WAIT })
@@ -366,6 +372,81 @@ async function theProgramReadsTheKeyboard(site) {
   check(!(await press("F11", "F11")), "the page takes F11 from the browser");
   check(await visit.heard("f11"), "the program did not see F11");
   visit.noError("the keyboard");
+  await visit.close();
+}
+
+// The mouse as Chromium has it, in a tab with bars above and below the canvas and two pixels to
+// each of CSS's. The example draws its mark where it reads the pointer.
+async function theMarkFollowsThePointer(site) {
+  const visit = await site.play(site.build(POINTER),
+    { viewport: { width: 1000, height: 1000 }, deviceScaleFactor: 2 });
+  const { mouse } = visit.page;
+  const marked = (x, y, colour) => (picture) => same(picture.at(x * 2, y * 2), colour);
+  const expect = async (x, y, colour, what) => {
+    const picture = await visit.until(marked(x, y, colour));
+    check(marked(x, y, colour)(picture), what, `${picture.at(x * 2, y * 2)}, not ${colour}`);
+  };
+  await expect(4, 500, [24, 26, 40], "the example does not start"); // before that it has no mouse
+  await mouse.move(400, 500);
+  await expect(400, 500, [240, 230, 200], "there is no mark under the pointer");
+  await mouse.move(700, 300);
+  await expect(700, 300, [240, 230, 200], "the mark did not follow the pointer");
+  await expect(400, 500, [24, 26, 40], "the mark is still where the pointer was");
+  for (const [button, colour] of [["left", [230, 80, 70]], ["middle", [90, 200, 110]], ["right", [80, 140, 240]]]) {
+    await mouse.down({ button });
+    await expect(700, 300, colour, `the ${button} button does not change the mark`);
+    await mouse.up({ button });
+    await expect(700, 300, [240, 230, 200], `the ${button} button did not come up`);
+  }
+  await expect(740, 300, [24, 26, 40], "the mark is larger than it should be");
+  await mouse.wheel(0, -2000); // ten notches: made up at two pixels to one, a wheel is halved
+  await expect(740, 300, [240, 230, 200], "the wheel does not change the mark");
+  visit.noError("the pointer");
+  await visit.close();
+}
+
+// The numbers a program reads: canvas points, two to a pixel here, and not clamped in the bars, which
+// are 20 pixels high.
+async function theProgramReadsThePointer(site) {
+  const address = site.build(await site.program("pointer-read",
+    "persist was: !$.vec2 = $.vec2(0.0, 0.0)\n" +
+    "frame(screen: !Target, scratch: !Scratch)\n" +
+    "  text: ![96]u8 = { [_] = 0 }\n  at := $.input.pointer_position()\n" +
+    "  if at.x != was.x or at.y != was.y then\n" +
+    '    $.print(format(text!, "{} {} {}", at.x as i32, at.y as i32, $.input.pointer_over()))\n' +
+    "  end\n  was! = at\n" +
+    '  $.print("pressed") if $.input.pointer_pressed($.input.PointerButton.right)\n' +
+    '  $.print("released") if $.input.pointer_released($.input.PointerButton.right)\n' +
+    '  $.print(format(text!, "down {}", $.input.scroll().y)) if $.input.scroll().y != 0.0\n  $.print(format(text!, "across {}", $.input.scroll().x)) if $.input.scroll().x != 0.0\n' +
+    '  $.print("keyboard") if $.input.last_source() == $.input.Source.keyboard\n' +
+    '  $.print("mouse") if $.input.last_source() == $.input.Source.mouse\nend\n'));
+  const visit = await site.play(address, { viewport: { width: 640, height: 400 } }, () => {
+    window.menus = [];
+    window.addEventListener("contextmenu", (event) => window.menus.push(event.defaultPrevented));
+  });
+  const { mouse, keyboard } = visit.page;
+  const hears = async (line, what) => check(await visit.heard(line), what, visit.lines.slice(-20).join("\n"));
+  await hears("0 -40 false", "the program does not start"); // before that it has no mouse
+  await mouse.move(160, 200);
+  await hears("320 360 true", "the position is not in canvas points");
+  await mouse.move(160, 5);
+  await hears("320 -30 false", "the position is clamped in a bar");
+  await hears("mouse", "the mouse is not what was used last");
+  await mouse.move(320, 200);
+  await hears("640 360 true", "the position is not in canvas points");
+  await mouse.click(320, 200, { button: "right" });
+  await hears("pressed", "the press of a click was lost");
+  await hears("released", "the release of a click was lost");
+  check(await visit.page.evaluate(() => window.menus.length === 1 && window.menus[0]),
+        "the browser opens its menu over the game");
+  await mouse.wheel(0, 100);
+  await hears("down 1.0", "the wheel was lost");
+  await mouse.wheel(100, 0);
+  await hears("across 1.0", "the wheel's sideways roll was lost");
+  visit.lines.length = 0;
+  await keyboard.press("z");
+  await hears("keyboard", "the keyboard is not what was used last");
+  visit.noError("reading the pointer");
   await visit.close();
 }
 
@@ -599,6 +680,67 @@ async function aGameMayBeInAnyFolder(site) {
   await other.close();
 }
 
+function png(width, height, colourAt) {
+  const chunk = (name, data) => {
+    const body = Buffer.concat([Buffer.from(name), data]);
+    const [length, sum] = [Buffer.alloc(4), Buffer.alloc(4)];
+    length.writeUInt32BE(data.length);
+    sum.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, sum]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2], 8); // 8 bits of each of r, g and b
+  const rows = [];
+  for (let y = 0; y < height; y++) {
+    rows.push(0); // no filter
+    for (let x = 0; x < width; x++) rows.push(...colourAt(x, y));
+  }
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", header),
+                        chunk("IDAT", deflateSync(Buffer.from(rows))), chunk("IEND", Buffer.alloc(0))]);
+}
+
+// A tile that has white all round it in its sheet (ch6 4.9.8.2): laid side by side at 8/3 of its
+// size, there is no line between two. Turned and flipped, with pixel centres on its edges, no
+// white shows either.
+async function aSliceShowsNothingOfItsNeighbours(site) {
+  const [red, white] = [[230, 40, 60], [255, 255, 255]];
+  const entry = await site.program("slices",
+    'extern image sheet = "sheet.png"\n' +
+    "tile := sheet.slice_image({ position = $.vec2(16.0, 16.0), size = $.vec2(16.0, 16.0) })\n" +
+    "frame(screen: !Target, scratch: !Scratch)\n" +
+    "  side: f32 = 16.0 * 8.0 / 3.0\n  turn: f32 = 0.7853982\n" +
+    "  for y in 0 as i32..<6 do\n    for x in 0 as i32..<30 do\n" +
+    "      screen!.fill_sprite({ image = tile, anchor = $.vec2(0.0, 0.0), size = $.vec2(side, side),\n" +
+    "        position = $.vec2((x as f32) * side, (y as f32) * side) })\n" +
+    "      screen!.fill_sprite({ image = tile, size = $.vec2(9.0 + (x as f32), 32.0),\n" +
+    "        position = $.vec2(20.5 + 41.0 * (x as f32), 300.5 + 60.0 * (y as f32)),\n" +
+    "        angle = (turn * (y as f32)) as $.Radians, flip_horizontal = x % 2 == 1,\n" +
+    "        flip_vertical = x % 3 == 1 })\n" +
+    "    end\n  end\nend\n");
+  await writeFile(path.join(path.dirname(entry), "sheet.png"),
+    png(48, 48, (x, y) => (x >= 16 && x < 32 && y >= 16 && y < 32 ? red : white)));
+  const visit = await site.play(site.build(entry));
+  const seen = await visit.until((picture) => same(picture.at(640, 128), red));
+  const wrong = [];
+  let [turned, drawn] = [0, 0];
+  for (let y = 0; y < 720; y++) {
+    for (let x = 0; x < 1280; x++) {
+      const colour = seen.at(x, y);
+      const inTiles = y < 256;
+      if (!same(colour, red) && (inTiles || !same(colour, BLACK))) wrong.push([x, y, colour]);
+      if (!inTiles && same(colour, red)) turned++;
+      drawn++;
+    }
+  }
+  check(wrong.length === 0, "a slice shows what is beside it",
+        `${wrong.length} of ${drawn} pixels: ${JSON.stringify(wrong.slice(0, 5))}`);
+  check(turned > 100_000, "the turned slices are not there", String(turned));
+  visit.noError("slices");
+  await visit.close();
+}
+
 // An image that does not load is a fault before the first frame (ch5 8.4).
 async function aPathMayLeaveAFolderAndComeBack(site) {
   const entry = await site.program("mygame",
@@ -759,12 +901,15 @@ const CASES = [
   invadersPlays,
   aPadStartsTheGame,
   thePictureFillsTheTab,
-  keysDoNotScrollThePage,
+  theGameDoesNotScrollThePage,
   theProgramReadsTheKeyboard,
+  theMarkFollowsThePointer,
+  theProgramReadsThePointer,
   printingReachesTheConsole,
   theReferenceProgramPlays,
   aGameMayBeInAnyFolder,
   aPathMayLeaveAFolderAndComeBack,
+  aSliceShowsNothingOfItsNeighbours,
   theFirstFrameIsHeard,
   aHiddenTabStopsTheGame,
   aFaultIsShownOverTheGame,

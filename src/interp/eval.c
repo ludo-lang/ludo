@@ -15,6 +15,7 @@
 #include "fault.h"
 #include "ludo_arena.h"
 #include "ludo_interp.h"
+#include "slice.h"
 #include "stack.h"
 #include "text.h"
 #include "voice.h"
@@ -1433,6 +1434,21 @@ static flow measured(ludo_interp *in, ludo_type_id type, const ludo_text_metrics
     return FLOW_NORMAL;
 }
 
+static flow slice_image(ludo_interp *in, const ludo_value *args, ludo_type_id type,
+                        ludo_value *out) {
+    const ludo_host *host = in->host;
+    const ludo_rect region = {.position = host_vec2(&args[1].items[LUDO_FIELD_POSITION]),
+                              .size = host_vec2(&args[1].items[LUDO_FIELD_SIZE])};
+    const ludo_vec2 image = host->image_size(host->context, args[0].as.handle);
+    if (!ludo_slice_fits(image, &region)) {
+        return refuse(in, ludo_slice_problem(&in->arena, image, &region));
+    }
+    *out = (ludo_value){.kind = LUDO_VALUE_HANDLE,
+                        .type = type,
+                        .as.handle = host->slice_image(host->context, args[0].as.handle, &region)};
+    return out->as.handle != LUDO_HANDLE_NONE ? FLOW_NORMAL : stop(in, LUDO_INTERP_OUT_OF_MEMORY);
+}
+
 static flow play(ludo_interp *in, const ludo_value *fields, ludo_type_id type, ludo_value *out) {
     ludo_voice_desc desc = {
         .waveform = (ludo_waveform)fields[LUDO_FIELD_WAVEFORM].tag,
@@ -1535,6 +1551,8 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
             result = measured(in, type, &metrics, out);
         }
         return result;
+    case LUDO_FACADE_SLICE_IMAGE:
+        return slice_image(in, args, type, out);
     case LUDO_FACADE_PLAY:
         return play(in, args[0].items, type, out);
     case LUDO_FACADE_STOP:
@@ -1590,6 +1608,43 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
                                                        : ludo_input_key_released(in->input, key));
         return FLOW_NORMAL;
     }
+    case LUDO_FACADE_POINTER_POSITION:
+    case LUDO_FACADE_SCROLL: {
+        if (in->input == NULL) {
+            break;
+        }
+        const ludo_vec2 value =
+            which == LUDO_FACADE_SCROLL ? in->input->pointer.scroll : in->input->pointer.position;
+        return make_vec2(in, value.x, value.y, out) ? FLOW_NORMAL
+                                                    : stop(in, LUDO_INTERP_OUT_OF_MEMORY);
+    }
+    case LUDO_FACADE_POINTER_OVER:
+        if (in->input == NULL) {
+            break;
+        }
+        *out = boolean(in->input->pointer.over);
+        return FLOW_NORMAL;
+    case LUDO_FACADE_POINTER_DOWN:
+    case LUDO_FACADE_POINTER_PRESSED:
+    case LUDO_FACADE_POINTER_RELEASED: {
+        if (in->input == NULL) {
+            break;
+        }
+        const ludo_pointer_button button = (ludo_pointer_button)args[0].tag;
+        *out =
+            boolean(which == LUDO_FACADE_POINTER_DOWN ? ludo_input_pointer_down(in->input, button)
+                    : which == LUDO_FACADE_POINTER_PRESSED
+                        ? ludo_input_pointer_pressed(in->input, button)
+                        : ludo_input_pointer_released(in->input, button));
+        return FLOW_NORMAL;
+    }
+    case LUDO_FACADE_LAST_SOURCE:
+        if (in->input == NULL) {
+            break;
+        }
+        *out = (ludo_value){
+            .kind = LUDO_VALUE_AGGREGATE, .type = type, .tag = (uint32_t)in->input->source};
+        return FLOW_NORMAL;
     case LUDO_FACADE_RENDER_SCALE:
         if (in->input == NULL) {
             break;
