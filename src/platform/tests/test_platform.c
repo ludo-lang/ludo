@@ -474,8 +474,10 @@ static void a_line_is_a_capsule(void) {
                 begin(&f);
                 line(&f, a, b, lines[i].thickness, (ludo_color){255, 255, 255, 128});
                 read_frame(&f);
-                bool right = shows_line(&f, a, b, lines[i].thickness, windows[w].origin,
-                                        windows[w].scale, once);
+                /* ch6 4.6.1.1: a pixel thick at least */
+                const float least = 1.001f / SDL_min(windows[w].scale.x, windows[w].scale.y);
+                bool right = shows_line(&f, a, b, SDL_max(lines[i].thickness, least),
+                                        windows[w].origin, windows[w].scale, once);
                 if (!right) {
                     (void)fprintf(stderr, "window %zu, line %zu, swapped %d\n", w, i, swapped);
                 }
@@ -894,6 +896,111 @@ static void text_is_drawn_where_it_is_measured(void) {
     text = (ludo_text_desc){.text = (const uint8_t *)"a\0b", .text_len = 3, .font_size = 10};
     LUDO_CHECK(f.host.measure_text(f.host.context, &text).advance == 30.0f);
     close_host(&f);
+}
+
+/* The brightest pixel of a row of the window, or of a column. */
+static int brightest(const fixture *f, SDL_Rect in) {
+    int best = 0;
+    for (int y = in.y; y < in.y + in.h; y++) {
+        for (int x = in.x; x < in.x + in.w; x++) {
+            best = SDL_max(best, pixel_at(f, x, y).g);
+        }
+    }
+    return best;
+}
+
+/* The glyph, pixel for pixel, at this place or beside it: which way half a pixel is rounded is not
+   the test's to say. */
+static bool shows_glyph_near(const fixture *f, float x, float y, int glyph) {
+    for (int place = 0; place < 9; place++) {
+        const int left = (int)roundf(x) + place % 3 - 1;
+        const int top = (int)roundf(y) + place / 3 - 1;
+        bool is = true;
+        for (int i = 0; i < 64 && is; i++) {
+            const bool set = (ludo_font_glyphs[glyph][i / 8] >> (i % 8) & 1) != 0;
+            is = near_to(pixel_at(f, left + i % 8, top + i / 8), set ? WHITE : BLACK, 1);
+        }
+        if (is) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* #257: at any window and render scale, small text has every pixel of its glyphs and none in
+   between, and each side of a thin frame shows, wherever they are. */
+static void small_text_and_thin_strokes_are_whole(void) {
+    static const struct {
+        int width;
+        int height;
+        float render_scale;
+    } windows[] = {{550, 309, 1.0f},  {1100, 648, 0.5f}, {960, 540, 1.0f},
+                   {640, 500, 1.0f},  {900, 360, 1.0f}, /* bars above and below, and at the sides */
+                   {1280, 720, 0.5f}, {1280, 720, 0.25f}};
+    for (size_t w = 0; w < SDL_arraysize(windows); w++) {
+        fixture f;
+        if (!open_host(&f, windows[w].width, windows[w].height)) {
+            return;
+        }
+        f.host.set_render_scale(f.host.context, windows[w].render_scale);
+        /* What is read is what was drawn into: below a scale of 1, a picture with no bars. */
+        const bool scaled = windows[w].render_scale < 1.0f;
+        const float fit = SDL_min((float)windows[w].width / (float)LUDO_CANVAS_WIDTH,
+                                  (float)windows[w].height / (float)LUDO_CANVAS_HEIGHT);
+        const float k = fit * windows[w].render_scale;
+        const float bar_x =
+            scaled ? 0.0f : ((float)windows[w].width - (float)LUDO_CANVAS_WIDTH * k) / 2.0f;
+        const float bar_y =
+            scaled ? 0.0f : ((float)windows[w].height - (float)LUDO_CANVAS_HEIGHT * k) / 2.0f;
+        for (int step = 0; step < 16; step++) {
+            const float at = 200.0f + (float)step * 0.37f;
+            begin(&f);
+            ludo_text_desc text = text_of("Eg", 8, at, at);
+            f.host.fill_text(f.host.context, f.constants.screen, &text);
+            text = text_of("Eg", 8, at + 100.0f, at + 100.0f); /* it grows from its anchor */
+            text.anchor = (ludo_vec2){1.0f, 1.0f};
+            f.host.fill_text(f.host.context, f.constants.screen, &text);
+            const ludo_rect_stroke_desc frame = {.position = {at + 200.0f, at},
+                                                 .size = {100.0f, 100.0f},
+                                                 .thickness = 1.0f,
+                                                 .paint = solid(WHITE)};
+            f.host.stroke_rect(f.host.context, f.constants.screen, &frame);
+            line(&f, (ludo_vec2){at, at + 200.0f}, (ludo_vec2){at + 100.0f, at + 200.0f}, 0.5f,
+                 WHITE);
+            line(&f, (ludo_vec2){at + 200.0f, at + 200.0f}, (ludo_vec2){at + 200.0f, at + 300.0f},
+                 0.5f, WHITE);
+            read_frame(&f);
+            present(&f);
+            const int x = (int)(bar_x + at * k);
+            const int y = (int)(bar_y + at * k);
+            const int hundred = (int)(100.0f * k);
+            const float left = bar_x + at * k;
+            const float top = bar_y + at * k;
+            LUDO_CHECK(shows_glyph_near(&f, left, top, 'E' - 0x21));
+            LUDO_CHECK(shows_glyph_near(&f, left + 8.0f, top, 'g' - 0x21));
+            LUDO_CHECK(shows_glyph_near(&f, left + 100.0f * k - 16.0f, top + 100.0f * k - 8.0f,
+                                        'E' - 0x21));
+            LUDO_CHECK(shows_glyph_near(&f, left + 100.0f * k - 8.0f, top + 100.0f * k - 8.0f,
+                                        'g' - 0x21));
+            const int near = 4;
+            const SDL_Rect sides[] = {
+                {x + hundred * 5 / 2, y - near, 1, 2 * near}, /* the frame's top */
+                {x + hundred * 5 / 2, y + hundred - near, 1, 2 * near + 1},
+                {x + 2 * hundred - near, y + hundred / 2, 2 * near + 2, 1},
+                {x + 3 * hundred - near, y + hundred / 2, 2 * near + 3, 1},
+                {x + hundred / 2, y + 2 * hundred - near, 1, 2 * near + 2},
+                {x + 2 * hundred - near, y + hundred * 5 / 2, 2 * near + 2, 1},
+            };
+            for (size_t i = 0; i < SDL_arraysize(sides); i++) {
+                const bool whole = brightest(&f, sides[i]) == 255;
+                LUDO_CHECK(whole);
+                if (!whole) {
+                    (void)fprintf(stderr, "window %zu, at %g, side %zu\n", w, (double)at, i);
+                }
+            }
+        }
+        close_host(&f);
+    }
 }
 
 /* ---- What the runner says over the picture (#244) -------------------------------- */
@@ -2135,6 +2242,7 @@ int main(int argc, char **argv) {
     an_image_is_read_again_behind_its_handle();
     the_font_is_ludo_8x8_version_1();
     text_is_drawn_where_it_is_measured();
+    small_text_and_thin_strokes_are_whole();
     an_overlay_is_read_over_a_light_and_a_dark_game();
     an_overlay_too_long_for_the_window_is_cut();
     a_banner_goes_on_to_a_second_row();

@@ -20,7 +20,7 @@ types: `$.vec2` is a `$.`-rooted stdlib type, not a facade.
 
 ---
 
-**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0078.
+**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0078, ADR-0079.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -789,6 +789,19 @@ possible, so the choice has an ADR.
 | §2 Why | Rationale. **Explicitly dropped** |
 | §3 The rejected answers | Rationale. **Explicitly dropped** |
 | §4 The cost | §6.8.2.1 |
+| §5 No #24 delta | Nothing to transcribe; ch1 §13 does not move |
+
+The repair opens no new hole.
+
+**Text in a small window lost parts of its letters** ([#257](https://github.com/ludo-lang/ludo/issues/257)).
+§4.2.3 asked for exactly that, so the repair changes a decision and has an ADR.
+
+| ADR-0079 clause | Landed |
+|---|---|
+| §1 The default font is never smaller than its own pixels; a stroke one device pixel thick at least | §4.8.6.2, §4.6.1.1 |
+| §2 Why ADR-0031 §3 stands | §4.2.3; ch5 §9.9 |
+| §3 The rejected rules | Rationale. **Explicitly dropped** |
+| §4 The cost | §4.8.6.2 |
 | §5 No #24 delta | Nothing to transcribe; ch1 §13 does not move |
 
 The repair opens no new hole.

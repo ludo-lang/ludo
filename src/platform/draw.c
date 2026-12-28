@@ -245,6 +245,15 @@ static void host_fill_rect(void *context, ludo_target_id target, const ludo_rect
     flush(&b);
 }
 
+/* Half a thickness, on an axis that has this many pixels to a unit. A stroke is a pixel thick at
+   least, or it could lie between two rows of them and not be there (ch6 4.6.1.1). That bit more
+   is what rounding may take from it. */
+static double half_of(double thickness, double scale) {
+    static const double LEAST = 0.5005;
+    const double half = thickness / 2.0;
+    return half * scale < 0.5 ? LEAST / scale : half;
+}
+
 /* The rect grown by half the thickness, less the rect shrunk by it (ch6 4.6.1).
    Four bands that do not overlap, or a translucent corner would show twice. */
 static void host_stroke_rect(void *context, ludo_target_id target,
@@ -253,17 +262,18 @@ static void host_stroke_rect(void *context, ludo_target_id target,
     if (!may_fill(p, target, "stroke_rect", &desc->paint, desc->blend)) {
         return;
     }
-    float half = desc->thickness / 2.0f;
+    const float x = (float)half_of((double)desc->thickness, (double)p->view.scale.x);
+    const float y = (float)half_of((double)desc->thickness, (double)p->view.scale.y);
     float left = desc->position.x;
     float top = desc->position.y;
     float right = left + desc->size.x;
     float bottom = top + desc->size.y;
-    if (!(half > 0.0f) || !(right >= left) || !(bottom >= top)) {
+    if (!(desc->thickness > 0.0f) || !(right >= left) || !(bottom >= top)) {
         return;
     }
     batch b = {.renderer = p->renderer};
-    span outer = covered(&p->view, left - half, top - half, right + half, bottom + half);
-    span inner = covered(&p->view, left + half, top + half, right - half, bottom - half);
+    span outer = covered(&p->view, left - x, top - y, right + x, bottom + y);
+    span inner = covered(&p->view, left + x, top + y, right - x, bottom - y);
     set_color(p->renderer, desc->paint.color, desc->blend);
     if (inner.left >= inner.right || inner.top >= inner.bottom) { /* ch6 4.6.2 */
         add(&b, outer.left, outer.top, outer.right, outer.bottom);
@@ -325,13 +335,13 @@ static void host_stroke_line(void *context, ludo_target_id target, const ludo_li
         return;
     }
     const platform_view *view = &p->view;
-    double half = (double)desc->thickness / 2.0;
+    double half = half_of((double)desc->thickness, (double)SDL_min(view->scale.x, view->scale.y));
     double a_x = (double)desc->point_a.x;
     double a_y = (double)desc->point_a.y;
     double b_x = (double)desc->point_b.x;
     double b_y = (double)desc->point_b.y;
     double length = hypot(b_x - a_x, b_y - a_y);
-    if (!(half > 0.0) || !isfinite(half) || !isfinite(length)) {
+    if (!(desc->thickness > 0.0f) || !isfinite(half) || !isfinite(length)) {
         return;
     }
     /* A line with no length is a dot: which way it points makes no difference. */
@@ -551,7 +561,7 @@ static void host_fill_sprite(void *context, ludo_target_id target, const ludo_sp
 
 /* Glyphs sit in cells a pixel wider on each side, so an edge cannot reach the
    neighbour. */
-enum { FONT_COLUMNS = 16, FONT_CELL = 10 };
+enum { FONT_COLUMNS = 16, FONT_CELL = 10, GLYPH_SIDE = 8 };
 
 static bool make_font(ludo_platform *p) {
     int rows = (LUDO_FONT_GLYPH_COUNT + FONT_COLUMNS - 1) / FONT_COLUMNS;
@@ -615,7 +625,8 @@ void ludo_draw_glyphs(ludo_platform *p, const char *text, size_t length, SDL_FPo
             continue;
         }
         SDL_FRect from = {(float)(glyph % FONT_COLUMNS * FONT_CELL + 1),
-                          (float)(glyph / FONT_COLUMNS * FONT_CELL + 1), 8.0f, 8.0f};
+                          (float)(glyph / FONT_COLUMNS * FONT_CELL + 1), (float)GLYPH_SIDE,
+                          (float)GLYPH_SIDE};
         SDL_FRect to = {at.x + (float)i * size.x, at.y, size.x, size.y};
         (void)SDL_RenderTexture(p->renderer, p->font, &from, &to);
     }
@@ -633,10 +644,20 @@ static void host_fill_text(void *context, ludo_target_id target, const ludo_text
     }
     const ludo_color color = desc->paint.color;
     const platform_view *view = &p->view;
-    ludo_draw_glyphs(p, (const char *)desc->text, desc->text_len,
-                     (SDL_FPoint){view->origin.x + bounds.position.x * view->scale.x,
-                                  view->origin.y + bounds.position.y * view->scale.y},
-                     (SDL_FPoint){desc->font_size * view->scale.x, desc->font_size * view->scale.y},
+    SDL_FPoint size = {desc->font_size * view->scale.x, desc->font_size * view->scale.y};
+    SDL_FPoint at = {view->origin.x + bounds.position.x * view->scale.x,
+                     view->origin.y + bounds.position.y * view->scale.y};
+    const float whole = (float)GLYPH_SIDE;
+    if (size.x < whole || size.y < whole) {
+        /* ch6 4.8.6.2: the font has no pixel to spare, so it is as large as its pixels are, on the
+           window's own, and it grows from its anchor. */
+        const float characters = bounds.size.x / desc->font_size;
+        const SDL_FPoint larger = {SDL_max(size.x, whole), SDL_max(size.y, whole)};
+        at.x = roundf(at.x - desc->anchor.x * characters * (larger.x - size.x));
+        at.y = roundf(at.y - desc->anchor.y * (larger.y - size.y));
+        size = larger;
+    }
+    ludo_draw_glyphs(p, (const char *)desc->text, desc->text_len, at, size,
                      (SDL_Color){color.r, color.g, color.b, color.a}, blend_mode(desc->blend));
 }
 

@@ -275,7 +275,8 @@ ADR-0009, *the target arrives at the frame entry*.)
 
 **4.2.3** `crisp` means nearest sampling at **every scale**, not only integer
 ones. Its meaning MUST NOT depend on a window size the program cannot observe.
-(ADR-0031, amending ADR-0005.)
+(ADR-0031, amending ADR-0005.) The default font has a rule of its own where it is
+drawn small (§4.8.6.2).
 
 **4.2.4** A `Target` carries a **2D transform** — offset, scale, rotation —
 applied to every call made against it. (ADR-0005, *the draw target*.)
@@ -485,6 +486,11 @@ shape grown by `thickness / 2` minus the shape shrunk by `thickness / 2`. For an
 **open** path the ends are **round caps**. (ADR-0010, *`stroke_` generalises*;
 demoting ADR-0009's shape-minus-inset-shape definition to a consequence.)
 
+**4.6.1.1** **A stroke is at least one device pixel thick**, on either style. Where
+`thickness` comes to less, the stroke is drawn as one that is one device pixel
+thick on the same path. A `thickness` that is not above zero draws nothing.
+([ADR-0079](../adr/0079-small-text-and-thin-strokes-are-drawn-whole.md).)
+
 **4.6.2** Where the inner shape degenerates — a negative radius, an inverted
 inset — the result is the filled shape. (ADR-0009, *stroke for every shape*.)
 
@@ -588,6 +594,14 @@ glyphs have the SHA-256
 Bytes that are not UTF-8 draw as the box. (Authored by repair —
 [#171](https://github.com/ludo-lang/ludo/issues/171),
 [#172](https://github.com/ludo-lang/ludo/issues/172).)
+
+**4.8.6.2** **The default font is never drawn smaller than one device pixel for each
+of its own**, on either style. Text that comes to less is drawn at eight device
+pixels to a character, on whole device pixels, and grows from its `anchor`. So no
+row or column of a glyph is left out in a small window or at a low render scale, and
+none is blurred. `measure_text` answers for the `font_size` that it was given.
+**Named cost: such text takes more room than `measure_text` says**, and can overlap
+what is beside it. ([ADR-0079](../adr/0079-small-text-and-thin-strokes-are-drawn-whole.md).)
 
 **4.8.7** `TextDesc.text` is **`[]u8`**, not `string`: text drawn by a program is
 not necessarily a literal, and `string` is a view into the runner's constant blob
