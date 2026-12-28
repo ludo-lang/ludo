@@ -220,7 +220,40 @@ static void make_folder_of(const char *path) {
     }
 }
 
-/* Writes the program's files under `folder`, with `to` in the one place that says `from`. */
+static bool write_part(FILE *file, const char *text, size_t length) {
+    return fwrite(text, 1, length, file) == length;
+}
+
+/* Where `part` is in a text that does not end in a zero, or its length. */
+static size_t find(const char *text, size_t length, const char *part) {
+    const size_t size = strlen(part);
+    for (size_t at = 0; at + size <= length; at++) {
+        if (memcmp(text + at, part, size) == 0) {
+            return at;
+        }
+    }
+    return length;
+}
+
+/* Writes a file of the program, with `to` in the first place that says `from`. */
+static bool write_module(const char *path, const ludo_parsed_file *module, const char *from,
+                         const char *to, size_t *changes) {
+    FILE *file = fopen(path, "wb");
+    if (file == NULL) {
+        return false;
+    }
+    const size_t place = find(module->source, module->length, from);
+    bool written = write_part(file, module->source, place);
+    if (place < module->length) {
+        const size_t rest = place + strlen(from);
+        written = written && write_part(file, to, strlen(to)) &&
+                  write_part(file, module->source + rest, module->length - rest);
+        (*changes)++;
+    }
+    return fclose(file) == 0 && written;
+}
+
+/* Writes the program's files under `folder`, one of them changed. */
 static bool write_changed(const subject *program, const char *folder, const char *from,
                           const char *to) {
     size_t changes = 0;
@@ -228,26 +261,13 @@ static bool write_changed(const subject *program, const char *folder, const char
     for (size_t i = 0; written && i < program->checked->module_count; i++) {
         const ludo_parsed_file *module = program->checked->modules[i].file;
         const char *inside = strstr(module->name, MYPONG);
-        const char *place = strstr(module->source, from);
-        const char *rest = module->source;
         char path[512];
         if (inside == NULL) {
             return false;
         }
         (void)snprintf(path, sizeof path, "%s/%s", folder, inside + strlen(MYPONG));
         make_folder_of(path);
-        FILE *file = fopen(path, "wb");
-        if (file == NULL) {
-            return false;
-        }
-        if (place != NULL) {
-            const size_t head = (size_t)(place - rest);
-            written = fwrite(rest, 1, head, file) == head && fputs(to, file) >= 0;
-            rest = place + strlen(from);
-            changes += strstr(rest, from) == NULL ? 1 : 2;
-        }
-        written = written && fputs(rest, file) >= 0;
-        written = fclose(file) == 0 && written;
+        written = write_module(path, module, from, to, &changes);
     }
     return written && changes == 1;
 }
