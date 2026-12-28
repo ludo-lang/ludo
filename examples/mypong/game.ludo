@@ -17,20 +17,20 @@ use "./scenes/title.ludo"
 use "./sounds/voices.ludo"
 
 pub type Game = struct
-  time:      f64 = 0.0 -- seconds it has run
-  frames:    u32 = 0
-  devices:   devices.Devices = {} -- which one plays which side; devices/controls.ludo keeps it
-  mouse:     mouse.Mouse = {}
-  grip:      mouse.Grip = mouse.Grip.leave -- what the entry file does about the lock
-  chance:    chance.Chance
-  saved:     saved.Saved -- what is kept between visits
-  scene:     scenes.Scene = scenes.Scene.title
-  setup:     play.Setup -- what the next Session is
-  title:     title.Title
-  play:      play.Play -- the last one, which the end screen shows too
-  match_end: match_end.MatchEnd = {}
+  time:        f64 = 0.0 -- seconds it has run
+  frames:      u32 = 0
+  devices:     devices.Devices = {} -- which one plays which side; devices/controls.ludo keeps it
+  mouse:       mouse.Mouse = {}
+  grip:        mouse.Grip = mouse.Grip.leave -- what the entry file does about the lock
+  chance:      chance.Chance
+  saved:       saved.Saved -- what is kept between visits
+  scene:       scenes.Scene = scenes.Scene.title
+  setup:       play.Setup -- what the next Session is
+  title:       title.Title
+  play:        play.Play -- the last one, which the end screen shows too
+  match_end:   match_end.MatchEnd = {}
   empty_court: empty_court.EmptyCourt -- behind the title
-  voices:    voices.Voices = {} -- outside `play`, so that a sound rings on into the next screen
+  voices:      voices.Voices = {} -- outside `play`, so that a sound rings on into the next screen
 end
 
 -- A pattern for the Backdrop of an empty Court.
