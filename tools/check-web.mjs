@@ -379,7 +379,8 @@ async function mypongKeepsWhatAVisitLeft(site) {
   await visit.close();
 }
 
-// The title, a whole Match, its end screen and one against the CPU, by the game's own scripted players.
+// The title, a whole Match, its end screen, one against the CPU and Attract mode, by the game's own
+// scripted players.
 async function mypongIsPlayedThrough(site) {
   const visit = await site.play(site.build(MYPONG_THROUGH));
   check(await visit.heard("PLAYED THROUGH"), "mypong was not played through",

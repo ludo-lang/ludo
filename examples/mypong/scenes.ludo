@@ -4,5 +4,6 @@
 pub type Scene = enum
   title
   play
+  attract
   match_end
 end

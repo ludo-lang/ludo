@@ -703,6 +703,70 @@ static void check_the_title_with_a_gamepad(void) {
     check_plays(MYPONG "mypong.ludo", &how);
 }
 
+/* Whatever is pressed or moved, on any device, is someone who is there (#286): each key by itself,
+   and then the rest. who_plays.ludo says so in the frame it happens, and says nothing in between.
+ */
+static void check_anyone_there_in_mypong(void) {
+    enum { OTHERS = 9, TOUCHES = LUDO_KEY_COUNT + OTHERS };
+    static const held others[OTHERS] = {
+        {.pointer = {.over = true, .motion = {1.0f, 0.0f}}},
+        {.pointer = {.over = true, .motion = {0.0f, -1.0f}}},
+        {.pointer = {.over = true, .scroll = {0.0f, 1.0f}}},
+        {.pointer = {.over = true, .down = 1u << LUDO_POINTER_LEFT}},
+        {.pointer = {.over = true, .down = 1u << LUDO_POINTER_RIGHT}},
+        {.pointer = {.over = true, .down = 1u << LUDO_POINTER_MIDDLE}},
+        {.source = LUDO_SOURCE_GAMEPAD, .direction = {0, 1}},
+        {.source = LUDO_SOURCE_GAMEPAD, .player = 2, .buttons = 1u << LUDO_BUTTON_NINE},
+        {.source = LUDO_SOURCE_GAMEPAD, .player = 3, .buttons = 1u << LUDO_BUTTON_FOUR}};
+    ludo_key keys[LUDO_KEY_COUNT];
+    held moves[2 * TOUCHES];
+    char says[TOUCHES][48];
+    const char *shows[TOUCHES + 1];
+    for (size_t i = 0; i < TOUCHES; i++) {
+        held touch = {0};
+        if (i < LUDO_KEY_COUNT) {
+            keys[i] = (ludo_key)i;
+            touch.keys = &keys[i];
+            touch.key_count = 1;
+        } else {
+            touch = others[i - LUDO_KEY_COUNT];
+        }
+        touch.frames = 1;
+        moves[2 * i] = (held){.frames = 1};
+        moves[2 * i + 1] = touch;
+        (void)snprintf(says[i], sizeof says[i], "frame %zu, print\tline='someone, %zu'", 2 * i + 2,
+                       i + 1);
+        shows[i] = says[i];
+    }
+    shows[TOUCHES] = "line='each side has its device'";
+    const play how = {.frames = 2 * TOUCHES,
+                      .script = moves,
+                      .script_count = 2 * TOUCHES,
+                      .shows = shows,
+                      .show_count = TOUCHES + 1};
+    check_plays(MYPONG "who_plays.ludo", &how);
+}
+
+/* The title left alone (#286): Attract mode, silent, and the title at the mouse's first move. */
+static void check_the_attract_mode_of_mypong(void) {
+    static const held moves[] = {{.frames = 700},
+                                 {.frames = 1, .pointer = {.over = true, .motion = {1.0f, 0.0f}}}};
+    static const char *const shows[] = {
+        "frame 598, fill_text\ttarget=3\ttext='One player'",
+        "frame 602, fill_text\ttarget=3\ttext='any other key for the title'",
+        "frame 700, fill_text\ttarget=3\ttext='CPU'",
+        "frame 701, fill_text\ttarget=3\ttext='One player'",
+    };
+    const ludo_stub_answers answers = answers_for_mypong();
+    const play how = {.frames = 701,
+                      .answers = &answers,
+                      .script = moves,
+                      .script_count = sizeof moves / sizeof moves[0],
+                      .shows = shows,
+                      .show_count = sizeof shows / sizeof shows[0]};
+    check_plays(MYPONG "mypong.ludo", &how);
+}
+
 /* What is kept between visits, the title and the end screen assert themselves. */
 static void check_the_visits_of_mypong(void) {
     static const char *const shows[] = {"line='the visits hold'"};
@@ -827,17 +891,18 @@ static void check_who_plays_mypong(void) {
     check_plays(MYPONG "who_plays.ludo", &how);
 }
 
-/* The title, a whole Match, the title again, one against the CPU twice, and the title once more, by
-   its own scripted players. */
+/* The title, a whole Match, the title again, one against the CPU twice, the title once more and
+   Attract mode after it, by its own scripted players. */
 static void check_mypong_from_start_to_end(void) {
     static const char *const shows[] = {"line='an Extra Serve: 175 to 175, 0 Serves left'",
                                         "line='ORANGE WINS, 175 to 180'",
                                         "line='CPU WINS, 25 to 50'",
                                         "line='Highscore 25, the CPU at 0.25 after 4 saves'",
+                                        "line='ORANGE WINS, 120 to 130'",
                                         "line='PLAYED THROUGH'",
                                         "text='EXTRA SERVE'"};
     const ludo_stub_answers answers = answers_for_mypong();
-    const play how = {.frames = 360,
+    const play how = {.frames = 480,
                       .answers = &answers,
                       .shows = shows,
                       .show_count = sizeof shows / sizeof shows[0]};
@@ -1542,6 +1607,8 @@ static void check_what_plays(const char *folder) {
     check_the_keys_of_mypong();
     check_the_title_and_a_lone_player();
     check_the_title_with_a_gamepad();
+    check_anyone_there_in_mypong();
+    check_the_attract_mode_of_mypong();
     check_the_visits_of_mypong();
     check_the_soundboard_of_mypong();
     check_two_gamepads_in_mypong();

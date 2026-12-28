@@ -1,6 +1,6 @@
 -- What is kept from one visit to the next, and the screens around a Match, as assertions on the
 -- game itself. The checks run it with the recordings; the original's are tests/saved.lua,
--- tests/title_menu.lua and tests/match_end.lua.
+-- tests/title_menu.lua, tests/match_end.lua and tests/attract_scene.lua.
 
 use "./devices/controls.ludo"
 use "./devices/mouse.ludo"
@@ -368,6 +368,125 @@ fn the_menu_stays_at_its_row_for_the_next_time(happened: !List[events.Event])
   $.assert(g.title.at == 1, "at Two players, which was chosen")
 end
 
+-- ---- Attract mode ---------------------------------------------------------------------------
+
+-- The title left alone for 10 seconds, all but the last of which have gone by.
+fn left_alone(g: !game.Game, happened: !List[events.Event])
+  g!.title.alone += 9.0
+  frames(g!, 66, {}, happened!)
+  $.assert(g.scene == scenes.Scene.attract, "10 seconds alone")
+end
+
+fn the_title_left_alone_for_ten_seconds_goes_to_attract_mode(happened: !List[events.Event])
+  g: !game.Game = game.start({}, { mouse_player = measures.CYAN })
+  frames(g!, 594, {}, happened!)
+  $.assert(g.scene == scenes.Scene.title, "and no sooner")
+  frames(g!, 12, {}, happened!)
+  $.assert(g.scene == scenes.Scene.attract, "but then")
+  $.assert(g.play.session.kind == session.Kind.attract, "its own kind of Session")
+  $.assert(g.play.session.sides[measures.CYAN] == session.Side.cpu
+           and g.play.session.sides[measures.ORANGE] == session.Side.cpu, "with a CPU opponent on each side")
+  $.assert(g.grip == mouse.Grip.leave, "and the pointer free")
+end
+
+fn anyone_there_starts_the_ten_seconds_again(happened: !List[events.Event])
+  g: !game.Game = game.start({}, {})
+  for _ in 0 as u32..<2 do
+    frames(g!, 540, {}, happened!)
+    $.assert(g.scene == scenes.Scene.title, "no one for 9 seconds, and then someone")
+    frames(g!, 1, { touched = true }, happened!)
+    $.assert(g.scene == scenes.Scene.title, "nothing but that")
+  end
+  frames(g!, 594, {}, happened!)
+  $.assert(g.scene == scenes.Scene.title, "not yet")
+  frames(g!, 12, {}, happened!)
+  $.assert(g.scene == scenes.Scene.attract, "10 seconds after the last time")
+end
+
+fn a_kind_of_play_starts_from_attract_mode(happened: !List[events.Event])
+  for row in title_rows.rows() do
+    continue unless it := row
+    continue unless setup := title_rows.setup_of(it.choice)
+    g: !game.Game = game.start({}, {})
+    left_alone(g!, happened!)
+    frames(g!, 1, { touched = true, menu = { choice = it.choice } }, happened!)
+    $.assert(g.scene == scenes.Scene.play and g.play.session.kind == setup.kind, "by its own key")
+    $.assert(g.play.session.sides[measures.ORANGE] == setup.sides[measures.ORANGE], "with its own sides")
+    $.assert(g.voices.count > 0 and not g.play.feedback.silent, "and it is heard")
+  end
+end
+
+-- What a key, a button or the mouse can ask for but that.
+fn all_else_in_attract_mode_goes_back_to_the_title_and_does_nothing_there(happened: !List[events.Event])
+  g: !game.Game = game.start({}, { mouse_player = measures.CYAN })
+  asked: [8]controls.Asked = {
+    { touched = true },
+    { touched = true, menu = { confirm = true }, fire_pressed = true, inputs = { [_] = { fire = true } } },
+    { touched = true, menu = { move = 1 }, inputs = { [_] = { dir = 1.0 } } },
+    { touched = true, menu = { change = 1 } },
+    { touched = true, menu = { choice = controls.Choice.cpu_level } },
+    { touched = true, menu = { choice = controls.Choice.mouse } },
+    { touched = true, menu = { choice = controls.Choice.title } },
+    { touched = true, hand = { over = true, moved = true, held = true, pressed = true } },
+  }
+  for i in 0..<asked.len do
+    left_alone(g!, happened!)
+    frames(g!, 1, asked[i], happened!)
+    $.assert(g.scene == scenes.Scene.title and g.title.at == 0, "at the row it was at")
+    $.assert(g.title.age == 0.0 and g.title.alone == 0.0, "as if it had just opened")
+    $.assert(g.saved.saves == 0 and g.voices.count == 0, "with nothing changed, and no sound")
+    $.assert(g.grip == mouse.Grip.leave, "and the pointer free")
+  end
+end
+
+fn skill_of(g: game.Game, player: usize) -> f64
+  g.play.cpus.cpus[player].adaptive.learnt.skill
+end
+
+-- From its Opening to its last Serve, with no one there. It has three Serves, to be over sooner.
+fn a_match_of_attract_mode_is_silent_and_keeps_nothing(happened: !List[events.Event])
+  g: !game.Game = game.start({ seed = 7 }, some_saved())
+  left_alone(g!, happened!)
+  g!.play.session.points.serves_left = 3
+  cyans   := skill_of(g, measures.CYAN)
+  oranges := skill_of(g, measures.ORANGE)
+  $.assert(cyans != oranges and cyans != g.saved.learnt.skill, "each has a skill of its own")
+  last: u32 = 3
+  while not g.play.session.finished do
+    frames(g!, 1, {}, happened!)
+    $.assert(g.scene == scenes.Scene.attract and g.voices.count == 0, "it plays on without a sound")
+    $.assert(g.frames < 60 * 1200, "and comes to an end")
+    n := g.play.feedback.notice.len
+    $.assert(n == 0 or g.play.session.finished or news_is(g, "EXTRA SERVE"), "it does not tell who learns")
+    last = g.play.session.points.serves_left
+  end
+  $.assert(last == 0, "all its Serves")
+  $.assert(skill_of(g, measures.CYAN) != cyans and skill_of(g, measures.ORANGE) != oranges, "both have learnt")
+  the_result_shows_for_two_seconds(g!, happened!)
+  $.assert(came_back(g.saved) == 10 and g.saved.saves == 0, "and nothing of it is kept")
+  left_alone(g!, happened!)
+  $.assert(not g.play.session.finished, "it starts over, with another Match")
+  if _it := g.play.result then
+    $.panic("the last one's result is still there")
+  end
+  decide(g!, 60, 105)
+  frames(g!, 1, {}, happened!)
+  the_result_shows_for_two_seconds(g!, happened!)
+end
+
+fn the_result_shows_for_two_seconds(g: !game.Game, happened: !List[events.Event])
+  points := g.play.session.points.points
+  winner: string = "ORANGE"
+  winner = "CYAN" if points[measures.CYAN] > points[measures.ORANGE]
+  room: ![40]u8 = { [_] = 0 }
+  $.assert(news_is(g, format(room!, "{} WINS  {} - {}", winner, points[measures.CYAN], points[measures.ORANGE])),
+           "who won, and both players' Points")
+  frames(g!, 114, {}, happened!)
+  $.assert(g.scene == scenes.Scene.attract and g.play.feedback.notice.left > 0.0, "it can be read")
+  frames(g!, 12, {}, happened!)
+  $.assert(g.scene == scenes.Scene.title, "then the title")
+end
+
 -- ---- The Adaptive CPU level -----------------------------------------------------------------
 
 fn against_adaptive(skill: f64, happened: !List[events.Event]) -> game.Game
@@ -442,6 +561,11 @@ the_mouse_plays_for_the_one_who_has_it(happened!)
 left_and_right_do_nothing_where_there_is_nothing_to_change(happened!)
 the_way_back_to_the_title_does_nothing_on_it(happened!)
 the_menu_stays_at_its_row_for_the_next_time(happened!)
+the_title_left_alone_for_ten_seconds_goes_to_attract_mode(happened!)
+anyone_there_starts_the_ten_seconds_again(happened!)
+a_kind_of_play_starts_from_attract_mode(happened!)
+all_else_in_attract_mode_goes_back_to_the_title_and_does_nothing_there(happened!)
+a_match_of_attract_mode_is_silent_and_keeps_nothing(happened!)
 adaptive_tells_of_its_steps_and_is_kept(happened!)
 a_fixed_level_keeps_what_adaptive_had_learnt(happened!)
 $.print("the visits hold")

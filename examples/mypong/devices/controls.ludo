@@ -6,6 +6,7 @@ use "../rules/measures.ludo"
 use "../rules/paddle.ludo"
 use "../rules/session.ludo"
 use "../scenes/play.ludo"
+use "./anyone.ludo"
 use "./devices.ludo"
 use "./gamepads.ludo"
 use "./mouse.ludo"
@@ -33,6 +34,7 @@ pub type Asked = struct
   -- In this frame alone, for the screens around a Session.
   fire_pressed: bool = false -- by a player of its sides, but on the mouse
   menu:         Menu = {}
+  touched:      bool = false -- was anything pressed or moved, on any device?
 end
 
 fn dir(up: bool, down: bool) -> f64
@@ -169,8 +171,10 @@ end
 -- Once a frame, for the players of these sides. It brings `d` up to date first.
 pub fn read(d: !devices.Devices, sides: [2]session.Side) -> Asked
   devices.update(d!, gamepads.read(d.pads), read_keyboard(), play.FRAME)
+  hand := mouse.look()
   asked: !Asked = {
-    hand = mouse.look(), fire_pressed = is_fire_pressed(d, sides), menu = read_menu(d.pads),
+    hand = hand, fire_pressed = is_fire_pressed(d, sides), menu = read_menu(d.pads),
+    touched = anyone.touched(hand, d.pads),
   }
   for player in 0..<sides.len do
     asked!.inputs[player] = read_side(d, sides, player)

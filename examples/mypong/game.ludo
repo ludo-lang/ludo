@@ -11,6 +11,7 @@ use "./rules/events.ludo"
 use "./rules/session.ludo"
 use "./saved.ludo"
 use "./scenes.ludo"
+use "./scenes/attract.ludo"
 use "./scenes/match_end.ludo"
 use "./scenes/play.ludo"
 use "./scenes/title.ludo"
@@ -27,7 +28,8 @@ pub type Game = struct
   scene:       scenes.Scene = scenes.Scene.title
   setup:       play.Setup -- what the next Session is
   title:       title.Title
-  play:        play.Play -- the last one, which the end screen shows too
+  play:        play.Play -- the last one, which the end screen shows too, and Attract mode's
+  attract:     attract.Attract = {} -- what it shows of them
   match_end:   match_end.MatchEnd = {}
   empty_court: empty_court.EmptyCourt -- behind the title
   voices:      voices.Voices = {} -- outside `play`, so that a sound rings on into the next screen
@@ -60,6 +62,10 @@ fn change(g: !Game, to: scenes.Scene)
       g!.play = play.enter(g.setup, g.saved, chance.next(g!.chance, g.frames))
       mouse.begin(g!.mouse, g.saved.mouse_player)
     end
+    attract then
+      g!.play = play.enter(play.attract(), g.saved, chance.next(g!.chance, g.frames))
+      g!.attract = {}
+    end
     match_end then
       g!.match_end = {}
     end
@@ -76,10 +82,13 @@ pub fn update(g: !Game, asked: controls.Asked, happened: !List[events.Event])
   match g.scene do
     title then
       empty_court.update(g!.empty_court, play.FRAME)
-      next = title.update(g!.title, asked.menu, g!.saved, g!.setup, g!.voices)
+      next = title.update(g!.title, asked.menu, asked.touched, g!.saved, g!.setup, g!.voices)
     end
     play then
       next = play.update(g!.play, g!.saved, inputs, happened!, g!.voices)
+    end
+    attract then
+      next = attract.update(g!.attract, g!.play, asked, happened!, g!.saved, g!.setup, g!.voices)
     end
     match_end then
       clicked := asked.hand.pressed and mouse.has_side(g.mouse, sides)
@@ -103,6 +112,10 @@ pub fn draw(g: !Game, screen: !Target)
       title.draw(g!.title, screen!, g.saved, g.devices, g.time)
     end
     play then draw_play(g!, screen!) end
+    attract then
+      draw_play(g!, screen!)
+      attract.draw(screen!, g.devices)
+    end
     match_end then
       draw_play(g!, screen!)
       match_end.draw(screen!, g.play, g.devices)

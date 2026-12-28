@@ -39,11 +39,14 @@ const RIGHT:   f32 = LEFT + MENU_W - 16.0 -- where a row's value ends
 -- How much is left, a frame later, of the way that the cursor still has to go: e^(-22 / 60).
 const CURSOR_LEFT: f32 = 0.6930407
 
+const ATTRACT_WAIT: f64 = 10.0 -- seconds left alone, before Attract mode
+
 pub type Title = struct
   logo:   logo.Logo
   at:     usize = 0 -- the row that the menu is at, which it stays at for the next time
   cursor: f32 = 0.0 -- where the cursor is, in rows, on its way there
   age:    f64 = 0.0 -- seconds it has shown
+  alone:  f64 = 0.0 -- seconds since anyone pressed or moved anything
 end
 
 pub fn start() -> Title
@@ -52,11 +55,12 @@ end
 
 pub fn enter(t: !Title)
   t!.age = 0.0
+  t!.alone = 0.0
   t!.cursor = t.at as f32
 end
 
--- `setup` is changed to the kind of play that was chosen.
-pub fn update(t: !Title, asked: controls.Menu, kept: !saved.Saved, setup: !play.Setup,
+-- `setup` is changed to the kind of play that was chosen. `touched` says whether anyone is there.
+pub fn update(t: !Title, asked: controls.Menu, touched: bool, kept: !saved.Saved, setup: !play.Setup,
               voices: !voices.Voices) -> ?scenes.Scene
   t!.age += play.FRAME
   outcome := title_menu.step(t!.at, asked, kept!)
@@ -68,7 +72,17 @@ pub fn update(t: !Title, asked: controls.Menu, kept: !saved.Saved, setup: !play.
   if chosen := outcome.setup then
     setup! = chosen
   end
+  t!.alone += play.FRAME
+  t!.alone = 0.0 if touched
+  return scenes.Scene.attract if t.alone >= ATTRACT_WAIT and is_staying(outcome.scene)
   outcome.scene
+end
+
+fn is_staying(to: ?scenes.Scene) -> bool
+  match to do
+    some(_) then return false end
+    none then return true end
+  end
 end
 
 fn draw_rules(screen: !Target)

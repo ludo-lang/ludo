@@ -41,6 +41,11 @@ pub fn two_players() -> Setup
   return { kind = session.Kind.a_match, sides = { [_] = session.Side.player } }
 end
 
+-- What the title shows when no one is there (attract.ludo).
+pub fn attract() -> Setup
+  return { kind = session.Kind.attract, sides = { [_] = session.Side.cpu } }
+end
+
 pub type Play = struct
   session:       session.Session
   cpus:          cpu_sides.CpuSides
@@ -53,11 +58,17 @@ pub type Play = struct
   new_highscore: bool = false
 end
 
--- The CPU opponents are at the CPU level in `kept`, the Adaptive one as it had learnt to play.
+-- The CPU opponents are at the CPU level in `kept`, the Adaptive one as it had learnt to play. Those
+-- of Attract mode have nothing to do with it, and are heard by no one.
 pub fn enter(setup: Setup, kept: saved.Saved, seed: u32) -> Play
+  random: !mulberry.Random = mulberry.seeded(seed)
+  cpus := cpu_sides.at_level(kept.cpu_level, kept.learnt)
+  shows_off := setup.kind == session.Kind.attract
+  cpus = cpu_sides.for_attract(random!) if shows_off -- it draws before the Session does
   return {
-    session  = session.start(setup.kind, setup.sides, mulberry.seeded(seed)),
-    cpus     = cpu_sides.at_level(kept.cpu_level, kept.learnt),
+    session  = session.start(setup.kind, setup.sides, random),
+    cpus     = cpus,
+    feedback = { silent = shows_off },
     backdrop = backdrop.start(),
   }
 end
