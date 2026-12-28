@@ -116,9 +116,15 @@ const ludo_stub_answers *const ludo_stub_tables[LUDO_STUB_TABLE_COUNT] = {
 /* The entry points                                                        */
 /* ---------------------------------------------------------------------- */
 
-/* The six drawing calls, and the two writes that report nothing. A real host
+/* The camera, the six drawing calls, and the two writes that report nothing. A real host
    draws; this one has no window, and #134's coverage question is answered by
    #139's execution bits rather than by anything recorded here. */
+static void stub_set_camera(void *context, ludo_target_id target, const ludo_camera *camera) {
+    (void)context;
+    (void)target;
+    (void)camera;
+}
+
 static void stub_fill_rect(void *context, ludo_target_id target, const ludo_rect_desc *desc) {
     (void)context;
     (void)target;
@@ -358,6 +364,7 @@ void ludo_stub_host(ludo_stub_state *state, ludo_host *host, const ludo_stub_ans
        guards. A member added to the vtable breaks the static assertion, which
        sends its author here. */
     host->context = state;
+    host->set_camera = stub_set_camera;
     host->fill_rect = stub_fill_rect;
     host->fill_ellipse = stub_fill_ellipse;
     host->stroke_rect = stub_stroke_rect;

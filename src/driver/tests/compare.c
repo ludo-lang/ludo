@@ -115,6 +115,16 @@ static void add_paint(recorder *out, const ludo_paint *paint, ludo_blend blend) 
 
 /* ---- The host ------------------------------------------------------------------------ */
 
+static void on_set_camera(void *context, ludo_target_id target, const ludo_camera *camera) {
+    recorder *out = context;
+    begin(out, "set_camera");
+    add_integer(out, "target", target);
+    add_vec2(out, "position.x", "position.y", camera->position);
+    add_float(out, "zoom", camera->zoom);
+    add_float(out, "angle", camera->angle);
+    end(out);
+}
+
 static void on_fill_rect(void *context, ludo_target_id target, const ludo_rect_desc *desc) {
     recorder *out = context;
     begin(out, "fill_rect");
@@ -415,6 +425,7 @@ static void lose_image(const ludo_host_constants *constants, const char *name) {
 /* Adds to *out, whose stub is wired. */
 static void play_once(recorder *out, side on, const play *how) {
     const ludo_host host = {.context = out,
+                            .set_camera = on_set_camera,
                             .fill_rect = on_fill_rect,
                             .fill_ellipse = on_fill_ellipse,
                             .stroke_rect = on_stroke_rect,

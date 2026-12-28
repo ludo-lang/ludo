@@ -866,6 +866,50 @@ async function aSliceShowsNothingOfItsNeighbours(site) {
   await visit.close();
 }
 
+// The camera of ch6 4.2.9 turned by a quarter, so that the world's right is up, and twice as large. The
+// places are worked out by hand. The last shape is at what the pointer points at.
+async function theCameraTurnsWhatIsDrawn(site) {
+  const [red, green, black] = [[230, 40, 60], [40, 200, 90], [0, 0, 0]];
+  const visit = await site.play(site.build(await site.program("camera",
+    "frame(screen: !Target, scratch: !Scratch)\n  red := $.rgb8(230, 40, 60)\n" +
+    "  screen!.set_camera({ position = $.vec2(100.0, 50.0), zoom = 2.0, angle = 1.5707964 as $.Radians })\n" +
+    "  screen!.fill_rect({ position = $.vec2(110.0, 60.0), size = $.vec2(20.0, 10.0), paint = red })\n" +
+    "  screen!.fill_ellipse({ position = $.vec2(110.0, 0.0), size = $.vec2(20.0, 40.0), paint = red })\n" +
+    "  screen!.fill_sprite({ image = $.graphics.debug_image, position = $.vec2(50.0, 50.0),\n" +
+    "    size = $.vec2(20.0, 10.0), paint = red })\n" +
+    '  screen!.fill_text({ text = "E", font = $.graphics.default_font, font_size = 40.0,\n' +
+    "    position = $.vec2(60.0, 80.0), anchor = $.vec2(0.0, 0.0), paint = red })\n" +
+    "  at := screen.to_world($.input.pointer_position())\n" +
+    "  screen!.fill_rect({ position = at - $.vec2(4.0, 4.0), size = $.vec2(8.0, 8.0),\n" +
+    "    paint = $.rgb8(40, 200, 90) })\nend\n")));
+  await visit.until((picture) => same(picture.at(670, 320), red));
+  await visit.page.mouse.move(1000, 200);
+  const seen = await visit.until((picture) => same(picture.at(1000, 200), green));
+  const places = [
+    [670, 320, red, "the rect"], [661, 301, red, "the rect's corner"], [679, 339, red, "the rect's other corner"],
+    [685, 320, black, "beside the rect"], [670, 345, black, "under the rect"],
+    [580, 320, red, "the ellipse"], [542, 302, black, "the ellipse's corner"],
+    [640, 445, red, "the sprite"], [655, 460, black, "beside the sprite"],
+    [1000, 200, green, "what the pointer points at"], [1010, 200, black, "beside that"],
+  ];
+  for (const [x, y, colour, what] of places) {
+    check(same(seen.at(x, y), colour), `a camera has ${what} wrong`, `${seen.at(x, y)}, not ${colour}`);
+  }
+  // Sideways, the E's stem and serifs lie along the bottom of its box, in 3 of 8 columns, with over
+  // half of its 30 pixels, 10 by 10 each.
+  let [stem, letter] = [0, 0];
+  for (let y = 350; y < 450; y++) {
+    for (let x = 690; x < 790; x++) {
+      if (!same(seen.at(x, y), red)) continue;
+      letter++;
+      if (y >= 410) stem++;
+    }
+  }
+  check(letter === 3000 && stem * 2 > letter, "a camera does not turn the text", `${stem} of ${letter}`);
+  visit.noError("the camera");
+  await visit.close();
+}
+
 // An image that does not load is a fault before the first frame (ch5 8.4).
 async function aPathMayLeaveAFolderAndComeBack(site) {
   const entry = await site.program("mygame",
@@ -1037,6 +1081,7 @@ const CASES = [
   aGameMayBeInAnyFolder,
   aPathMayLeaveAFolderAndComeBack,
   aSliceShowsNothingOfItsNeighbours,
+  theCameraTurnsWhatIsDrawn,
   theFirstFrameIsHeard,
   aHiddenTabStopsTheGame,
   aFaultIsShownOverTheGame,

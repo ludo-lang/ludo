@@ -1398,6 +1398,16 @@ static void add_text(char *line, size_t size, const ludo_text_desc *desc) {
     add_paint(line, size, &desc->paint, desc->blend);
 }
 
+static void record_set_camera(void *context, ludo_target_id target, const ludo_camera *camera) {
+    char line[256];
+    (void)snprintf(line, sizeof line, "set_camera %u", target);
+    add_vec2(line, sizeof line, camera->position);
+    const size_t used = strlen(line);
+    (void)snprintf(line + used, sizeof line - used, " x%g turned %g", (double)camera->zoom,
+                   (double)camera->angle);
+    record_line(context, line);
+}
+
 static void record_fill_text(void *context, ludo_target_id target, const ludo_text_desc *desc) {
     char line[256];
     (void)snprintf(line, sizeof line, "fill_text %u", target);
@@ -1556,6 +1566,7 @@ static void recording_host(recorder *out, ludo_stub_state *state, ludo_host *hos
                         .measure_text = record_measure_text,
                         .image_size = record_image_size,
                         .slice_image = record_slice_image,
+                        .set_camera = record_set_camera,
                         .play = record_play,
                         .stop = record_stop,
                         .set_voice = record_set_voice,
@@ -2229,8 +2240,44 @@ static void run_long(const ludo_checked_program *checked, size_t table,
     ludo_interp_destroy(in);
 }
 
+static bool within(float a, float b, float slack) { return a - b <= slack && b - a <= slack; }
+
+/* ch6 4.2.9.3: under any camera a point comes back, to what is left of a float's rounding on the
+   canvas and in the world. The identity gives the very same bits. */
+static void check_the_mappings_undo_each_other(void) {
+    static const float places[] = {-20000.0f, -7.3f, 0.0f, 640.0f, 12345.6f};
+    static const float zooms[] = {0.01f, 0.4f, 1.0f, 3.7f, 200.0f};
+    static const float angles[] = {-9.0f, -1.5707964f, 0.0f, 0.3f, 3.1415927f, 100.0f};
+    static const ludo_vec2 points[] = {{0.0f, 0.0f}, {1279.9f, 0.1f}, {-35.5f, 803.25f}};
+    const ludo_vec2 canvas = {1280.0f, 720.0f};
+    const ludo_camera identity = ludo_camera_identity(canvas);
+    int wrong = 0;
+    for (size_t i = 0; i < 5 * 5 * 5 * 6 * 3; i++) {
+        const ludo_camera camera = {.position = {places[i % 5], places[i / 5 % 5]},
+                                    .zoom = zooms[i / 25 % 5],
+                                    .angle = angles[i / 125 % 6]};
+        const ludo_vec2 point = points[i / 750];
+        const ludo_vec2 world = ludo_camera_to_world(&camera, canvas, point);
+        const ludo_vec2 back = ludo_camera_to_logical(&camera, canvas, world);
+        const float slack = 0.004f * camera.zoom + 0.001f; /* two ulps of 20000 is 0.004 */
+        const ludo_vec2 same = ludo_camera_to_logical(&identity, canvas, point);
+        const ludo_vec2 same_world = ludo_camera_to_world(&identity, canvas, point);
+        wrong += within(back.x, point.x, slack) && within(back.y, point.y, slack) &&
+                         memcmp(&same, &point, sizeof point) == 0 &&
+                         memcmp(&same_world, &point, sizeof point) == 0
+                     ? 0
+                     : 1;
+    }
+    LUDO_CHECK(wrong == 0);
+}
+
 /* Small programs, each run for some turns under one table: what they ask of
    the host, and how they stop. */
+#define CAMERAS                                                                                    \
+    "1 2\n"                                                                                        \
+    "set_camera 3 (100,50) x2 turned 0\n660 360\n100 60\n"                                         \
+    "set_camera 3 (640,360) x1 turned 1.5708\n640 260\n740 360\n"                                  \
+    "set_camera 3 (640,360) x1 turned 0\n-3 7000\n"
 #define SLICES                                                                                     \
     "slice_image 2 (0,32) (64,16) is 2147483648\n"                                                 \
     "slice_image 2147483648 (48,8) (16,8) is 2147483649\n"                                         \
@@ -2386,6 +2433,26 @@ static void check_frames(void) {
          "  $.print(format(out!, \"{} {} {}\", m.advance, m.bounds.position.y, m.bounds.size.x))\n",
          "measure_text '' font 1 8 (0,0) (0,0) #000000ff alpha\n24.0 -12.0 24.0\n",
          LUDO_FAULT_NONE},
+        /* ch6 4.2.9: a call replaces the camera, and each frame starts with the identity. The
+           canvas points are worked out from 4.2.9.1 by hand. */
+        {&ludo_stub_answers_quiet, 2,
+         "fn nearest(n: f32) -> i32\n  (n + 10000.5) as i32 - 10000\nend\n"
+         "fn told(at: $.vec2)\n"
+         "  out: ![64]u8 = { [_] = 0 }\n"
+         "  $.print(format(out!, \"{} {}\", nearest(at.x), nearest(at.y)))\nend\n",
+         "  told(screen.to_logical($.vec2(1.0, 2.0)))\n"
+         "  screen!.set_camera({ position = $.vec2(100.0, 50.0), zoom = 2.0 })\n"
+         "  told(screen.to_logical($.vec2(110.0, 50.0)))\n"
+         "  told(screen.to_world($.vec2(640.0, 380.0)))\n"
+         "  screen!.set_camera({ angle = 1.5707964 as $.Radians })\n"
+         "  told(screen.to_logical($.vec2(740.0, 360.0)))\n"
+         "  told(screen.to_world($.vec2(640.0, 260.0)))\n"
+         "  screen!.set_camera({})\n"
+         "  told(screen.to_world($.vec2(-3.0, 7000.0)))\n",
+         CAMERAS CAMERAS, LUDO_FAULT_NONE},
+        /* ch6 4.2.9.4 */
+        {&ludo_stub_answers_quiet, 1, "", "  screen!.set_camera({ zoom = 0.0 })\n", "",
+         LUDO_FAULT_ASSERT},
         /* ch6 4.9.8: a slice of a slice is part of the image, and the same part is one image. */
         {&ludo_stub_answers_quiet, 2, "",
          "  row := $.graphics.slice_image($.graphics.debug_image, { position = $.vec2(0.0, 32.0),\n"
@@ -3782,6 +3849,7 @@ LUDO_TEST_MAIN({
     check_module_assets();
     check_can_start();
     check_program_style();
+    check_the_mappings_undo_each_other();
     check_frames();
     check_reclaimed();
     check_stopped_turns();

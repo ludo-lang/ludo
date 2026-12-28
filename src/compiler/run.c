@@ -258,6 +258,7 @@ ludo_interp_status ludo_compiled_frame(ludo_compiled *run, const ludo_frame_inpu
     }
     run->frames++;
     run->input = input;
+    run->camera = ludo_camera_identity(run->constants->canvas_size); /* ch5 3.8 */
     const ludo_interp_status status = enter(run, run->build->list.frame);
     run->input = NULL;
     ludo_heap_end_turn(&run->heap, run->build, false);

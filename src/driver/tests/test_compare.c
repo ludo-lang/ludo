@@ -185,6 +185,10 @@ static ludo_text_desc words(void) {
 
 static void ask_for_shapes(void) {
     const ludo_host *host = &asks.host;
+    ludo_camera camera = {.position = vec2(1.0f, 2.0f)};
+    camera.zoom = real(3.0f);
+    camera.angle = real(0.5f);
+    host->set_camera(host->context, whole(3), &camera);
     ludo_rect_desc rect = {.position = vec2(1.0f, 2.0f)};
     rect.size = vec2(3.0f, 4.0f);
     rect.paint = textured();

@@ -2922,6 +2922,18 @@ static const struct {
     {"bootstrap:check-mismatch",
      "extern storage slot\n" FRAME("  _ = $.graphics.slice_image(slot, {"
                                    " position = $.vec2(0.0, 0.0), size = $.vec2(1.0, 1.0) })\n")},
+    /* ch6 4.2.9: setting the camera writes to the target, and reading it does not. */
+    {"", "persist view: !$.graphics.CameraDesc = { zoom = 2.0 }\n"
+         "fn aim(screen: Target) -> $.vec2\n"
+         "  screen.to_world($.input.pointer_position())\nend\n" FRAME(
+             "  screen!.set_camera({})\n  screen!.set_camera(view)\n"
+             "  screen!.set_camera({ position = aim(screen), angle = 1.0 as $.Radians })\n"
+             "  view!.zoom = view.position.x\n"
+             "  at: $.vec2 = $.graphics.to_logical(screen, screen.to_world($.vec2(1.0, 2.0)))\n")},
+    {"bootstrap:check-unmarked-mutation", FRAME("  screen.set_camera({})\n")},
+    {"bootstrap:check-mismatch", FRAME("  screen!.set_camera({ angle = 1.0 })\n")},
+    {"bootstrap:check-arity", FRAME("  screen!.set_camera()\n")},
+    {"bootstrap:check-arity", FRAME("  _ = screen.to_world(1.0, 2.0)\n")},
     /* An image of the program's own, whose slices could outlive it (ch6 4.9.9), is not built. */
     {"pending", FRAME("  _ = $.graphics.create_pixel_image($.vec2(8.0, 8.0))\n")},
     /* ch6 5.2, 3.7 */
