@@ -26,5 +26,13 @@ pub const ORANGE: usize = 1
 pub const LEFT:  f64 = -1.0
 pub const RIGHT: f64 = 1.0
 
--- How long a step of the rules is, in seconds: two to a frame.
-pub const DT: f64 = 1.0 / 120.0
+-- How long a step of the rules is, in seconds, and a frame.
+pub const DT:    f64 = 1.0 / 120.0
+pub const STEPS: u32 = 2 -- in a frame
+pub const FRAME: f64 = STEPS as f64 * DT
+
+-- A point of the Court.
+pub type Spot = struct
+  x: f64
+  z: f64
+end

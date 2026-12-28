@@ -1122,6 +1122,76 @@ static void check_who_plays_mypong(void) {
     check_plays(MYPONG "who_plays.ludo", &how);
 }
 
+/* T, G and B are the keyboard's beside the first gamepad (#277), so they do not take its side from
+   it, however long it was still: first from orange's, then from cyan's, once the second gamepad
+   gave orange back to the keyboard. */
+static void check_the_spare_keys_in_mypong(void) {
+    enum { A = 1u << LUDO_BUTTON_ONE, LONG = 200 };
+    static const ludo_key t[] = {LUDO_KEY_T};
+    static const ludo_key up[] = {LUDO_KEY_UP};
+    static const held of_orange[] = {
+        {.frames = 1, .buttons = A, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = LONG, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 2, .keys = t, .key_count = 1},
+        {.frames = 1, .direction = {0, -1}, .source = LUDO_SOURCE_GAMEPAD}};
+    static const held of_cyan[] = {
+        {.frames = 1, .player = 1, .buttons = A, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 1, .buttons = A, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = LONG, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 1, .keys = up, .key_count = 1},
+        {.frames = 1, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 1, .keys = t, .key_count = 1},
+        {.frames = 1, .direction = {0, -1}, .source = LUDO_SOURCE_GAMEPAD}};
+    static const char *const orange_shows[] = {"frame 202, print\tline='P1 goes up'",
+                                               "frame 203, print\tline='P1 goes up'",
+                                               "frame 204, print\tline='P2 goes up'"};
+    static const char *const cyan_shows[] = {"frame 203, print\tline='P2 goes up'",
+                                             "frame 205, print\tline='P2 goes up'",
+                                             "frame 206, print\tline='P1 goes up'"};
+    const play orange = {.frames = 204,
+                         .script = of_orange,
+                         .script_count = sizeof of_orange / sizeof of_orange[0],
+                         .shows = orange_shows,
+                         .show_count = sizeof orange_shows / sizeof orange_shows[0]};
+    const play cyan = {.frames = 206,
+                       .script = of_cyan,
+                       .script_count = sizeof of_cyan / sizeof of_cyan[0],
+                       .shows = cyan_shows,
+                       .show_count = sizeof cyan_shows / sizeof cyan_shows[0]};
+    check_plays(MYPONG "who_plays.ludo", &orange);
+    check_plays(MYPONG "who_plays.ludo", &cyan);
+}
+
+/* The first gamepad joins at its first press, though the mouse moved after it in the same frame
+   (#277). A key that looks like its button does not: a French W is where its A is. */
+static void check_a_press_as_the_mouse_moves_in_mypong(void) {
+    enum { A = 1u << LUDO_BUTTON_ONE };
+    static const ludo_key w[] = {LUDO_KEY_W};
+    static const held moves[] = {
+        {.frames = 1},
+        {.frames = 1,
+         .keys = w,
+         .key_count = 1,
+         .buttons = A,
+         .pointer = {.over = true, .motion = {1.0f, 0.0f}},
+         .source = LUDO_SOURCE_MOUSE},
+        {.frames = 1},
+        {.frames = 1,
+         .buttons = A,
+         .pointer = {.over = true, .motion = {1.0f, 0.0f}},
+         .source = LUDO_SOURCE_MOUSE},
+        {.frames = 1, .direction = {0, -1}, .source = LUDO_SOURCE_GAMEPAD}};
+    static const char *const shows[] = {"frame 2, fill_text\ttarget=3\ttext='Space'",
+                                        "frame 4, fill_text\ttarget=3\ttext='A'",
+                                        "frame 5, print\tline='P2 goes up'"};
+    const play how = {.frames = 5,
+                      .script = moves,
+                      .script_count = sizeof moves / sizeof moves[0],
+                      .shows = shows,
+                      .show_count = sizeof shows / sizeof shows[0]};
+    check_plays(MYPONG "who_plays.ludo", &how);
+}
+
 /* The title, a whole Match, the title again, one against the CPU twice, the title once more, the
    help, the Playground, the pause menu and Attract mode, by its own scripted players. */
 static void check_mypong_from_start_to_end(void) {
@@ -1851,6 +1921,8 @@ static void check_what_plays(const char *folder) {
     check_two_gamepads_in_mypong();
     check_a_gamepad_and_the_keyboard_in_mypong();
     check_who_plays_mypong();
+    check_the_spare_keys_in_mypong();
+    check_a_press_as_the_mouse_moves_in_mypong();
     check_the_mouse_of_mypong();
     check_mypong_from_start_to_end();
     check_the_looks_of_mypong();

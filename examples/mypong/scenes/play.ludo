@@ -23,9 +23,6 @@ use "../saved.ludo"
 use "../scenes.ludo"
 use "../sounds/voices.ludo"
 
-const STEPS: u32 = 2 -- in a frame
-pub const FRAME: f64 = STEPS as f64 * measures.DT
-
 -- How much of the last step to draw, 0 to 1. The original draws what a frame has left over, and a
 -- frame here is two whole steps: so all of it.
 const BLEND: f64 = 1.0
@@ -103,15 +100,15 @@ end
 -- second it has been so for a step. A flick alone points in the first only.
 pub fn update(p: !Play, kept: !saved.Saved, inputs: [2]paddle.Input, happened: !List[events.Event],
               voices: !voices.Voices) -> ?scenes.Scene
-  for _ in 0..<STEPS do
+  for _ in 0..<measures.STEPS do
     happened!.truncate(0)
     flicked := flick.inputs(p!.flick, inputs, p.session.hitstop)
     all := cpu_sides.inputs(p!.cpus, p!.session, flicked, measures.DT)
     session.step(p!.session, all, measures.DT, happened!)
     react(p!, kept!, happened!, voices!)
   end
-  impact.update(p!.impact, FRAME)
-  hud.update(p!.hud, p.session, FRAME)
+  impact.update(p!.impact, measures.FRAME)
+  hud.update(p!.hud, p.session, measures.FRAME)
   linger(p!)
   return scenes.Scene.match_end if p.session.finished
   none
@@ -119,8 +116,8 @@ end
 
 -- What goes on for a frame when the Match is over too, under the end screen.
 pub fn linger(p: !Play)
-  feedback.update(p!.feedback, FRAME)
-  backdrop.update(p!.backdrop, p.session, FRAME)
+  feedback.update(p!.feedback, measures.FRAME)
+  backdrop.update(p!.backdrop, p.session, measures.FRAME)
 end
 
 -- From the back to the front. `time` is how long the game has run, and `shows_hitboxes` is for the

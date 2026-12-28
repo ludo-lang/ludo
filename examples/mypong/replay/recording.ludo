@@ -32,8 +32,7 @@ const CONTROL: u8 = 4
 const WORD:     u8 = 0
 const WHOLE:    u8 = 1
 const NEGATIVE: u8 = 2
-const REAL:     u8 = 3
-const MINUS:    u8 = 4
+const MINUS:    u8 = 4 -- and any other is a REAL
 
 const MAX_NAMES:  usize = 256
 const MAX_FIELDS: usize = 10

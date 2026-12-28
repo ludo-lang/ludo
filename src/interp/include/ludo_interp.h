@@ -25,10 +25,9 @@
  * an oversight: any target other than the screen; four of the ten drawing calls
  * ch6 4.4.1 mandates (the triangles, stroke_ellipse and stroke_sprite); ch6 5.2.1's
  * stop_all, get and underruns, and ch6 5.4.4's Clip with its loop region and
- * direction; push and free_space (ch6 5.5); the pointer's motion, lock and
- * cursor (ch6 6.4.11, 6.6.1) and text (6.5.6); and fullscreen (ch6 7). Each is an
- * additive change to this header; none of them is on the way to running
- * reference.ludo, which is what this map is for.
+ * direction; push and free_space (ch6 5.5); text (ch6 6.5.6); and
+ * fullscreen (ch6 7). Each is an additive change to this header; none of them is
+ * on the way to running reference.ludo, which is what this map is for.
  */
 #ifndef LUDO_INTERP_H
 #define LUDO_INTERP_H

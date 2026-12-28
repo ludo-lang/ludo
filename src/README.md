@@ -137,8 +137,8 @@ machine, `test_compiled` says that it skips.
 `examples/mypong/replay.ludo` runs the game's rules on both engines and compares every step with what
 the original game did, so a change in ludo that alters a rule is caught. `build/test_recordings
 plain_returns` plays one. Without a generator it plays them interpreted only.
-It also runs `unrecorded.ludo`, the rules that no recording shows, and `heard.ludo`, what each event
-sounds like and says.
+It also runs `unrecorded.ludo`, the rules that no recording shows, `heard.ludo`, what each event
+sounds like and says, and `heard_music.ludo`, what the Music plays and when.
 
 ## `ludo FILE.ludo` compiles on Linux
 
@@ -515,10 +515,10 @@ runner.
 - **`ludo_interp_global` lends a `persist` as a place.** That is how a test passes one to a
   function between two frames and sees it survive, with no frame body to run.
 - **A call under `$.` is a row.** `ludo_facade_calls` in `facades.c` holds each call's path
-  and signature, and `ludo_facade_types` each closed enum's variants. The callee's fact carries a
-  `ludo_facade_call`, and `eval_facade` has one case per value. The host gained one entry
-  point, `print`; `set_canvas` has none, because the driver reads the style with
-  `ludo_program_style` before the program runs.
+  and signature and whether only a frame may make it, and `ludo_facade_types` each closed enum's
+  variants. The callee's fact carries a `ludo_facade_call`, and `eval_facade` has one case per
+  value. The host gained one entry point, `print`; `set_canvas` has none, because the driver
+  reads the style with `ludo_program_style` before the program runs.
 - **An asset is bound by its declaration**, because two modules may each declare a `rock`.
   A binding with no `decl` names an item of the entry file. The loader reports the
   directory each asset's path leads to, so a path across a library boundary is refused; it

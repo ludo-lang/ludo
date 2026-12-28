@@ -29,6 +29,7 @@ typedef struct facade_call_row {
     size_t count;
     size_t optional; /* how many of the last parameters have a default */
     bool marked;     /* the first parameter is a `!` one */
+    bool in_frame;   /* ch6 6.8.2.1: it reads the latch, so top level may not (check_early.c) */
 } facade_call_row;
 extern const facade_call_row ludo_facade_calls[];
 extern const size_t ludo_facade_call_count;

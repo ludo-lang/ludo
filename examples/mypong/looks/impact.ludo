@@ -58,7 +58,7 @@ pub type Impact = struct
   trail:   trail.Trail = {}
   flashes: [2]Flash = { [_] = {} } -- a player's own: neither Smashes twice in one's time
   shake:   Shake = {}
-  paddles: [2]view.Pressed = { [_] = {} }
+  paddles: [2]view.Recoil = { [_] = {} }
 end
 
 -- Unless it is still shaking harder.
@@ -243,7 +243,7 @@ end
 
 -- First thing in a frame: the whole picture moves with the shake. What it leaves is black.
 pub fn shake_the_picture(i: !Impact, screen: !Target)
-  screen!.set_camera({ position = $.vec2(640.0 - i.shake.x, 360.0 - i.shake.y) })
+  screen!.set_camera({ position = $.graphics.canvas_size * 0.5 - $.vec2(i.shake.x, i.shake.y) })
 end
 
 -- What lies under the Walls and the pieces in play. `time` is how long the game has run.

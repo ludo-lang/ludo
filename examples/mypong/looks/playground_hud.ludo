@@ -87,13 +87,10 @@ end
 
 -- ---- The drawing ----------------------------------------------------------------------------
 
--- Text down the middle of the Court, on a patch of floor, or the Net would run through it.
+-- Down the middle of the Court.
 fn draw_on_net(screen: !Target, text: []u8, z: f64, colour: colours.Colour, scale: f32)
   x, y := view.to_screen(0.0, z)
-  w := letters.width(text, scale)
-  h := letters.LINE_H * scale
-  pen.rect(screen!, x - w / 2.0 - 2.0, y - h / 2.0, w + 4.0, h, colours.FLOOR)
-  letters.centred(screen!, text, x, y, scale, colour)
+  letters.centred_on_floor(screen!, text, x, y, scale, colour)
 end
 
 -- The Ball's speed, where a Match has its Points: the pieces in play pass over it.

@@ -1,6 +1,8 @@
 -- The names in a recording. Each has a number, so that a step is compared without reading text.
 -- A new name takes a constant and a row, both in their group, and the numbers after it move on.
 
+use "../checks.ludo"
+
 -- How things stand, in the order in which it is compared.
 pub const BALL_VX:             usize = 0
 pub const BALL_VZ:             usize = 1
@@ -237,7 +239,7 @@ const NAMES: [COUNT]Name = {
 pub fn number_of(text: []u8) -> usize
   for i in 0..<COUNT do
     $.assert(NAMES[i].at == i, "names.ludo: a name is not in the place of its number")
-    return i if same(text, NAMES[i].text)
+    return i if checks.is_text(text, NAMES[i].text)
   end
   said: ![96]u8 = { [_] = 0 }
   $.print(format(said!, "names.ludo has no `{}`, which the recording uses", text))
@@ -250,12 +252,4 @@ end
 
 pub fn is_measure(name: usize) -> bool
   NAMES[name].measure
-end
-
-fn same(a: []u8, b: []u8) -> bool
-  return false if a.len != b.len
-  for i in 0..<a.len do
-    return false if a[i] != b[i]
-  end
-  true
 end

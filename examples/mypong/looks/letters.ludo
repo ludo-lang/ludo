@@ -31,6 +31,14 @@ pub fn centred(screen: !Target, text: []u8, x: f32, y: f32, scale: f32, colour: 
   write(screen!, text, x - width(text, scale) / 2.0, y - LINE_H * scale / 2.0, scale, colour)
 end
 
+-- On a patch of floor, for text where the Net would run through it.
+pub fn centred_on_floor(screen: !Target, text: []u8, x: f32, y: f32, scale: f32, colour: colours.Colour)
+  w := width(text, scale)
+  h := LINE_H * scale
+  pen.rect(screen!, x - w / 2.0 - 2.0, y - h / 2.0, w + 4.0, h, colours.FLOOR)
+  centred(screen!, text, x, y, scale, colour)
+end
+
 pub fn centred_number(screen: !Target, n: u32, x: f32, y: f32, scale: f32, colour: colours.Colour)
   room: ![16]u8 = { [_] = 0 }
   centred(screen!, format(room!, "{}", n), x, y, scale, colour)

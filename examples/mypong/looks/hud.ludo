@@ -57,12 +57,7 @@ pub fn draw_on_floor(screen: !Target, s: session.Session)
   return if s.rally.length == 0
   x, y := view.to_screen(0.0, RALLY_Z)
   room: ![16]u8 = { [_] = 0 }
-  length := format(room!, "{}", s.rally.length)
-  w := letters.width(length, RALLY_SCALE)
-  h := letters.LINE_H * RALLY_SCALE
-  -- The Net would run through it.
-  pen.rect(screen!, x - w / 2.0 - 2.0, y - h / 2.0, w + 4.0, h, colours.FLOOR)
-  letters.centred(screen!, length, x, y, RALLY_SCALE, colours.WALL)
+  letters.centred_on_floor(screen!, format(room!, "{}", s.rally.length), x, y, RALLY_SCALE, colours.WALL)
 end
 
 -- Those left are lit and those used up are dark. In the Opening each pops up in its turn.

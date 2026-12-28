@@ -1,9 +1,10 @@
 -- A Paddle's Stroke: a Twist while Fire is held, and the Swing when it is let go. A Stagger cuts
 -- it short and blocks the next one.
 
-pub const TWIST_STEP_T: f64 = 0.08
-pub const SWING_STEP_T: f64 = 0.04
-pub const MAX_WIND:     u32 = 3
+pub const MAX_WIND: u32 = 3
+
+const TWIST_STEP_T: f64 = 0.08
+const SWING_STEP_T: f64 = 0.04
 
 -- How far past upright a Swing goes, in steps, for each wind-up.
 const OVERSHOOT: [MAX_WIND as usize]f64 = { 0.6, 2.0, 4.5 }

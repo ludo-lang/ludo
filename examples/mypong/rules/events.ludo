@@ -1,6 +1,8 @@
 -- What happened in a step, in order. The rules only tell: the CPU opponents, the sounds and the
 -- looks each take from it what concerns them. Where a Paddle did something, `player` is whose.
 
+use "./measures.ludo"
+
 pub type Event = enum
   -- Each in its place, in the Opening. No Serves left in the Playground.
   serves_in
@@ -12,7 +14,7 @@ pub type Event = enum
   wind_up(WindUp)
   swing(usize)
   -- The Ball on the Court.
-  wall(Spot)
+  wall(measures.Spot)
   end_wall(EndWall)
   returned(Return)
   side_touch(SideTouch)
@@ -27,11 +29,6 @@ end
 pub type WindUp = struct
   player: usize
   step:   u32 -- the Twist's next, 2 or 3
-end
-
-pub type Spot = struct
-  x: f64
-  z: f64
 end
 
 -- The Ball bounced off an end Wall, in the Playground.

@@ -11,6 +11,7 @@ use "../looks/letters.ludo"
 use "../looks/pen.ludo"
 use "../looks/prompt.ludo"
 use "../looks/view.ludo"
+use "../ring.ludo"
 use "../scenes.ludo"
 use "../sounds/effects.ludo"
 use "../sounds/voices.ludo"
@@ -37,8 +38,7 @@ pub type Help = struct
 end
 
 pub fn update(h: !Help, asked: controls.Menu, voices: !voices.Voices) -> ?scenes.Scene
-  count := pages.COUNT as i32
-  h!.page = ((h.page as i32 + asked.change + count) % count) as usize
+  h!.page = ring.moved(h.page, asked.change, pages.COUNT)
   closes: bool = asked.confirm
   if choice := asked.choice then
     closes = closes or choice == controls.Choice.title or choice == controls.Choice.help

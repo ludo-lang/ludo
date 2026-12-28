@@ -5,16 +5,17 @@ use "precise"
 use "./events.ludo"
 use "./measures.ludo"
 
-pub const SERVE_DX:             f64 = 7.5
-pub const SMASH_STEP:           f64 = 3.75
-pub const MAX_DX:               f64 = 120.0
-pub const STAGGER_DX:           f64 = SERVE_DX + 3.0 * SMASH_STEP
-pub const PLAYGROUND_MAX_STEPS: f64 = 20.0
-pub const BLOCK_FACTOR:         f64 = 0.5
-pub const RETURN_MAX_ANGLE:     f64 = precise.PI / 3.0
+pub const SERVE_DX: f64 = 7.5
+
+const SMASH_STEP:           f64 = 3.75
+const MAX_DX:               f64 = 120.0
+const STAGGER_DX:           f64 = SERVE_DX + 3.0 * SMASH_STEP
+const PLAYGROUND_MAX_STEPS: f64 = 20.0
+const BLOCK_FACTOR:         f64 = 0.5
+const RETURN_MAX_ANGLE:     f64 = precise.PI / 3.0
 
 -- The Speed steps a Smash adds, for each wind-up.
-pub const SMASH_GAIN: [3]f64 = { 0.5, 1.0, 1.5 }
+const SMASH_GAIN: [3]f64 = { 0.5, 1.0, 1.5 }
 
 const RETURN_DY:     [8]f64 = { -15.0, -10.0, -5.0, -1.25, 1.25, 5.0, 10.0, 15.0 }
 const ENGLISH:       f64 = 0.5

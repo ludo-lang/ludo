@@ -12,8 +12,6 @@ use "./sounds/songs/song.ludo"
 use "./sounds/songs/title.ludo"
 use "./sounds/voices.ludo"
 
-const FRAME: f64 = 2.0 * measures.DT
-
 -- ---- What a bar says ------------------------------------------------------------------------
 
 -- The lead's two voices are a twentieth of a semitone out of tune; the next note is 6 hundredths off.
@@ -153,7 +151,7 @@ end
 
 fn frames(m: !music.Music, n: u32)
   for _ in 0..<n do
-    music.go_on(m!, FRAME)
+    music.go_on(m!, measures.FRAME)
     $.assert(m.voices.count < voices.MOST, "a note was left out")
   end
 end
@@ -186,7 +184,7 @@ fn a_slow_frame_makes_no_note_go_missing()
   while time < 9.999 do
     music.go_on(m!, music.due(m!.pace, time))
     drawn += 1
-    time += FRAME
+    time += measures.FRAME
     time += 0.05 if drawn % 20 == 0
     time += 0.2 if drawn % 100 == 50
   end
@@ -197,15 +195,15 @@ end
 
 fn it_catches_up_a_frame_at_a_time()
   p: !music.Pace = {}
-  $.assert(music.due(p!, 5.0) == FRAME, "the first frame is one, whatever the time")
-  $.assert(music.due(p!, 5.0 + 0.9 * FRAME) == FRAME, "early or late by a little is nothing")
-  $.assert(music.due(p!, 5.0 + 4.05 * FRAME) == 2.0 * FRAME, "two were missed: one is made up for")
-  $.assert(music.due(p!, 5.0 + 5.05 * FRAME) == 2.0 * FRAME, "in the next frame the other")
-  $.assert(music.due(p!, 5.0 + 6.05 * FRAME) == FRAME, "and that was all")
-  $.assert(music.due(p!, 60.0) == FRAME, "a pause is not made up for")
-  $.assert(music.due(p!, 60.0 + FRAME) == FRAME, "nor later")
+  $.assert(music.due(p!, 5.0) == measures.FRAME, "the first frame is one, whatever the time")
+  $.assert(music.due(p!, 5.0 + 0.9 * measures.FRAME) == measures.FRAME, "early or late by a little is nothing")
+  $.assert(music.due(p!, 5.0 + 4.05 * measures.FRAME) == 2.0 * measures.FRAME, "two were missed: one is made up for")
+  $.assert(music.due(p!, 5.0 + 5.05 * measures.FRAME) == 2.0 * measures.FRAME, "in the next frame the other")
+  $.assert(music.due(p!, 5.0 + 6.05 * measures.FRAME) == measures.FRAME, "and that was all")
+  $.assert(music.due(p!, 60.0) == measures.FRAME, "a pause is not made up for")
+  $.assert(music.due(p!, 60.0 + measures.FRAME) == measures.FRAME, "nor later")
   for _ in 0..<1000 as u32 do
-    $.assert(music.due(p!, 60.0 + FRAME) == FRAME, "a script plays many frames in no time")
+    $.assert(music.due(p!, 60.0 + measures.FRAME) == measures.FRAME, "a script plays many frames in no time")
   end
 end
 

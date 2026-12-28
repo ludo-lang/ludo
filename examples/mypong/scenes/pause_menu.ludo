@@ -7,15 +7,16 @@ use "../devices/devices.ludo"
 use "../devices/prompts.ludo"
 use "../looks/colours.ludo"
 use "../looks/letters.ludo"
+use "../looks/menu_cursor.ludo"
 use "../looks/pen.ludo"
 use "../looks/prompt.ludo"
 use "../looks/view.ludo"
+use "../ring.ludo"
 use "../rules/measures.ludo"
 use "../saved.ludo"
 use "../sounds/effects.ludo"
 use "../sounds/voices.ludo"
 use "../sounds/volumes.ludo"
-use "./play.ludo"
 
 pub type Row = enum
   resume
@@ -63,7 +64,7 @@ pub fn rows_of(m: PauseMenu) -> Rows
   if m.offers_title then
     return { rows = { Row.resume, Row.music, Row.effects, Row.sound, Row.title, Row.clear }, count = 6 }
   end
-  return { rows = { Row.resume, Row.music, Row.effects, Row.sound, Row.clear, Row.clear }, count = 5 }
+  return { rows = { Row.resume, Row.music, Row.effects, Row.sound, Row.clear, [_] = Row.resume }, count = 5 }
 end
 
 pub fn row_at(m: PauseMenu) -> Row
@@ -121,10 +122,8 @@ fn step(m: !PauseMenu, asked: controls.Asked, kept: !saved.Saved) -> Then
     sound(m!, effects.Effect.menu_back)
     return Then.stay
   end
-  rows  := rows_of(m)
-  count := rows.count as i32
-  m!.at = ((m.at as i32 + asked.menu.move + count) % count) as usize
-  row := rows.rows[m.at]
+  m!.at = ring.moved(m.at, asked.menu.move, rows_of(m).count)
+  row := row_at(m)
   return choose(m!, row, kept!) if asked.menu.confirm or asked.pause.confirms
   if asked.menu.change != 0 then
     sound(m!, effects.Effect.menu_move) if change(row, kept!, asked.menu.change)
@@ -138,12 +137,11 @@ end
 
 -- One frame.
 pub fn update(m: !PauseMenu, asked: controls.Asked, kept: !saved.Saved) -> Then
-  m!.age += play.FRAME
+  m!.age += measures.FRAME
   m!.voices.volume = volumes.loudness(kept, kept.effects_volume)
   then_what := step(m!, asked, kept!)
-  to := m.at as f32
-  m!.cursor = to + (m.cursor - to) * view.CURSOR_LEFT
-  voices.update(m!.voices, play.FRAME)
+  m!.cursor = menu_cursor.eased(m.cursor, m.at)
+  voices.update(m!.voices, measures.FRAME)
   then_what
 end
 
@@ -190,8 +188,8 @@ end
 -- The keys that change a row's value, either side of it.
 fn draw_arrows(screen: !Target, value_w: f32, y: f32, d: devices.Devices)
   arrows := prompts.or_key(d, prompts.Control.menu_change)
-  right: [1]prompt.Item = { prompt.Item.keys({ caps = { [_] = arrows.caps[1] }, count = 1 }) }
-  left:  [1]prompt.Item = { prompt.Item.keys({ caps = { [_] = arrows.caps[0] }, count = 1 }) }
+  right: [1]prompt.Item = { prompt.Item.keys(prompts.one_of(arrows, 1)) }
+  left:  [1]prompt.Item = { prompt.Item.keys(prompts.one_of(arrows, 0)) }
   w := prompt.width(right)
   prompt.draw(screen!, right, RIGHT - w, y, colours.WHITE)
   prompt.draw(screen!, left, RIGHT - w - 5.0 - value_w - 5.0 - prompt.width(left), y, colours.WHITE)
@@ -217,14 +215,6 @@ fn draw_row(screen: !Target, row: Row, y: f32, is_at: bool, kept: saved.Saved, d
   end
 end
 
--- Two small Paddles, either side of the row, and a faint light over it, as in the title's menu.
-fn draw_cursor(screen: !Target, y: f32)
-  far := LEFT + W - 9.0
-  pen.faint_rect(screen!, LEFT + 6.0, y - 1.0, W - 12.0, ROW_H, colours.WHITE, 0.08)
-  pen.capsule(screen!, LEFT + 9.0, y + 2.0, LEFT + 9.0, y + 11.0, 2.0, colours.PADDLES[measures.CYAN])
-  pen.capsule(screen!, far, y + 2.0, far, y + 11.0, 2.0, colours.PADDLES[measures.ORANGE])
-end
-
 -- Over the screen that stands still.
 pub fn draw(screen: !Target, m: PauseMenu, kept: saved.Saved, d: devices.Devices)
   rows := rows_of(m)
@@ -244,7 +234,7 @@ pub fn draw(screen: !Target, m: PauseMenu, kept: saved.Saved, d: devices.Devices
     letters.centred(screen!, "PAUSED", X, top + 20.0, 2.0, colours.CYAN)
   end
   first := top + head
-  draw_cursor(screen!, first + m.cursor * ROW_H)
+  menu_cursor.draw(screen!, LEFT + 6.0, first + m.cursor * ROW_H, W - 12.0, ROW_H)
   for i in 0..<rows.count do
     draw_row(screen!, rows.rows[i], first + i as f32 * ROW_H, i == m.at, kept, d)
   end

@@ -17,28 +17,22 @@ pub const CORNERS:   usize = 2 * (ROUND_STEPS + 1)
 const BALL_STEPS:    u32 = 24
 const FORWARD_ALPHA: f32 = 0.45
 
--- A point of the Court.
-pub type Spot = struct
-  x: f64
-  z: f64
-end
-
 -- One half of a face, from the Paddle's middle to its end.
 pub type Half = struct
-  from:    Spot
-  to:      Spot
+  from:    measures.Spot
+  to:      measures.Spot
   forward: bool -- the Forward half of a turned Paddle, which Blocks
 end
 
 -- A point in a Paddle's own frame, on the Court.
-fn on_court(p: paddle.Paddle, across: f64, along: f64) -> Spot
+fn on_court(p: paddle.Paddle, across: f64, along: f64) -> measures.Spot
   x, z := paddle.from_local(p, across, along)
   return { x = x, z = z }
 end
 
 -- A Paddle's body, the capsule that a Side touch is a touch of: its outline's corners, in order.
-pub fn body(p: paddle.Paddle) -> [CORNERS]Spot
-  corners: ![CORNERS]Spot = { [_] = { x = 0.0, z = 0.0 } }
+pub fn body(p: paddle.Paddle) -> [CORNERS]measures.Spot
+  corners: ![CORNERS]measures.Spot = { [_] = { x = 0.0, z = 0.0 } }
   for i in 0..<ROUND_STEPS + 1 do
     angle  := precise.PI * i as f64 / ROUND_STEPS as f64
     across := precise.cos(angle) * measures.CAPSULE_R
@@ -61,17 +55,17 @@ pub fn face(p: paddle.Paddle) -> [2]Half
   }
 end
 
-fn draw_line(screen: !Target, from: Spot, to: Spot, alpha: f32)
+fn draw_line(screen: !Target, from: measures.Spot, to: measures.Spot, alpha: f32)
   ax, ay := view.to_screen(from.x, from.z)
   bx, by := view.to_screen(to.x, to.z)
   pen.line(screen!, ax, ay, bx, by, colours.RED, alpha)
 end
 
 fn draw_ball(screen: !Target, ball: court.Ball)
-  last: Spot = { x = ball.x + measures.BALL_R, z = ball.z }
+  last: measures.Spot = { x = ball.x + measures.BALL_R, z = ball.z }
   for i in 1..<BALL_STEPS + 1 do
     angle := 2.0 * precise.PI * i as f64 / BALL_STEPS as f64
-    next: Spot = {
+    next: measures.Spot = {
       x = ball.x + precise.cos(angle) * measures.BALL_R, z = ball.z + precise.sin(angle) * measures.BALL_R,
     }
     draw_line(screen!, last, next, 1.0)
