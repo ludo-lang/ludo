@@ -15,6 +15,7 @@ const support_row ludo_support[SUPPORT_COUNT] = {
     [SUPPORT_FILL_SPRITE] = {"fill_sprite", ludo_support_fill_sprite},
     [SUPPORT_FILL_TEXT] = {"fill_text", ludo_support_fill_text},
     [SUPPORT_MEASURE_TEXT] = {"measure_text", ludo_support_measure_text},
+    [SUPPORT_SLICE_IMAGE] = {"slice_image", ludo_support_slice_image},
     [SUPPORT_PLAY] = {"play", ludo_support_play},
     [SUPPORT_SET_VOICE] = {"set_voice", ludo_support_set_voice},
     [SUPPORT_STOP] = {"stop", ludo_support_stop},

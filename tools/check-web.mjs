@@ -20,6 +20,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { crc32, deflateSync } from "node:zlib";
 
 // require, not import: only require looks in NODE_PATH.
 const { chromium } = createRequire(import.meta.url)("playwright");
@@ -599,6 +600,67 @@ async function aGameMayBeInAnyFolder(site) {
   await other.close();
 }
 
+function png(width, height, colourAt) {
+  const chunk = (name, data) => {
+    const body = Buffer.concat([Buffer.from(name), data]);
+    const [length, sum] = [Buffer.alloc(4), Buffer.alloc(4)];
+    length.writeUInt32BE(data.length);
+    sum.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, sum]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2], 8); // 8 bits of each of r, g and b
+  const rows = [];
+  for (let y = 0; y < height; y++) {
+    rows.push(0); // no filter
+    for (let x = 0; x < width; x++) rows.push(...colourAt(x, y));
+  }
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", header),
+                        chunk("IDAT", deflateSync(Buffer.from(rows))), chunk("IEND", Buffer.alloc(0))]);
+}
+
+// A tile that has white all round it in its sheet (ch6 4.9.8.2): laid side by side at 8/3 of its
+// size, there is no line between two. Turned and flipped, with pixel centres on its edges, no
+// white shows either.
+async function aSliceShowsNothingOfItsNeighbours(site) {
+  const [red, white] = [[230, 40, 60], [255, 255, 255]];
+  const entry = await site.program("slices",
+    'extern image sheet = "sheet.png"\n' +
+    "tile := sheet.slice_image({ position = $.vec2(16.0, 16.0), size = $.vec2(16.0, 16.0) })\n" +
+    "frame(screen: !Target, scratch: !Scratch)\n" +
+    "  side: f32 = 16.0 * 8.0 / 3.0\n  turn: f32 = 0.7853982\n" +
+    "  for y in 0 as i32..<6 do\n    for x in 0 as i32..<30 do\n" +
+    "      screen!.fill_sprite({ image = tile, anchor = $.vec2(0.0, 0.0), size = $.vec2(side, side),\n" +
+    "        position = $.vec2((x as f32) * side, (y as f32) * side) })\n" +
+    "      screen!.fill_sprite({ image = tile, size = $.vec2(9.0 + (x as f32), 32.0),\n" +
+    "        position = $.vec2(20.5 + 41.0 * (x as f32), 300.5 + 60.0 * (y as f32)),\n" +
+    "        angle = (turn * (y as f32)) as $.Radians, flip_horizontal = x % 2 == 1,\n" +
+    "        flip_vertical = x % 3 == 1 })\n" +
+    "    end\n  end\nend\n");
+  await writeFile(path.join(path.dirname(entry), "sheet.png"),
+    png(48, 48, (x, y) => (x >= 16 && x < 32 && y >= 16 && y < 32 ? red : white)));
+  const visit = await site.play(site.build(entry));
+  const seen = await visit.until((picture) => same(picture.at(640, 128), red));
+  const wrong = [];
+  let [turned, drawn] = [0, 0];
+  for (let y = 0; y < 720; y++) {
+    for (let x = 0; x < 1280; x++) {
+      const colour = seen.at(x, y);
+      const inTiles = y < 256;
+      if (!same(colour, red) && (inTiles || !same(colour, BLACK))) wrong.push([x, y, colour]);
+      if (!inTiles && same(colour, red)) turned++;
+      drawn++;
+    }
+  }
+  check(wrong.length === 0, "a slice shows what is beside it",
+        `${wrong.length} of ${drawn} pixels: ${JSON.stringify(wrong.slice(0, 5))}`);
+  check(turned > 100_000, "the turned slices are not there", String(turned));
+  visit.noError("slices");
+  await visit.close();
+}
+
 // An image that does not load is a fault before the first frame (ch5 8.4).
 async function aPathMayLeaveAFolderAndComeBack(site) {
   const entry = await site.program("mygame",
@@ -765,6 +827,7 @@ const CASES = [
   theReferenceProgramPlays,
   aGameMayBeInAnyFolder,
   aPathMayLeaveAFolderAndComeBack,
+  aSliceShowsNothingOfItsNeighbours,
   theFirstFrameIsHeard,
   aHiddenTabStopsTheGame,
   aFaultIsShownOverTheGame,

@@ -177,6 +177,21 @@ static ludo_text_metrics stub_measure_text(void *context, const ludo_text_desc *
     return state->answers.text_metrics;
 }
 
+/* Every whole image is 64 by 64: a program cannot ask, and only a slice that leaves it can tell. */
+static ludo_vec2 stub_image_size(void *context, ludo_image_id image) {
+    const ludo_stub_state *state = state_of(context);
+    const ludo_slice *part = state != NULL ? ludo_slice_of(&state->slices, image) : NULL;
+    return part != NULL ? (ludo_vec2){(float)part->width, (float)part->height}
+                        : (ludo_vec2){64.0f, 64.0f};
+}
+
+static ludo_image_id stub_slice_image(void *context, ludo_image_id image, const ludo_rect *region) {
+    ludo_stub_state *state = state_of(context);
+    return state != NULL && state->memory != NULL
+               ? ludo_slices_add(&state->slices, state->memory, image, region)
+               : LUDO_HANDLE_NONE;
+}
+
 /* ch6 5.1's play returns a Voice, and ch6 5.1.3 leaves no cap to exhaust, so it
    never reports absence -- and LUDO_HANDLE_NONE is never one a host mints. A
    counter, not a voice registry. */
@@ -307,6 +322,7 @@ void ludo_stub_host(ludo_stub_state *state, ludo_host *host, const ludo_stub_ans
     state->next_handle = LUDO_HANDLE_NONE;
     state->memory = NULL;
     state->slots = NULL;
+    state->slices = (ludo_slices){0};
 
     /* The list ludo_host_check re-lists and LUDO_HOST_ENTRY_POINT_COUNT
        guards. A member added to the vtable breaks the static assertion, which
@@ -319,6 +335,8 @@ void ludo_stub_host(ludo_stub_state *state, ludo_host *host, const ludo_stub_ans
     host->fill_text = stub_fill_text;
     host->fill_sprite = stub_fill_sprite;
     host->measure_text = stub_measure_text;
+    host->image_size = stub_image_size;
+    host->slice_image = stub_slice_image;
     host->play = stub_play;
     host->stop = stub_stop;
     host->set_voice = stub_set_voice;

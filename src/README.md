@@ -653,6 +653,11 @@ the declared images and slots, and turn the loop.
   middle of it, which then asks the engine for the call's place
   ([#171](https://github.com/ludo-lang/ludo/issues/171)). Where a save can be taken in, the window
   pauses with the message as it does at a fault. Anywhere else the run ends.
+- **A slice is an id of the host's** ([#268](https://github.com/ludo-lang/ludo/issues/268), ch6
+  §4.9.8). `interp/slice.c` keeps the image and the region behind it, each once, so a program may ask
+  for its slices again in every frame; they are never forgotten, and take 28 bytes or so each. The
+  engines check the region with `image_size` before the host is asked. A part is read 1/512 of a
+  pixel inside its edges, because a renderer may take the neighbour for a pixel centre on the edge.
 - **Its sound is mixed here and pushed** ([#173](https://github.com/ludo-lang/ludo/issues/173)).
   `mixer.c` sums the voices and includes no SDL, so `make check` and `make asan` test it.
   `audio.c` queues its output once a turn, two 1/60 s steps ahead of the chunk the device
