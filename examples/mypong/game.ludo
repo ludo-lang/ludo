@@ -204,7 +204,9 @@ fn play_on(g: !Game, asked: controls.Asked, happened: !List[events.Event])
   g!.time += play.FRAME
   g!.sound_sign -= play.FRAME if g.sound_sign > 0.0
   sides  := g.play.session.sides
-  inputs := unspent(g!, mouse.add_to(g!.mouse, asked.inputs, sides, asked.hand))
+  stands: ?f64 = none
+  stands = mouse.standing(g.mouse, g.play.session.paddles) if g.scene == scenes.Scene.play
+  inputs := unspent(g!, mouse.add_to(g!.mouse, asked.inputs, sides, asked.hand, stands))
   next: ?scenes.Scene = none
   match g.scene do
     title then

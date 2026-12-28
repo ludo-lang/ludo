@@ -17,6 +17,7 @@ use "./rules/events.ludo"
 use "./rules/measures.ludo"
 use "./rules/paddle.ludo"
 use "./rules/session.ludo"
+use "./rules/stroke.ludo"
 use "./saved.ludo"
 use "./scenes.ludo"
 use "./scenes/match_end.ludo"
@@ -965,6 +966,32 @@ fn the_pointer_is_free_while_it_is_paused(happened: !List[events.Event])
   $.assert(not g.paused and g.grip == mouse.Grip.ask, "a browser may take its time")
 end
 
+-- The pointer is free in the pause and away from play, and the Paddle goes on from where it stood.
+fn a_twist_outlasts_a_pause_and_not_its_match(happened: !List[events.Event])
+  g: !game.Game = in_a_match({ mouse_player = measures.CYAN }, controls.Choice.two_players, happened!)
+  frames(g!, 150, { hand = { locked = true } }, happened!)
+  frames(g!, 1, { hand = { locked = true, moved = true, motion = 64.0 } }, happened!)
+  frames(g!, 1, { hand = { locked = true, held = true, pressed = true } }, happened!)
+  frames(g!, 3, { hand = { locked = true, held = true, moved = true, motion = -32.0 } }, happened!)
+  $.assert(stroke.is_twisting(g.play.session.paddles[measures.CYAN].stroke), "a Twist")
+  frames(g!, 1, { hand = { locked = true, moved = true, motion = 96.0 }, pause = { opens = true } }, happened!)
+  frames(g!, 30, { hand = { over = true, moved = true, y = 100.0 } }, happened!)
+  press_pause(g!, happened!)
+  frames(g!, 2, {}, happened!)
+  frames(g!, 90, { hand = { locked = true } }, happened!)
+  $.assert(not g.paused and stroke.is_upright(g.play.session.paddles[measures.CYAN].stroke), "let go in the pause")
+  $.assert(g.play.session.paddles[measures.CYAN].z == 2.0, "it goes on from where it stood")
+
+  frames(g!, 1, { hand = { locked = true, held = true, pressed = true } }, happened!)
+  frames(g!, 1, { hand = { locked = true, held = true, moved = true, motion = -32.0 } }, happened!)
+  $.assert(stroke.is_twisting(g.play.session.paddles[measures.CYAN].stroke), "a Twist as the Match ends")
+  g!.play.session.finished = true
+  frames(g!, 1, { hand = { locked = true, held = true } }, happened!)
+  $.assert(g.scene == scenes.Scene.match_end, "it is over")
+  frames(g!, 40, { hand = { locked = true, moved = true, motion = 1.0 } }, happened!)
+  $.assert(g.mouse.y != 424.0, "the place stands for no Paddle of the last Match")
+end
+
 -- A lock takes a while to end, in a browser: that is no one who takes the pointer back.
 fn a_quick_way_back_does_not_pause_again(happened: !List[events.Event])
   g: !game.Game = in_a_match({ mouse_player = measures.CYAN }, controls.Choice.two_players, happened!)
@@ -1112,6 +1139,7 @@ the_pause_menu_leads_back_to_the_title(happened!)
 who_comes_back_from_a_pause_is_there(happened!)
 the_fire_that_resumes_is_none_in_the_match(happened!)
 the_pointer_is_free_while_it_is_paused(happened!)
+a_twist_outlasts_a_pause_and_not_its_match(happened!)
 a_quick_way_back_does_not_pause_again(happened!)
 a_player_who_takes_the_pointer_back_pauses(happened!)
 the_volumes_go_by_steps_and_are_kept(happened!)

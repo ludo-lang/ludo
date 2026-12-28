@@ -75,6 +75,11 @@ pub fn to_court_z(y: f32) -> f64
   (y - CENTRE_Y) as f64 / SCALE as f64
 end
 
+-- And back again.
+pub fn from_court_z(z: f64) -> f32
+  (z * SCALE as f64) as f32 + CENTRE_Y
+end
+
 -- The Ball's radius, in pixels.
 pub fn ball_r() -> f32
   measures.BALL_R as f32 * SCALE

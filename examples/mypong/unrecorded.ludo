@@ -503,7 +503,7 @@ end
 
 -- What cyan, who has the mouse, does in a frame with `keys` held and `hand` moving it.
 fn steered(m: !mouse.Mouse, keys: paddle.Input, hand: mouse.Hand) -> paddle.Input
-  mouse.add_to(m!, { keys, {} }, two_players(), hand)[measures.CYAN]
+  mouse.add_to(m!, { keys, {} }, two_players(), hand, none)[measures.CYAN]
 end
 
 fn is_at(input: paddle.Input, z: f64) -> bool
@@ -551,6 +551,145 @@ fn a_lock_that_ends_moves_nothing_until_the_hand_does()
   $.assert(is_at(steered(m!, {}, { over = true, y = 328.0 }), -1.0), "then to the pointer")
 end
 
+-- Cyan, who has the mouse, alone in the Playground: what a frame of the game does with them.
+type Solo = struct
+  session: session.Session
+  mouse:   mouse.Mouse = { player = measures.CYAN }
+  flick:   flick.Flick = {}
+end
+
+fn solo(happened: !List[events.Event]) -> Solo
+  return { session = in_rally(session.Kind.playground, session.Side.player, session.Side.empty, happened!) }
+end
+
+fn plays(o: !Solo, hand: mouse.Hand, happened: !List[events.Event])
+  stands := mouse.standing(o.mouse, o.session.paddles)
+  inputs := mouse.add_to(o!.mouse, { [_] = {} }, o.session.sides, hand, stands)
+  for _ in 0..<2 as u32 do
+    session.step(o!.session, flick.inputs(o!.flick, inputs, o.session.hitstop), measures.DT, happened!)
+  end
+end
+
+-- A frame under the lock, the hand going `down` by so many Court units.
+fn locked(o: !Solo, down: f32, held: bool, happened: !List[events.Event])
+  plays(o!, { locked = true, moved = down != 0.0, motion = down * 32.0, held = held }, happened!)
+end
+
+fn is_upright_at(o: !Solo, z: f64) -> bool
+  stroke.is_upright(o.session.paddles[measures.CYAN].stroke) and o.session.paddles[measures.CYAN].z == z
+end
+
+fn is_twisted(o: !Solo, way: f64) -> bool
+  stroke.is_twisting(o.session.paddles[measures.CYAN].stroke)
+    and o.session.paddles[measures.CYAN].stroke.face == way
+end
+
+-- Until the Paddle is free, with the hand going on `down` in each frame. It must not move before.
+fn until_free(o: !Solo, down: f32, held: bool, happened: !List[events.Event])
+  z := o.session.paddles[measures.CYAN].z
+  frames: u32 = 0
+  while not stroke.is_upright(o.session.paddles[measures.CYAN].stroke) do
+    locked(o!, down, held, happened!)
+    $.assert(o.session.paddles[measures.CYAN].z == z, "it stands")
+    frames += 1
+    $.assert(frames < 120, "it is never free")
+  end
+end
+
+fn a_paddle_goes_on_from_where_it_stood_in_a_stroke(happened: !List[events.Event])
+  o: !Solo = solo(happened!)
+  locked(o!, 2.0, false, happened!)
+  $.assert(is_upright_at(o!, 2.0), "at 2")
+  -- Up, down, down and up again, each time with the hand going on through the Twist and the Swing.
+  ways: [4]f32 = { -1.0, 1.0, 1.0, -1.0 }
+  for way in ways do
+    locked(o!, 0.0, true, happened!)
+    $.assert(is_upright_at(o!, 2.0), "Fire alone Twists nothing")
+    locked(o!, way, true, happened!)
+    $.assert(is_twisted(o!, way as f64), "the way of the flick")
+    for _ in 0..<20 as u32 do
+      locked(o!, way * 0.5, true, happened!)
+    end
+    until_free(o!, way * -0.25, false, happened!)
+    locked(o!, 0.0, false, happened!)
+    $.assert(is_upright_at(o!, 2.0), "no jump")
+  end
+  locked(o!, -0.5, false, happened!)
+  $.assert(is_upright_at(o!, 1.5), "and it goes on from there")
+end
+
+fn a_paddle_goes_on_from_where_it_stood_in_a_stagger(happened: !List[events.Event])
+  o: !Solo = solo(happened!)
+  locked(o!, 2.0, false, happened!)
+  paddle.stagger(o!.session.paddles[measures.CYAN])
+  until_free(o!, 0.5, false, happened!)
+  -- Fire is pressed at once: neither the way back nor what the hand did before is a flick.
+  locked(o!, 0.0, true, happened!)
+  locked(o!, 0.0, true, happened!)
+  $.assert(is_upright_at(o!, 2.0), "no jump and no flick")
+  locked(o!, 0.25, true, happened!)
+  $.assert(is_twisted(o!, 1.0), "the first one after it")
+end
+
+-- The hand may be past the end of the Court as a Twist begins.
+fn a_paddle_at_the_end_of_the_court_comes_back_at_once_after_a_stroke(happened: !List[events.Event])
+  o: !Solo = solo(happened!)
+  locked(o!, 9.0, false, happened!)
+  $.assert(is_upright_at(o!, 7.5), "at the end")
+  paddle.stagger(o!.session.paddles[measures.CYAN])
+  until_free(o!, 0.5, false, happened!)
+  locked(o!, -0.5, false, happened!)
+  $.assert(is_upright_at(o!, 7.0), "from where it stood")
+end
+
+-- The keys can wind a Paddle up far from the mouse's place, and the mouse take over during it.
+fn a_mouse_that_takes_over_in_a_stroke_starts_from_the_paddle(happened: !List[events.Event])
+  o: !Solo = solo(happened!)
+  o!.session.paddles[measures.CYAN].z = -3.0
+  paddle.stagger(o!.session.paddles[measures.CYAN])
+  until_free(o!, 0.5, false, happened!)
+  locked(o!, 0.25, false, happened!)
+  $.assert(is_upright_at(o!, -2.75), "not from the middle")
+end
+
+-- The whole game stops in it: the place moves on, and so does the Paddle after it.
+fn what_the_hand_does_in_a_hitstop_counts_for_a_paddle_that_is_free(happened: !List[events.Event])
+  o: !Solo = solo(happened!)
+  locked(o!, 2.0, false, happened!)
+  o!.session.hitstop = 0.03
+  locked(o!, 0.5, false, happened!)
+  $.assert(is_upright_at(o!, 2.0), "it waits")
+  locked(o!, 0.5, false, happened!)
+  locked(o!, 0.0, false, happened!)
+  $.assert(is_upright_at(o!, 3.0), "and gets there")
+end
+
+fn a_hitstop_in_a_swing_moves_nothing(happened: !List[events.Event])
+  o: !Solo = solo(happened!)
+  locked(o!, 2.0, false, happened!)
+  locked(o!, 0.0, true, happened!)
+  locked(o!, 1.0, true, happened!)
+  locked(o!, 0.0, false, happened!)
+  o!.session.hitstop = 0.03
+  until_free(o!, 0.5, false, happened!)
+  locked(o!, 0.0, false, happened!)
+  $.assert(is_upright_at(o!, 2.0), "it stands where it stood")
+end
+
+-- The pointer is the system's, and seen: the Paddle goes to it, as in the original.
+fn without_the_lock_a_free_paddle_goes_to_the_pointer(happened: !List[events.Event])
+  o: !Solo = solo(happened!)
+  plays(o!, { over = true, y = 424.0, moved = true }, happened!)
+  $.assert(is_upright_at(o!, 2.0), "at 2")
+  paddle.stagger(o!.session.paddles[measures.CYAN])
+  plays(o!, { over = true, y = 456.0, moved = true }, happened!)
+  while not stroke.is_upright(o.session.paddles[measures.CYAN].stroke) do
+    plays(o!, { over = true, y = 456.0 }, happened!)
+  end
+  plays(o!, { over = true, y = 456.0, held = true }, happened!)
+  $.assert(is_upright_at(o!, 3.0), "to the pointer, and it is no flick")
+end
+
 fn a_movement_key_takes_over_until_the_mouse_moves_again()
   m: !mouse.Mouse = { player = measures.CYAN }
   _ = steered(m!, {}, { over = true, y = 392.0, moved = true })
@@ -571,7 +710,7 @@ end
 -- Whose Fire the button is, and whose Paddle it steers: 0 no one's, 1 cyan's, 2 orange's.
 fn whose(player: ?usize, sides: [2]session.Side) -> u32
   m: !mouse.Mouse = { player = player }
-  all := mouse.add_to(m!, { [_] = {} }, sides, { over = true, y = 392.0, moved = true, held = true })
+  all := mouse.add_to(m!, { [_] = {} }, sides, { over = true, y = 392.0, moved = true, held = true }, none)
   sum: u32 = 0
   for i in 0..<all.len do
     $.assert(all[i].fire == not is_left_alone(all[i]), "Fire and the spot are one player's")
@@ -645,6 +784,13 @@ the_mouse_steers_from_the_first_time_it_moves()
 under_the_lock_the_place_is_kept_from_the_motion()
 a_mouse_never_seen_starts_from_the_middle()
 a_lock_that_ends_moves_nothing_until_the_hand_does()
+a_paddle_goes_on_from_where_it_stood_in_a_stroke(happened!)
+a_paddle_goes_on_from_where_it_stood_in_a_stagger(happened!)
+a_paddle_at_the_end_of_the_court_comes_back_at_once_after_a_stroke(happened!)
+a_mouse_that_takes_over_in_a_stroke_starts_from_the_paddle(happened!)
+what_the_hand_does_in_a_hitstop_counts_for_a_paddle_that_is_free(happened!)
+a_hitstop_in_a_swing_moves_nothing(happened!)
+without_the_lock_a_free_paddle_goes_to_the_pointer(happened!)
 a_movement_key_takes_over_until_the_mouse_moves_again()
 a_new_session_waits_for_the_mouse_to_move()
 the_mouse_is_only_its_players()

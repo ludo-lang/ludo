@@ -5,11 +5,18 @@
 -- the mouse keeps its place from the motion, inside the canvas. Where the lock is refused, or the
 -- player took the pointer back (Esc in a browser, another window on a desktop), it steers from
 -- where the pointer is, which is seen again, and the next press of the button asks for the lock.
+--
+-- A Paddle in a Twist, a Swing or a Stagger stands still. Under the lock the mouse's place stands
+-- with it, so that the Paddle then goes on from there. This is on purpose not as in the original,
+-- whose pointer keeps moving, so that its Paddle jumps to it (ADR-0014 there); the Omarchy version
+-- does as here. Without the lock the pointer is the system's and can be seen: it moves on, and the
+-- Paddle goes to it once it is free, as in the original.
 
 use "../looks/pen.ludo"
 use "../looks/view.ludo"
 use "../rules/paddle.ludo"
 use "../rules/session.ludo"
+use "../rules/stroke.ludo"
 
 const HEIGHT: f32 = view.HEIGHT * pen.PIXEL -- the canvas's
 
@@ -67,12 +74,24 @@ pub fn has_side(m: Mouse, sides: [2]session.Side) -> bool
   false
 end
 
+-- Where the Paddle of the one who has it stands still for its Stroke, or none if it can move. A
+-- Smash's hitstop is none of that: it stops the whole game, and what the hand does in it counts
+-- after it.
+pub fn standing(m: Mouse, paddles: [2]paddle.Paddle) -> ?f64
+  return none unless player := m.player
+  return none if stroke.is_upright(paddles[player].stroke)
+  paddles[player].z
+end
+
 -- Takes the place on, and says whether it jumped: the first move after a lock is from where the
 -- hand had brought it to where the pointer is.
-fn follow(m: !Mouse, hand: Hand) -> bool
+fn follow(m: !Mouse, hand: Hand, stands: ?f64) -> bool
   if hand.locked then
-    m!.y = clamp(m.y + hand.motion)
     m!.adrift = m.adrift or hand.moved
+    m!.y = clamp(m.y + hand.motion)
+    if z := stands then
+      m!.y = view.from_court_z(z) * pen.PIXEL
+    end
     return false
   end
   return false if not hand.moved and (m.adrift or not hand.over)
@@ -89,9 +108,10 @@ fn clamp(y: f32) -> f32
 end
 
 -- Adds the mouse to the inputs `given` by the other devices. A direction there takes over from it
--- until it moves again. Once a frame.
-pub fn add_to(m: !Mouse, given: [2]paddle.Input, sides: [2]session.Side, hand: Hand) -> [2]paddle.Input
-  jumped := follow(m!, hand)
+-- until it moves again. `stands` is where its Paddle is `standing`. Once a frame.
+pub fn add_to(m: !Mouse, given: [2]paddle.Input, sides: [2]session.Side, hand: Hand,
+              stands: ?f64) -> [2]paddle.Input
+  jumped := follow(m!, hand, stands)
   return given if not has_side(m, sides)
   all: ![2]paddle.Input = given
   if player := m.player then
