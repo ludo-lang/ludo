@@ -1,0 +1,22 @@
+-- The help's page on how a Match is won.
+
+use "../rules/matches.ludo"
+use "./lines.ludo"
+
+pub fn page() -> lines.Page
+  return {
+    title = "POINTS",
+    lines = {
+      lines.heading("A Miss pays both players for their Returns"),
+      lines.counted("", matches.POINTS_PER_RETURN, " Points a Return if the other player missed"),
+      lines.counted("", matches.POINTS_AFTER_OWN_MISS, " Points a Return if you missed"),
+      lines.heading("An Ace is a Serve no one touched"),
+      lines.counted("", matches.ACE_BONUS, " Points, and the Serve is taken again"),
+      lines.heading("Winning the Match"),
+      lines.counted("Each Miss uses up one of the ", matches.SERVES, " Serves."),
+      lines.words("The most Points when they run out wins."),
+      lines.words("Level Points bring an Extra Serve."),
+      [_] = lines.Line.nothing,
+    },
+  }
+end

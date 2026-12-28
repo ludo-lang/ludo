@@ -1,0 +1,45 @@
+-- The help's pages, in order. Only controls that exist belong there. A new device or kind of play
+-- gets a page of its own: a file here with a `page`, a `Topic`, and its place in `all`.
+
+use "./during_play.ludo"
+use "./gamepad.ludo"
+use "./lines.ludo"
+use "./mouse.ludo"
+use "./players.ludo"
+use "./playground.ludo"
+use "./points.ludo"
+use "./strokes.ludo"
+use "./title.ludo"
+
+pub type Topic = enum
+  players
+  mouse
+  gamepad
+  strokes
+  points
+  playground
+  title
+  during_play
+end
+
+pub const COUNT: usize = 8
+
+pub fn all() -> [COUNT]Topic
+  return {
+    Topic.players, Topic.mouse, Topic.gamepad, Topic.strokes, Topic.points, Topic.playground,
+    Topic.title, Topic.during_play,
+  }
+end
+
+pub fn of(topic: Topic) -> lines.Page
+  match topic do
+    players then return players.page() end
+    mouse then return mouse.page() end
+    gamepad then return gamepad.page() end
+    strokes then return strokes.page() end
+    points then return points.page() end
+    playground then return playground.page() end
+    title then return title.page() end
+    during_play then return during_play.page() end
+  end
+end

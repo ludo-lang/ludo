@@ -6,7 +6,7 @@
 -- the Paddle up, and let go to swing it. A lone player has all of these.
 -- The title gives the mouse to a player: the Paddle goes where it does, its left button is Fire, and
 -- a flick up or down with it held is the direction.
--- The title has a menu, and a key for each of its rows.
+-- The title has a menu, and a key for each of its rows: H opens the help, which lists every control.
 --
 -- The rules are in rules/session.ludo and what it uses, the drawing in looks/, and the screens
 -- in scenes/. It is a port of github.com/adamico/mypong-nekomata.

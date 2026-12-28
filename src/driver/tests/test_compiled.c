@@ -703,6 +703,63 @@ static void check_the_title_with_a_gamepad(void) {
     check_plays(MYPONG "mypong.ludo", &how);
 }
 
+/* The help by its keys (#284): H, a page on, two back, and Space to the title. */
+static void check_the_help_of_mypong(void) {
+    static const ludo_key help[] = {LUDO_KEY_H};
+    static const ludo_key right[] = {LUDO_KEY_RIGHT};
+    static const ludo_key left[] = {LUDO_KEY_LEFT};
+    static const ludo_key space[] = {LUDO_KEY_SPACE};
+    static const held moves[] = {{.frames = 1, .keys = help, .key_count = 1},
+                                 {.frames = 1, .keys = right, .key_count = 1},
+                                 {.frames = 1, .keys = left, .key_count = 1},
+                                 {.frames = 1},
+                                 {.frames = 1, .keys = left, .key_count = 1},
+                                 {.frames = 1, .keys = space, .key_count = 1}};
+    static const char *const shows[] = {
+        "frame 1, fill_text\ttarget=3\ttext='CONTROLS'",
+        "frame 2, play\twaveform=1\tfrequency=587.", /* the menu moves */
+        "frame 2, fill_text\ttarget=3\ttext='MOUSE'",
+        "frame 3, fill_text\ttarget=3\ttext='CONTROLS'",
+        "frame 5, fill_text\ttarget=3\ttext='DURING PLAY'",
+        "frame 5, fill_text\ttarget=3\ttext='Esc'",
+        "frame 6, fill_text\ttarget=3\ttext='Two players'",
+    };
+    const ludo_stub_answers answers = answers_for_mypong();
+    const play how = {.frames = 6,
+                      .answers = &answers,
+                      .script = moves,
+                      .script_count = sizeof moves / sizeof moves[0],
+                      .shows = shows,
+                      .show_count = sizeof shows / sizeof shows[0]};
+    check_plays(MYPONG "mypong.ludo", &how);
+}
+
+/* And with a gamepad alone: up from the first row to Help, A, a page back, and B to the title. */
+static void check_the_help_with_a_gamepad(void) {
+    enum { A = 1u << LUDO_BUTTON_ONE, B = 1u << LUDO_BUTTON_TWO };
+    static const held moves[] = {
+        {.frames = 1, .direction = {0, -1}, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 1, .buttons = A, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 1, .direction = {-1, 0}, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 1, .direction = {1, 0}, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 1, .buttons = B, .source = LUDO_SOURCE_GAMEPAD}};
+    static const char *const shows[] = {
+        "frame 2, fill_text\ttarget=3\ttext='CONTROLS'",
+        "frame 3, fill_text\ttarget=3\ttext='DURING PLAY'",
+        "frame 3, fill_text\ttarget=3\ttext='Start'",
+        "frame 4, fill_text\ttarget=3\ttext='CONTROLS'",
+        "frame 5, fill_text\ttarget=3\ttext='Two players'",
+    };
+    const ludo_stub_answers answers = answers_for_mypong();
+    const play how = {.frames = 5,
+                      .answers = &answers,
+                      .script = moves,
+                      .script_count = sizeof moves / sizeof moves[0],
+                      .shows = shows,
+                      .show_count = sizeof shows / sizeof shows[0]};
+    check_plays(MYPONG "mypong.ludo", &how);
+}
+
 /* What is kept between visits, the title and the end screen assert themselves. */
 static void check_the_visits_of_mypong(void) {
     static const char *const shows[] = {"line='the visits hold'"};
@@ -1542,6 +1599,8 @@ static void check_what_plays(const char *folder) {
     check_the_keys_of_mypong();
     check_the_title_and_a_lone_player();
     check_the_title_with_a_gamepad();
+    check_the_help_of_mypong();
+    check_the_help_with_a_gamepad();
     check_the_visits_of_mypong();
     check_the_soundboard_of_mypong();
     check_two_gamepads_in_mypong();
