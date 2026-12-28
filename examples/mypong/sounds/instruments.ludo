@@ -1,0 +1,157 @@
+-- The Music's instruments, each a function that plays one note: as near to the original's
+-- (its instruments/) as five waveforms come. They keep out of the way of the Sound effects: the bass
+-- and the kick are mostly under them, the hats above, and the tunes are quiet.
+
+use "./voices.ludo"
+
+pub type Tone = struct
+  from_a4: f64 -- semitones
+  lasts:   f64 -- seconds, for those that are held
+  volume:  f32 = 1.0
+  pan:     f32 = 0.0
+  chord:   u8 = 0 -- m, +, ^ or s: songs/song.ludo
+end
+
+const A4: f64 = 440.0
+
+-- What the original's delay gives back, once instead of again and again.
+const ECHO_AFTER: f64 = 0.3 -- seconds
+const ECHO_SIDE:  f32 = 0.5
+
+fn pitch(t: Tone, up: f64) -> f32
+  (A4 * voices.ratio(t.from_a4 + up)) as f32
+end
+
+-- The note and its echo, from the other side.
+fn add_with_echo(v: !voices.Voices, note: voices.Note, level: f32)
+  voices.add(v!, note)
+  echo: !voices.Note = note
+  echo!.after = note.after + ECHO_AFTER
+  echo!.amplitude = note.amplitude * level
+  echo!.pan = ECHO_SIDE
+  echo!.pan = -ECHO_SIDE if note.pan > 0.0
+  voices.add(v!, echo)
+end
+
+-- ---- Drums ----------------------------------------------------------------------------------
+
+-- A short thump, falling to 52 Hz.
+pub fn kick(v: !voices.Voices, volume: f32)
+  voices.add(v!, { waveform = $.audio.Waveform.sine, frequency = 156.0, amplitude = 0.45 * volume,
+                   decay = 0.2, slide = -19.0, slide_time = 0.035 })
+end
+
+-- Tight and thin, so that a Smash stays the heaviest hit.
+pub fn snare(v: !voices.Voices, volume: f32, after: f64)
+  voices.add(v!, { waveform = $.audio.Waveform.noise, amplitude = 0.07 * volume, after = after,
+                   decay = 0.09 })
+  voices.add(v!, { waveform = $.audio.Waveform.triangle, frequency = 210.0, amplitude = 0.1 * volume,
+                   after = after, decay = 0.05 })
+end
+
+pub fn rim(v: !voices.Voices, volume: f32)
+  voices.add(v!, { waveform = $.audio.Waveform.sine, frequency = 1900.0, amplitude = 0.08 * volume,
+                   decay = 0.03 })
+end
+
+pub fn hat(v: !voices.Voices, volume: f32)
+  voices.add(v!, { waveform = $.audio.Waveform.noise, amplitude = 0.035 * volume, pan = 0.15,
+                   decay = 0.03 })
+end
+
+pub fn open_hat(v: !voices.Voices, volume: f32)
+  voices.add(v!, { waveform = $.audio.Waveform.noise, amplitude = 0.03 * volume, pan = -0.15,
+                   decay = 0.13 })
+end
+
+-- Where a part of the song starts.
+pub fn crash(v: !voices.Voices)
+  voices.add(v!, { waveform = $.audio.Waveform.noise, amplitude = 0.05, decay = 1.1 })
+end
+
+-- Noise that swells through a bar. It is held for a moment, so that it can be stopped on its way.
+pub fn riser(v: !voices.Voices, lasts: f64)
+  voices.add(v!, { waveform = $.audio.Waveform.noise, amplitude = 0.05, attack = lasts - 0.05,
+                   hold = 0.05, decay = 0.04 })
+end
+
+-- ---- Tunes ----------------------------------------------------------------------------------
+
+-- A round pluck whose bite is over at once.
+pub fn bass(v: !voices.Voices, t: Tone)
+  voices.add(v!, { waveform = $.audio.Waveform.triangle, frequency = pitch(t, 0.0),
+                   amplitude = 0.35 * t.volume, attack = 0.003, settle = 0.22, settles = 0.55,
+                   hold = t.lasts - 0.003, decay = 0.045 })
+  voices.add(v!, { waveform = $.audio.Waveform.saw, frequency = pitch(t, 0.0),
+                   amplitude = 0.06 * t.volume, decay = 0.07 })
+end
+
+-- A soft knock like a ball on wood.
+pub fn hook(v: !voices.Voices, t: Tone)
+  add_with_echo(v!, { waveform = $.audio.Waveform.triangle, frequency = pitch(t, 0.0),
+                      amplitude = 0.13 * t.volume, pan = t.pan, decay = 0.2 }, 0.2)
+  voices.add(v!, { waveform = $.audio.Waveform.sine, frequency = pitch(t, 12.0),
+                   amplitude = 0.05 * t.volume, pan = t.pan, decay = 0.07 })
+end
+
+-- The hook's knock, struck softly and left to ring.
+pub fn keys(v: !voices.Voices, t: Tone, volume: f32)
+  loud := t.volume * volume
+  add_with_echo(v!, { waveform = $.audio.Waveform.triangle, frequency = pitch(t, 0.0),
+                      amplitude = 0.14 * loud, pan = t.pan, attack = 0.004, decay = 0.7 }, 0.25)
+  voices.add(v!, { waveform = $.audio.Waveform.sine, frequency = pitch(t, 12.0),
+                   amplitude = 0.04 * loud, pan = t.pan, decay = 0.25 })
+end
+
+-- Two triangles a little out of tune, one to each side.
+pub fn lead(v: !voices.Voices, t: Tone)
+  voices.add(v!, { waveform = $.audio.Waveform.triangle, frequency = pitch(t, -0.04),
+                   amplitude = 0.12 * t.volume, pan = -0.35, attack = 0.012, settle = 0.26,
+                   settles = 0.6, hold = t.lasts - 0.012, decay = 0.14 })
+  voices.add(v!, { waveform = $.audio.Waveform.triangle, frequency = pitch(t, 0.05),
+                   amplitude = 0.08 * t.volume, pan = 0.35, attack = 0.02, settle = 0.26,
+                   settles = 0.6, hold = t.lasts - 0.02, decay = 0.16 })
+end
+
+-- Small and high.
+pub fn bell(v: !voices.Voices, t: Tone)
+  add_with_echo(v!, { waveform = $.audio.Waveform.sine, frequency = pitch(t, 0.0),
+                      amplitude = 0.08 * t.volume, decay = 0.24 }, 0.3)
+  voices.add(v!, { waveform = $.audio.Waveform.sine, frequency = pitch(t, 19.0),
+                   amplitude = 0.02 * t.volume, decay = 0.06 })
+end
+
+-- ---- Chords ---------------------------------------------------------------------------------
+
+const MINOR_SEVENTH: u8 = 109 -- m
+const MAJOR:         u8 = 43  -- +
+const MAJOR_SEVENTH: u8 = 94  -- ^
+const SUSPENDED:     u8 = 115 -- s
+
+fn chord_of(name: u8) -> [4]f64
+  return { 0.0, 3.0, 7.0, 10.0 } if name == MINOR_SEVENTH
+  return { 0.0, 4.0, 7.0, 12.0 } if name == MAJOR
+  return { 0.0, 4.0, 7.0, 11.0 } if name == MAJOR_SEVENTH
+  $.assert(name == SUSPENDED, "a song has a chord without a name")
+  return { 0.0, 5.0, 7.0, 12.0 }
+end
+
+-- Short and thin, with its root on top.
+pub fn stab(v: !voices.Voices, t: Tone)
+  notes: ![4]f64 = chord_of(t.chord)
+  notes![0] = notes[0] + 12.0
+  for i in 0..<notes.len do
+    voices.add(v!, { waveform = $.audio.Waveform.triangle, frequency = pitch(t, notes[i]),
+                     amplitude = 0.055 * t.volume, attack = 0.004, decay = 0.15 })
+  end
+end
+
+-- A chord that swells and fades into the next.
+pub fn pad(v: !voices.Voices, t: Tone)
+  notes := chord_of(t.chord)
+  for i in 0..<notes.len do
+    voices.add(v!, { waveform = $.audio.Waveform.triangle, frequency = pitch(t, notes[i]),
+                     amplitude = 0.04 * t.volume, attack = 0.35, settle = 0.4, settles = 0.8,
+                     hold = t.lasts - 0.35, decay = 0.7 })
+  end
+end

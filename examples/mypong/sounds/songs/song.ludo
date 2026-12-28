@@ -1,0 +1,172 @@
+-- A song is data: rows of four bars, and each row names the bar that an instrument plays in each of
+-- them. A bar is text, sixteen steps long, so that it can be read and changed here.
+--
+-- Drums have one character a step:   "x..3..6.x..o..r."
+--     x  a hit, as loud as it gets     3 to 9  one of so many tenths of that
+--     o  the open hat                  r       three hits in one step
+-- The others have four:              "B4< .   .   E5> =   F#5,.   D4m ."
+--     a note by its name, then nothing or a mark:
+--     <  >   from the left, from the right        ,   softer
+--     m + ^ s   a chord on it: minor seventh, major, major seventh, suspended fourth
+--     =  the note before goes on
+-- A dot is a rest in both, and "" a bar of rests. Pads have one chord for a whole bar: "A3m".
+
+use "../instruments.ludo"
+use "../voices.ludo"
+
+pub const BARS:  usize = 4  -- in a row
+pub const STEPS: usize = 16 -- in a bar
+const CELL: usize = 4 -- characters for a step of a tune
+
+pub type Row = struct
+  kick:     [4]string = { [_] = "" }
+  snare:    [4]string = { [_] = "" }
+  rim:      [4]string = { [_] = "" }
+  hats:     [4]string = { [_] = "" }
+  bass:     [4]string = { [_] = "" }
+  bass_up:  [4]i32 = { [_] = 0 } -- semitones, for each bar
+  hook:     [4]string = { [_] = "" }
+  keys:     [4]string = { [_] = "" }
+  offbeats: [4]string = { [_] = "" } -- the keys, half as loud
+  lead:     [4]string = { [_] = "" }
+  lead_up:  i32 = 0 -- semitones, for all four
+  bells:    [4]string = { [_] = "" }
+  stabs:    [4]string = { [_] = "" }
+  pads:     [4]string = { [_] = "" }
+  crash:    bool = false -- as the row begins
+  riser:    bool = false -- through its last bar
+end
+
+const REST:  u8 = 46 -- .
+const SPACE: u8 = 32
+const SHARP: u8 = 35 -- #
+const TIE:   u8 = 61 -- =
+const LEFT:  u8 = 60 -- <
+const RIGHT: u8 = 62 -- >
+const SOFT:  u8 = 44 -- ,
+const HIT:   u8 = 120 -- x
+const OPEN:  u8 = 111 -- o
+const ROLL:  u8 = 114 -- r
+const ZERO:  u8 = 48
+
+const SOFTLY: f32 = 0.65
+const SIDE:   f32 = 0.44 -- how far left and right the hook is traded
+
+-- A name's place in it is its note, in semitones from C.
+const OCTAVE: string = "C.D.EF.G.A.B"
+const A4: i32 = 57 -- semitones from C0
+
+fn at(text: []u8, i: usize) -> u8
+  return REST if i >= text.len
+  text[i]
+end
+
+fn place_in(text: []u8, name: u8) -> i32
+  for i in 0..<text.len do
+    return i as i32 if text[i] == name
+  end
+  $.panic("a song has a note without a name")
+end
+
+-- How loud a drum is hit, 0 for a rest.
+fn hit(bar: []u8, i: usize) -> f32
+  c := at(bar, i)
+  return 0.0 if c == REST
+  return 1.0 if c == HIT or c == OPEN or c == ROLL
+  return (c - ZERO) as f32 / 10.0
+end
+
+type Cell = struct
+  from_a4: i32
+  mark:    u8
+end
+
+fn cell(bar: []u8, i: usize) -> ?Cell
+  first := at(bar, i * CELL)
+  return none if first == REST or first == TIE
+  note:  i32 = place_in(OCTAVE, first)
+  after: usize = i * CELL + 1
+  if at(bar, after) == SHARP then
+    note += 1
+    after += 1
+  end
+  octave := (at(bar, after) - ZERO) as i32
+  mark: u8 = at(bar, after + 1)
+  mark = SPACE if mark == REST -- the next step's, or past the bar's end
+  return { from_a4 = octave * 12 + note - A4, mark = mark }
+end
+
+-- How many steps the note at `i` lasts.
+fn length(bar: []u8, i: usize) -> usize
+  steps: usize = 1
+  while i + steps < STEPS and at(bar, (i + steps) * CELL) == TIE do
+    steps += 1
+  end
+  steps
+end
+
+fn side_of(mark: u8) -> f32
+  return -SIDE if mark == LEFT
+  return SIDE if mark == RIGHT
+  0.0
+end
+
+fn tone(bar: []u8, i: usize, up: i32, each: f64) -> ?instruments.Tone
+  if c := cell(bar, i) then
+    volume: f32 = 1.0
+    volume = SOFTLY if c.mark == SOFT
+    return {
+      from_a4 = (c.from_a4 + up) as f64, lasts = length(bar, i) as f64 * each,
+      volume = volume, pan = side_of(c.mark), chord = c.mark,
+    }
+  end
+  none
+end
+
+fn play_drums(v: !voices.Voices, row: Row, bar: usize, i: usize, each: f64)
+  kick := hit(row.kick[bar], i)
+  instruments.kick(v!, kick) if kick > 0.0
+  snare := hit(row.snare[bar], i)
+  instruments.snare(v!, snare, 0.0) if snare > 0.0
+  if at(row.snare[bar], i) == ROLL then
+    instruments.snare(v!, snare, each / 3.0)
+    instruments.snare(v!, snare, each * 2.0 / 3.0)
+  end
+  rim := hit(row.rim[bar], i)
+  instruments.rim(v!, rim) if rim > 0.0
+  hat := hit(row.hats[bar], i)
+  if at(row.hats[bar], i) == OPEN then
+    instruments.open_hat(v!, hat)
+  elseif hat > 0.0 then
+    instruments.hat(v!, hat)
+  end
+end
+
+fn play_pads(v: !voices.Voices, row: Row, bar: usize, each: f64)
+  if t := tone(row.pads[bar], 0, 0, each) then
+    bars: usize = 1
+    while bar + bars < BARS and at(row.pads[bar + bars], 0) == TIE do
+      bars += 1
+    end
+    held: !instruments.Tone = t
+    held!.lasts = (bars * STEPS) as f64 * each
+    instruments.pad(v!, held)
+  end
+end
+
+-- What a row plays at one of its 64 steps, `each` of them so many seconds long.
+pub fn play_step(v: !voices.Voices, row: Row, step: usize, each: f64)
+  bar := step / STEPS
+  i := step % STEPS
+  play_drums(v!, row, bar, i, each)
+  if t := tone(row.bass[bar], i, row.bass_up[bar], each) then instruments.bass(v!, t) end
+  if t := tone(row.hook[bar], i, 0, each) then instruments.hook(v!, t) end
+  if t := tone(row.keys[bar], i, 0, each) then instruments.keys(v!, t, 1.0) end
+  if t := tone(row.offbeats[bar], i, 0, each) then instruments.keys(v!, t, 0.5) end
+  if t := tone(row.lead[bar], i, row.lead_up, each) then instruments.lead(v!, t) end
+  if t := tone(row.bells[bar], i, 0, each) then instruments.bell(v!, t) end
+  if t := tone(row.stabs[bar], i, 0, each) then instruments.stab(v!, t) end
+  play_pads(v!, row, bar, each) if i == 0
+  instruments.crash(v!) if row.crash and step == 0
+  instruments.riser(v!, STEPS as f64 * each) if row.riser and step == (BARS - 1) * STEPS
+end

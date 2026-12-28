@@ -646,7 +646,9 @@ static void check_the_title_and_a_lone_player(void) {
     static const char *const shows[] = {
         "frame 1, fill_text\ttarget=3\ttext='CHAMPION'",
         "frame 1, fill_text\ttarget=3\ttext='Player 1'",
-        "frame 1, play\twaveform=1\tfrequency=587.", /* the menu moves */
+        "frame 1, play\twaveform=1\tfrequency=587.",  /* the menu moves */
+        "frame 1, play\twaveform=2\tfrequency=493.8", /* the title theme's first note, B4 */
+        "frame 8, play\twaveform=0\tfrequency=52.0",  /* the first kick of the Match's song */
         "frame 4, fill_text\ttarget=3\ttext='ADAPTIVE'",
         "frame 5, fill_text\ttarget=3\ttext='Player 2'",
         "frame 7, fill_text\ttarget=3\ttext='ROOKIE'",
@@ -735,6 +737,29 @@ static void check_the_soundboard_of_mypong(void) {
                       .shows = shows,
                       .show_count = sizeof shows / sizeof shows[0]};
     check_plays(MYPONG "soundboard.ludo", &how);
+}
+
+/* The Music (#282) by the jukebox's keys: the title theme, the Match's song, and its fifth bar. */
+static void check_the_jukebox_of_mypong(void) {
+    static const ludo_key down[] = {LUDO_KEY_DOWN};
+    static const ludo_key right[] = {LUDO_KEY_RIGHT};
+    static const held keys[] = {{.frames = 100},
+                                {.frames = 1, .keys = down, .key_count = 1},
+                                {.frames = 100},
+                                {.frames = 1, .keys = right, .key_count = 1}};
+    static const char *const shows[] = {
+        "frame 1, play\twaveform=2\tfrequency=493.8",
+        "frame 101, stop\tvoice=", /* what the title theme holds */
+        "frame 101, play\twaveform=0\tfrequency=52.0",
+        "frame 202, fill_text\ttarget=3\ttext='BAR 5 OF 56'",
+        "frame 202, play\twaveform=2\tfrequency=493.8",
+    };
+    const play how = {.frames = 250,
+                      .script = keys,
+                      .script_count = sizeof keys / sizeof keys[0],
+                      .shows = shows,
+                      .show_count = sizeof shows / sizeof shows[0]};
+    check_plays(MYPONG "jukebox.ludo", &how);
 }
 
 /* Where a Paddle's line begins as the Walls stop it, as above. */
@@ -1544,6 +1569,7 @@ static void check_what_plays(const char *folder) {
     check_the_title_with_a_gamepad();
     check_the_visits_of_mypong();
     check_the_soundboard_of_mypong();
+    check_the_jukebox_of_mypong();
     check_two_gamepads_in_mypong();
     check_a_gamepad_and_the_keyboard_in_mypong();
     check_who_plays_mypong();

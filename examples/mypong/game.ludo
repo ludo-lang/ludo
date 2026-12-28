@@ -14,6 +14,7 @@ use "./scenes.ludo"
 use "./scenes/match_end.ludo"
 use "./scenes/play.ludo"
 use "./scenes/title.ludo"
+use "./sounds/music.ludo"
 use "./sounds/voices.ludo"
 
 pub type Game = struct
@@ -31,6 +32,7 @@ pub type Game = struct
   match_end:   match_end.MatchEnd = {}
   empty_court: empty_court.EmptyCourt -- behind the title
   voices:      voices.Voices = {} -- outside `play`, so that a sound rings on into the next screen
+  music:       music.Music = {}
 end
 
 -- A pattern for the Backdrop of an empty Court.
@@ -90,6 +92,7 @@ pub fn update(g: !Game, asked: controls.Asked, happened: !List[events.Event])
   if to := next then
     change(g!, to)
   end
+  music.update(g!.music, music.wanted(g.scene, g.setup.kind))
   voices.update(g!.voices, play.FRAME)
   g!.grip = mouse.grip(g!.mouse, asked.hand,
                        g.scene == scenes.Scene.play and mouse.has_side(g.mouse, g.play.session.sides))

@@ -1,0 +1,101 @@
+-- The title theme: the Match's song, slowed from 150 to 100 beats a minute, at which the echoes of the
+-- keys fall on the eighth notes. Its 32 bars go round. They are the original's (songs/title.lua).
+
+use "./song.ludo"
+use "./tunes.ludo"
+
+pub const STEP: f64 = 0.15 -- seconds: four steps are a beat
+pub const LOOP: usize = 0 -- the row that follows the last
+
+-- The kick.
+const KICK_SOFT_A: string = "x.........5....."
+const KICK_SOFT_B: string = "x.........5...3."
+
+-- The bass.
+const BASS_SLOW: string = "E2  =   =   =   =   =   =   .   .   .   E2, =   =   .   B2  ."
+
+-- The bells answering the hook.
+const ANSWER_B: string = ".   .   .   .   .   .   .   .   .   .   B5  .   .   E6, .   ."
+
+-- The keys on the off-beats.
+const OFF_CD_A: string = ".   .   G4< .   .   .   B4< .   .   .   E5< .   .   .   B4< ."
+const OFF_CD_B: string = ".   .   F#4>.   .   .   A4> .   .   .   D5> .   .   .   A4> ."
+const OFF_ED_A: string = ".   .   G4< .   .   .   B4< .   .   .   D5< .   .   .   B4< ."
+const OFF_EB_B: string = ".   .   F#4>.   .   .   A4> .   .   .   B4> .   .   .   D#5>."
+
+pub const ROWS: [8]song.Row = {
+  -- The hook alone, on soft keys
+  {
+    bass     = { BASS_SLOW, BASS_SLOW, BASS_SLOW, BASS_SLOW },
+    bass_up  = { 0, 0, 5, 5 },
+    keys     = { tunes.HOOK1_A, tunes.HOOK1_B, tunes.HOOK2_A, tunes.HOOK2_B },
+    pads     = { "E3m", "=", "A3+", "=" },
+  },
+  {
+    bass     = { BASS_SLOW, BASS_SLOW, BASS_SLOW, BASS_SLOW },
+    bass_up  = { 0, 0, -4, -2 },
+    keys     = { tunes.HOOK1_A, tunes.HOOK1_B, tunes.HOOK3_A, tunes.HOOK3_B },
+    pads     = { "E3m", "=", "C3^", "D3+" },
+  },
+  -- The hook climbing, with drums
+  {
+    kick     = { KICK_SOFT_A, KICK_SOFT_B, KICK_SOFT_A, KICK_SOFT_B },
+    rim      = { tunes.RIM_A, tunes.RIM_B, tunes.RIM_A, tunes.RIM_B },
+    hats     = { tunes.HATS_SPARSE_A, tunes.HATS_SPARSE_B, tunes.HATS_SPARSE_A, tunes.HATS_SPARSE_B },
+    bass     = { BASS_SLOW, BASS_SLOW, BASS_SLOW, BASS_SLOW },
+    bass_up  = { 0, 0, 5, 5 },
+    keys     = { tunes.HOOK1_A, tunes.HOOK1_B, tunes.HOOK2_A, tunes.HOOK2_B },
+    bells    = { "", ANSWER_B, "", "" },
+    pads     = { "E3m", "=", "A3+", "=" },
+  },
+  {
+    kick     = { KICK_SOFT_A, KICK_SOFT_B, KICK_SOFT_A, KICK_SOFT_B },
+    rim      = { tunes.RIM_A, tunes.RIM_B, tunes.RIM_A, tunes.RIM_B },
+    hats     = { tunes.HATS_SPARSE_A, tunes.HATS_SPARSE_B, tunes.HATS_SPARSE_A, tunes.HATS_SPARSE_B },
+    bass     = { BASS_SLOW, BASS_SLOW, BASS_SLOW, BASS_SLOW },
+    bass_up  = { 0, 0, -4, -2 },
+    keys     = { tunes.HOOK5_A, tunes.HOOK5_B, tunes.HOOK3_A, tunes.HOOK4_B },
+    bells    = { "", ANSWER_B, "", "" },
+    pads     = { "E3m", "=", "C3^", "D3+" },
+  },
+  -- The chorus, an octave lower
+  {
+    kick     = { KICK_SOFT_A, KICK_SOFT_B, KICK_SOFT_A, KICK_SOFT_B },
+    rim      = { tunes.RIM_A, tunes.RIM_B, tunes.RIM_A, tunes.RIM_B },
+    hats     = { tunes.HATS_SPARSE_A, tunes.HATS_SPARSE_B, tunes.HATS_SPARSE_A, tunes.HATS_SPARSE_B },
+    bass     = { BASS_SLOW, BASS_SLOW, BASS_SLOW, BASS_SLOW },
+    bass_up  = { -4, -2, 0, -2 },
+    offbeats = { OFF_CD_A, OFF_CD_B, OFF_ED_A, OFF_CD_B },
+    lead     = { tunes.LEAD1_A, tunes.LEAD1_B, tunes.LEAD2_A, tunes.LEAD2_B },
+    lead_up  = -12,
+    pads     = { "C3^", "D3+", "E3m", "D3+" },
+  },
+  {
+    kick     = { KICK_SOFT_A, KICK_SOFT_B, KICK_SOFT_A, KICK_SOFT_B },
+    rim      = { tunes.RIM_A, tunes.RIM_B, tunes.RIM_A, tunes.RIM_B },
+    hats     = { tunes.HATS_SPARSE_A, tunes.HATS_SPARSE_B, tunes.HATS_SPARSE_A, tunes.HATS_SPARSE_B },
+    bass     = { BASS_SLOW, BASS_SLOW, BASS_SLOW, BASS_SLOW },
+    bass_up  = { -4, -2, 0, -5 },
+    offbeats = { OFF_CD_A, OFF_CD_B, OFF_ED_A, OFF_EB_B },
+    lead     = { tunes.LEAD1_A, tunes.LEAD3_B, tunes.LEAD4_A, tunes.LEAD4_B },
+    lead_up  = -12,
+    pads     = { "C3^", "D3+", "E3m", "B3+" },
+  },
+  -- The quiet middle
+  {
+    kick     = { KICK_SOFT_A, KICK_SOFT_B, KICK_SOFT_A, KICK_SOFT_B },
+    rim      = { tunes.RIM_A, tunes.RIM_B, tunes.RIM_A, tunes.RIM_B },
+    bass     = { tunes.BASS_LOW, tunes.BASS_LOW, tunes.BASS_LOW, tunes.BASS_LOW },
+    bass_up  = { 5, -2, 3, -4 },
+    bells    = { tunes.BELL1_A, tunes.BELL1_B, tunes.BELL2_A, tunes.BELL2_B },
+    pads     = { "A3m", "D3+", "G3^", "C3^" },
+  },
+  {
+    kick     = { KICK_SOFT_A, KICK_SOFT_B, KICK_SOFT_A, KICK_SOFT_B },
+    rim      = { tunes.RIM_A, tunes.RIM_B, tunes.RIM_A, tunes.RIM_B },
+    bass     = { tunes.BASS_LOW, tunes.BASS_LOW, tunes.BASS_LOW, tunes.BASS_LOW },
+    bass_up  = { 5, 7, -5, -5 },
+    bells    = { tunes.BELL1_A, tunes.BELL3_B, tunes.BELL4_A, tunes.BELL4_B },
+    pads     = { "A3m", "B3m", "B3s", "B3+" },
+  },
+}

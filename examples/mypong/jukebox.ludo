@@ -1,0 +1,46 @@
+-- The jukebox: plays the Music's two songs from their top, as the game does, one after the other,
+-- and says where they are. For whoever changes one in sounds/songs/ or sounds/instruments.ludo.
+--
+--     build/play/ludo examples/mypong/jukebox.ludo
+--
+-- Up and down choose the other one, and right skips four bars: from then on it stays with that song.
+
+use "./looks/colours.ludo"
+use "./looks/letters.ludo"
+use "./sounds/music.ludo"
+use "./sounds/songs/rally.ludo"
+use "./sounds/songs/title.ludo"
+
+$.graphics.set_canvas($.graphics.Style.crisp)
+
+persist heard:   !music.Music = {}
+persist which:   !music.Song = music.Song.title
+persist by_hand: !bool = false
+
+fn other(which: music.Song) -> music.Song
+  return music.Song.rally if which == music.Song.title
+  music.Song.title
+end
+
+frame(screen: !Target, scratch: !Scratch)
+  rows: usize = title.ROWS.len
+  rows = rally.ROWS.len if which == music.Song.rally
+  before := heard.row
+  if $.input.key_pressed($.input.Key.down) or $.input.key_pressed($.input.Key.up) then
+    which! = other(which)
+    by_hand! = true
+  elseif $.input.key_pressed($.input.Key.right) then
+    music.skip_to(heard!, (before + 1) % rows)
+    by_hand! = true
+  end
+  music.update(heard!, which)
+  -- Its last row has been played.
+  which! = other(which) if not by_hand and before == rows - 1 and heard.row != before
+
+  name: string = "TITLE"
+  name = "MATCH" if heard.playing == music.Song.rally
+  room: ![40]u8 = { [_] = 0 }
+  letters.write(screen!, name, 12.0, 8.0, 2.0, colours.YELLOW)
+  letters.write(screen!, format(room!, "BAR {} OF {}", heard.row * 4 + heard.step / 16 + 1, rows * 4),
+                12.0, 40.0, 1.0, colours.WALL)
+end

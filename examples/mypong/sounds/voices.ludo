@@ -10,7 +10,8 @@ const SEMITONE: [13]f64 = {
   1.681792830507429, 1.7817974362806785, 1.8877486253633868, 2.0,
 }
 
--- Times in seconds. The level climbs for `attack`, stays for `hold` and falls for `decay`.
+-- Times in seconds. The level climbs for `attack`, stays for `hold` and falls for `decay`. While it is
+-- held it can fall a little first: for `settle`, to `settles` of what it was.
 pub type Note = struct
   waveform:   $.audio.Waveform = $.audio.Waveform.sine
   frequency:  f32 = 0.0 -- Hz, as it starts
@@ -19,6 +20,8 @@ pub type Note = struct
   after:      f64 = 0.0 -- from now to its start
   attack:     f64 = 0.0
   hold:       f64 = 0.0
+  settle:     f64 = 0.0
+  settles:    f32 = 1.0
   joins:      bool = false -- to the one that ends as it starts: they cross, with no attack of its own
   decay:      f64 = 0.0
   slide:      f64 = 0.0 -- semitones, over `slide_time`, in a straight line of Hz
@@ -42,6 +45,7 @@ end
 pub type Voices = struct
   playing: [MOST]Playing = { [_] = {} }
   count:   usize = 0
+  volume:  f32 = 1.0 -- of all the notes that start from now on
 end
 
 -- How much higher a pitch is so many semitones up, or down. Between two semitones it is a straight
@@ -76,21 +80,26 @@ pub fn is_waiting(v: Voices, i: usize) -> bool
   true
 end
 
-fn start(note: Note) -> $.audio.Voice
+fn start(note: Note, volume: f32) -> $.audio.Voice
+  held: bool = note.hold > 0.0
+  falls: f64 = note.decay
+  falls = note.settle if held
   stays: f32 = 0.0
-  stays = 1.0 if note.hold > 0.0
+  stays = note.settles if held
+  release: f64 = 0.0
+  release = note.decay if held
   attack: f64 = note.attack
   attack = STOPPING if note.joins
   to := note.frequency * ratio(note.slide) as f32
   return $.audio.play({
     waveform     = note.waveform,
     frequency    = to,
-    amplitude    = note.amplitude,
+    amplitude    = note.amplitude * volume,
     pan          = note.pan,
     attack       = attack as f32,
-    decay        = note.decay as f32 * (1.0 - stays),
+    decay        = falls as f32,
     sustain      = stays,
-    release      = note.decay as f32 * stays,
+    release      = release as f32,
     pitch_offset = note.frequency - to,
     pitch_time   = note.slide_time as f32,
   })
@@ -104,7 +113,7 @@ fn shaken(note: Note, age: f64) -> f32
 end
 
 -- One frame of a note. Whether there is more to see to: a note without a hold decays by itself.
-fn go_on(p: !Playing, dt: f64) -> bool
+fn go_on(p: !Playing, dt: f64, volume: f32) -> bool
   note := p.note
   lasts: f64 = note.attack + note.hold
   lasts = note.decay if note.shake > 0.0
@@ -122,7 +131,7 @@ fn go_on(p: !Playing, dt: f64) -> bool
     p!.left -= dt
     return true
   end
-  p!.voice = start(note)
+  p!.voice = start(note, volume)
   p!.left = lasts
   note.hold > 0.0 or note.shake > 0.0
 end
@@ -132,10 +141,20 @@ pub fn update(v: !Voices, dt: f64)
   kept: usize = 0
   for i in 0..<v.count do
     p: !Playing = v.playing[i]
-    if go_on(p!, dt) then
+    if go_on(p!, dt, v.volume) then
       v!.playing[kept] = p
       kept += 1
     end
   end
   v!.count = kept
+end
+
+-- What is held is let go, and what waits is never heard. What fades by itself goes on.
+pub fn silence(v: !Voices)
+  for i in 0..<v.count do
+    if voice := v.playing[i].voice then
+      $.audio.stop(voice)
+    end
+  end
+  v!.count = 0
 end

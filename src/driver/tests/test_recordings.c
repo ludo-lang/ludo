@@ -1,7 +1,7 @@
 /* mypong's recorded Matches (#271): each is played by examples/mypong/replay.ludo, interpreted
    and compiled, which compares every step with what the original did.
 
-     build/test_recordings                  all, then unrecorded.ludo, heard.ludo, changed rules
+     build/test_recordings                  all, then unrecorded.ludo, heard*.ludo, changed rules
      build/test_recordings plain_returns    one or some
 
    A recording is text (examples/mypong/recordings/README.md) and is never edited. The program
@@ -432,6 +432,7 @@ int main(int argc, char **argv) {
         check_recordings(recordings, sizeof recordings / sizeof recordings[0]);
         check_assertions(MYPONG "unrecorded.ludo", "line='the unrecorded rules hold'");
         check_assertions(MYPONG "heard.ludo", "line='every event is heard as it should be'");
+        check_assertions(MYPONG "heard_music.ludo", "line='the Music plays as it should'");
         check_shown();
         check_changed_rules(folder);
     }
