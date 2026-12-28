@@ -54,6 +54,17 @@ typedef struct platform_view {
     int bottom;
 } platform_view;
 
+/* The world to device pixels, under the camera (ch6 4.2.9): origin + scale * turned(point), where
+   turned is by the camera's angle, backwards. In doubles, for a camera far from (0, 0). */
+typedef struct platform_world {
+    double scale_x;
+    double scale_y;
+    double origin_x;
+    double origin_y;
+    double cosine;
+    double sine; /* 0 for a camera that is not turned: what is upright stays so */
+} platform_world;
+
 /* A picture to draw into, and where in its pixels the canvas is. */
 typedef struct platform_picture {
     SDL_Texture *pixels; /* NULL: none */
@@ -84,6 +95,7 @@ struct ludo_platform {
        or if config.keeps_picture: last is then the one that was shown. */
     bool drawing;
     platform_view view;
+    platform_world world; /* onto the view */
     platform_picture raster;
     platform_picture last;
     float render_scale;
@@ -150,9 +162,10 @@ platform_view ludo_draw_window_view(const ludo_platform *p);
 bool ludo_draw_present(ludo_platform *p, const ludo_overlay *overlay);
 bool ludo_draw_present_last(ludo_platform *p, const ludo_overlay *overlay);
 void ludo_draw_forget(ludo_platform *p); /* the last picture */
-/* UTF-8 in the default font, each character as large as `size`, in the target's pixels. */
+/* UTF-8 in the default font. right and down are the sides of a character, in the target's pixels:
+   {size, 0} and {0, size} for level text. */
 void ludo_draw_glyphs(ludo_platform *p, const char *text, size_t length, SDL_FPoint at,
-                      SDL_FPoint size, SDL_Color color, SDL_BlendMode blend);
+                      SDL_FPoint right, SDL_FPoint down, SDL_Color color, SDL_BlendMode blend);
 void ludo_draw_wire(ludo_host *host);
 /* Remembers the first request of a frame that the host cannot serve. */
 void ludo_draw_refuse(ludo_platform *p, const char *what, const char *with);

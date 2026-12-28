@@ -1220,6 +1220,322 @@ static void small_text_and_thin_strokes_are_whole(void) {
     }
 }
 
+/* ---- The camera (ch6 4.2.9) ------------------------------------------------------ */
+
+static void look(fixture *f, ludo_camera camera) {
+    f->host.set_camera(f->host.context, f->constants.screen, &camera);
+}
+
+typedef struct seen_through {
+    ludo_vec2 origin; /* the canvas in the picture, as in shows_line */
+    ludo_vec2 scale;
+    ludo_camera camera;
+} seen_through;
+
+/* The world point that ch6 4.2.9.1 draws at a pixel's centre. */
+static ludo_vec2 seen_at(const seen_through *by, int x, int y) {
+    const float across = ((float)x + 0.5f - by->origin.x) / by->scale.x - 640.0f;
+    const float down = ((float)y + 0.5f - by->origin.y) / by->scale.y - 360.0f;
+    const float c = cosf(by->camera.angle);
+    const float s = sinf(by->camera.angle);
+    return (ludo_vec2){by->camera.position.x + (across * c - down * s) / by->camera.zoom,
+                       by->camera.position.y + (across * s + down * c) / by->camera.zoom};
+}
+
+/* How far inside a shape a point is, and negative outside. */
+static float inside_box(ludo_vec2 at, SDL_FRect box) {
+    const float x = SDL_min(at.x - box.x, box.x + box.w - at.x);
+    const float y = SDL_min(at.y - box.y, box.y + box.h - at.y);
+    return SDL_min(x, y);
+}
+
+static float inside_ellipse(ludo_vec2 at, SDL_FRect box) {
+    const float x = (at.x - box.x) / box.w * 2.0f - 1.0f;
+    const float y = (at.y - box.y) / box.h * 2.0f - 1.0f;
+    return (1.0f - hypotf(x, y)) * SDL_min(box.w, box.h) / 2.0f;
+}
+
+static float inside_line(ludo_vec2 at, ludo_vec2 a, ludo_vec2 b, float half) {
+    const ludo_vec2 along = {b.x - a.x, b.y - a.y};
+    const ludo_vec2 from = {at.x - a.x, at.y - a.y};
+    const float t = (from.x * along.x + from.y * along.y) / (along.x * along.x + along.y * along.y);
+    const float on = SDL_clamp(t, 0.0f, 1.0f);
+    return half - hypotf(from.x - on * along.x, from.y - on * along.y);
+}
+
+enum { CAMERA_RECT, CAMERA_ELLIPSE, CAMERA_STROKE, CAMERA_LINE, CAMERA_SPRITE, CAMERA_TEXT };
+enum { CAMERA_SHAPES = CAMERA_TEXT + 1 };
+static const SDL_FRect camera_box = {220, 150, 160, 100};
+static const ludo_vec2 camera_line[2] = {{220, 150}, {400, 260}};
+static const SDL_Rect camera_part = {16, 8, 8, 5};
+#define CAMERA_THICKNESS 12.0f
+#define CAMERA_SPRITE_ANGLE 0.4f
+
+static void draw_under_camera(fixture *f, int which, ludo_image_id part) {
+    const ludo_paint half = solid((ludo_color){255, 255, 255, 128}); /* once each */
+    const ludo_vec2 position = {camera_box.x, camera_box.y};
+    const ludo_vec2 size = {camera_box.w, camera_box.h};
+    if (which == CAMERA_RECT) {
+        const ludo_rect_desc it = {.position = position, .size = size, .paint = half};
+        f->host.fill_rect(f->host.context, f->constants.screen, &it);
+    } else if (which == CAMERA_ELLIPSE) {
+        const ludo_ellipse_desc it = {.position = position, .size = size, .paint = half};
+        f->host.fill_ellipse(f->host.context, f->constants.screen, &it);
+    } else if (which == CAMERA_STROKE) {
+        const ludo_rect_stroke_desc it = {
+            .position = position, .size = size, .thickness = CAMERA_THICKNESS, .paint = half};
+        f->host.stroke_rect(f->host.context, f->constants.screen, &it);
+    } else if (which == CAMERA_LINE) {
+        line(f, camera_line[0], camera_line[1], CAMERA_THICKNESS, half.color);
+    } else if (which == CAMERA_SPRITE) {
+        ludo_sprite_desc it = sprite_of(part, 300, 200, camera_box.w, camera_box.h);
+        it.angle = CAMERA_SPRITE_ANGLE;
+        it.flip_horizontal = true;
+        sprite(f, it);
+    } else {
+        ludo_text_desc it = text_of("Eg", 80, 300, 200);
+        it.anchor = (ludo_vec2){0.5f, 0.5f};
+        f->host.fill_text(f->host.context, f->constants.screen, &it);
+    }
+}
+
+/* The colour of a point of the world, or false within `slack` of an edge, where either side is
+   right. */
+static bool colour_under_camera(int which, ludo_vec2 at, float pixel, float slack,
+                                ludo_color *out) {
+    const float half = SDL_max(CAMERA_THICKNESS, pixel * 1.001f) / 2.0f; /* ch6 4.6.1.1 */
+    float inside = 0.0f;
+    *out = (ludo_color){128, 128, 128, 255};
+    if (which == CAMERA_RECT) {
+        inside = inside_box(at, camera_box);
+    } else if (which == CAMERA_ELLIPSE) {
+        inside = inside_ellipse(at, camera_box);
+    } else if (which == CAMERA_STROKE) {
+        SDL_FRect outer = camera_box;
+        outer.x -= half;
+        outer.y -= half;
+        outer.w += 2 * half;
+        outer.h += 2 * half;
+        SDL_FRect inner = camera_box;
+        inner.x += half;
+        inner.y += half;
+        inner.w -= 2 * half;
+        inner.h -= 2 * half;
+        inside = SDL_min(inside_box(at, outer), -inside_box(at, inner));
+    } else if (which == CAMERA_LINE) {
+        inside = inside_line(at, camera_line[0], camera_line[1], half);
+    } else if (which == CAMERA_SPRITE) {
+        const float c = cosf(CAMERA_SPRITE_ANGLE);
+        const float s = sinf(CAMERA_SPRITE_ANGLE);
+        const ludo_vec2 off = {at.x - 300, at.y - 200};
+        const ludo_vec2 own = {300 + off.x * c + off.y * s, 200 - off.x * s + off.y * c};
+        const float texel_w = camera_box.w / (float)camera_part.w;
+        const float texel_h = camera_box.h / (float)camera_part.h;
+        const float across = (camera_box.x + camera_box.w - own.x) / texel_w; /* flipped */
+        const float down = (own.y - camera_box.y) / texel_h;
+        const float to_side = fabsf(across - roundf(across)) * texel_w;
+        const float to_end = fabsf(down - roundf(down)) * texel_h;
+        inside = inside_box(own, camera_box);
+        *out = numbered(camera_part.x + (int)across, camera_part.y + (int)down);
+        slack += 0.1f; /* a slice is read a little inside its edges */
+        if (inside > 0 && SDL_min(to_side, to_end) < slack) {
+            return false;
+        }
+    } else {
+        const SDL_FRect words = {220, 160, 160, 80};
+        const float across = (at.x - words.x) / 10.0f; /* a glyph's pixel is 10 units */
+        const float down = (at.y - words.y) / 10.0f;
+        inside = inside_box(at, words);
+        if (inside > 0) {
+            const int column = (int)across;
+            const int glyph = ludo_font_glyph(column < 8 ? 'E' : 'g');
+            const bool set = (ludo_font_glyphs[glyph][(int)down] >> (column % 8) & 1) != 0;
+            *out = set ? WHITE : BLACK;
+            const float side = SDL_min(fabsf(across - roundf(across)), fabsf(down - roundf(down)));
+            if (side * 10.0f < slack) {
+                return false;
+            }
+        }
+    }
+    if (fabsf(inside) < slack) {
+        return false;
+    }
+    *out = inside > 0 ? *out : BLACK;
+    return true;
+}
+
+static bool shows_through(const fixture *f, int which, const seen_through *by) {
+    const float pixel = 1.0f / (SDL_min(by->scale.x, by->scale.y) * by->camera.zoom);
+    int drawn = 0;
+    for (int y = 0; f->frame != NULL && y < f->frame->h; y++) {
+        for (int x = 0; x < f->frame->w; x++) {
+            const SDL_FPoint canvas = {((float)x + 0.5f - by->origin.x) / by->scale.x,
+                                       ((float)y + 0.5f - by->origin.y) / by->scale.y};
+            ludo_color want = BLACK;
+            if (canvas.x > 0 && canvas.x < 1280 && canvas.y > 0 && canvas.y < 720 &&
+                !colour_under_camera(which, seen_at(by, x, y), pixel, 0.03f * pixel, &want)) {
+                continue;
+            }
+            drawn += near_to(want, BLACK, 1) ? 0 : 1;
+            if (!shows(f, x, y, want)) {
+                return false;
+            }
+        }
+    }
+    return drawn > 20;
+}
+
+/* Each call under each camera, pixel by pixel: position, zoom, angle, and all of them, in windows
+   of other sizes, and below a render scale of 1. */
+static void every_call_goes_through_the_camera(void) {
+    static const ludo_camera cameras[] = {
+        {{640, 360}, 1, 0},       {{637, 365}, 1, 0}, /* the identity, and a screen that shakes */
+        {{300.4f, 199.7f}, 1, 0}, {{300, 200}, 2.5f, 0},     {{500, 100}, 0.7f, 0},
+        {{300, 200}, 1, 0.5f},    {{250, 220}, 1.7f, -2.2f}, {{320, 180}, 1.3f, SDL_PI_F / 2},
+        {{390, 260}, 6, 1},       {{-2000, 300}, 0.2f, 3},
+    };
+    static const struct {
+        int width;
+        int height;
+        float render_scale;
+        ludo_vec2 origin;
+        ludo_vec2 scale;
+    } windows[] = {
+        {1280, 720, 1, {0, 0}, {1, 1}},
+        {500, 300, 1, {0, 9}, {0.390625f, 0.390625f}},                    /* bars */
+        {900, 360, 0.6875f, {0, 0}, {440.0f / 1280.0f, 248.0f / 720.0f}}, /* whole pixels */
+    };
+    for (size_t w = 0; w < SDL_arraysize(windows); w++) {
+        fixture f;
+        if (!open_host(&f, windows[w].width, windows[w].height)) {
+            return;
+        }
+        f.host.set_render_scale(f.host.context, windows[w].render_scale);
+        const ludo_image_id part =
+            slice(&f, load_numbered(&f, 64, 32), (float)camera_part.x, (float)camera_part.y,
+                  (float)camera_part.w, (float)camera_part.h);
+        for (int i = 0; i < (int)SDL_arraysize(cameras) * CAMERA_SHAPES; i++) {
+            const int which = i % CAMERA_SHAPES;
+            const seen_through by = {.origin = windows[w].origin,
+                                     .scale = windows[w].scale,
+                                     .camera = cameras[i / CAMERA_SHAPES]};
+            /* Small text has drawings of its own: small_text_turns_with_the_camera. */
+            const bool small = 80 * by.camera.zoom * by.scale.y < 8.0f;
+            if (by.camera.zoom < 0.5f && (w != 0 || small)) {
+                continue; /* too little of it to look at */
+            }
+            begin(&f);
+            look(&f, by.camera);
+            draw_under_camera(&f, which, part);
+            read_frame(&f);
+            const bool as = shows_through(&f, which, &by);
+            if (!as) {
+                (void)fprintf(stderr, "window %zu, camera %d, call %d\n", w, i / CAMERA_SHAPES,
+                              which);
+            }
+            LUDO_CHECK(as);
+            present(&f);
+        }
+        close_host(&f);
+    }
+}
+
+/* ch6 4.2.9.2, ch5 3.8. */
+static void a_camera_is_replaced_and_ends_with_its_frame(void) {
+    fixture f;
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    const ludo_camera identity = ludo_camera_identity(f.constants.canvas_size);
+    begin(&f);
+    look(&f, (ludo_camera){{0, 0}, 2, 1});
+    look(&f, (ludo_camera){{640, 460}, 1, 0}); /* and not on top of the first */
+    fill(&f, 100, 200, 50, 40, RED);
+    look(&f, identity);
+    fill(&f, 100, 140, 50, 40, GREEN); /* the score, over the world */
+    const ludo_camera other = {{640, 0}, 1, 0};
+    f.host.set_camera(f.host.context, f.constants.screen + 1, &other); /* no such target */
+    fill(&f, 100, 180, 50, 40, BLUE);
+    look(&f, other);
+    read_frame(&f);
+    LUDO_CHECK(shows(&f, 100, 100, RED) && shows(&f, 149, 139, RED) && shows(&f, 99, 99, BLACK));
+    LUDO_CHECK(shows(&f, 100, 140, GREEN) && shows(&f, 149, 179, GREEN));
+    LUDO_CHECK(shows(&f, 100, 180, BLUE) && shows(&f, 149, 219, BLUE) &&
+               shows(&f, 100, 220, BLACK));
+    present(&f);
+    begin(&f);
+    fill(&f, 100, 200, 50, 40, RED);
+    read_frame(&f);
+    LUDO_CHECK(shows_rect(&f, (SDL_Rect){100, 200, 50, 40}, RED, BLACK));
+    present(&f);
+    close_host(&f);
+}
+
+/* ch6 4.8.6.2 under a camera. Turned by a quarter, each pixel of a small drawing is still one of
+   the window's; and text that would be under five pixels is not. */
+static void small_text_turns_with_the_camera(void) {
+    fixture f;
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    begin(&f);
+    look(&f, (ludo_camera){{640, 360}, 0.5f, SDL_PI_F / 2}); /* right is up */
+    ludo_text_desc text = text_of("Eg", 12, 640, 360);       /* six pixels */
+    f.host.fill_text(f.host.context, f.constants.screen, &text);
+    const float before = f.host.measure_text(f.host.context, &text).advance;
+    LUDO_CHECK(before == 24.0f);      /* ch6 4.2.9.5 */
+    text = text_of("E", 4, 840, 360); /* two */
+    f.host.fill_text(f.host.context, f.constants.screen, &text);
+    read_frame(&f);
+    bool right = true;
+    for (int i = 0; i < 2 * 36; i++) {
+        const int column = i / 36 * 6 + i % 6;
+        const int row = i % 36 / 6;
+        const int glyph = ludo_font_glyph(i < 36 ? 'E' : 'g');
+        const bool set = (ludo_font_glyphs_6[glyph][row] >> (i % 6) & 1) != 0;
+        right = right && shows(&f, 640 + row, 359 - column, set ? WHITE : BLACK);
+    }
+    LUDO_CHECK(right);
+    int lit = 0;
+    int bits = 0;
+    for (int i = 0; i < 400; i++) {
+        lit += near_to(pixel_at(&f, 630 + i % 20, 245 + i / 20), WHITE, 1) ? 1 : 0;
+    }
+    for (int i = 0; i < 25; i++) {
+        bits += ludo_font_glyphs_5[ludo_font_glyph('E')][i / 5] >> (i % 5) & 1;
+    }
+    LUDO_CHECK(lit == bits);
+    present(&f);
+    close_host(&f);
+}
+
+/* No camera draws outside the canvas, or stops the host. */
+static void a_camera_keeps_to_the_canvas(void) {
+    static const ludo_camera cameras[] = {
+        {{640, 360}, 1, 0.3f}, {{1e30f, 3}, 1e20f, 1}, {{0, 0}, 1e-30f, 2}, {{0, 0}, 3e38f, 0}};
+    fixture f;
+    if (!open_host(&f, 160, 120)) {
+        return;
+    }
+    const float whole = 3e38f;
+    for (size_t i = 0; i < SDL_arraysize(cameras); i++) {
+        begin(&f);
+        look(&f, cameras[i]);
+        fill(&f, -5000, -5000, 10000, 10000, RED);
+        fill(&f, NAN, 0, 10, INFINITY, RED);
+        fill(&f, -whole, -whole, INFINITY, whole, RED);
+        for (int call = 0; call < CAMERA_SHAPES; call++) {
+            draw_under_camera(&f, call, f.constants.debug_image);
+        }
+        line(&f, (ludo_vec2){-whole, 0}, (ludo_vec2){whole, 0}, whole, RED);
+        read_frame(&f);
+        LUDO_CHECK(black_outside(&f, (SDL_Rect){0, 15, 160, 90}));
+        LUDO_CHECK(i != 0 || shows(&f, 1, 16, RED));
+        present(&f);
+    }
+    close_host(&f);
+}
+
 /* ---- What the runner says over the picture (#244) -------------------------------- */
 
 /* The frame that the player gets, of a game that is all in one colour. */
@@ -1957,6 +2273,14 @@ static void the_pointer_is_in_canvas_points(void) {
         fill(&f, pointer->position.x - 8, pointer->position.y - 8, 16, 16, WHITE);
         read_frame(&f);
         LUDO_CHECK(!cases[i].over || shows(&f, (int)cases[i].at_x, (int)cases[i].at_y, WHITE));
+        /* ch6 4.2.9.3: under a camera, what it points at is the world point drawn there. */
+        const ludo_camera camera = {{200, 900}, 1.5f, 0.6f};
+        const ludo_vec2 aim =
+            ludo_camera_to_world(&camera, f.constants.canvas_size, pointer->position);
+        look(&f, camera);
+        fill(&f, aim.x - 8, aim.y - 8, 16, 16, GREEN);
+        read_frame(&f);
+        LUDO_CHECK(!cases[i].over || shows(&f, (int)cases[i].at_x, (int)cases[i].at_y, GREEN));
         close_host(&f);
     }
 }
@@ -2669,6 +2993,10 @@ int main(int argc, char **argv) {
     the_font_is_ludo_8x8_version_1();
     text_is_drawn_where_it_is_measured();
     small_text_and_thin_strokes_are_whole();
+    every_call_goes_through_the_camera();
+    a_camera_is_replaced_and_ends_with_its_frame();
+    small_text_turns_with_the_camera();
+    a_camera_keeps_to_the_canvas();
     an_overlay_is_read_over_a_light_and_a_dark_game();
     an_overlay_too_long_for_the_window_is_cut();
     a_banner_goes_on_to_a_second_row();

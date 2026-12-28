@@ -123,15 +123,16 @@ static int columns_of(const shown_row *row) {
 }
 
 static void draw_row(ludo_platform *p, const shown_row *row, SDL_Point at, int size) {
-    const SDL_FPoint glyph = {(float)size, (float)size};
+    const SDL_FPoint right = {(float)size, 0.0f};
+    const SDL_FPoint down = {0.0f, (float)size};
     const SDL_Color color = row->heading ? HEADING_COLOR : TEXT_COLOR;
     const int text = at.x + (row->cut_before ? CUT_LENGTH * size : 0);
     const int mark = row->cut_before ? at.x : text + row->characters * size;
-    ludo_draw_glyphs(p, row->text, row->length, (SDL_FPoint){(float)text, (float)at.y}, glyph,
+    ludo_draw_glyphs(p, row->text, row->length, (SDL_FPoint){(float)text, (float)at.y}, right, down,
                      color, SDL_BLENDMODE_BLEND);
     if (row->cut_before || row->cut_behind) {
-        ludo_draw_glyphs(p, CUT, CUT_LENGTH, (SDL_FPoint){(float)mark, (float)at.y}, glyph, color,
-                         SDL_BLENDMODE_BLEND);
+        ludo_draw_glyphs(p, CUT, CUT_LENGTH, (SDL_FPoint){(float)mark, (float)at.y}, right, down,
+                         color, SDL_BLENDMODE_BLEND);
     }
 }
 

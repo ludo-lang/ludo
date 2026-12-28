@@ -36,6 +36,9 @@ static const host_call host_calls[] = {
     [LUDO_FACADE_FILL_TEXT] = {SUPPORT_FILL_TEXT, 2, true},
     [LUDO_FACADE_MEASURE_TEXT] = {SUPPORT_MEASURE_TEXT, 1, false},
     [LUDO_FACADE_SLICE_IMAGE] = {SUPPORT_SLICE_IMAGE, 2, true},
+    [LUDO_FACADE_SET_CAMERA] = {SUPPORT_SET_CAMERA, 2, true},
+    [LUDO_FACADE_TO_WORLD] = {SUPPORT_TO_WORLD, 2, false},
+    [LUDO_FACADE_TO_LOGICAL] = {SUPPORT_TO_LOGICAL, 2, false},
     [LUDO_FACADE_PLAY] = {SUPPORT_PLAY, 1, true},
     [LUDO_FACADE_STOP] = {SUPPORT_STOP, 1, false},
     [LUDO_FACADE_SET_VOICE] = {SUPPORT_SET_VOICE, 2, true},
@@ -135,8 +138,8 @@ void ludo_lower_store_paint(lowering *l, ir_address to, ludo_paint_kind kind, ir
                      value);
 }
 
-/* What a field is worth that a literal left out (ch6 4.5.8, 4.7.1, 4.7.3, 5.2.5, 5.2.8). to is
-   where the struct is. */
+/* What a field is worth that a literal left out (ch6 4.2.9, 4.5.8, 4.7.1, 4.7.3, 5.2.5, 5.2.8). to
+   is where the struct is. */
 static void store_default(lowering *l, ludo_facade_type type, ludo_facade_field field,
                           ir_address to) {
     const ir_address at = ludo_ir_offset(to, ludo_lower_facade_offset(type, field));
@@ -148,13 +151,18 @@ static void store_default(lowering *l, ludo_facade_type type, ludo_facade_field 
                                ludo_lower_load(l, IR_U32, ludo_ir_offset(to, image)));
         return;
     }
+    if (field == LUDO_FIELD_POSITION) { /* a camera's: the only one with a default */
+        const ir_temp where = ludo_lower_address_of(l, at);
+        (void)ludo_lower_support(l, SUPPORT_CANVAS_CENTRE, IR_NONE, &where, 1);
+        return;
+    }
     if (field == LUDO_FIELD_BLEND) {
         of = IR_U8;
         bits = LUDO_BLEND_ALPHA;
     } else if (type == LUDO_FACADE_VOICE_PATCH || field == LUDO_FIELD_LOOPING ||
                field == LUDO_FIELD_FLIP_HORIZONTAL || field == LUDO_FIELD_FLIP_VERTICAL) {
         of = IR_BOOL; /* false; and `none`, which is its tag */
-    } else if (field == LUDO_FIELD_SUSTAIN) {
+    } else if (field == LUDO_FIELD_SUSTAIN || field == LUDO_FIELD_ZOOM) {
         bits = ludo_f32_cell(1.0f);
     } else if (field == LUDO_FIELD_ANCHOR || field == LUDO_FIELD_ROTATION_ANCHOR) {
         bits = ludo_f32_cell(0.5f);

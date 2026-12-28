@@ -149,6 +149,13 @@ typedef struct {
     ludo_blend blend;
 } ludo_sprite_desc;
 
+/* ch6 4.2.9: what a target shows. */
+typedef struct {
+    ludo_vec2 position; /* the world point at the centre of the canvas */
+    float zoom;
+    float angle; /* Radians; of the camera, so the world appears to turn the other way */
+} ludo_camera;
+
 /* ch6 4.8.7: text is []u8, not a string -- what a program draws is not
    necessarily a literal. The bytes are the evaluator's and are valid only for
    the duration of the call. */
@@ -519,6 +526,11 @@ typedef struct {
 typedef struct ludo_host {
     void *context; /* platform/'s own state; the evaluator never reads it */
 
+    /* ch6 4.2.9: for every drawing call that follows it in the frame. The evaluator has checked
+       it (4.2.9.4). A host begins each frame with ludo_camera_identity (ch5 3.8). Nothing else
+       sees it: what measure_text answers and where the pointer is do not change. */
+    void (*set_camera)(void *context, ludo_target_id target, const ludo_camera *camera);
+
     /* $.graphics -- the five calls reference.ludo makes, and stroke_line. ch6 4.2.6:
        the target is a parameter and there is no $.graphics.screen() to fetch it. */
     void (*fill_rect)(void *context, ludo_target_id target, const ludo_rect_desc *desc);
@@ -581,11 +593,21 @@ ludo_host_status ludo_host_check(const ludo_host *host);
    cannot demand. This assertion is that demand: the struct is one context
    pointer plus this many function pointers, so a new member breaks the build
    here and the author is sent to the places that mirror the list. */
-#define LUDO_HOST_ENTRY_POINT_COUNT 17
+#define LUDO_HOST_ENTRY_POINT_COUNT 18
 _Static_assert(sizeof(ludo_host) ==
                    sizeof(void *) + LUDO_HOST_ENTRY_POINT_COUNT * sizeof(void (*)(void)),
                "a ludo_host member was added or removed: update "
                "LUDO_HOST_ENTRY_POINT_COUNT, ludo_host_check, and any test host");
+
+/* ---------------------------------------------------------------------- */
+/* The camera's mapping, for a host and for the engines (ch6 4.2.9.1)      */
+/* ---------------------------------------------------------------------- */
+
+/* The canvas is constants' canvas_size. */
+ludo_camera ludo_camera_identity(ludo_vec2 canvas);
+/* From the world to the canvas, and back. The identity changes no bit of a point. */
+ludo_vec2 ludo_camera_to_logical(const ludo_camera *camera, ludo_vec2 canvas, ludo_vec2 point);
+ludo_vec2 ludo_camera_to_world(const ludo_camera *camera, ludo_vec2 canvas, ludo_vec2 point);
 
 /* ---------------------------------------------------------------------- */
 /* Parts of images, for a host to keep                                     */

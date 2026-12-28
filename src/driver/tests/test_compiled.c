@@ -863,6 +863,7 @@ static void check_layouts(void) {
         "words: $.graphics.TextDesc = { text = \"\", font = $.graphics.default_font,\n"
         "  font_size = 1.0, position = zero, anchor = zero, paint = $.rgb8(0, 0, 0) }\n"
         "metrics := $.graphics.measure_text(words)\n"
+        "camera: $.graphics.CameraDesc = {}\n"
         "voice: $.audio.VoiceDesc = { waveform = $.audio.Waveform.sine, frequency = 1.0,\n"
         "  amplitude = 1.0, pan = 0.0 }\n"
         "patch: $.audio.VoicePatch = {}\n";
@@ -895,6 +896,7 @@ static void check_layouts(void) {
         {"words: $.graphics.TextDesc", sizeof(support_text_desc), _Alignof(support_text_desc)},
         {"metrics: $.graphics.TextMetrics", sizeof(support_text_metrics),
          _Alignof(support_text_metrics)},
+        {"camera: $.graphics.CameraDesc", sizeof(ludo_camera), _Alignof(ludo_camera)},
         {"voice: $.audio.VoiceDesc", sizeof(support_voice_desc), _Alignof(support_voice_desc)},
         {"patch: $.audio.VoicePatch", sizeof(support_voice_patch), _Alignof(support_voice_patch)}};
     const struct {

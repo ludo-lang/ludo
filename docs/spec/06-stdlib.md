@@ -349,6 +349,13 @@ any field, is a **bug** and faults as `$.assert` does. (ADR-0074 §1.)
 **4.2.9.5** `measure_text` does not see the camera: it answers in world units.
 (ADR-0074 §1.)
 
+**4.2.9.6** **What §4.6.1.1, §4.8.6.2 and §4.8.6.3 say of device pixels counts them
+under the camera**, its `zoom` included. Small text under a turned camera is drawn with the
+same drawings at the same size, each turned about its own corner, which is on a whole pixel.
+At a quarter turn it is still whole. **Named cost: at any other angle a row of a glyph may
+be left out**, because none of its pixels lies on one of the device's. (Authored by
+repair — [#269](https://github.com/ludo-lang/ludo/issues/269).)
+
 ### 4.3 `Paint`
 
 **4.3.1**
