@@ -36,9 +36,6 @@ const KEY_X:   f32 = LEFT + 14.0
 const WORDS_X: f32 = LEFT + 34.0
 const RIGHT:   f32 = LEFT + MENU_W - 16.0 -- where a row's value ends
 
--- How much is left, a frame later, of the way that the cursor still has to go: e^(-22 / 60).
-const CURSOR_LEFT: f32 = 0.6930407
-
 pub type Title = struct
   logo:   logo.Logo
   at:     usize = 0 -- the row that the menu is at, which it stays at for the next time
@@ -61,7 +58,7 @@ pub fn update(t: !Title, asked: controls.Menu, kept: !saved.Saved, setup: !play.
   t!.age += play.FRAME
   outcome := title_menu.step(t!.at, asked, kept!)
   to := t.at as f32
-  t!.cursor = to + (t.cursor - to) * CURSOR_LEFT
+  t!.cursor = to + (t.cursor - to) * view.CURSOR_LEFT
   if sound := outcome.sound then
     effects.play(voices!, sound, {})
   end

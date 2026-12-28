@@ -20,7 +20,8 @@ pub type Held = struct
   a:       bool = false
   b:       bool = false
   trigger: bool = false -- the right one
-  other:   bool = false -- any other button but Start
+  start:   bool = false
+  other:   bool = false -- any other button
 end
 
 pub type Gamepad = struct
@@ -57,6 +58,10 @@ fn b_key_down() -> bool
   $.input.key_down($.input.Key.l) or $.input.key_down($.input.Key.x)
 end
 
+fn start_key_down() -> bool
+  $.input.key_down($.input.Key.enter)
+end
+
 fn other_key_down() -> bool
   keys: [11]$.input.Key = {
     $.input.Key.j, $.input.Key.c, $.input.Key.i, $.input.Key.v, $.input.Key.q, $.input.Key.a,
@@ -87,6 +92,7 @@ fn read_slot(slot: i32) -> Held
     a       = $.input.button_down($.input.Button.one, slot),
     b       = $.input.button_down($.input.Button.two, slot),
     trigger = $.input.button_down($.input.Button.eight, slot),
+    start   = $.input.button_down($.input.Button.nine, slot),
     other   = other_down(slot),
   }
 end
@@ -104,6 +110,7 @@ fn without_keys(both: Held, before: Held) -> Held
   own!.a = both.a and before.a if a_key_down()
   own!.b = both.b and before.b if b_key_down()
   own!.trigger = both.trigger and before.trigger if $.input.key_down($.input.Key.digit_3)
+  own!.start = both.start and before.start if start_key_down()
   own!.other = both.other and before.other if other_key_down()
   own
 end
@@ -118,12 +125,14 @@ fn fresh(now: Held, before: Held) -> Held
     a       = now.a and not before.a,
     b       = now.b and not before.b,
     trigger = now.trigger and not before.trigger,
+    start   = now.start and not before.start,
     other   = now.other and not before.other,
   }
 end
 
 pub fn anything(h: Held) -> bool
-  h.up or h.down or h.left or h.right or h.a or h.b or h.trigger or h.other
+  h.up or h.down or h.left or h.right or h.a or h.b or h.trigger or h.start
+    or h.other
 end
 
 -- Each gamepad in this frame, given what it was in the last one.
@@ -161,7 +170,8 @@ pub fn just_pressed(pads: [SLOTS]Gamepad) -> Held
       all = {
         up = all.up or one.up, down = all.down or one.down, left = all.left or one.left,
         right = all.right or one.right, a = all.a or one.a, b = all.b or one.b,
-        trigger = all.trigger or one.trigger, other = all.other or one.other,
+        trigger = all.trigger or one.trigger, start = all.start or one.start,
+        other = all.other or one.other,
       }
     end
   end

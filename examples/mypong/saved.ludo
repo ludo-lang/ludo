@@ -18,7 +18,10 @@ const RICOCHET:  usize = 6
 const UP:        usize = 7
 const DOWN:      usize = 8
 const MOUSE:     usize = 9
-const ENTRIES:   usize = 10 -- how many there are
+const MUSIC:     usize = 10
+const EFFECTS:   usize = 11
+const SOUND:     usize = 12
+const ENTRIES:   usize = 13 -- how many there are
 
 -- An entry is two numbers of four bytes, the lowest first, then a byte that checks them.
 pub const ENTRY: usize = 9
@@ -27,12 +30,18 @@ pub const SIZE:  usize = ENTRIES * ENTRY
 const EIGHTHS: f64 = 8.0 -- a skill moves by eighths, so as a number of them it is whole
 const SKILLS:  u32 = 24 -- the highest
 
+-- A volume goes from 0 to this.
+pub const FULL_VOLUME: u32 = 10
+
 pub type Saved = struct
-  highscore:    u32 = 0 -- 0 until there is one
-  cpu_level:    usize = cpu_levels.CLUB -- in cpu_levels.ludo, ADAPTIVE too
-  learnt:       adaptive.Learnt = {}
-  mouse_player: ?usize = none -- who has the mouse
-  saves:        u32 = 0 -- how often `save` was asked for, in this visit
+  highscore:      u32 = 0 -- 0 until there is one
+  cpu_level:      usize = cpu_levels.CLUB -- in cpu_levels.ludo, ADAPTIVE too
+  learnt:         adaptive.Learnt = {}
+  mouse_player:   ?usize = none -- who has the mouse
+  music_volume:   u32 = FULL_VOLUME
+  effects_volume: u32 = FULL_VOLUME
+  sound_on:       bool = true -- off, both are silent and keep their volume
+  saves:          u32 = 0 -- how often `save` was asked for, in this visit
 end
 
 -- Has the entry file write it all at the end of the frame.
@@ -107,7 +116,18 @@ pub fn to_bytes(s: Saved) -> [SIZE]u8
   put_count(bytes!, UP, s.learnt.up)
   put_count(bytes!, DOWN, s.learnt.down)
   put(bytes!, MOUSE, number_of(s.mouse_player), 0)
+  put(bytes!, MUSIC, s.music_volume, 0)
+  put(bytes!, EFFECTS, s.effects_volume, 0)
+  on: u32 = 0
+  on = 1 if s.sound_on
+  put(bytes!, SOUND, on, 0)
   bytes
+end
+
+fn read_volume(bytes: []u8, entry: usize) -> u32
+  return FULL_VOLUME unless volume := read(bytes, entry)
+  return FULL_VOLUME if volume[0] > FULL_VOLUME
+  volume[0]
 end
 
 fn read_learnt(bytes: []u8) -> adaptive.Learnt
@@ -135,6 +155,11 @@ pub fn from_bytes(kept: ?[]u8) -> Saved
   if number := read(bytes, MOUSE) then
     s!.mouse_player = player_of(number[0])
   end
+  s!.music_volume = read_volume(bytes, MUSIC)
+  s!.effects_volume = read_volume(bytes, EFFECTS)
+  if on := read(bytes, SOUND) then
+    s!.sound_on = on[0] != 0
+  end
   s
 end
 
@@ -153,6 +178,31 @@ end
 -- The mouse goes from no one to player 1, then player 2, and round.
 pub fn change_mouse_player(s: !Saved, by: i32)
   s!.mouse_player = player_of(round(number_of(s.mouse_player) as usize, by, 2) as u32)
+  save(s!)
+end
+
+-- One step up for 1 and down for -1, and no further than its ends. Returns whether it moved.
+fn move_volume(volume: !u32, by: i32) -> bool
+  return false if by < 0 and volume == 0
+  return false if by > 0 and volume == FULL_VOLUME
+  volume! = (volume as i32 + by) as u32
+  true
+end
+
+pub fn change_music_volume(s: !Saved, by: i32) -> bool
+  return false if not move_volume(s!.music_volume, by)
+  save(s!)
+  true
+end
+
+pub fn change_effects_volume(s: !Saved, by: i32) -> bool
+  return false if not move_volume(s!.effects_volume, by)
+  save(s!)
+  true
+end
+
+pub fn switch_sound(s: !Saved)
+  s!.sound_on = not s.sound_on
   save(s!)
 end
 

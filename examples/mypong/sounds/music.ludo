@@ -23,7 +23,7 @@ const FRAME: f64 = 2.0 * measures.DT
 const NOW:   f64 = FRAME / 2.0 -- what is due within half a frame plays in it
 
 -- Under the Sound effects: sounds/instruments.ludo has the songs' own balance.
-const VOLUME: f32 = 0.55
+pub const VOLUME: f32 = 0.55
 
 -- Time that went by unseen in one go is a pause, not a slow frame.
 const PAUSE: f64 = 0.5
