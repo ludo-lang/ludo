@@ -51,6 +51,16 @@ _Avoid_: renderer, the whole mandated surface
 What drawing calls are issued against, spelled `Target`: it carries the frame-wide style and 2D
 transform, is passed rather than ambient, and is delivered by the runner (ADR-0009, ADR-0013).
 
+**Camera**:
+The one way to set a draw target's transform: the world point shown at the centre of the screen,
+a zoom and an angle. It lasts until the next one or the end of the frame (ADR-0074).
+_Avoid_: view (a slice of memory in ludo), viewport, transform (the maths it stands for)
+
+**World point**:
+A point in the coordinates a program draws in while a camera is set; a **canvas point** is where it
+lands on the logical canvas, and where the pointer is reported (ADR-0013, ADR-0074).
+_Avoid_: screen point, which suggests the window's own pixels
+
 **Fill / stroke**:
 The drawing facade's only two verbs: *fill* paints a shape's area with a paint, *stroke* paints a
 path with thickness (ADR-0010).
