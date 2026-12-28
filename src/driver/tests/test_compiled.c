@@ -464,6 +464,56 @@ static void check_the_best_score_of_the_invaders(void) {
     subject_close(&invaders);
 }
 
+#define MYPONG "examples/mypong/"
+
+static void check_plays(const char *path, const play *how) {
+    subject program;
+    LUDO_CHECK(subject_open(&program, path));
+    if (program.checked != NULL) {
+        LUDO_CHECK(plays_the_same(&program, &interpreter, &compiled, how));
+    }
+    subject_close(&program);
+}
+
+/* mypong (#275), with a keyboard: the Paddles can move from frame 97. Cyan goes to the top Wall and
+   orange to the bottom one, each taps Fire for a frame there, and then 2 starts another Match. */
+static void check_the_keys_of_mypong(void) {
+    static const ludo_key apart[] = {LUDO_KEY_W, LUDO_KEY_DOWN};
+    static const ludo_key tapped[] = {LUDO_KEY_W, LUDO_KEY_DOWN, LUDO_KEY_SPACE,
+                                      LUDO_KEY_RIGHT_SHIFT};
+    static const ludo_key again[] = {LUDO_KEY_DIGIT_2};
+    static const held moves[] = {{.frames = 100},
+                                 {.frames = 60, .keys = apart, .key_count = 2},
+                                 {.frames = 1, .keys = tapped, .key_count = 4},
+                                 {.frames = 100},
+                                 {.frames = 1, .keys = again, .key_count = 1}};
+    static const char *const shows[] = {
+        /* The original's pixels times 8/3: a Paddle's middle is at 72 or 408 across, and at 45 or
+           225 down, where the Walls stop it. Its line goes 20.4 up and down from there. */
+        "frame 160, stroke_line\ttarget=3\tpoint_a.x=192 (0x43400000)\tpoint_a.y=65.59",
+        "frame 160, stroke_line\ttarget=3\tpoint_a.x=1088 (0x44880000)\tpoint_a.y=545.59",
+        "frame 161, fill_sprite", /* the lit half of a turned Paddle, one step of a Twist */
+        "frame 97, fill_text\ttarget=3\ttext='P1'",
+        "frame 262, storage_write", /* the seed of the second Match */
+        "frame 358, fill_text\ttarget=3\ttext='P1'",
+    };
+    const play how = {.frames = 360,
+                      .script = moves,
+                      .script_count = sizeof moves / sizeof moves[0],
+                      .shows = shows,
+                      .show_count = sizeof shows / sizeof shows[0]};
+    check_plays(MYPONG "mypong.ludo", &how);
+}
+
+/* A whole Match and the start of another, by its own scripted players. */
+static void check_mypong_from_start_to_end(void) {
+    static const char *const shows[] = {"line='an Extra Serve: 130 to 130, 0 Serves left'",
+                                        "line='the end: 180 to 130, 0 Serves left'",
+                                        "line='PLAYED THROUGH'"};
+    const play how = {.frames = 200, .shows = shows, .show_count = 3};
+    check_plays(MYPONG "play_through.ludo", &how);
+}
+
 /* Each project library's own test program asserts what it promises: the numbers of a seed are
    Python's. A game's own copies are the same files, which tools/check-play.py checks. */
 static void check_the_project_libraries(const char *folder) {
@@ -1148,6 +1198,8 @@ static void check_what_plays(const char *folder) {
     check_every_function_of_the_reference_program(folder);
     check_the_invaders();
     check_the_best_score_of_the_invaders();
+    check_the_keys_of_mypong();
+    check_mypong_from_start_to_end();
     check_the_project_libraries(folder);
     check_a_missing_image();
     check_no_memory_is_open_to_both();

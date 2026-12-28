@@ -27,6 +27,8 @@ const { chromium } = createRequire(import.meta.url)("playwright");
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const INVADERS = path.join(ROOT, "examples/invaders/invaders.ludo");
+const MYPONG = path.join(ROOT, "examples/mypong/mypong.ludo");
+const MYPONG_THROUGH = path.join(ROOT, "examples/mypong/play_through.ludo");
 const POINTER = path.join(ROOT, "examples/pointer/pointer.ludo");
 const REFERENCE = path.join(ROOT, "docs/spec/reference/reference.ludo");
 const ROCK = path.join(ROOT, "docs/spec/reference/art/rock.png");
@@ -253,6 +255,48 @@ async function invadersPlays(site) {
   const game = await visit.until((picture) => shows(picture, SHIELD));
   check(shows(game, SHIELD) && !shows(game, TITLE), "the key did not start the game");
   visit.noError("invaders");
+  await visit.close();
+}
+
+// Two players on one keyboard (#275): each Paddle leaves the middle for its own key, winds up for
+// its own Fire, and 2 starts another Match. The other half of a turned Paddle has a yellow stripe.
+async function mypongPlaysWithTwoPlayers(site) {
+  const visit = await site.play(site.build(MYPONG));
+  const { keyboard } = visit.page;
+  const YELLOW = [0xed, 0xf1, 0x71];
+  const cyan = (y) => (picture) => shows(picture, { at: [192, y], colour: [0x75, 0xce, 0xc8] });
+  const orange = (y) => (picture) => shows(picture, { at: [1088, y], colour: [0xd0, 0x78, 0x3c] });
+  const turned = (x, y) => (picture) => {
+    for (let i = -20; i <= 20; i++) if (same(picture.at(x + i, y), YELLOW)) return true;
+    return false;
+  };
+  const expect = async (holds, what) => check(holds(await visit.until(holds)), what, visit.errors.join("\n"));
+  await expect((picture) => cyan(360)(picture) && orange(360)(picture), "mypong's Paddles do not arrive");
+  await keyboard.down("w");
+  await expect((picture) => cyan(120)(picture) && !cyan(360)(picture), "W does not take cyan's Paddle to the top");
+  check(orange(360)(await visit.picture()), "W moves orange's Paddle");
+  await keyboard.down("Space");
+  await expect(turned(180, 90), "Space does not wind cyan's Paddle up");
+  await keyboard.up("Space");
+  await keyboard.up("w");
+  await keyboard.down("ArrowDown");
+  await expect((picture) => orange(600)(picture) && !orange(360)(picture), "the down arrow does not take orange's Paddle to the bottom");
+  await keyboard.down("ShiftRight");
+  await expect(turned(1100, 630), "Right Shift does not wind orange's Paddle up");
+  await keyboard.up("ShiftRight");
+  await keyboard.up("ArrowDown");
+  await keyboard.press("2");
+  await expect((picture) => cyan(360)(picture) && orange(360)(picture), "2 does not start another Match");
+  visit.noError("mypong");
+  await visit.close();
+}
+
+// A whole Match and the start of another, by the game's own scripted players.
+async function mypongIsPlayedThrough(site) {
+  const visit = await site.play(site.build(MYPONG_THROUGH));
+  check(await visit.heard("PLAYED THROUGH"), "mypong was not played through",
+        [...visit.lines, ...visit.errors].join("\n"));
+  visit.noError("mypong played through");
   await visit.close();
 }
 
@@ -900,6 +944,8 @@ const CASES = [
   nothingRunsBeforeTheClick,
   invadersPlays,
   aPadStartsTheGame,
+  mypongPlaysWithTwoPlayers,
+  mypongIsPlayedThrough,
   thePictureFillsTheTab,
   theGameDoesNotScrollThePage,
   theProgramReadsTheKeyboard,

@@ -1,0 +1,52 @@
+-- A Session being played: its steps, two to a frame, and what is drawn of them.
+
+use "../looks/backdrop.ludo"
+use "../looks/colours.ludo"
+use "../looks/hud.ludo"
+use "../looks/letters.ludo"
+use "../looks/view.ludo"
+use "../rules/events.ludo"
+use "../rules/measures.ludo"
+use "../rules/mulberry.ludo"
+use "../rules/paddle.ludo"
+use "../rules/session.ludo"
+
+const STEPS: u32 = 2 -- in a frame
+pub const FRAME: f64 = STEPS as f64 * measures.DT
+
+-- How much of the last step to draw, 0 to 1. The original draws what a frame has left over, and a
+-- frame here is two whole steps: so all of it.
+const BLEND: f64 = 1.0
+
+const AGAIN_Y: f32 = 93.0 -- where the original's notices are
+
+pub type Play = struct
+  session: session.Session
+  hud:     hud.Hud = {}
+end
+
+pub fn enter(seed: u32) -> Play
+  { session = session.start(session.Kind.a_match, mulberry.seeded(seed)) }
+end
+
+-- One frame. Both its steps are given the same input: the first one sees what changed, and to the
+-- second it has been so for a step. What a step tells is read here, before the next step.
+pub fn update(p: !Play, inputs: [2]paddle.Input, happened: !List[events.Event])
+  for _ in 0..<STEPS do
+    happened!.truncate(0)
+    session.step(p!.session, inputs, measures.DT, happened!)
+  end
+  hud.update(p!.hud, p.session, FRAME)
+end
+
+-- From the back to the front. `time` is how long the game has run.
+pub fn draw(p: Play, screen: !Target, time: f64)
+  backdrop.draw(screen!)
+  view.draw_net(screen!, p.session.rally.length)
+  hud.draw_on_floor(screen!, p.session)
+  view.draw_pieces(screen!, p.session, BLEND, time)
+  hud.draw_over(screen!, p.hud, p.session, BLEND)
+  if p.session.finished then
+    letters.centred(screen!, "PRESS 2 TO PLAY AGAIN", view.WIDTH / 2.0, AGAIN_Y, 2.0, colours.YELLOW)
+  end
+end

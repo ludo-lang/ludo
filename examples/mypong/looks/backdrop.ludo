@@ -1,0 +1,11 @@
+-- What is behind the Net, the Points and the pieces in play: the dark around the Court and its
+-- floor.
+
+use "./colours.ludo"
+use "./pen.ludo"
+use "./view.ludo"
+
+pub fn draw(screen: !Target)
+  pen.rect(screen!, 0.0, 0.0, view.WIDTH, view.HEIGHT, colours.BLACK)
+  pen.rect(screen!, view.LEFT, view.TOP, view.COURT_W, view.COURT_H, colours.FLOOR)
+end

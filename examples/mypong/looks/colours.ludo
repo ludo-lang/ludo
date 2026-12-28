@@ -1,0 +1,44 @@
+-- The game's palette, the original's, and its mixes. ludo's colours are opaque, so what the
+-- original draws with an alpha is drawn in the colour that it comes to.
+
+pub type Colour = struct
+  r: u8
+  g: u8
+  b: u8
+end
+
+pub const BLACK:       Colour = { r = 0x00, g = 0x00, b = 0x00 }
+pub const WHITE:       Colour = { r = 0xff, g = 0xff, b = 0xff }
+pub const GREY:        Colour = { r = 0x7a, g = 0x7a, b = 0x7a }
+pub const RED:         Colour = { r = 0xc4, g = 0x6c, b = 0x71 }
+pub const GREEN:       Colour = { r = 0x56, g = 0xac, b = 0x4d }
+pub const YELLOW:      Colour = { r = 0xed, g = 0xf1, b = 0x71 }
+pub const BLUE:        Colour = { r = 0x70, g = 0x6d, b = 0xeb }
+pub const MAGENTA:     Colour = { r = 0xa2, g = 0x4e, b = 0xab }
+pub const CYAN:        Colour = { r = 0x75, g = 0xce, b = 0xc8 }
+pub const ORANGE:      Colour = { r = 0xd0, g = 0x78, b = 0x3c }
+pub const FLOOR:       Colour = { r = 0x15, g = 0x15, b = 0x1c }
+pub const SHADOW:      Colour = { r = 0x05, g = 0x05, b = 0x08 }
+pub const WALL:        Colour = { r = 0xb3, g = 0xb3, b = 0xbc }
+pub const WALL_DARK:   Colour = { r = 0x55, g = 0x55, b = 0x5f }
+pub const CYAN_DARK:   Colour = { r = 0x2f, g = 0x6a, b = 0x72 }
+pub const ORANGE_DARK: Colour = { r = 0x7a, g = 0x3d, b = 0x24 }
+
+-- Each player's, and its shade.
+pub const PADDLES:      [2]Colour = { CYAN, ORANGE }
+pub const PADDLES_DARK: [2]Colour = { CYAN_DARK, ORANGE_DARK }
+
+fn mix(under: u8, top: u8, alpha: f32) -> u8
+  (under as f32 + (top as f32 - under as f32) * alpha) as u8
+end
+
+-- What `top` comes to over `under`, `alpha` from 0 to 1.
+pub fn over(under: Colour, top: Colour, alpha: f32) -> Colour
+  return {
+    r = mix(under.r, top.r, alpha), g = mix(under.g, top.g, alpha), b = mix(under.b, top.b, alpha),
+  }
+end
+
+pub fn paint(colour: Colour) -> $.Color
+  $.rgb8(colour.r, colour.g, colour.b)
+end

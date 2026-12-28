@@ -1,0 +1,38 @@
+-- A seed for each Session. ludo has no clock to make one of, so nothing differs from one visit to
+-- the next, and the last seed is kept between them (mypong.ludo): without it every visit would
+-- begin with the same Match.
+
+const BITS:     u64 = 0xffffffff
+const FAR_FROM: u64 = 0x9e3779b9 -- so that two seeds in a row have little in common
+
+-- The last seed used, of 32 bits.
+pub type Chance = struct
+  seed: u64 = 0
+end
+
+-- As it was kept, the lowest byte first. Anything but four bytes counts as nothing kept.
+pub fn from_bytes(kept: ?[]u8) -> Chance
+  return {} unless bytes := kept
+  return {} if bytes.len != 4
+  seed: u64 = 0
+  for i in bytes.len>..0 do
+    seed = seed * 256 + bytes[i] as u64
+  end
+  { seed = seed }
+end
+
+pub fn to_bytes(c: Chance) -> [4]u8
+  bytes: ![4]u8 = { [_] = 0 }
+  left := c.seed
+  for i in 0..<bytes.len do
+    bytes![i] = (left % 256) as u8
+    left = left / 256
+  end
+  bytes
+end
+
+-- The next one. `stir` is something the players decide, such as the frame they chose to play in.
+pub fn next(c: !Chance, stir: u32) -> u32
+  c!.seed = (c.seed + FAR_FROM + stir as u64) & BITS
+  c.seed as u32
+end
