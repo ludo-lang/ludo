@@ -24,7 +24,7 @@ fixes.
 
 ---
 
-**Absorbed here:** ADR-0013, ADR-0015, ADR-0024, ADR-0025, ADR-0030, ADR-0031, ADR-0032, ADR-0035, ADR-0036, ADR-0039, ADR-0040, ADR-0041, ADR-0072.
+**Absorbed here:** ADR-0013, ADR-0015, ADR-0024, ADR-0025, ADR-0030, ADR-0031, ADR-0032, ADR-0035, ADR-0036, ADR-0039, ADR-0040, ADR-0041, ADR-0072, ADR-0076.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -188,7 +188,7 @@ here because the target is a *sentence about the corpus* rather than a rule.
 | §7 the three exclusions (`unsafe`, pool slots, depth/size limits) | §6.4.5 |
 | §7 what is given up versus DragonRuby | **Dropped** — a consequence of §6.4.1, stated as a cost. §16 |
 | §8 the six report contents, including *always concrete values* | §6.5.1 |
-| §8 the fault-kind enum is **closed** | §6.5.1 — closed, and its membership **relocated here and extended to seven**; #18 §8's five are a superseded prefix. The two extensions (ADR-0015 §4, ADR-0048 §7) are named as members 6 and 7. Gap ch5 §13.1 **closed**, [#113](https://github.com/ludo-lang/ludo/issues/113) |
+| §8 the fault-kind enum is **closed** | §6.5.1 — closed, and its membership **relocated here and extended to eight**; #18 §8's five are a superseded prefix. The three extensions (ADR-0015 §4, ADR-0048 §7, ADR-0076) are named as members 6, 7 and 8. Gap ch5 §13.1 **closed**, [#113](https://github.com/ludo-lang/ludo/issues/113) |
 | §8 the seam: contents here, format and static half elsewhere | §6.5.3 |
 | §9 the call chain is guaranteed in both modes; rejected dev-only chains | §6.5.2 |
 | §9's cost sentence | **Amended by ADR-0041 §4** and transcribed with both target classes at §6.5.2 |
@@ -489,7 +489,7 @@ rather than by reading.
   **reading** ADR-0015 §4 against ADR-0048 §7 against #18 §8, which is the
   scanner working. Recorded as ch5 §13.1 and [#113](https://github.com/ludo-lang/ludo/issues/113),
   and named here only so it is not miscounted as one. **Now closed**: §6.5.1
-  carries the seven-member list, §6.1.7 relocates the closure off an issue, and
+  carries the whole list, §6.1.7 relocates the closure off an issue, and
   §6.1.8 excludes the undetected `unsafe` use-after-free from it.
 - **No spelling for a zero-filled fixed array** — opened by §4.3.1's requirement
   that every `persist` declaration carry an initialiser, which is the repair
@@ -515,3 +515,19 @@ repaired in the text without an ADR (ADR-0044 §6).
 
 §2.3, §4.2.1, §4.3.1, §4.5.3, §4.5.7, §4.5.8, §4.6.1, §4.6.3, §8.2, §8.4 and §9.4
 needed no repair.
+
+**No kind of fault was for calls that go too deep** ([#259](https://github.com/ludo-lang/ludo/issues/259)).
+§6.5.1's list is closed, so a recursion without an end had no report. A new kind is a decision
+(§6.1.7), so it has an ADR.
+
+| ADR-0076 clause | Landed |
+|---|---|
+| §1 The eighth kind, its place, and the function it names | §6.1.9, §6.5.1 item 8; ch2 §8.3 |
+| §1 The depth is the implementation's | §6.1.9 |
+| §1 The chain leaves out its middle | §6.5.1.1 |
+| §2 Why a fault | Rationale. **Explicitly dropped** |
+| §3 The rejected reports | Rationale. **Explicitly dropped** |
+| §4 The cost | §6.1.9 |
+| §5 No #24 delta | Nothing to transcribe; ch1 §13 does not move |
+
+The repair opens no new hole.

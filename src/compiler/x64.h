@@ -122,7 +122,7 @@ typedef struct x64_generator {
     size_t mark_count;
     size_t mark_capacity;
     size_t stop;      /* the shared code that ends the run */
-    size_t exhausted; /* the same, for a function that has no stack to start on */
+    size_t exhausted; /* the same, for a function that has no memory to start with */
 } x64_generator;
 
 void *ludo_x64_grow(x64_generator *g, void *items, size_t count, size_t *capacity, size_t size);

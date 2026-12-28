@@ -400,6 +400,18 @@ async function aFaultIsShownOverTheGame(site) {
   await visit.close();
 }
 
+// The browser's own stack is small, and is what must not run out first (#259).
+async function callsWithoutAnEndAreAFault(site) {
+  const address = site.build(await site.program("recurses",
+    "fn again(of: fn(i32) -> i32, n: i32) -> i32\n  if n > 0 then\n    return of(n)\n  end\n  0\nend\n" +
+    "fn on(n: i32) -> i32\n  again(on, n) + 1\nend\n" +
+    "frame(screen: !Target, scratch: !Scratch)\n  _ = on(1)\nend\n"));
+  const visit = await site.play(address);
+  const shown = await visit.stopped();
+  check(shown.includes("no memory is left to call "), "calls without an end are no fault", shown);
+  await visit.close();
+}
+
 async function whatCannotStartSaysWhy(site) {
   const frame = "frame(screen: !Target, scratch: !Scratch)\n";
   const cases = [
@@ -756,6 +768,7 @@ const CASES = [
   theFirstFrameIsHeard,
   aHiddenTabStopsTheGame,
   aFaultIsShownOverTheGame,
+  callsWithoutAnEndAreAFault,
   aFaultIsSilentOnceTheQueueIsOut,
   whatCannotStartSaysWhy,
   aMissingFileSaysSo,

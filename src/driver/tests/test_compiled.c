@@ -906,24 +906,34 @@ static void check_no_memory_is_open_to_both(void) {
     subject_close(&program);
 }
 
-/* No clause has a kind for it, so this is not compared: the interpreter overflows its own stack.
-   Compiled code stops without writing over anything. */
-static void check_endless_recursion(const char *source) {
+static ludo_fault_report turn_that_faults(const engine *with, void *run, const made_up *on) {
+    ludo_diagnostic found = {0};
+    LUDO_CHECK(with->frame(run, ludo_stub_frame(&on->state)) == LUDO_INTERP_FAULT);
+    const bool told = with->report(run, &found) && found.fault != NULL;
+    LUDO_CHECK(told);
+    return told ? *found.fault : (ludo_fault_report){.kind = ""};
+}
+
+/* ch5 6.1.9, on one engine: programs_faults.c compares the two. Nothing is written over, and the
+   second turn finds the memory of the first given back. */
+static void check_endless_recursion(const engine *with, const char *source) {
     subject program;
     void *run = NULL;
     made_up on;
-    ludo_diagnostic none;
     make_up(&on);
     LUDO_CHECK(subject_from_source(&program, "endless.ludo", source));
-    LUDO_CHECK(compiled.open(program.checked, &run) == LUDO_INTERP_OK);
-    LUDO_CHECK(compiled.start(run, &on.host, &on.constants) == LUDO_INTERP_OK);
-    for (int i = 0; i < 2; i++) { /* the second finds the memory of the first given back */
-        LUDO_CHECK(compiled.frame(run, ludo_stub_frame(&on.state)) == LUDO_INTERP_OUT_OF_MEMORY);
-        LUDO_CHECK(!compiled.report(run, &none));
+    LUDO_CHECK(with->open(program.checked, &run) == LUDO_INTERP_OK);
+    LUDO_CHECK(with->start(run, &on.host, &on.constants) == LUDO_INTERP_OK);
+    for (int i = 0; i < 2; i++) {
+        const ludo_fault_report found = turn_that_faults(with, run, &on);
+        LUDO_CHECK(strcmp(found.kind, "call-depth") == 0 && strcmp(found.callee, "on") == 0);
+        LUDO_CHECK(found.call_count > 1 && found.call_count <= 16);
     }
-    compiled.stop(run);
+    with->stop(run);
     subject_close(&program);
 }
+
+#define ON_AND_ON "fn on(n: u64) -> u64\n  on(n) + 1\nend\n" FRAME("  _ = on(0)\n")
 
 /* However little stack the system gives. What the stack once grew to stays, so this comes before
    anything that goes deeper. */
@@ -936,7 +946,8 @@ static void check_endless_recursion_on_a_small_stack(void) {
         struct rlimit small = whole;
         small.rlim_cur = sizes[i] < whole.rlim_max ? sizes[i] : whole.rlim_max;
         LUDO_CHECK(setrlimit(RLIMIT_STACK, &small) == 0);
-        check_endless_recursion("fn on(n: u64) -> u64\n  on(n) + 1\nend\n" FRAME("  _ = on(0)\n"));
+        check_endless_recursion(&compiled, ON_AND_ON);
+        check_endless_recursion(&interpreter, ON_AND_ON);
         LUDO_CHECK(setrlimit(RLIMIT_STACK, &whole) == 0);
     }
 #endif
@@ -962,14 +973,6 @@ static void check_a_long_chain(const engine *with) {
     LUDO_CHECK(with->frame(run, ludo_stub_frame(&on.state)) == LUDO_INTERP_OK);
     with->stop(run);
     subject_close(&program);
-}
-
-static ludo_fault_report turn_that_faults(const engine *with, void *run, const made_up *on) {
-    ludo_diagnostic found = {0};
-    LUDO_CHECK(with->frame(run, ludo_stub_frame(&on->state)) == LUDO_INTERP_FAULT);
-    const bool told = with->report(run, &found) && found.fault != NULL;
-    LUDO_CHECK(told);
-    return told ? *found.fault : (ludo_fault_report){.kind = ""};
 }
 
 /* ch5 6.2.3: `persist` is as the broken frame left it, half way through its work. No engine is
@@ -1082,9 +1085,8 @@ static void check_what_plays(const char *folder) {
     check_the_libraries_of_the_invaders(folder);
     check_a_missing_image();
     check_no_memory_is_open_to_both();
-    check_endless_recursion("fn on(n: u64) -> u64\n  on(n) + 1\nend\n" FRAME("  _ = on(0)\n"));
-    check_endless_recursion(
-        "fn on(xs: [10000000]u64) -> u64\n  on(xs) + 1\nend\n" FRAME("  _ = on({ [_] = 0 })\n"));
+    check_endless_recursion(&compiled, "fn on(xs: [10000000]u64) -> u64\n  on(xs) + 1\nend\n" FRAME(
+                                           "  _ = on({ [_] = 0 })\n"));
     check_persist_after_a_fault(&interpreter);
     check_a_long_chain(&compiled);
     check_a_long_chain(&interpreter);

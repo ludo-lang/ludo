@@ -282,7 +282,26 @@ static void on_print(void *context, const uint8_t *bytes, size_t length) {
 /* ---- A run --------------------------------------------------------------------------- */
 
 /* The report as ludo_diagnostic_json writes it, whole, with a field for each comma. */
+/* Two engines have not the same room for calls (ch5 6.1.9), so where one stops, and in the middle
+   of what, is its own. What began the calls is not. */
+static void record_call_depth(recorder *out, const ludo_fault_report *it) {
+    begin(out, "fault");
+    add_integer(out, it->kind, it->frame);
+    size_t i = 0;
+    while (i < it->call_count && it->calls[i].left_out == 0) {
+        i++;
+    }
+    for (i++; i < it->call_count; i++) {
+        add_integer(out, it->calls[i].callee, it->calls[i].span.offset);
+    }
+    end(out);
+}
+
 static void record_fault(recorder *out, const subject *program, const ludo_diagnostic *fault) {
+    if (strcmp(fault->fault->kind, "call-depth") == 0) {
+        record_call_depth(out, fault->fault);
+        return;
+    }
     const size_t size = ludo_diagnostic_json(program->loaded.session, fault, NULL, 0);
     char *json = ludo_arena_alloc(&out->arena, size);
     if (json == NULL) {

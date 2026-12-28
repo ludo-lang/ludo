@@ -64,6 +64,7 @@ static void take_room(x64_generator *g, const sizes *of) {
         ludo_x64_op(g, X64_WIDE, 0x89, X64_RAX, ludo_x64_at(X64_RSP, 8 * i));
     }
     ludo_x64_call_support(g, SUPPORT_TAKE_ROOM);
+    ludo_x64_patch(g, g->size - 4, g->exhausted); /* and not to where a run is stopped */
     uint64_t offset = 0;
     for (size_t i = 0; i < fn->slot_count; i++) {
         if (!g->is_away[i]) {

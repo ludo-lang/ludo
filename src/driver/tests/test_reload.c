@@ -487,6 +487,30 @@ static void check_a_fault_pauses_and_a_fix_goes_on(void) {
     LUDO_CHECK(finish(r) == 0);
 }
 
+/* ch5 6.1.9: a pause like any other, whose chain is short enough to read. */
+static void check_calls_without_an_end_pause(void) {
+#define STEPS(end)                                                                                 \
+    "persist x: !f32 = 0.0\nfn step(n: i32) -> i32\n  return n if " end                            \
+    "\n  step(n + 1)\nend\n" FRAME("  x! += 1.0\n  _ = step(0)\n" DRAW("$.rgb8(1, 0, 0)"))
+    save("main.ludo", STEPS("n < 0"));
+    runner *r = play(&compiled);
+    listen();
+    turns(r, 5);
+    LUDO_CHECK(heard() == 1 && strstr(told, "\"kind\":\"call-depth\",\"frame\":1") != NULL);
+    LUDO_CHECK(shows_text("\nmain.ludo:4\nno memory is left to call step: "));
+    LUDO_CHECK(shows_text("\nstep, called at main.ludo:4 (8 times)\n"));
+    LUDO_CHECK(shows_text(" more calls\nstep, called at main.ludo:4 (7 times)\n"
+                          "step, called at main.ludo:8\n"));
+    LUDO_CHECK(host.shown == 0 && run_status(r) == 1);
+    save("main.ludo", STEPS("n == 9"));
+    turns(r, NOTICED);
+    LUDO_CHECK(host.overlay[0] == '\0' && run_status(r) == 0 && host.shown > 0);
+    LUDO_CHECK(host.rect.position.x == 1.0f + (float)host.shown);
+    host.flushed = 0;
+    LUDO_CHECK(finish(r) == 0);
+#undef STEPS
+}
+
 /* Each save that is no fix leaves the pause and the state of the fault as they were, also one whose
    top level wrote `persist` before it faulted (ch5 6.2.6). */
 static void check_a_save_that_is_no_fix(void) {
@@ -1766,6 +1790,7 @@ int main(int argc, char **argv) {
     check_a_fault_after_a_reload_is_in_the_new_source();
     check_what_a_fault_keeps_after_a_reload();
     check_a_fault_pauses_and_a_fix_goes_on();
+    check_calls_without_an_end_pause();
     check_a_save_that_is_no_fix();
     check_a_fault_before_the_first_frame();
     check_f5_starts_again();

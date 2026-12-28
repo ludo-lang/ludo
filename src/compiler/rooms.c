@@ -52,8 +52,7 @@ bool ludo_support_take_room(ludo_compiled *run, uint64_t *cells) {
     const uint64_t align = cells[1];
     room *it = find(&run->rooms, cells[0] + align);
     if (it == NULL) {
-        run->status = LUDO_INTERP_OUT_OF_MEMORY;
-        return false;
+        return false; /* the function does not start: x64_frames.c */
     }
     run->rooms.used++;
     const uint64_t at = (uint64_t)(uintptr_t)it->bytes;

@@ -6,6 +6,7 @@
 #include "code_memory.h"
 #include "heap.h"
 #include "interp/fault.h"
+#include "interp/stack.h"
 #include "interp/text.h"
 #include "ludo_compiler.h"
 #include "persist.h"
@@ -24,6 +25,7 @@ typedef struct machine_context {
     const uint8_t *literals;
     const support_row *support;
     void (*stopped)(ludo_compiled *run, const void *frame);
+    void (*unstarted)(ludo_compiled *run, const void *frame);
 } machine_context;
 
 /* The text of a build's literals. Every one that a build has played with is kept until the run

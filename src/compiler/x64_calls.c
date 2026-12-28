@@ -92,6 +92,13 @@ void ludo_x64_support(x64_generator *g, const ir_instruction *it) {
     }
 }
 
+/* function(run, rbp), of the machine context's. */
+static void tell(x64_generator *g, size_t function) {
+    ludo_x64_op(g, X64_WIDE, 0x89, X64_R15, ludo_x64_reg(X64_RDI));
+    ludo_x64_op(g, X64_WIDE, 0x89, X64_RBP, ludo_x64_reg(X64_RSI));
+    ludo_x64_op(g, 0, 0xFF, 2, context(function));
+}
+
 /* enter(run, function): 1 when the function returned, and 0 when the run was stopped, from
    however deep. Nothing is unwound: the frames are left as they are, C is told where they begin,
    and then the stack is put back to where it was (ch5 6.2). */
@@ -132,11 +139,13 @@ void ludo_x64_entry(x64_generator *g, x64_program *out) {
     ludo_x64_byte(g, 0xC3); /* ret */
 
     g->exhausted = g->size;
-    ludo_x64_op(g, 0, 0x31, X64_RBP, ludo_x64_reg(X64_RBP)); /* no frame to tell of */
+    tell(g, offsetof(machine_context, unstarted));
+    ludo_x64_byte(g, 0xE9); /* jmp out */
+    ludo_x64_u32(g, 0);
+    const size_t to_out = g->size - 4;
     g->stop = g->size;
-    ludo_x64_op(g, X64_WIDE, 0x89, X64_R15, ludo_x64_reg(X64_RDI)); /* stopped(run, rbp) */
-    ludo_x64_op(g, X64_WIDE, 0x89, X64_RBP, ludo_x64_reg(X64_RSI));
-    ludo_x64_op(g, 0, 0xFF, 2, context(offsetof(machine_context, stopped)));
+    tell(g, offsetof(machine_context, stopped));
+    ludo_x64_patch(g, to_out, g->size); /* out: */
     ludo_x64_op(g, X64_WIDE, 0x8B, X64_RSP, entry_stack);
     ludo_x64_op(g, 0, 0x31, X64_RAX, ludo_x64_reg(X64_RAX));
     ludo_x64_byte(g, 0xE9); /* jmp leave */

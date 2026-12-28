@@ -215,6 +215,7 @@ typedef struct ludo_fault_value {
 typedef struct ludo_fault_call {
     ludo_span span; /* the call */
     const char *callee;
+    size_t left_out; /* calls between this one and the next that the report leaves out */
 } ludo_fault_call;
 
 typedef struct ludo_fault_persist {
@@ -223,7 +224,7 @@ typedef struct ludo_fault_persist {
 } ludo_fault_persist;
 
 typedef struct ludo_fault_report {
-    const char *kind;      /* one of ch5 6.5.1's seven */
+    const char *kind;      /* one of ch5 6.5.1's eight */
     uint64_t frame;        /* from 1; 0 is before the first frame */
     const char *operation; /* an arithmetic fault's, as the program spells it */
     const ludo_fault_value *values;
@@ -232,6 +233,7 @@ typedef struct ludo_fault_report {
     const char *text;             /* an assert's or a panic's message */
     const char *path;             /* the file an asset was looked for at */
     const char *type;             /* of the persist that could not be allocated */
+    const char *callee;           /* the function that a call could not start */
     const ludo_fault_call *calls; /* innermost first; the last is in the frame entry */
     size_t call_count;            /* or in top level */
     const ludo_fault_persist *persists;

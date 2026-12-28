@@ -444,11 +444,11 @@ infinity**, which are ordinary values. (#18 §1.)
 (ADR-0048 §7.)
 
 **6.1.6** §6.1.4 and §6.1.5 each add a kind to a list #18 §8 published as
-**closed**, and only the first says so. **The enum is still closed, and its
-membership is now seven** — #18 §8's five, plus asset resolution failure and
-allocation failure. **§6.5.1 is the authoritative list**; #18 §8's five are a
-superseded prefix of it. An implementation MUST report each of the two added
-kinds as itself, and MUST NOT report either under one of #18 §8's five.
+**closed**, and only the first says so. §6.1.9 adds a third. **The enum is still
+closed, and its membership is now eight** — #18 §8's five, plus asset resolution
+failure, allocation failure and call depth. **§6.5.1 is the authoritative list**; #18 §8's five are a
+superseded prefix of it. An implementation MUST report each of the three added
+kinds as itself, and MUST NOT report any of them under one of #18 §8's five.
 (#18 §8; ADR-0015 §4; ADR-0048 §7;
 [#113](https://github.com/ludo-lang/ludo/issues/113).)
 
@@ -467,6 +467,15 @@ every guarantee for it: it is a bug that is **not detected**, so no conforming
 report can name it and it is absent from §6.5.1 by construction. The enum is the
 list of **detected** bugs, and that is why it is exhaustively handleable.
 (#18 §3; ch2 §8.3; §6.2.5.)
+
+**6.1.9 A call that cannot start because no memory is left for it is a fault** of
+kind **call depth** (§6.5.1, item 8). Recursion without an end comes to it, and so
+does one that would have ended, only deeper than there is room for. The fault is
+the caller's, at the call. An implementation MUST detect it before it writes over
+any other memory or is ended by the host, whatever limit the host sets on the
+stack. **How deep calls may go is the implementation's**, and two need not agree.
+**Named cost: a program may run on one and fault on another.**
+([ADR-0076](../adr/0076-a-call-with-no-memory-left-to-start-is-a-fault.md).)
 
 ### 6.2 What a fault does
 
@@ -561,7 +570,7 @@ harness may assert about the presentation of a dump. (#18 §7, which routes it.)
 
 - the **fault kind**, drawn from a **closed enum fixed by the spec** — closed so
   that an agent can handle it exhaustively and a new kind is a spec change
-  rather than a surprise. **The membership is this list, and it is seven**:
+  rather than a surprise. **The membership is this list, and it is eight**:
 
   1. **out-of-bounds** — an index outside a container's bounds;
   2. **assert** — a failed `$.assert` (ch2 §8.5);
@@ -579,6 +588,8 @@ harness may assert about the presentation of a dump. (#18 §7, which routes it.)
      report carrying it therefore always names a `persist` declaration of the
      entry file, which is what lets an agent locate it without seeing the
      runner;
+  8. **call depth** — a call for which no memory is left (§6.1.9; ADR-0076),
+     carrying **the function that could not start**;
 
   The **concrete identifier strings** are no more this chapter's than the
   diagnostic code strings are chapter 7's (ch7 §5.7); what is fixed here is the
@@ -592,6 +603,11 @@ harness may assert about the presentation of a dump. (#18 §7, which routes it.)
 - the **names and types of the entry file's `persist` declarations**.
 
 (#18 §8.)
+
+**6.5.1.1** **The call chain of a call-depth fault MAY leave out its middle**, and
+no other kind's may. It then keeps both ends, and says how many calls are left out
+and where: the inner end shows which calls repeat, and the outer one what began
+them. ([ADR-0076](../adr/0076-a-call-with-no-memory-left-to-start-is-a-fault.md).)
 
 **6.5.2** **The call chain is guaranteed in both modes.** An implementation MUST
 NOT emit a chain in dev only. The price is a native price on a native target
@@ -936,7 +952,8 @@ is never detected. Mapping the `persist` fault onto an existing kind was
 rejected: no existing kind can carry a declaration's name and type, and folding
 it into **explicit panic** would report a bug the program never wrote, which
 §6.5.1's concrete-values rule forbids and which costs an agent the one field
-that locates the failure.
+that locates the failure. An eighth member, **call depth**, came later by that
+rule (§6.1.9).
 
 **13.2** ~~**There is no spelling for a zero-filled fixed array.**~~
 **Closed.** [#116](https://github.com/ludo-lang/ludo/issues/116) resolved in

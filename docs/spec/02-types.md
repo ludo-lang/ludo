@@ -661,7 +661,8 @@ cannot be caught, recovered from, or handled in the safe layer.** (#10 Q1, Q12.)
 - integer divide-by-zero;
 - **integer overflow, always checked** — an implementation MUST NOT switch this
   behaviour on a build mode (#8);
-- a use-after-free inside `unsafe`.
+- a use-after-free inside `unsafe`;
+- a call that no memory is left for (ch5 §6.1.9).
 
 **Float arithmetic is exempt**: infinity and NaN are values, because a frame loop
 MUST NOT abort on a degenerate normal. (#10 Q1.)
