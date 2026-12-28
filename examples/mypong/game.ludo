@@ -3,14 +3,25 @@
 
 use "./chance.ludo"
 use "./devices/controls.ludo"
+use "./devices/devices.ludo"
+use "./devices/prompts.ludo"
+use "./looks/colours.ludo"
+use "./looks/prompt.ludo"
+use "./looks/spare_keys.ludo"
+use "./looks/view.ludo"
 use "./rules/events.ludo"
 use "./scenes/play.ludo"
 
+const PAUSE:     f64 = 0.6 -- so that a Fire meant for the Match does not skip its result
+const CHOICES_Y: f32 = 88.0
+
 pub type Game = struct
-  time:   f64 = 0.0 -- seconds it has run
-  frames: u32 = 0
-  chance: chance.Chance
-  play:   play.Play
+  time:    f64 = 0.0 -- seconds it has run
+  frames:  u32 = 0
+  devices: devices.Devices = {} -- which one plays which side; devices/controls.ludo keeps it
+  ended:   f64 = 0.0 -- seconds since the Match did
+  chance:  chance.Chance
+  play:    play.Play
 end
 
 pub fn start(kept: chance.Chance) -> Game
@@ -30,9 +41,27 @@ pub fn update(g: !Game, asked: controls.Asked, happened: !List[events.Event])
       end
     end
   end
+  if g.play.session.finished then
+    g!.ended += play.FRAME
+    if asked.fire_pressed and g.ended >= PAUSE then
+      g!.play = play.enter(chance.next(g!.chance, g.frames))
+    end
+  else
+    g!.ended = 0.0
+  end
   play.update(g!.play, asked.inputs, happened!)
+end
+
+fn draw_choices(screen: !Target, d: devices.Devices)
+  items: [4]prompt.Item = {
+    prompt.Item.keys(prompts.or_key(d, prompts.Control.fire)), prompt.Item.words("play again "),
+    prompt.Item.keys(prompts.or_key(d, prompts.Control.two_players)), prompt.Item.words("two players"),
+  }
+  prompt.centred(screen!, items, view.WIDTH / 2.0, CHOICES_Y, colours.WHITE)
 end
 
 pub fn draw(g: Game, screen: !Target)
   play.draw(g.play, screen!, g.time)
+  draw_choices(screen!, g.devices) if g.play.session.finished
+  spare_keys.draw(screen!, g.devices, g.play.session.sides, g.play.hud)
 end

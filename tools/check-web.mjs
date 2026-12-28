@@ -300,25 +300,69 @@ async function mypongIsPlayedThrough(site) {
   await visit.close();
 }
 
-// A pad that is not there: Chromium shows the page none, so the page is given one.
+// Run in the page before it loads. A pad that is not there: Chromium shows the page none, so the page
+// is given one.
+function aMadeUpPad() {
+  const button = (pressed) => ({ pressed, touched: pressed, value: pressed ? 1 : 0 });
+  window.pad = {
+    id: "made up (STANDARD GAMEPAD Vendor: 045e Product: 028e)", index: 0, connected: true,
+    mapping: "standard", timestamp: 1, axes: [0, 0, 0, 0],
+    buttons: Array.from({ length: 17 }, () => button(false)),
+  };
+  let there = [window.pad];
+  navigator.getGamepads = () => there;
+  window.press = (down = true) => {
+    window.pad.buttons[0] = button(down);
+    window.pad.timestamp++;
+  };
+  window.steer = (y) => {
+    window.pad.axes = [0, y, 0, 0];
+    window.pad.timestamp++;
+  };
+  const tell = (what) => window.dispatchEvent(Object.assign(new Event(what), { gamepad: window.pad }));
+  window.plugIn = () => tell("gamepadconnected");
+  window.unplug = () => {
+    there = [null];
+    tell("gamepaddisconnected");
+  };
+}
+
+// One gamepad beside the keyboard (#277), which are one player to ludo: each moves its own Paddle, and
+// the gamepad's stops where it is once it is unplugged.
+async function mypongPlaysWithAPadAndTheKeyboard(site) {
+  const visit = await site.play(site.build(MYPONG), {}, aMadeUpPad);
+  const { page } = visit;
+  const cyan = (y) => (picture) => shows(picture, { at: [192, y], colour: [0x75, 0xce, 0xc8] });
+  const orange = (y) => (picture) => shows(picture, { at: [1088, y], colour: [0xd0, 0x78, 0x3c] });
+  const expect = async (holds, what) => check(holds(await visit.until(holds)), what, visit.errors.join("\n"));
+  await expect((picture) => cyan(360)(picture) && orange(360)(picture), "mypong's Paddles do not arrive");
+  await page.evaluate(() => window.plugIn());
+  await sleep(300);
+  await page.evaluate(() => window.press());
+  await sleep(100);
+  await page.evaluate(() => { window.press(false); window.steer(1); });
+  await page.keyboard.down("t");
+  await expect((picture) => orange(600)(picture) && !orange(360)(picture),
+               "the stick does not take orange's Paddle to the bottom");
+  await expect((picture) => cyan(120)(picture) && !cyan(360)(picture), "T does not take cyan's Paddle to the top");
+  await page.keyboard.up("t");
+  await page.evaluate(async () => {
+    window.steer(-1);
+    await new Promise((done) => setTimeout(done, 250));
+    window.unplug();
+  });
+  await sleep(1200); // enough to be at the top
+  const picture = await visit.picture();
+  check(!orange(640)(picture), "the stick does not take orange's Paddle up");
+  check(!orange(120)(picture), "an unplugged gamepad leaves its Paddle moving");
+  visit.noError("mypong with a pad");
+  await visit.close();
+}
+
 async function aPadStartsTheGame(site) {
-  const visit = await site.play(site.build(INVADERS), {}, () => {
-    const button = (pressed) => ({ pressed, touched: pressed, value: pressed ? 1 : 0 });
-    window.pad = {
-      id: "made up (STANDARD GAMEPAD Vendor: 045e Product: 028e)", index: 0, connected: true,
-      mapping: "standard", timestamp: 1, axes: [0, 0, 0, 0],
-      buttons: Array.from({ length: 17 }, () => button(false)),
-    };
-    navigator.getGamepads = () => [window.pad];
-    window.press = () => {
-      window.pad.buttons[0] = button(true);
-      window.pad.timestamp++;
-    };
-  });
+  const visit = await site.play(site.build(INVADERS), {}, aMadeUpPad);
   await visit.until((picture) => shows(picture, TITLE));
-  await visit.page.evaluate(() => {
-    window.dispatchEvent(Object.assign(new Event("gamepadconnected"), { gamepad: window.pad }));
-  });
+  await visit.page.evaluate(() => window.plugIn());
   await sleep(300);
   await visit.page.evaluate(() => window.press());
   const game = await visit.until((picture) => shows(picture, SHIELD));
@@ -1114,6 +1158,7 @@ const CASES = [
   invadersPlays,
   aPadStartsTheGame,
   mypongPlaysWithTwoPlayers,
+  mypongPlaysWithAPadAndTheKeyboard,
   mypongIsPlayedThrough,
   thePictureFillsTheTab,
   theGameDoesNotScrollThePage,

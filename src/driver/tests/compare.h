@@ -31,6 +31,7 @@ typedef struct held {
     size_t key_count;
     ludo_pointer_input pointer; /* but its edges, which are made, and the cursor's visibility */
     ludo_source source;
+    const struct held *beside; /* another player's buttons and sticks meanwhile, or NULL */
 } held;
 
 typedef struct play {

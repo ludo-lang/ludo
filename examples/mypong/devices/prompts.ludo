@@ -1,0 +1,100 @@
+-- What to press for a control, on the device in use, as looks/prompt.ludo draws it.
+
+use "./devices.ludo"
+
+pub type Control = enum
+  one_player
+  two_players
+  playground
+  cpu_level
+  mouse
+  help
+  title
+  menu_move
+  menu_change
+  confirm
+  move
+  fire
+  trigger     -- a gamepad's other Fire
+  spare_move  -- cyan's or orange's, beside the gamepad in slot 0 (gamepads.ludo)
+  spare_fire
+  cyan_side
+  orange_side
+  serve_again
+  speed
+  hitboxes
+end
+
+-- One key or button.
+pub type Cap = enum
+  up
+  down
+  left
+  right
+  label(string)
+end
+
+pub type Keys = struct
+  caps:  [2]Cap
+  count: usize
+end
+
+fn one(name: string) -> Keys
+  return { caps = { [_] = Cap.label(name) }, count = 1 }
+end
+
+fn two(first: Cap, second: Cap) -> Keys
+  return { caps = { first, second }, count = 2 }
+end
+
+-- A control that only a gamepad has shows the key that does the same.
+pub fn on_keyboard(control: Control) -> Keys
+  match control do
+    one_player then return one("1") end
+    two_players then return one("2") end
+    playground then return one("3") end
+    cpu_level then return one("D") end
+    mouse then return one("0") end
+    help then return one("H") end
+    title then return one("X") end
+    menu_move then return two(Cap.up, Cap.down) end
+    menu_change then return two(Cap.left, Cap.right) end
+    confirm then return one("Space") end
+    move then return two(Cap.label("W"), Cap.label("S")) end
+    fire then return one("Space") end
+    trigger then return one("Space") end
+    spare_move then return two(Cap.label("T"), Cap.label("G")) end
+    spare_fire then return one("B") end
+    cyan_side then return one("1") end
+    orange_side then return one("2") end
+    serve_again then return one("R") end
+    speed then return two(Cap.label("-"), Cap.label("+")) end
+    hitboxes then return one("H") end
+  end
+end
+
+-- On any gamepad, named as on an Xbox one: ludo does not tell which kind it is (ch6 6.5.10). None for a
+-- control that only has a key.
+pub fn on_gamepad(control: Control) -> ?Keys
+  if control == Control.move or control == Control.menu_move then
+    return two(Cap.up, Cap.down)
+  end
+  return two(Cap.left, Cap.right) if control == Control.menu_change
+  return one("A") if control == Control.fire or control == Control.confirm
+  return one("RT") if control == Control.trigger
+  return one("B") if control == Control.title
+  none
+end
+
+-- None when a gamepad is in use and the control only has a key.
+pub fn shown(d: devices.Devices, control: Control) -> ?Keys
+  match d.in_use do
+    some(_) then return on_gamepad(control) end
+    none then return on_keyboard(control) end
+  end
+end
+
+-- The same, with the control's key when a gamepad has nothing for it.
+pub fn or_key(d: devices.Devices, control: Control) -> Keys
+  shown(d, control) or on_keyboard(control)
+end
