@@ -458,7 +458,10 @@ typedef enum {
 typedef struct {
     ludo_vec2 position; /* ch6 6.4.9, 6.4.10: in canvas points, and outside the canvas in a bar */
     ludo_vec2 scroll;   /* ch6 6.4.12: since the frame before, y down */
+    ludo_vec2 motion;   /* ch6 6.4.11.1: in canvas points, since the frame before */
     bool over;          /* the canvas */
+    bool locked;        /* ch6 6.4.11.2: what is true, and not what was asked for */
+    bool cursor_hidden; /* ch6 6.4.11.3: as the program last set it */
     uint8_t down;       /* level */
     uint8_t pressed;    /* edge, exactly this frame */
     uint8_t released;   /* edge, exactly this frame */
@@ -556,6 +559,12 @@ typedef struct ludo_host {
     /* $.video. The getter is in ludo_frame_input; only the write is here. */
     void (*set_render_scale)(void *context, float scale);
 
+    /* $.input. Like it, each is seen in the next latch. ch6 6.4.11: a request may come to nothing,
+       at once or after some frames, and nobody is told but by the latch. */
+    void (*set_cursor_visible)(void *context, bool visible);
+    void (*request_pointer_lock)(void *context);
+    void (*release_pointer_lock)(void *context);
+
     /* $.storage. ch6 8.8: never blocks and reports no completion. ch6 8.10:
        oversize is the one failure the program can see, which is why this is the
        only entry point that returns a status. */
@@ -581,7 +590,7 @@ ludo_host_status ludo_host_check(const ludo_host *host);
    cannot demand. This assertion is that demand: the struct is one context
    pointer plus this many function pointers, so a new member breaks the build
    here and the author is sent to the places that mirror the list. */
-#define LUDO_HOST_ENTRY_POINT_COUNT 17
+#define LUDO_HOST_ENTRY_POINT_COUNT 20
 _Static_assert(sizeof(ludo_host) ==
                    sizeof(void *) + LUDO_HOST_ENTRY_POINT_COUNT * sizeof(void (*)(void)),
                "a ludo_host member was added or removed: update "
@@ -670,6 +679,9 @@ typedef struct {
     /* ch6 8.10's oversize is the only failure the program can see, so it is a
        branch point like the other two rather than a special case. */
     ludo_host_status storage_write_status;
+
+    /* ch6 6.4.11: what comes of a request for the lock. */
+    bool grants_lock;
 
     /* What every slot held before the run; NULL, a slot never written (ch6 8.6). */
     const uint8_t *storage_bytes;

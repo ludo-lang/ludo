@@ -118,7 +118,8 @@ static bool needs_a_frame(uint32_t call) {
            call == LUDO_FACADE_POINTER_POSITION || call == LUDO_FACADE_POINTER_OVER ||
            call == LUDO_FACADE_POINTER_DOWN || call == LUDO_FACADE_POINTER_PRESSED ||
            call == LUDO_FACADE_POINTER_RELEASED || call == LUDO_FACADE_SCROLL ||
-           call == LUDO_FACADE_RENDER_SCALE;
+           call == LUDO_FACADE_POINTER_MOTION || call == LUDO_FACADE_CURSOR_VISIBLE ||
+           call == LUDO_FACADE_POINTER_LOCKED || call == LUDO_FACADE_RENDER_SCALE;
 }
 
 static void report_read(walk *w, ludo_node_id callee) {

@@ -469,10 +469,12 @@ static void check_a_fault_pauses_and_a_fix_goes_on(void) {
     listen();
     turns(r, 3);
     LUDO_CHECK(host.shown == 3 && host.overlay[0] == '\0' && host.keeps_picture);
+    LUDO_CHECK(host.freed == 0);
     turns(r, 10);
     /* Shown at once, printed once, saved once, and no frame ran after it. */
     LUDO_CHECK(heard() == 1 && strstr(told, "\"kind\":\"divide-by-zero\",\"frame\":4") != NULL);
     LUDO_CHECK(host.shown == 3 && host.shown_again == 10 && host.flushed == 1);
+    LUDO_CHECK(host.freed == 1); /* the pointer is the player's again (ch6 6.4.11.4) */
     LUDO_CHECK(host.rect.position.x == 3.0f && run_status(r) == 1);
     LUDO_CHECK(shows_text("\nmain.ludo:4\ninteger divide by zero: 12 / 0\n"));
     LUDO_CHECK(shows_text("\nleft = 12, right = 0\nshare, called at main.ludo:8\n"));

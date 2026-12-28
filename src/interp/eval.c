@@ -1609,20 +1609,35 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
         return FLOW_NORMAL;
     }
     case LUDO_FACADE_POINTER_POSITION:
+    case LUDO_FACADE_POINTER_MOTION:
     case LUDO_FACADE_SCROLL: {
         if (in->input == NULL) {
             break;
         }
-        const ludo_vec2 value =
-            which == LUDO_FACADE_SCROLL ? in->input->pointer.scroll : in->input->pointer.position;
+        const ludo_vec2 value = which == LUDO_FACADE_SCROLL           ? in->input->pointer.scroll
+                                : which == LUDO_FACADE_POINTER_MOTION ? in->input->pointer.motion
+                                                                      : in->input->pointer.position;
         return make_vec2(in, value.x, value.y, out) ? FLOW_NORMAL
                                                     : stop(in, LUDO_INTERP_OUT_OF_MEMORY);
     }
     case LUDO_FACADE_POINTER_OVER:
+    case LUDO_FACADE_POINTER_LOCKED:
+    case LUDO_FACADE_CURSOR_VISIBLE:
         if (in->input == NULL) {
             break;
         }
-        *out = boolean(in->input->pointer.over);
+        *out = boolean(which == LUDO_FACADE_POINTER_OVER     ? in->input->pointer.over
+                       : which == LUDO_FACADE_POINTER_LOCKED ? in->input->pointer.locked
+                                                             : !in->input->pointer.cursor_hidden);
+        return FLOW_NORMAL;
+    case LUDO_FACADE_SET_CURSOR_VISIBLE:
+        host->set_cursor_visible(host->context, args[0].as.boolean);
+        return FLOW_NORMAL;
+    case LUDO_FACADE_REQUEST_POINTER_LOCK:
+        host->request_pointer_lock(host->context);
+        return FLOW_NORMAL;
+    case LUDO_FACADE_RELEASE_POINTER_LOCK:
+        host->release_pointer_lock(host->context);
         return FLOW_NORMAL;
     case LUDO_FACADE_POINTER_DOWN:
     case LUDO_FACADE_POINTER_PRESSED:
