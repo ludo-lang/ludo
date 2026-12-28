@@ -61,6 +61,17 @@ static bool take(heap *of, support_list *list, uint64_t room, item_layout item, 
     return true;
 }
 
+bool ludo_heap_make(heap *of, support_list *out, uint64_t count, uint64_t item_size,
+                    uint64_t item_align) {
+    *out = (support_list){0};
+    if (!take(of, out, count, (item_layout){item_size, item_align}, false)) {
+        return false;
+    }
+    memset(out->items, 0, (size_t)(count * item_size));
+    out->count = count;
+    return true;
+}
+
 /* Each allocating call counts, also one that had the room (ch3 11.6). */
 static bool is_granted(ludo_compiled *run) {
     return ++run->heap.allocations != run->constants->failing_allocation;

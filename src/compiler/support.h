@@ -55,10 +55,12 @@ typedef enum support_which {
     SUPPORT_DECLARED,      /* an image's or a slot's declaration: its id, or NONE */
     SUPPORT_DEFAULT_FONT,
     SUPPORT_DEBUG_IMAGE,
-    SUPPORT_TAKE_ROOM,    /* a size and an alignment: the address of a room */
-    SUPPORT_GIVE_ROOM,    /* the last one that was taken */
-    SUPPORT_PERSIST_KEPT, /* which `persist`: whether a reload kept its value */
-    SUPPORT_PERSIST_MADE, /* which, its initialiser done: a reload may keep some of its fields */
+    SUPPORT_TAKE_ROOM,        /* a size and an alignment: the address of a room */
+    SUPPORT_GIVE_ROOM,        /* the last one that was taken */
+    SUPPORT_PERSIST_KEPT,     /* which `persist`: whether a reload kept its value */
+    SUPPORT_PERSIST_CHANGED,  /* which: whether a reload changed its type */
+    SUPPORT_PERSIST_DEFAULTS, /* a struct's type, and the address of one with its defaults in it */
+    SUPPORT_PERSIST_MADE,     /* which, its initialiser done: a reload may keep some of it */
     /* The two that allocate for a List: whether there was no memory. An item is its size and its
        alignment. */
     SUPPORT_LIST_MAKE, /* where, how many items, the item, whether it is a scratch List */
@@ -122,6 +124,8 @@ bool ludo_support_debug_image(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_take_room(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_give_room(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_persist_kept(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_persist_changed(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_persist_defaults(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_persist_made(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_list_make(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_list_grow(ludo_compiled *run, uint64_t *cells);

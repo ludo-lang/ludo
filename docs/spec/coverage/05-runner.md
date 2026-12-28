@@ -24,7 +24,7 @@ fixes.
 
 ---
 
-**Absorbed here:** ADR-0013, ADR-0015, ADR-0024, ADR-0025, ADR-0030, ADR-0031, ADR-0032, ADR-0035, ADR-0036, ADR-0039, ADR-0040, ADR-0041, ADR-0072, ADR-0076.
+**Absorbed here:** ADR-0013, ADR-0015, ADR-0024, ADR-0025, ADR-0030, ADR-0031, ADR-0032, ADR-0035, ADR-0036, ADR-0039, ADR-0040, ADR-0041, ADR-0072, ADR-0076, ADR-0077.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -158,7 +158,7 @@ here because the target is a *sentence about the corpus* rather than a rule.
 | §5 the substitute is a sum type plus exhaustive `match` | **Dropped** — guidance. §16 |
 | §6 `unsafe` lifts the check per declaration; no second spelling | §4.5.6 |
 | §7 the swap happens between frames, never mid-frame | §5.4 |
-| §8 field-path reset with defaults from the re-evaluated initialiser, and its five bullets | §5.7 |
+| §8 field-path reset with defaults from the re-evaluated initialiser, and its five bullets | §5.7; extended to Lists, enums and `?T` by ADR-0077, §5.7.1–§5.7.4 |
 | §8 the two stated costs (drift leak, rename reads as delete-plus-add) | §5.8 |
 | §8 the reset report's wording | Chapter 7's envelope; the operation is §6.4.2. **Routed**, §15 |
 | §8 rejected: different `persist` structure in dev and release | §5.11 |
@@ -528,6 +528,20 @@ needed no repair.
 | §2 Why a fault | Rationale. **Explicitly dropped** |
 | §3 The rejected reports | Rationale. **Explicitly dropped** |
 | §4 The cost | §6.1.9 |
+| §5 No #24 delta | Nothing to transcribe; ch1 §13 does not move |
+
+The repair opens no new hole.
+
+**§5.7 names structs, pools and arrays, and no List, enum or optional**
+([#258](https://github.com/ludo-lang/ludo/issues/258)). Taking them fresh was one reading, and it lost
+the state that a reload is for. What to do instead is a decision, so it has an ADR.
+
+| ADR-0077 clause | Landed |
+|---|---|
+| §1 A List's items are rebuilt, a held variant is kept, `none` stays | §5.7.1, §5.7.2, §5.7.3 |
+| §2 An item that cannot be made whole | §5.7.4 |
+| §3 The rejected rules | Rationale. **Explicitly dropped** |
+| §4 A default is evaluated once | §5.7.1 |
 | §5 No #24 delta | Nothing to transcribe; ch1 §13 does not move |
 
 The repair opens no new hole.

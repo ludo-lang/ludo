@@ -400,6 +400,27 @@ together, field path by field path:
 
 (#17 §8.)
 
+**5.7.1** **A `List` whose item type changed keeps its items**, in their order,
+and each is rebuilt by §5.7's walk, in the Lists inside it too. An item has no
+fresh value to fall back on, so a field that is new, renamed or type-changed takes
+**its default** (ch3 §5.7). Each default is evaluated once for the reload, and
+every item has a copy. Where old and new item are not both structs, both enums,
+both optionals or both Lists, there is nothing to walk, and the List is type-changed
+as a whole. ([ADR-0077](../adr/0077-a-reload-rebuilds-the-items-of-a-list-and-keeps-a-variant-that-is-still-there.md).)
+
+**5.7.2** **An enum whose type changed keeps its value when the variant it holds
+is still there**: one of the same name, whose payload matches by structural hash.
+Where that variant stands among the others does not count. Otherwise the enum is
+type-changed. (ADR-0077.)
+
+**5.7.3** **A `?T` whose `T` changed stays `none` when it is `none`**, and a value
+in it is matched by the rules for `T`, as an item of a List is. (ADR-0077.)
+
+**5.7.4** **A List with an item that cannot be made whole starts empty.** That is
+so when a field needs a value and has no default. A `?T` in that state takes the
+fresh value. The runner MUST tell the developer, and name the field.
+(ADR-0077 §2.)
+
 **5.8** Two consequences of §5.7 are stated rather than left to be discovered:
 matching is by name plus structural hash, so **a renamed field reads as
 delete-plus-add** and takes the fresh value; and the initialiser re-runs on a

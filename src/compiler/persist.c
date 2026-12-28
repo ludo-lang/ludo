@@ -108,6 +108,11 @@ bool ludo_same_structure(const ludo_checked_program *a, ludo_type_id x,
     return same_type((sides){a, b}, x, y, NULL);
 }
 
+bool ludo_same_name(const ludo_checked_program *a, ludo_node_id x, const ludo_checked_program *b,
+                    ludo_node_id y) {
+    return same_text((sides){a, b}, x, y);
+}
+
 /* ---- Declarations ------------------------------------------------------------------------ */
 
 const ir_global *ludo_persist_before(const ir_program *old, const ir_program *now,
@@ -127,45 +132,6 @@ bool ludo_persist_goes_on(const ir_program *old, const ir_global *was, const ir_
     /* The layout is only a guard: it follows from the structure. */
     return was->size == it->size && was->align == it->align &&
            ludo_same_structure(old->checked, was->type, now->checked, it->type);
-}
-
-/* Two types that may be walked side by side. A `distinct` one is another type than its base. */
-static bool both_structs(sides of, ludo_type_id x, ludo_type_id y) {
-    const ludo_type *a = &of.a->types[x];
-    const ludo_type *b = &of.b->types[y];
-    while (a->kind == LUDO_TYPE_DISTINCT && b->kind == LUDO_TYPE_DISTINCT) {
-        a = &of.a->types[a->inner];
-        b = &of.b->types[b->inner];
-    }
-    return a->kind == LUDO_TYPE_STRUCT && b->kind == LUDO_TYPE_STRUCT;
-}
-
-static void carry_fields(sides of, const ir_field *old, const uint8_t *from, const ir_field *now,
-                         uint8_t *to) {
-    for (; now != NULL; now = now->next) {
-        const ir_field *was = old;
-        while (was != NULL && !same_text(of, was->node, now->node)) {
-            was = was->next;
-        }
-        if (was == NULL) {
-            continue;
-        }
-        const ludo_type_id x = of.a->facts[was->node].type;
-        const ludo_type_id y = of.b->facts[now->node].type;
-        if (was->size == now->size && ludo_same_structure(of.a, x, of.b, y)) {
-            memcpy(to + now->offset, from + was->offset, now->size);
-        } else if (both_structs(of, x, y)) {
-            carry_fields(of, was->fields, from + was->offset, now->fields, to + now->offset);
-        }
-    }
-}
-
-void ludo_persist_carry_over(const ir_program *old, const ir_global *was, const uint8_t *from,
-                             const ir_program *now, const ir_global *it, uint8_t *to) {
-    const sides of = {old->checked, now->checked};
-    if (both_structs(of, was->type, it->type)) {
-        carry_fields(of, was->fields, from, it->fields, to);
-    }
 }
 
 persist *ludo_persist_make(const ir_global *of) {
@@ -189,15 +155,5 @@ void ludo_persist_free(persist *it) {
 
 bool ludo_support_persist_kept(ludo_compiled *run, uint64_t *cells) {
     cells[0] = run->build->kept[cells[0]];
-    return true;
-}
-
-bool ludo_support_persist_made(ludo_compiled *run, uint64_t *cells) {
-    const build *it = run->build;
-    const changed_persist *of = &it->changed[cells[0]];
-    if (of->was != NULL) {
-        ludo_persist_carry_over(&it->before->list, of->was, it->before->places[of->was->at.which],
-                                &it->list, of->now, it->places[cells[0]]);
-    }
     return true;
 }

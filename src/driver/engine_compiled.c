@@ -23,6 +23,10 @@ static ludo_interp_status reload(void *run, const ludo_checked_program *program,
     return ludo_compiled_reload(run, program, constants, why);
 }
 
+static bool notice(void *run, size_t index, ludo_diagnostic *out) {
+    return ludo_compiled_notice(run, index, out);
+}
+
 static bool report(void *run, ludo_diagnostic *out) { return ludo_compiled_report(run, out); }
 
 static ludo_node_id host_call(void *run) { return ludo_compiled_host_call(run); }
@@ -34,6 +38,7 @@ const engine compiled = {.name = "compiled code",
                          .start = start,
                          .frame = frame,
                          .reload = reload,
+                         .notice = notice,
                          .report = report,
                          .host_call = host_call,
                          .stop = stop};

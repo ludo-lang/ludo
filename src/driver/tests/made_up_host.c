@@ -48,6 +48,7 @@ static void host_fill_sprite(void *context, ludo_target_id target, const ludo_sp
     (void)context;
     (void)target;
     asked("fill_sprite", &desc->image, sizeof desc->image);
+    asked("at", &desc->position, sizeof desc->position);
     if (desc->image == LUDO_HANDLE_NONE || desc->image > (ludo_image_id)host.image_count) {
         host.misused++;
         return;

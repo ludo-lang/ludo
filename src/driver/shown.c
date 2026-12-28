@@ -88,6 +88,10 @@ void show_refusal(shown_text *shown, shown_source from, const ludo_diagnostic *w
     banner(shown, place_of(&shown->arena, from, why->primary), why->message);
 }
 
+void add_lost(shown_text *shown, shown_source from, const ludo_diagnostic *what) {
+    banner(shown, place_of(&shown->arena, from, what->primary), what->message);
+}
+
 void add_picture(shown_text *shown, const char *entry, const char *path, const char *problem) {
     banner(shown, from_entry(entry, path),
            joined(&shown->arena, "the last good picture stays: ", problem));
@@ -97,6 +101,7 @@ void show_banner(shown_text *shown, const shown_wrongs *wrongs) {
     show_nothing(shown);
     add_lines(shown, &wrongs->refusal);
     add_lines(shown, &wrongs->pictures);
+    add_lines(shown, &wrongs->lost);
 }
 
 /* ---- Why it is paused (#250) -------------------------------------------------------------- */
@@ -196,7 +201,8 @@ void show_pause(shown_text *shown, const shown_wrongs *wrongs, shown_source from
     }
     add_wrapped(shown, &wrongs->refusal);
     add_wrapped(shown, &wrongs->pictures);
-    if (wrongs->refusal.count + wrongs->pictures.count != 0) {
+    add_wrapped(shown, &wrongs->lost);
+    if (wrongs->refusal.count + wrongs->pictures.count + wrongs->lost.count != 0) {
         add(shown, "", LUDO_OVERLAY_WRAP, PLAIN);
     }
     add_why(shown, from, why);

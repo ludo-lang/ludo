@@ -53,6 +53,16 @@ static bool follow(runner *r, version *next) {
     return found.code != NULL ? refuse(r, next, &found) : refuse_exhausted(r);
 }
 
+/* What the new version, which plays now, did not take over of the old one's `persist`. */
+static void tell_what_was_lost(runner *r) {
+    ludo_diagnostic found;
+    show_nothing(&r->wrongs.lost);
+    for (size_t i = 0; r->engine->notice(r->running, i, &found); i++) {
+        (void)print_one(r->now, &found);
+        add_lost(&r->wrongs.lost, source_of(r, r->now), &found);
+    }
+}
+
 /* ---- Another version, or the same from its beginning --------------------------------------- */
 
 /* Starts a version from its beginning in the place of the run there is, with nothing of that:
@@ -75,6 +85,7 @@ static int start_over(runner *r, version *with, bool *plays) {
     r->engine->stop(r->running);
     r->running = running;
     r->now = with;
+    show_nothing(&r->wrongs.lost); /* everything is new now */
     go_on(r);
     ludo_platform_restart(r->platform);
     return start_program(r);
@@ -107,6 +118,7 @@ static bool take_over(runner *r, version *next, int *result) {
             return false;
         }
         r->now = next;
+        tell_what_was_lost(r);
         use_images(r);
         go_on(r); /* with the state that the fault left (ch5 6.2.3) */
         return true;

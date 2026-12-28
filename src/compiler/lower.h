@@ -17,6 +17,7 @@
      lower_lists.c      `List`: made, and its methods
      lower_text.c       `format`, `TextBuf` and `chars()`
      lower_owned.c      where the Lists are in what outlives a turn
+     lower_shapes.c     what a reload needs to rebuild a `persist` whose type changed
      lower_facade.c     calls, constants and struct literals under `$.`
      lower_refuse.c     what a refusal says
 
@@ -87,6 +88,7 @@ typedef struct lowering {
     lowered_function *fn;
     ludo_node_id persist; /* the one whose initialiser is being lowered, or 0 */
     owned_list_type *owned_lists;
+    const ir_shape *shapes;
     ludo_node_id node;  /* what is being lowered, which each instruction is said to be for */
     ir_address *places; /* by the node that declares it: a binding's, a global's */
     layout *layouts;    /* by type id: a declared type's, once it is known. align is 0 before */
@@ -162,8 +164,6 @@ layout ludo_lower_made_layout(lowering *l, ludo_type_id type, ludo_node_id node)
 uint32_t ludo_lower_field_offset(lowering *l, ludo_type_id type, ludo_node_id field);
 /* Where a value of several that a function returns is. */
 uint32_t ludo_lower_member_offset(lowering *l, ludo_type_id group, size_t index, ludo_node_id node);
-/* A struct's fields, in order, and those of the structs among them. NULL for another type. */
-const ir_field *ludo_lower_fields(lowering *l, ludo_type_id type, ludo_node_id node);
 /* The type of an enum's tag, which is at its start. */
 ir_type ludo_lower_tag(const lowering *l, ludo_type_id type);
 /* Where a part of what a variant holds is in the enum. */
@@ -181,6 +181,14 @@ ludo_type_id ludo_lower_element(lowering *l, ludo_type_id type);
 
 /* NULL for a type that can hold no List. */
 const ir_owned *ludo_lower_owned(lowering *l, ludo_type_id type, ludo_node_id node);
+
+/* ---- lower_shapes.c --------------------------------------------------------------------- */
+
+/* The same one for the same type. */
+const ir_shape *ludo_lower_persist_shape(lowering *l, ludo_type_id type, ludo_node_id node);
+/* Where a reload changed that `persist`'s type: works out the defaults of the fields that its items
+   may have gained, and hands them to the run. */
+void ludo_lower_persist_defaults(lowering *l, const ir_shape *shape, ir_temp which);
 
 /* ---- lower_stmt.c, lower_expr.c --------------------------------------------------------- */
 

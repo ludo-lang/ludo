@@ -502,6 +502,17 @@ static bool report_of(build *it, uint64_t frame, ludo_diagnostic *out) {
     return it->reported;
 }
 
+bool ludo_compiled_notice(const ludo_compiled *run, size_t index, ludo_diagnostic *out) {
+    const persist_notice *it = run->build->notices;
+    for (; it != NULL && index != 0; index--) {
+        it = it->next;
+    }
+    if (it != NULL) {
+        *out = it->told;
+    }
+    return it != NULL;
+}
+
 ludo_node_id ludo_compiled_host_call(const ludo_compiled *run) { return run->host_call; }
 
 bool ludo_compiled_report(ludo_compiled *run, ludo_diagnostic *out) {

@@ -718,7 +718,12 @@ Built by [#243](https://github.com/ludo-lang/ludo/issues/243), for compiled prog
 - **A struct whose type changed keeps the fields that did not**
   ([#251](https://github.com/ludo-lang/ludo/issues/251), ch5 §5.7), in nested structs too. Top level
   runs the initialiser into fresh memory and then calls `persist_made`, which copies them over. An
-  array, a `List`, an enum, a `?T` or a `TextBuf` whose type changed in any part is fresh, whole.
+  array or a `TextBuf` whose type changed in any part is fresh, whole.
+- **A `List` keeps its items, and an enum its variant**
+  ([#258](https://github.com/ludo-lang/ludo/issues/258), ch5 §5.7.1). `compiler/carry.c` rebuilds each
+  item in new memory, by the shapes of both types (`ir_shape`). The defaults that new fields take are
+  worked out by the new top level, once, before `persist_made`. When an item cannot be made whole the
+  List starts empty: a warning says so in the terminal, and the banner until the next save that plays.
 - **What is kept of an old build is the text of its literals**, until the run ends, because a
   `string` in a `persist` may point there (ch5 §4.5.9). Text that is the same as an earlier build's
   is kept once. Code, globals and the checked program are given back at the swap.

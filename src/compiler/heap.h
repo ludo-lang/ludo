@@ -29,6 +29,11 @@ typedef struct heap {
     size_t allocations; /* the program's allocating calls so far (ludo_host_constants) */
 } heap;
 
+/* A List of `heap`'s with so many items, all zero. No allocating call of the program's. False when
+   there is no memory. */
+bool ludo_heap_make(heap *of, support_list *out, uint64_t count, uint64_t item_size,
+                    uint64_t item_align);
+
 struct build;
 
 /* The Lists that a build's `persist` values and top-level bindings lead to, each before those in
