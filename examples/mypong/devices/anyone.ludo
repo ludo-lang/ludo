@@ -1,0 +1,60 @@
+-- Is anyone there? What Attract mode waits for: a key, a button, the wheel or the mouse's movement in
+-- this frame, on any device.
+
+use "./gamepads.ludo"
+use "./mouse.ludo"
+
+-- ludo tells which device was used last and not that one was just used, nor can a program go over an
+-- enum's variants: so these are all the keys that there are (ch6 6.5.2.1).
+fn is_key_pressed() -> bool
+  keys: [107]$.input.Key = {
+    $.input.Key.a, $.input.Key.b, $.input.Key.c, $.input.Key.d, $.input.Key.e, $.input.Key.f, $.input.Key.g,
+    $.input.Key.h, $.input.Key.i, $.input.Key.j, $.input.Key.k, $.input.Key.l, $.input.Key.m, $.input.Key.n,
+    $.input.Key.o, $.input.Key.p, $.input.Key.q, $.input.Key.r, $.input.Key.s, $.input.Key.t, $.input.Key.u,
+    $.input.Key.v, $.input.Key.w, $.input.Key.x, $.input.Key.y, $.input.Key.z, $.input.Key.digit_0,
+    $.input.Key.digit_1, $.input.Key.digit_2, $.input.Key.digit_3, $.input.Key.digit_4, $.input.Key.digit_5,
+    $.input.Key.digit_6, $.input.Key.digit_7, $.input.Key.digit_8, $.input.Key.digit_9, $.input.Key.space,
+    $.input.Key.minus, $.input.Key.equals, $.input.Key.left_bracket, $.input.Key.right_bracket,
+    $.input.Key.backslash, $.input.Key.semicolon, $.input.Key.apostrophe, $.input.Key.backtick,
+    $.input.Key.comma, $.input.Key.period, $.input.Key.slash, $.input.Key.escape, $.input.Key.enter,
+    $.input.Key.tab, $.input.Key.backspace, $.input.Key.insert, $.input.Key.delete, $.input.Key.home,
+    $.input.Key.end_key, $.input.Key.page_up, $.input.Key.page_down, $.input.Key.up, $.input.Key.down,
+    $.input.Key.left, $.input.Key.right, $.input.Key.left_shift, $.input.Key.right_shift,
+    $.input.Key.left_control, $.input.Key.right_control, $.input.Key.left_alt, $.input.Key.right_alt,
+    $.input.Key.left_super, $.input.Key.right_super, $.input.Key.f1, $.input.Key.f2, $.input.Key.f3,
+    $.input.Key.f4, $.input.Key.f5, $.input.Key.f6, $.input.Key.f7, $.input.Key.f8, $.input.Key.f9,
+    $.input.Key.f10, $.input.Key.f11, $.input.Key.f12, $.input.Key.caps_lock, $.input.Key.num_lock,
+    $.input.Key.scroll_lock, $.input.Key.print_screen, $.input.Key.pause, $.input.Key.menu,
+    $.input.Key.keypad_0, $.input.Key.keypad_1, $.input.Key.keypad_2, $.input.Key.keypad_3,
+    $.input.Key.keypad_4, $.input.Key.keypad_5, $.input.Key.keypad_6, $.input.Key.keypad_7,
+    $.input.Key.keypad_8, $.input.Key.keypad_9, $.input.Key.keypad_add, $.input.Key.keypad_subtract,
+    $.input.Key.keypad_multiply, $.input.Key.keypad_divide, $.input.Key.keypad_decimal,
+    $.input.Key.keypad_enter, $.input.Key.intl_backslash, $.input.Key.intl_ro, $.input.Key.intl_yen,
+  }
+  for key in keys do
+    return true if $.input.key_pressed(key)
+  end
+  false
+end
+
+fn is_mouse_used(hand: mouse.Hand) -> bool
+  buttons: [3]$.input.PointerButton = {
+    $.input.PointerButton.left, $.input.PointerButton.middle, $.input.PointerButton.right,
+  }
+  for button in buttons do
+    return true if $.input.pointer_pressed(button)
+  end
+  turned := $.input.scroll()
+  hand.moved or turned.x != 0.0 or turned.y != 0.0
+end
+
+fn is_gamepad_used(pads: [gamepads.SLOTS]gamepads.Gamepad) -> bool
+  for slot in 0..<gamepads.SLOTS do
+    return true if pads[slot].pressed
+  end
+  false
+end
+
+pub fn touched(hand: mouse.Hand, pads: [gamepads.SLOTS]gamepads.Gamepad) -> bool
+  is_mouse_used(hand) or is_gamepad_used(pads) or is_key_pressed()
+end

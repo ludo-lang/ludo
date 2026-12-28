@@ -1,13 +1,14 @@
 -- Plays the game with no one at the devices, up to 40 frames in one, and says what it came to. The
 -- checks run it interpreted, compiled and in a browser:
 --
---     build/play/ludo --frames 400 examples/mypong/play_through.ludo
+--     build/play/ludo --frames 660 examples/mypong/play_through.ludo
 --
 -- It goes through the title's menu to a whole Match of two players, from the Opening to its last
 -- Serve and the Extra Serves after it, back to the title, then to the last three Serves of one
 -- against the CPU at the Adaptive level, plays that again from its end screen, and goes back to the
--- title once more, and through every page of the help. Last it uses each of the Playground's controls.
--- It stops the program if it does not get there. It keeps nothing.
+-- title once more. From there it turns every page of the help, and uses each of the Playground's
+-- controls. Then no one touches the title, so Attract mode comes, plays the last three Serves of a
+-- Match and goes back to it. It stops the program if it does not get there. It keeps nothing.
 
 use "precise"
 use "./chance.ludo"
@@ -23,6 +24,7 @@ use "./rules/paddle.ludo"
 use "./rules/session.ludo"
 use "./scenes.ludo"
 use "./scenes/match_end.ludo"
+use "./scenes/pause_menu.ludo"
 
 const SPEED: u32 = 40
 const STUCK: u32 = 60 * 600
@@ -51,6 +53,9 @@ type Stage = enum
   the_help
   the_title_after_help
   the_playground
+  the_title_left_alone
+  attract_mode
+  the_title_after_it
   over
 end
 
@@ -95,7 +100,14 @@ fn say_learnt(g: game.Game)
                  learnt.skill, g.saved.saves))
 end
 
--- Each of the Playground's controls in turn, two seconds of play after each.
+-- In the pause menu, a row at a time to the one that leaves for the title.
+fn leave_by_the_menu(g: game.Game) -> controls.Asked
+  return {} if g.frames % SPEED != 0
+  return { menu = { confirm = true } } if pause_menu.row_at(g.pause_menu) == pause_menu.Row.title
+  return { menu = { move = 1 } }
+end
+
+-- Each of the Playground's controls in turn, two seconds of play after each, and then a pause.
 fn play_around(g: !game.Game, at: !Stage, pressed: !usize) -> controls.Asked
   presses: [9]playground.Pressed = {
     { hitboxes = true }, { faster = true }, { cyan_side = true }, { serve_again = true }, { cpu_level = true },
@@ -103,12 +115,12 @@ fn play_around(g: !game.Game, at: !Stage, pressed: !usize) -> controls.Asked
   }
   if g.scene == scenes.Scene.title then
     $.assert(g.hitboxes and g.saved.cpu_level == cpu_levels.ROOKIE, "the Playground's controls do nothing")
-    $.print("PLAYED THROUGH")
-    at! = Stage.over
+    at! = Stage.the_title_left_alone
     return {}
   end
+  return leave_by_the_menu(g) if g.paused
   return {} if g.frames % 120 != 0
-  return { menu = { choice = controls.Choice.title } } if pressed == presses.len
+  return { pause = { opens = true } } if pressed == presses.len
   pressed! += 1
   return { playground = presses[pressed - 1] }
 end
@@ -195,6 +207,22 @@ fn go_on(g: !game.Game, at: !Stage, pressed: !usize) -> controls.Asked
     end
     the_playground then
       return play_around(g!, at!, pressed!)
+    end
+    the_title_left_alone then
+      at! = Stage.attract_mode if g.scene == scenes.Scene.attract
+    end
+    attract_mode then
+      g!.play.session.points.serves_left = FEW if s.points.serves_left > FEW
+      if g.scene == scenes.Scene.title then
+        say_result(g)
+        at! = Stage.the_title_after_it
+      end
+    end
+    the_title_after_it then
+      if g.title.age > SEEN then
+        $.print("PLAYED THROUGH")
+        at! = Stage.over
+      end
     end
     over then
     end

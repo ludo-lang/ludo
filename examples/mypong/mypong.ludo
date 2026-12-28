@@ -7,6 +7,7 @@
 -- The title gives the mouse to a player: the Paddle goes where it does, its left button is Fire, and
 -- a flick up or down with it held is the direction.
 -- The title has a menu, and a key for each of its rows: H opens the help, which lists every control.
+-- Left alone, it has the CPU play itself.
 -- In the Playground, 1 and 2 change who plays each side, R serves again, + and - (or right and left)
 -- set the Rally's speed, D the CPU level, H shows where the Ball can touch, and X or B goes back.
 --

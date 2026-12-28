@@ -160,12 +160,19 @@ a_lone_player_has_everything()
 prompts_name_the_device_used_last()
 $.print("each side has its device")
 
--- And, with the real devices, a prompt.
-persist here: !devices.Devices = {}
+-- And, with the real devices, a prompt, and whether anyone is there.
+persist here:    !devices.Devices = {}
+persist touches: !u32 = 0
 
 frame(screen: !Target, scratch: !Scratch)
-  if chosen := controls.read(here!, two_players()).menu.choice then
+  asked := controls.read(here!, two_players())
+  if chosen := asked.menu.choice then
     $.print("back to the title") if chosen == controls.Choice.title
+  end
+  if asked.touched then
+    touches! += 1
+    room: ![24]u8 = { [_] = 0 }
+    $.print(format(room!, "someone, {}", touches))
   end
   items: [2]prompt.Item = {
     prompt.Item.keys(prompts.or_key(here, prompts.Control.fire)), prompt.Item.words("play again"),
