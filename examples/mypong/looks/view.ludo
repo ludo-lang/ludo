@@ -1,0 +1,195 @@
+-- Draws the Court flat from above: the Net, the Walls and the pieces in play. It alone turns Court
+-- units into pixels, which are the original's (looks/pen.ludo).
+
+use "precise"
+use "../rules/court.ludo"
+use "../rules/measures.ludo"
+use "../rules/opening.ludo"
+use "../rules/paddle.ludo"
+use "../rules/rally.ludo"
+use "../rules/session.ludo"
+use "../rules/stroke.ludo"
+use "./colours.ludo"
+use "./pen.ludo"
+
+pub const WIDTH:  f32 = 480.0
+pub const HEIGHT: f32 = 270.0
+pub const WALL_H: f32 = 10.0 -- how thick a Wall is
+
+const SCALE:    f32 = 12.0 -- pixels to a Court unit
+const CENTRE_X: f32 = WIDTH / 2.0
+const CENTRE_Y: f32 = HEIGHT / 2.0
+
+-- The Court's floor. It is 230.4 pixels high, and its edges are on whole ones.
+pub const LEFT:    f32 = CENTRE_X - measures.HALF_W as f32 * SCALE
+pub const RIGHT:   f32 = CENTRE_X + measures.HALF_W as f32 * SCALE
+pub const TOP:     f32 = 20.0
+pub const BOTTOM:  f32 = 250.0
+pub const COURT_W: f32 = RIGHT - LEFT
+pub const COURT_H: f32 = BOTTOM - TOP
+
+const WALL_EDGE:    f32 = 4.0 -- how much of a Wall is its side
+const SHADOW_X:     f32 = 2.0 -- how far a piece's shadow falls from it
+const SHADOW_Y:     f32 = 4.0
+const SHADOW_ALPHA: f32 = 0.6
+
+const NET_ALPHA: f32 = 0.7
+const NET_W:     f32 = 4.0
+const NET_DASH:  f32 = 6.0
+const NET_GAP:   f32 = 12.0 -- from one dash to the next
+const DASHES:    u32 = 19
+
+const POP_PAST:     f64 = 1.9 -- how far past its size a piece pops as it arrives
+const STRIPE_W:     f32 = 4.0 -- the stripe along a turned Paddle
+const TREMBLE:      f64 = 1.5 -- a Staggered Paddle's, in pixels and radians a second
+const TREMBLE_RATE: f64 = 90.0
+const FLASH_HZ:     f64 = 12.0
+const FLICKER_HZ:   f64 = 20.0
+const STAGGER_RIM:  f32 = 2.0 -- how much of a Staggered Paddle keeps its colour
+
+-- Where a point of the Court is on the screen.
+pub fn to_screen(x: f64, z: f64) -> f32, f32
+  return CENTRE_X + x as f32 * SCALE, CENTRE_Y + z as f32 * SCALE
+end
+
+pub fn between(before: f64, now: f64, blend: f64) -> f64
+  before + (now - before) * blend
+end
+
+-- How big something is that began to pop up `since` seconds ago and takes `duration`: from 0, a
+-- little past its size, then 1.
+pub fn pop(since: f64, duration: f64) -> f32
+  t := precise.clamp(since / duration, 0.0, 1.0) - 1.0
+  return (1.0 + (POP_PAST + 1.0) * t * t * t + POP_PAST * t * t) as f32
+end
+
+-- On and off, changing `hz` times a second.
+pub fn flash(time: f64, hz: f64) -> bool
+  (time * hz) as u64 % 2 == 0
+end
+
+-- The Net, a dash lit from the top for each Return of the Rally.
+pub fn draw_net(screen: !Target, rally_length: u32)
+  x := CENTRE_X - NET_W / 2.0
+  for i in 0..<DASHES do
+    colour := colours.GREY
+    colour = colours.YELLOW if i < rally_length
+    -- The original's first is half a gap down from the Court's exact top, on a whole pixel.
+    y := TOP + 3.0 + i as f32 * NET_GAP
+    pen.rect(screen!, x, y, NET_W, NET_DASH, colours.over(colours.FLOOR, colour, NET_ALPHA))
+  end
+end
+
+-- A Wall seen from above, `y` its top edge: its top, lit along the far edge, its side below that,
+-- and its shadow on what is `under` it.
+fn draw_wall(screen: !Target, y: f32, under: colours.Colour)
+  shadow := colours.over(under, colours.SHADOW, SHADOW_ALPHA)
+  pen.rect(screen!, LEFT, y + WALL_H, COURT_W, SHADOW_Y, shadow)
+  pen.rect(screen!, LEFT, y, COURT_W, WALL_H - WALL_EDGE, colours.WALL)
+  pen.rect(screen!, LEFT, y, COURT_W, 1.0, colours.WHITE)
+  pen.rect(screen!, LEFT, y + WALL_H - WALL_EDGE, COURT_W, WALL_EDGE, colours.WALL_DARK)
+end
+
+-- A Paddle as it is drawn: its centre, from there to one end of its line, and how thick it is
+-- around that. All in pixels.
+type Body = struct
+  player: usize
+  x:      f32
+  y:      f32
+  dx:     f32
+  dy:     f32
+  r:      f32
+end
+
+fn draw_capsule(screen: !Target, b: Body, shift_x: f32, shift_y: f32, r: f32, colour: colours.Colour)
+  x := b.x + shift_x
+  y := b.y + shift_y
+  pen.capsule(screen!, x - b.dx, y - b.dy, x + b.dx, y + b.dy, r, colour)
+end
+
+-- Its shadow, and its shade out to its rim.
+fn draw_base(screen: !Target, b: Body)
+  draw_capsule(screen!, b, SHADOW_X, SHADOW_Y, b.r, colours.SHADOW)
+  draw_capsule(screen!, b, 0.0, 0.0, b.r, colours.PADDLES_DARK[b.player])
+end
+
+-- A turned Paddle: its Backward half, which Smashes, lit, and its Forward half left dark.
+fn draw_turned(screen: !Target, b: Body, face: f32)
+  colour := colours.PADDLES[b.player]
+  end_x := b.x + b.dx * face
+  end_y := b.y + b.dy * face
+  draw_base(screen!, b)
+  pen.bar(screen!, b.x, b.y, end_x, end_y, b.r * 2.0 - 2.0, colour)
+  pen.disc(screen!, end_x, end_y, b.r - 1.0, colour)
+  pen.bar(screen!, b.x, b.y, end_x, end_y, STRIPE_W, colours.YELLOW)
+end
+
+fn body_of(player: usize, x: f32, y: f32, along: f32, r: f32, rot: f64) -> Body
+  return {
+    player = player, x = x, y = y, r = r,
+    dx = precise.sin(rot) as f32 * along, dy = precise.cos(rot) as f32 * along,
+  }
+end
+
+-- In the Opening a Paddle pops up as a ball, then grows to its length.
+fn draw_paddle(screen: !Target, p: paddle.Paddle, since: f64, blend: f64, time: f64)
+  return if since <= 0.0
+  staggered := stroke.is_staggered(p.stroke)
+  x, y := to_screen(p.side * measures.PADDLE_X, between(p.prev_z, p.z, blend))
+  x += (precise.sin(time * TREMBLE_RATE) * TREMBLE) as f32 if staggered
+  along := measures.CAPSULE_HALF as f32 * SCALE * pop(since - opening.PADDLE_POP, opening.PADDLE_GROW)
+  r := measures.CAPSULE_R as f32 * SCALE * pop(since, opening.PADDLE_POP)
+  body := body_of(p.player, x, y, along, r, between(p.prev_rot, p.rot, blend))
+  if stroke.is_turned(p.stroke) then
+    draw_turned(screen!, body, p.stroke.face as f32)
+  else
+    draw_base(screen!, body)
+    draw_capsule(screen!, body, 0.0, 0.0, r - 1.0, colours.PADDLES[p.player])
+  end
+  -- A Stagger flashes inside the Paddle's own colour, so it is still clear whose it is.
+  if staggered and not flash(time, FLASH_HZ) then
+    draw_capsule(screen!, body, 0.0, 0.0, r - STAGGER_RIM, colours.WHITE)
+  end
+end
+
+-- A Ball at a pixel, `r` around: burning when Smashed (the Fire look), dull when Blocked, white
+-- otherwise.
+fn draw_ball_at(screen: !Target, x: f32, y: f32, r: f32, now: rally.Rally, time: f64)
+  pen.disc(screen!, x + SHADOW_X, y + SHADOW_Y, r, colours.SHADOW)
+  if now.smashed then
+    grown: f32 = 0.5
+    core:  f32 = 1.0
+    if flash(time, FLICKER_HZ) then
+      grown = 1.5
+      core = 0.5
+    end
+    pen.disc(screen!, x, y, r + grown, colours.ORANGE)
+    pen.disc(screen!, x, y, r - core, colours.YELLOW)
+  elseif now.blocked then
+    pen.disc(screen!, x, y, r, colours.WALL_DARK)
+    pen.disc(screen!, x, y, r - 1.0, colours.GREY)
+  else
+    pen.disc(screen!, x, y, r, colours.WHITE)
+  end
+end
+
+-- The Ball in play, once it arrives.
+fn draw_ball(screen: !Target, ball: court.Ball, now: rally.Rally, since: f64, blend: f64, time: f64)
+  return if since <= 0.0
+  x, y := to_screen(between(ball.prev_x, ball.x, blend), between(ball.prev_z, ball.z, blend))
+  r := measures.BALL_R as f32 * SCALE * pop(since, opening.BALL_POP)
+  draw_ball_at(screen!, x, y, r, now, time)
+end
+
+-- The Walls and the pieces in play, `blend` (0 to 1) of the way from the Session's last step but
+-- one to its last. `time` is how long the game has run, for what flickers.
+pub fn draw_pieces(screen: !Target, s: session.Session, blend: f64, time: f64)
+  draw_wall(screen!, TOP - WALL_H, colours.FLOOR)
+  for p in s.paddles do
+    draw_paddle(screen!, p, opening.since_paddles(s.opening), blend, time)
+  end
+  if s.phase != session.Phase.out then
+    draw_ball(screen!, s.ball, s.rally, opening.since_ball(s.opening), blend, time)
+  end
+  draw_wall(screen!, BOTTOM, colours.BLACK)
+end

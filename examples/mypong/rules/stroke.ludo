@@ -47,6 +47,15 @@ pub fn is_swinging(st: Stroke) -> bool
   st.phase == Phase.swing
 end
 
+pub fn is_staggered(st: Stroke) -> bool
+  st.phase == Phase.stagger
+end
+
+-- In a Twist or a Swing's forward swing: its Backward half is the one that Smashes.
+pub fn is_turned(st: Stroke) -> bool
+  st.phase == Phase.twist or st.phase == Phase.swing
+end
+
 -- The Twist now in steps: positive turned towards the face.
 pub fn amount(st: Stroke) -> f64
   return st.wind as f64 if st.phase == Phase.twist

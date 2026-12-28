@@ -1,0 +1,52 @@
+-- Turns the devices into what the players ask for in a frame. Everything that reads a device is in
+-- this folder, and the rest of the game is handed an `Asked`: so a script can play instead.
+
+use "../rules/measures.ludo"
+use "../rules/paddle.ludo"
+
+-- What the keys around a Session choose.
+pub type Choice = enum
+  two_players
+end
+
+pub type Asked = struct
+  inputs: [2]paddle.Input = { [_] = {} } -- cyan's, then orange's
+  chosen: ?Choice = none                 -- in this frame alone
+end
+
+fn dir(up: bool, down: bool) -> f64
+  way: f64 = 0.0
+  way -= 1.0 if up
+  way += 1.0 if down
+  way
+end
+
+-- Two players on one keyboard. A press shorter than a frame is down for one, so none is lost.
+fn read_cyan() -> paddle.Input
+  -- ludo's letters go by what they print, and on a French keyboard Z is in W's place.
+  up := $.input.key_down($.input.Key.w) or $.input.key_down($.input.Key.z)
+  return {
+    dir  = dir(up, $.input.key_down($.input.Key.s)),
+    fire = $.input.key_down($.input.Key.space),
+  }
+end
+
+fn read_orange() -> paddle.Input
+  return {
+    dir  = dir($.input.key_down($.input.Key.up), $.input.key_down($.input.Key.down)),
+    fire = $.input.key_down($.input.Key.right_shift),
+  }
+end
+
+fn read_choice() -> ?Choice
+  return Choice.two_players if $.input.key_pressed($.input.Key.digit_2)
+  none
+end
+
+-- Once a frame.
+pub fn read() -> Asked
+  asked: !Asked = { chosen = read_choice() }
+  asked!.inputs[measures.CYAN] = read_cyan()
+  asked!.inputs[measures.ORANGE] = read_orange()
+  asked
+end
