@@ -1714,7 +1714,9 @@ static void check_no_memory_is_open_to_both(void) {
     FILE *maps = fopen("/proc/self/maps", "r");
     LUDO_CHECK(maps != NULL);
     while (maps != NULL && fgets(line, sizeof line, maps) != NULL) {
+#ifndef LUDO_UNDER_VALGRIND /* which keeps its own translated code in such memory */
         LUDO_CHECK(strstr(line, " rwx") == NULL);
+#endif
         /* Of no file, which is what the generator's is. */
         runnable += strstr(line, " r-xp 00000000 00:00 0") != NULL && strchr(line, '[') == NULL;
     }
