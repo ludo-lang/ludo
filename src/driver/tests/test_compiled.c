@@ -569,8 +569,8 @@ static void check_the_keys_of_mypong(void) {
     check_plays(MYPONG "mypong.ludo", &how);
 }
 
-/* A lone player has the whole keyboard (#276): the up arrow, Left Shift. D chooses the next CPU level,
-   which the engine before this one had left at Pro. */
+/* A lone player has the whole keyboard (#276): the up arrow, Left Shift. D chooses the next CPU
+   level, which the engine before this one had left at Pro. */
 static void check_the_keys_of_a_lone_player(void) {
     static const ludo_key one[] = {LUDO_KEY_DIGIT_1};
     static const ludo_key level[] = {LUDO_KEY_D};
@@ -612,14 +612,11 @@ static void check_the_visits_of_mypong(void) {
 /* A whole Match, the end of one against the CPU, and its start once more, by its own scripted
    players. */
 static void check_mypong_from_start_to_end(void) {
-    static const char *const shows[] = {"line='an Extra Serve: 130 to 130, 0 Serves left'",
-                                        "line='CYAN WINS, 180 to 130'",
-                                        "line='CPU WINS, 30 to 150'",
-                                        "line='Highscore 30, the CPU at 0.0 after 6 saves'",
-                                        "line='PLAYED THROUGH'"};
-    const play how = {.frames = 300,
-                      .shows = shows,
-                      .show_count = sizeof shows / sizeof shows[0]};
+    static const char *const shows[] = {
+        "line='an Extra Serve: 130 to 130, 0 Serves left'", "line='CYAN WINS, 180 to 130'",
+        "line='CPU WINS, 30 to 150'", "line='Highscore 30, the CPU at 0.0 after 6 saves'",
+        "line='PLAYED THROUGH'"};
+    const play how = {.frames = 300, .shows = shows, .show_count = sizeof shows / sizeof shows[0]};
     check_plays(MYPONG "play_through.ludo", &how);
 }
 
