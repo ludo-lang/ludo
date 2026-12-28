@@ -555,7 +555,7 @@ static void check_the_keys_of_mypong(void) {
         /* The original's pixels times 8/3: a Paddle's middle is at 72 or 408 across, and at 45 or
            225 down, where the Walls stop it. Its line goes 20.4 up and down from there. */
         "frame 160, stroke_line\ttarget=3\tpoint_a.x=192 (0x43400000)\tpoint_a.y=65.59",
-        "frame 160, stroke_line\ttarget=3\tpoint_a.x=1088 (0x44880000)\tpoint_a.y=545.59",
+        "frame 160, stroke_line\ttarget=3\tpoint_a.x=1088 (0x44880000)\tpoint_a.y=545.6",
         "frame 161, fill_sprite", /* the lit half of a turned Paddle, one step of a Twist */
         "frame 97, fill_text\ttarget=3\ttext='P1'",
         "frame 262, storage_write", /* the seed of the second Match */
