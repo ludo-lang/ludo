@@ -123,15 +123,11 @@ fn read_side(d: devices.Devices, sides: [2]session.Side, player: usize) -> paddl
   read
 end
 
+-- A side's keys take it back from a gamepad. The spare ones are not among them: whoever presses those
+-- plays beside that gamepad.
 fn read_keyboard() -> devices.Keyboard
-  cyan: [7]$.input.Key = {
-    $.input.Key.w, $.input.Key.z, $.input.Key.s, $.input.Key.space, $.input.Key.t, $.input.Key.g,
-    $.input.Key.b,
-  }
-  orange: [6]$.input.Key = {
-    $.input.Key.up, $.input.Key.down, $.input.Key.right_shift, $.input.Key.t, $.input.Key.g,
-    $.input.Key.b,
-  }
+  cyan: [4]$.input.Key = { $.input.Key.w, $.input.Key.z, $.input.Key.s, $.input.Key.space }
+  orange: [3]$.input.Key = { $.input.Key.up, $.input.Key.down, $.input.Key.right_shift }
   return {
     used_last = $.input.last_source() == $.input.Source.keyboard,
     sides     = { any_pressed(cyan), any_pressed(orange) },

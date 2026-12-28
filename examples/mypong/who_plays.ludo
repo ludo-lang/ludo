@@ -160,7 +160,7 @@ a_lone_player_has_everything()
 prompts_name_the_device_used_last()
 $.print("each side has its device")
 
--- And, with the real devices, a prompt, and whether anyone is there.
+-- And, with the real devices, a prompt, who goes up, and whether anyone is there.
 persist here:    !devices.Devices = {}
 persist touches: !u32 = 0
 
@@ -168,6 +168,12 @@ frame(screen: !Target, scratch: !Scratch)
   asked := controls.read(here!, two_players())
   if chosen := asked.menu.choice then
     $.print("back to the title") if chosen == controls.Choice.title
+  end
+  for player in 0..<asked.inputs.len do
+    if asked.inputs[player].dir < 0.0 then
+      line: ![16]u8 = { [_] = 0 }
+      $.print(format(line!, "P{} goes up", player + 1))
+    end
   end
   if asked.touched then
     touches! += 1

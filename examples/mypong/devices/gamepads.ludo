@@ -3,8 +3,10 @@
 --
 -- ludo has the keyboard and the gamepad in slot 0 as one player (ch6 6.4.7): W and its stick are one
 -- `direction`, Space and its A one button. So what may be a key's doing is not read as the gamepad's:
--- while such a key is down, its stick is at rest and its A stays as it was. `SPARE_KEYS` are keys that
+-- while such a key is down, its stick is at rest and its A stays as it was. The spare keys (controls.ludo)
 -- get in no one's way.
+
+use "./any_key.ludo"
 
 pub const SLOTS: usize = 4
 
@@ -135,6 +137,13 @@ pub fn anything(h: Held) -> bool
     or h.other
 end
 
+-- A key of a keyboard that is none of the three above can still look like slot 0's gamepad. The device
+-- used last tells the two apart, unless the mouse moved after either: then it is whether a key went down.
+fn is_gamepads_own() -> bool
+  last := $.input.last_source()
+  last == $.input.Source.gamepad or (last == $.input.Source.mouse and not any_key.is_pressed())
+end
+
 -- Each gamepad in this frame, given what it was in the last one.
 pub fn read(last: [SLOTS]Gamepad) -> [SLOTS]Gamepad
   pads: ![SLOTS]Gamepad = last
@@ -142,9 +151,7 @@ pub fn read(last: [SLOTS]Gamepad) -> [SLOTS]Gamepad
     before := last[slot].held
     held: !Held = read_slot(slot as i32)
     held = without_keys(held, before) if slot == 0
-    -- A key of a keyboard that is none of the three above can still look like slot 0's gamepad.
-    is_its_own := slot > 0 or $.input.last_source() == $.input.Source.gamepad
-    pressed := is_its_own and anything(fresh(held, before))
+    pressed := anything(fresh(held, before)) and (slot > 0 or is_gamepads_own())
     pads![slot] = {
       joined = last[slot].joined or pressed, pressed = pressed, held = held, before = before,
     }

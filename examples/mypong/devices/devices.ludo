@@ -31,7 +31,7 @@ end
 
 pub type Keyboard = struct
   used_last: bool = false                -- of all devices
-  sides:     [2]bool = { [_] = false }   -- was a key of this side just pressed?
+  sides:     [2]bool = { [_] = false }   -- was a key of this side just pressed? No spare one.
 end
 
 fn is(a: ?usize, slot: usize) -> bool
