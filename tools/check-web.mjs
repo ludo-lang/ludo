@@ -88,6 +88,17 @@ async function serve(folder) {
   return { origin: `http://127.0.0.1:${server.address().port}`, close: () => server.close() };
 }
 
+// Headless Chromium has no cursor, and takes it to be at the screen's (0, 0). While a window over
+// that point has the pointer lock, it sends one false movement to there after another, and the hand's
+// are lost among them. So the window goes one pixel to the right. With a window and a real cursor, as a
+// player has, Chromium does not do this. (--window-position does nothing for a headless one.)
+async function leaveTheCorner(context, page) {
+  const session = await context.newCDPSession(page);
+  const { windowId } = await session.send("Browser.getWindowForTarget");
+  await session.send("Browser.setWindowBounds", { windowId, bounds: { left: 1 } });
+  await session.detach();
+}
+
 // ---- One visit ---------------------------------------------------------------------
 
 class Site {
@@ -123,6 +134,7 @@ class Site {
     const context = await this.browser.newContext({ viewport: { width: 1280, height: 720 }, ...options });
     await context.addInitScript(script);
     const page = await context.newPage();
+    await leaveTheCorner(context, page);
     const visit = new Visit(context, page);
     await page.goto(this.origin + address);
     return visit;
