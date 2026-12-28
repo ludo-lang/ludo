@@ -1,0 +1,272 @@
+-- What is kept from one visit to the next, and the screens around a Match, as assertions on the
+-- game itself. The checks run it with the recordings; the original's are tests/saved.lua and
+-- tests/match_end.lua.
+
+use "./devices/controls.ludo"
+use "./game.ludo"
+use "./looks/cpu_label.ludo"
+use "./rules/adaptive.ludo"
+use "./rules/cpu_levels.ludo"
+use "./rules/events.ludo"
+use "./rules/measures.ludo"
+use "./rules/session.ludo"
+use "./saved.ludo"
+use "./scenes.ludo"
+use "./scenes/match_end.ludo"
+
+fn some_saved() -> saved.Saved
+  return {
+    highscore = 70235,
+    cpu_level = cpu_levels.ADAPTIVE,
+    learnt    = {
+      skill = 2.375,
+      plain = { tries = 90000, misses = 300 }, smash = { tries = 4, misses = 3 },
+      place = { tries = 2, misses = 0 }, up = { tries = 8, misses = 1 }, down = { tries = 7, misses = 3 },
+    },
+  }
+end
+
+fn is_count(count: adaptive.Count, tries: u32, misses: u32) -> bool
+  count.tries == tries and count.misses == misses
+end
+
+fn is_a_first_visit(kept: saved.Saved) -> bool
+  kept.highscore == 0 and kept.cpu_level == cpu_levels.CLUB and kept.learnt.skill == 1.0
+    and is_count(kept.learnt.plain, 0, 0) and is_count(kept.learnt.down, 0, 0)
+end
+
+-- How many entries came back as `some_saved` has them.
+fn came_back(kept: saved.Saved) -> u32
+  n: u32 = 0
+  n += 1 if kept.highscore == 70235
+  n += 1 if kept.cpu_level == cpu_levels.ADAPTIVE
+  n += 1 if kept.learnt.skill == 2.375
+  n += 1 if is_count(kept.learnt.plain, 90000, 300)
+  n += 1 if is_count(kept.learnt.smash, 4, 3)
+  n += 1 if is_count(kept.learnt.place, 2, 0)
+  n += 1 if is_count(kept.learnt.ricochet, 0, 0)
+  n += 1 if is_count(kept.learnt.up, 8, 1)
+  n += 1 if is_count(kept.learnt.down, 7, 3)
+  n
+end
+
+fn what_was_saved_comes_back()
+  bytes := saved.to_bytes(some_saved())
+  $.assert(came_back(saved.from_bytes(bytes)) == 9, "every entry comes back")
+end
+
+fn on_a_first_visit_there_are_defaults()
+  zeros: [200]u8 = { [_] = 0 }
+  $.assert(is_a_first_visit(saved.from_bytes(none)), "nothing kept")
+  $.assert(is_a_first_visit(saved.from_bytes("")), "an empty slot")
+  $.assert(is_a_first_visit(saved.from_bytes("a damaged file, long enough to have a few entries in it")), "junk")
+  $.assert(is_a_first_visit(saved.from_bytes(zeros)), "zeros")
+end
+
+-- An entry of its own has its own bytes: whichever one is damaged, the others are kept.
+fn damage_costs_one_entry()
+  whole := saved.to_bytes(some_saved())
+  for at in 0..<whole.len do
+    damaged: ![saved.SIZE]u8 = whole
+    damaged![at] = damaged[at] ~ 0x10
+    kept := saved.from_bytes(damaged)
+    -- An empty count looks the same damaged or not.
+    $.assert(came_back(kept) >= 8, "one damaged byte costs one entry")
+    $.assert(kept.highscore == 70235 or kept.highscore == 0, "a damaged Highscore is none")
+  end
+end
+
+fn what_is_missing_costs_no_other_entry()
+  whole := saved.to_bytes(some_saved())
+  last: u32 = 0
+  for length in 0..<whole.len + 1 do
+    n := came_back(saved.from_bytes(whole[0..<length]))
+    $.assert(n + 1 >= last, "a longer one never has less")
+    last = n
+  end
+  first := saved.from_bytes(whole[0..<saved.ENTRY])
+  $.assert(first.highscore == 70235 and first.cpu_level == cpu_levels.CLUB, "the first entry alone")
+end
+
+fn what_no_game_would_save_is_damage()
+  odd: !saved.Saved = some_saved()
+  odd!.cpu_level = 99
+  odd!.learnt.smash = { tries = 3, misses = 4 }
+  kept := saved.from_bytes(saved.to_bytes(odd))
+  $.assert(kept.cpu_level == cpu_levels.CLUB, "there is no such CPU level")
+  $.assert(is_count(kept.learnt.smash, 0, 0), "more Misses than tries")
+  $.assert(kept.highscore == 70235 and is_count(kept.learnt.plain, 90000, 300), "the rest is kept")
+end
+
+fn only_more_points_set_a_highscore()
+  kept: !saved.Saved = { highscore = 100 }
+  $.assert(not saved.beat_highscore(kept!, none), "no Points to compare")
+  $.assert(not saved.beat_highscore(kept!, 95) and not saved.beat_highscore(kept!, 100), "no more than it")
+  $.assert(kept.highscore == 100 and kept.saves == 0, "nothing to save")
+  $.assert(saved.beat_highscore(kept!, 105) and kept.highscore == 105 and kept.saves == 1, "a new one")
+  first: !saved.Saved = {}
+  $.assert(not saved.beat_highscore(first!, 0), "a first Match without Points sets none")
+end
+
+-- ---- The screens ----------------------------------------------------------------------------
+
+fn frames(g: !game.Game, n: u32, asked: controls.Asked, happened: !List[events.Event])
+  for _ in 0..<n do
+    game.update(g!, asked, happened!)
+  end
+end
+
+fn choose(g: !game.Game, chosen: controls.Choice, happened: !List[events.Event])
+  frames(g!, 1, { chosen = chosen }, happened!)
+end
+
+-- Has the Match end at the next step.
+fn decide(g: !game.Game, cyans: u32, oranges: u32)
+  g!.play.session.phase = session.Phase.out
+  g!.play.session.phase_left = 0.0
+  g!.play.session.points.points = { cyans, oranges }
+  g!.play.session.points.winner = measures.CYAN
+  g!.play.session.points.winner = measures.ORANGE if oranges > cyans
+end
+
+fn ended(cyans: u32, oranges: u32, alone: bool, happened: !List[events.Event]) -> game.Game
+  g: !game.Game = game.start({}, { highscore = 100 })
+  choose(g!, controls.Choice.one_player, happened!) if alone
+  decide(g!, cyans, oranges)
+  frames(g!, 1, {}, happened!)
+  $.assert(g.scene == scenes.Scene.match_end, "a Match that ends goes to its end screen")
+  g
+end
+
+fn winner_is(g: game.Game, words: []u8) -> bool
+  return false unless result := g.play.result
+  is_text(match_end.winner_text(g.play.session.sides, result), words)
+end
+
+fn is_text(text: []u8, words: []u8) -> bool
+  return false if text.len != words.len
+  for i in 0..<text.len do
+    return false if text[i] != words[i]
+  end
+  true
+end
+
+fn the_end_screen_says_who_won(happened: !List[events.Event])
+  $.assert(winner_is(ended(105, 60, true, happened!), "YOU WIN"), "a lone player")
+  $.assert(winner_is(ended(60, 105, true, happened!), "CPU WINS"), "a lone player who lost")
+  $.assert(winner_is(ended(105, 60, false, happened!), "CYAN WINS"), "two players")
+  $.assert(winner_is(ended(60, 105, false, happened!), "ORANGE WINS"), "two players, the other one")
+end
+
+fn a_one_player_match_can_set_the_highscore(happened: !List[events.Event])
+  g := ended(105, 60, true, happened!)
+  $.assert(g.play.new_highscore and g.saved.highscore == 105, "more than it")
+  $.assert(g.saved.saves > 0, "to be written")
+  lost := ended(110, 160, true, happened!)
+  $.assert(lost.play.new_highscore and lost.saved.highscore == 110, "the player's Points, lost or won")
+  less := ended(95, 60, true, happened!)
+  $.assert(not less.play.new_highscore and less.saved.highscore == 100, "no more than it")
+  two := ended(105, 60, false, happened!)
+  $.assert(not two.play.new_highscore and two.saved.highscore == 100, "nor two players'")
+end
+
+fn fire_plays_the_same_again_once_the_result_was_seen(happened: !List[events.Event])
+  g: !game.Game = ended(105, 60, true, happened!)
+  frames(g!, 18, { fire_pressed = true }, happened!)
+  $.assert(g.scene == scenes.Scene.match_end, "too soon")
+  frames(g!, 60, {}, happened!)
+  $.assert(g.scene == scenes.Scene.match_end, "it stays until it is told")
+  frames(g!, 1, { fire_pressed = true }, happened!)
+  $.assert(g.scene == scenes.Scene.play and not g.play.session.finished, "another Match")
+  $.assert(g.play.session.sides[measures.ORANGE] == session.Side.cpu, "of the same kind")
+  $.assert(not g.play.new_highscore, "with no result yet")
+  if _it := g.play.result then
+    $.panic("the last Match's result is still there")
+  end
+end
+
+fn the_keys_choose_who_plays(happened: !List[events.Event])
+  g: !game.Game = ended(105, 60, false, happened!)
+  choose(g!, controls.Choice.one_player, happened!)
+  $.assert(g.scene == scenes.Scene.play and g.play.session.sides[measures.ORANGE] == session.Side.cpu, "1")
+  $.assert(g.play.cpus.cpus[measures.ORANGE].level == cpu_levels.CLUB, "at the CPU level of a first visit")
+  choose(g!, controls.Choice.cpu_level, happened!)
+  $.assert(g.play.cpus.cpus[measures.ORANGE].level == cpu_levels.PRO, "D is the next CPU level")
+  $.assert(g.saved.cpu_level == cpu_levels.PRO and g.saved.saves == 1, "which is kept")
+  g!.play.session.phase = session.Phase.rally
+  choose(g!, controls.Choice.cpu_level, happened!)
+  $.assert(g.saved.cpu_level == cpu_levels.PRO, "but not during play")
+  choose(g!, controls.Choice.two_players, happened!)
+  $.assert(g.play.session.sides[measures.ORANGE] == session.Side.player, "2")
+end
+
+-- ---- The Adaptive CPU level -----------------------------------------------------------------
+
+fn against_adaptive(skill: f64, happened: !List[events.Event]) -> game.Game
+  g: !game.Game = game.start({}, { cpu_level = cpu_levels.ADAPTIVE, learnt = { skill = skill } })
+  choose(g!, controls.Choice.one_player, happened!)
+  g
+end
+
+-- The Ball leaves past `side`, after a Return by each player.
+fn miss(g: !game.Game, side: f64, happened: !List[events.Event])
+  s: !session.Session = g.play.session
+  s!.phase = session.Phase.rally
+  s!.rally.length = 2
+  s!.rally.returns = { 1, 1 }
+  s!.ball = { x = side * 16.7, vx = side * 30.0 }
+  g!.play.session = s
+  frames(g!, 1, {}, happened!)
+  $.assert(g.play.session.phase == session.Phase.out, "the Ball left")
+end
+
+fn news_is(g: game.Game, words: []u8) -> bool
+  is_text(g.play.notice.text[0..<g.play.notice.length], words)
+end
+
+fn label_is(g: game.Game, words: []u8) -> bool
+  room: ![40]u8 = { [_] = 0 }
+  is_text(cpu_label.label_of(room!, g.play.cpus.cpus[measures.ORANGE]), words)
+end
+
+fn adaptive_tells_of_its_steps_and_is_kept(happened: !List[events.Event])
+  g: !game.Game = against_adaptive(1.375, happened!)
+  $.assert(label_is(g, "CPU ADAPTIVE: CLUB 1.4"), "its label")
+  miss(g!, measures.RIGHT, happened!)
+  $.assert(news_is(g, "CPU STEPS UP: PRO"), "it steps up")
+  $.assert(g.play.notice.wait > 0.0, "once the Points have been seen")
+  $.assert(label_is(g, "CPU ADAPTIVE: PRO 1.6"), "its new label")
+  $.assert(g.saved.learnt.skill == 1.625 and g.saved.saves == 1, "what it learnt is kept at once")
+  miss(g!, measures.LEFT, happened!)
+  $.assert(news_is(g, "CPU EASES OFF: CLUB"), "it eases off")
+  $.assert(g.saved.learnt.skill == 1.375 and g.saved.saves == 2, "after every Rally")
+  $.assert(label_is(against_adaptive(2.25, happened!), "CPU ADAPTIVE: PRO 2.2"), "a tie, as in the original")
+end
+
+fn a_fixed_level_keeps_what_adaptive_had_learnt(happened: !List[events.Event])
+  g: !game.Game = game.start({}, { cpu_level = cpu_levels.PRO, learnt = { skill = 2.25 } })
+  choose(g!, controls.Choice.one_player, happened!)
+  $.assert(label_is(g, "CPU PRO"), "its label")
+  miss(g!, measures.RIGHT, happened!)
+  $.assert(g.play.notice.length == 0 and g.saved.saves == 0, "nothing to tell or to save")
+  $.assert(g.saved.learnt.skill == 2.25, "it is still there for Adaptive")
+end
+
+persist happened: !List[events.Event] = List.from(heap, {})
+
+what_was_saved_comes_back()
+on_a_first_visit_there_are_defaults()
+damage_costs_one_entry()
+what_is_missing_costs_no_other_entry()
+what_no_game_would_save_is_damage()
+only_more_points_set_a_highscore()
+the_end_screen_says_who_won(happened!)
+a_one_player_match_can_set_the_highscore(happened!)
+fire_plays_the_same_again_once_the_result_was_seen(happened!)
+the_keys_choose_who_plays(happened!)
+adaptive_tells_of_its_steps_and_is_kept(happened!)
+a_fixed_level_keeps_what_adaptive_had_learnt(happened!)
+$.print("the visits hold")
+
+frame(screen: !Target, scratch: !Scratch)
+end

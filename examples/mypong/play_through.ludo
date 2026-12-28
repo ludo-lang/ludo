@@ -1,20 +1,24 @@
 -- Plays the game with no one at the devices, up to 40 frames in one, and says what it came to. The
 -- checks run it interpreted, compiled and in a browser:
 --
---     build/play/ludo --frames 200 examples/mypong/play_through.ludo
+--     build/play/ludo --frames 300 examples/mypong/play_through.ludo
 --
--- It plays a whole Match, from the Opening to its last Serve and the Extra Serves after it, then
--- asks for another. It stops the program if it does not get there. It keeps nothing.
+-- It plays a whole Match of two players, from the Opening to its last Serve and the Extra Serves
+-- after it, then the last three of one against the CPU at the Adaptive level, and plays that again
+-- from its end screen. It stops the program if it does not get there. It keeps nothing.
 
 use "precise"
 use "./chance.ludo"
 use "./devices/controls.ludo"
 use "./game.ludo"
+use "./rules/cpu_levels.ludo"
 use "./rules/events.ludo"
 use "./rules/matches.ludo"
 use "./rules/measures.ludo"
 use "./rules/paddle.ludo"
 use "./rules/session.ludo"
+use "./scenes.ludo"
+use "./scenes/match_end.ludo"
 
 const SPEED: u32 = 40
 const STUCK: u32 = 60 * 600
@@ -22,18 +26,25 @@ const STUCK: u32 = 60 * 600
 -- A Match that ends level, so that Extra Serves decide it.
 const SEED: u64 = 7
 
+-- The CPU's Match begins at this many Serves left: one has been played whole by then.
+const FEW: u32 = 3
+
+const SEEN: f64 = 1.0 -- seconds of an end screen
 const NEAR: f64 = 4.0 -- Court units
 
 type Stage = enum
   first_match
   extra_serves
-  second_match
+  result -- of the two players' Match
+  one_player_match
+  its_result
+  the_same_again
   over
 end
 
 $.graphics.set_canvas($.graphics.Style.crisp)
 
-persist state:    !game.Game = game.start({ seed = SEED })
+persist state:    !game.Game = game.start({ seed = SEED }, { cpu_level = cpu_levels.ADAPTIVE })
 persist happened: !List[events.Event] = List.from(heap, {})
 persist stage:    !Stage = Stage.first_match
 
@@ -57,27 +68,55 @@ fn say_points(what: []u8, m: matches.Match)
                  m.points[measures.ORANGE], m.serves_left))
 end
 
--- Where it has got to, and whether it asks for another Match.
-fn go_on(g: game.Game, at: !Stage) -> bool
+fn say_result(g: game.Game)
+  $.panic("the end screen has no result") unless result := g.play.result
+  said: ![80]u8 = { [_] = 0 }
+  $.print(format(said!, "{}, {} to {}", match_end.winner_text(g.play.session.sides, result),
+                 result.points[measures.CYAN], result.points[measures.ORANGE]))
+end
+
+fn say_learnt(g: game.Game)
+  learnt := g.saved.learnt
+  said: ![80]u8 = { [_] = 0 }
+  $.print(format(said!, "Highscore {}, the CPU at {} after {} saves", g.saved.highscore,
+                 learnt.skill, g.saved.saves))
+end
+
+-- Where it has got to, and what it asks for but the players' own inputs.
+fn go_on(g: !game.Game, at: !Stage) -> controls.Asked
   s := g.play.session
   match at do
     first_match then
-      $.assert(not s.finished, "the Match ended without an Extra Serve")
+      $.assert(g.scene == scenes.Scene.play, "the Match ended without an Extra Serve")
       if matches.is_extra_serve(s.points) and s.phase == session.Phase.serve then
         say_points("an Extra Serve", s.points)
         at! = Stage.extra_serves
       end
     end
     extra_serves then
-      if s.finished then
-        say_points("the end", s.points)
-        at! = Stage.second_match
-        return true
+      at! = Stage.result if g.scene == scenes.Scene.match_end
+    end
+    result then
+      say_result(g)
+      $.assert(g.saved.saves == 0, "two players' Match keeps nothing")
+      at! = Stage.one_player_match
+      return { chosen = controls.Choice.one_player }
+    end
+    one_player_match then
+      g!.play.session.points.serves_left = FEW if s.points.serves_left > FEW
+      at! = Stage.its_result if g.scene == scenes.Scene.match_end
+    end
+    its_result then
+      if g.match_end.shown > SEEN then
+        say_result(g)
+        say_learnt(g)
+        at! = Stage.the_same_again
+        return { fire_pressed = true }
       end
     end
-    second_match then
+    the_same_again then
       if s.phase == session.Phase.rally then
-        say_points("another Match", s.points)
+        $.assert(s.sides[measures.ORANGE] == session.Side.cpu, "it is not the same again")
         $.print("PLAYED THROUGH")
         at! = Stage.over
       end
@@ -85,12 +124,11 @@ fn go_on(g: game.Game, at: !Stage) -> bool
     over then
     end
   end
-  false
+  return {}
 end
 
 fn play_on(g: !game.Game, at: !Stage, room: !List[events.Event])
-  asked: !controls.Asked = {}
-  asked!.chosen = controls.Choice.two_players if go_on(g, at!)
+  asked: !controls.Asked = go_on(g!, at!)
   for player in 0..<asked.inputs.len do
     asked!.inputs[player] = follow(g.play.session, player)
   end

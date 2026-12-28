@@ -1,0 +1,7 @@
+-- The game's screens by name. `Game.scene` is the current one's, and each has a file in scenes/ with
+-- an `enter`, an `update` that may return the scene to go to, and a `draw` (game.ludo).
+
+pub type Scene = enum
+  play
+  match_end
+end

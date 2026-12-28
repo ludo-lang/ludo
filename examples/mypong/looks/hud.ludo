@@ -1,5 +1,5 @@
 -- What the players read during a Session: the Points and the Rally length on the Court's floor, the
--- Serves left on the top Wall, and a tag beside each Paddle at the start.
+-- Serves left on the top Wall, and a tag beside each Paddle at the start and as it changes hands.
 
 use "../rules/matches.ludo"
 use "../rules/measures.ludo"
@@ -26,12 +26,17 @@ const TAG_FADE:  f64 = 0.9
 const TAG_RISE:  f64 = 8.0 -- pixels a second, as it fades
 
 pub type Hud = struct
-  tag_ages: [2]f64 = { [_] = 0.0 } -- seconds each player's tag has shown
+  tags:     [2]session.Side = { [_] = session.Side.empty } -- who each tag is for
+  tag_ages: [2]f64 = { [_] = 0.0 } -- seconds it has shown
 end
 
 pub fn update(h: !Hud, s: session.Session, dt: f64)
   return unless opening.paddles_are_in(s.opening)
   for player in 0..<h.tag_ages.len do
+    if h.tags[player] != s.sides[player] then
+      h!.tags[player] = s.sides[player]
+      h!.tag_ages[player] = 0.0
+    end
     h!.tag_ages[player] += dt
   end
 end
@@ -76,7 +81,9 @@ fn draw_tags(screen: !Target, h: Hud, s: session.Session, blend: f64)
       x, y := view.to_screen(p.side * TAG_X, view.between(p.prev_z, p.z, blend))
       room: ![16]u8 = { [_] = 0 }
       left := (1.0 - faded / TAG_FADE) as f32
-      letters.centred(screen!, format(room!, "P{}", p.player + 1), x, y - (faded * TAG_RISE) as f32,
+      tag := format(room!, "P{}", p.player + 1)
+      tag = format(room!, "CPU") if s.sides[p.player] == session.Side.cpu
+      letters.centred(screen!, tag, x, y - (faded * TAG_RISE) as f32,
                       TAG_SCALE, colours.over(colours.FLOOR, colours.PADDLES[p.player], left))
     end
   end

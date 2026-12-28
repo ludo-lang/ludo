@@ -188,13 +188,42 @@ def the_invaders_keep_their_best_score(r):
 
 
 def mypong_plays_a_match(r):
-    """#275: the game itself, then its own scripted players, who go through a whole Match."""
+    """#275: the game itself, then its own scripted players, who go through a whole Match, its end
+    screen and one against the CPU (#276)."""
     result = r.run(MYPONG / "mypong.ludo", "--frames", "120")
     check(result.returncode == 0 and result.stderr == "", "mypong stopped", result.stderr)
-    result = r.run(MYPONG / "play_through.ludo", "--frames", "200")
+    result = r.run(MYPONG / "play_through.ludo", "--frames", "300")
     check(result.returncode == 0 and result.stderr == ""
           and result.stdout.endswith("PLAYED THROUGH\n"), "mypong was not played through",
           result.stdout + result.stderr)
+
+
+def mypong_keeps_what_a_visit_left(r):
+    """#276: the Highscore, the CPU level and what Adaptive has learnt, from one visit to the next
+    and from one engine to the other. Damage costs the entry it is in."""
+    path = r.directory / "visits/mypong.ludo"
+    shutil.copytree(MYPONG, path.parent)
+    source = path.read_text(encoding="utf-8")
+    frame = "\nframe("
+    check(source.count(frame) == 1, "mypong.ludo has no frame to put the last Serve before")
+    last_serve = (ROOT / "tools/mypong-last-serve.ludo").read_text(encoding="utf-8")
+    uses = 'use "./rules/cpu_levels.ludo"\nuse "./rules/session.ludo"\n'
+    path.write_text(uses + source.replace(frame, "\n" + last_serve + frame), encoding="utf-8")
+
+    def visit(engine, says):
+        result = r.run(path, engine, "--frames", "80")
+        check((result.returncode, result.stdout, result.stderr) == (0, says + "\n", ""),
+              f"mypong did not find what the last visit left {engine}: {says}",
+              result.stdout + result.stderr)
+
+    visit(ENGINES[0], "level 1, highscore 0, skill 1.0, tries 0")
+    visit(ENGINES[1], "level 4, highscore 70, skill 1.25, tries 1")
+    visit(ENGINES[0], "level 4, highscore 70, skill 1.5, tries 2")
+    slot = r.files(path) / "saved_data.slot"
+    slot.write_bytes(bytes([slot.read_bytes()[0] ^ 1]) + slot.read_bytes()[1:])
+    visit(ENGINES[1], "level 4, highscore 0, skill 1.75, tries 3")
+    slot.write_bytes(slot.read_bytes()[:18])  # the first two entries
+    visit(ENGINES[0], "level 4, highscore 70, skill 1.0, tries 0")
 
 
 def mypong_answers_two_players_keys(r):
@@ -784,6 +813,7 @@ def main():
         runners.append(r)
         the_examples_libraries_are_the_projects(r)
         the_invaders_keep_their_best_score(r)
+        mypong_keeps_what_a_visit_left(r)
         mypong_answers_two_players_keys(r)
         a_missing_asset_says_where_it_looked(r)
         a_save_goes_from_one_engine_to_the_other(r)

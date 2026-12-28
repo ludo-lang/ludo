@@ -1,0 +1,44 @@
+-- A line of text over the Court for a moment. A new one takes the place of the last.
+
+use "precise"
+use "./colours.ludo"
+use "./letters.ludo"
+use "./view.ludo"
+
+const TIME:       f64 = 1.1 -- seconds
+const FADE:       f64 = 0.33 -- the last of them
+const Z:          f64 = -3.5 -- where on the Court
+const SCALE:      f32 = 3.0
+const LONG_SCALE: f32 = 2.0
+const LONG:       f32 = view.COURT_W * 0.8 -- the widest at full size
+
+pub type Notice = struct
+  text:   [32]u8 = { [_] = 0 }
+  length: usize = 0
+  left:   f64 = 0.0 -- seconds; 0 for none
+  wait:   f64 = 0.0 -- before it shows
+end
+
+-- Shows `text`, of 32 bytes at most, `delay` seconds from now.
+pub fn show(n: !Notice, text: []u8, delay: f64)
+  n! = { left = TIME, wait = delay }
+  n!.length = format(n!.text, "{}", text).len
+end
+
+pub fn update(n: !Notice, dt: f64)
+  if n.wait > 0.0 then
+    n!.wait -= dt
+  elseif n.left > 0.0 then
+    n!.left -= dt
+  end
+end
+
+pub fn draw(screen: !Target, n: Notice)
+  return if n.wait > 0.0 or n.left <= 0.0
+  text := n.text[0..<n.length]
+  scale := SCALE
+  scale = LONG_SCALE if letters.width(text, SCALE) > LONG
+  x, y := view.to_screen(0.0, Z)
+  alpha := precise.min(1.0, n.left / FADE) as f32
+  letters.centred(screen!, text, x, y, scale, colours.over(colours.FLOOR, colours.YELLOW, alpha))
+end

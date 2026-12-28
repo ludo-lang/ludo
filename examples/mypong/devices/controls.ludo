@@ -3,15 +3,20 @@
 
 use "../rules/measures.ludo"
 use "../rules/paddle.ludo"
+use "../rules/session.ludo"
 
 -- What the keys around a Session choose.
 pub type Choice = enum
+  one_player
   two_players
+  cpu_level
 end
 
 pub type Asked = struct
-  inputs: [2]paddle.Input = { [_] = {} } -- cyan's, then orange's
-  chosen: ?Choice = none                 -- in this frame alone
+  inputs:       [2]paddle.Input = { [_] = {} } -- cyan's, then orange's
+  -- In this frame alone, for the screens around a Session.
+  fire_pressed: bool = false -- by a player of its sides
+  chosen:       ?Choice = none
 end
 
 fn dir(up: bool, down: bool) -> f64
@@ -38,14 +43,42 @@ fn read_orange() -> paddle.Input
   }
 end
 
+-- The whole keyboard, for a lone player to use with either hand.
+fn read_whole() -> paddle.Input
+  cyan := read_cyan()
+  orange := read_orange()
+  return {
+    dir  = dir(cyan.dir < 0.0 or orange.dir < 0.0, cyan.dir > 0.0 or orange.dir > 0.0),
+    fire = cyan.fire or orange.fire or $.input.key_down($.input.Key.left_shift),
+  }
+end
+
+fn has_lone_player(sides: [2]session.Side) -> bool
+  (sides[measures.CYAN] == session.Side.player) != (sides[measures.ORANGE] == session.Side.player)
+end
+
+fn is_fire_pressed(sides: [2]session.Side) -> bool
+  shared := $.input.key_pressed($.input.Key.space) or $.input.key_pressed($.input.Key.right_shift)
+  shared or has_lone_player(sides) and $.input.key_pressed($.input.Key.left_shift)
+end
+
 fn read_choice() -> ?Choice
+  return Choice.one_player if $.input.key_pressed($.input.Key.digit_1)
   return Choice.two_players if $.input.key_pressed($.input.Key.digit_2)
+  return Choice.cpu_level if $.input.key_pressed($.input.Key.d)
   none
 end
 
--- Once a frame.
-pub fn read() -> Asked
-  asked: !Asked = { chosen = read_choice() }
+-- Once a frame, for a Session that these play. A side that no player plays is idle.
+pub fn read(sides: [2]session.Side) -> Asked
+  asked: !Asked = { fire_pressed = is_fire_pressed(sides), chosen = read_choice() }
+  if has_lone_player(sides) then
+    for player in 0..<sides.len do
+      asked!.inputs[player] = read_whole() if sides[player] == session.Side.player
+    end
+    return asked
+  end
+  return asked if sides[measures.CYAN] != session.Side.player
   asked!.inputs[measures.CYAN] = read_cyan()
   asked!.inputs[measures.ORANGE] = read_orange()
   asked

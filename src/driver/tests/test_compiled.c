@@ -569,12 +569,57 @@ static void check_the_keys_of_mypong(void) {
     check_plays(MYPONG "mypong.ludo", &how);
 }
 
-/* A whole Match and the start of another, by its own scripted players. */
+/* A lone player has the whole keyboard (#276): the up arrow, Left Shift. D chooses the next CPU level,
+   which the engine before this one had left at Pro. */
+static void check_the_keys_of_a_lone_player(void) {
+    static const ludo_key one[] = {LUDO_KEY_DIGIT_1};
+    static const ludo_key level[] = {LUDO_KEY_D};
+    static const ludo_key up[] = {LUDO_KEY_UP};
+    static const ludo_key tapped[] = {LUDO_KEY_UP, LUDO_KEY_LEFT_SHIFT};
+    static const held moves[] = {{.frames = 1},
+                                 {.frames = 1, .keys = one, .key_count = 1},
+                                 {.frames = 1},
+                                 {.frames = 1, .keys = level, .key_count = 1},
+                                 {.frames = 100},
+                                 {.frames = 60, .keys = up, .key_count = 1},
+                                 {.frames = 1, .keys = tapped, .key_count = 2}};
+    static const char *const shows[] = {
+        "frame 2, fill_text\ttarget=3\ttext='CPU PRO'",
+        "frame 4, fill_text\ttarget=3\ttext='CPU CHAMPION'",
+        "frame 104, fill_text\ttarget=3\ttext='CPU'",
+        "frame 164, stroke_line\ttarget=3\tpoint_a.x=192 (0x43400000)\tpoint_a.y=65.59",
+        "frame 165, fill_sprite",
+    };
+    static const engine *const engines[] = {&interpreter, &compiled};
+    for (size_t i = 0; i < 2; i++) {
+        const play how = {.frames = 165,
+                          .script = moves,
+                          .script_count = sizeof moves / sizeof moves[0],
+                          .stored_by = engines[i],
+                          .shows = shows,
+                          .show_count = sizeof shows / sizeof shows[0]};
+        check_plays(MYPONG "mypong.ludo", &how);
+    }
+}
+
+/* What is kept between visits, and the screens around a Match, assert themselves. */
+static void check_the_visits_of_mypong(void) {
+    static const char *const shows[] = {"line='the visits hold'"};
+    const play how = {.frames = 1, .shows = shows, .show_count = 1};
+    check_plays(MYPONG "visits.ludo", &how);
+}
+
+/* A whole Match, the end of one against the CPU, and its start once more, by its own scripted
+   players. */
 static void check_mypong_from_start_to_end(void) {
     static const char *const shows[] = {"line='an Extra Serve: 130 to 130, 0 Serves left'",
-                                        "line='the end: 180 to 130, 0 Serves left'",
+                                        "line='CYAN WINS, 180 to 130'",
+                                        "line='CPU WINS, 30 to 150'",
+                                        "line='Highscore 30, the CPU at 0.0 after 6 saves'",
                                         "line='PLAYED THROUGH'"};
-    const play how = {.frames = 200, .shows = shows, .show_count = 3};
+    const play how = {.frames = 300,
+                      .shows = shows,
+                      .show_count = sizeof shows / sizeof shows[0]};
     check_plays(MYPONG "play_through.ludo", &how);
 }
 
@@ -1267,6 +1312,8 @@ static void check_what_plays(const char *folder) {
     check_the_invaders();
     check_the_best_score_of_the_invaders();
     check_the_keys_of_mypong();
+    check_the_keys_of_a_lone_player();
+    check_the_visits_of_mypong();
     check_mypong_from_start_to_end();
     check_the_project_libraries(folder);
     check_a_missing_image();

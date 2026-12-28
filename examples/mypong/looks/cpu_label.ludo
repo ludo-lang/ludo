@@ -1,0 +1,47 @@
+-- The CPU levels in words, and each CPU opponent's own, shown under its side of the Court of a Match
+-- for as long as it plays. An Adaptive one shows the CPU level it plays nearest to, and its skill.
+
+use "precise"
+use "../rules/adaptive.ludo"
+use "../rules/cpu.ludo"
+use "../rules/cpu_levels.ludo"
+use "../rules/cpu_sides.ludo"
+use "../rules/measures.ludo"
+use "../rules/session.ludo"
+use "./colours.ludo"
+use "./letters.ludo"
+use "./view.ludo"
+
+const TOP: f32 = view.BOTTOM + view.WALL_H
+
+-- The name of a CPU level that a player can pick.
+pub fn name(level: usize) -> string
+  return "ADAPTIVE" if level == cpu_levels.ADAPTIVE
+  cpu_levels.LEVELS[level].name
+end
+
+-- A skill to one decimal, in tenths. A tie goes to the even one, as the original's `%.1f` has it.
+fn tenths(skill: f64) -> u32
+  near := precise.floor(skill * 10.0 + 0.5)
+  n := near as u32
+  n -= 1 if near == skill * 10.0 + 0.5 and n % 2 == 1
+  n
+end
+
+pub fn label_of(room: ![]u8, it: cpu.Cpu) -> []u8
+  return format(room!, "CPU {}", name(it.level)) if it.level != cpu_levels.ADAPTIVE
+  learnt := it.adaptive.learnt
+  skill := tenths(learnt.skill)
+  format(room!, "CPU ADAPTIVE: {} {}.{}", name(adaptive.nearest(learnt)), skill / 10, skill % 10)
+end
+
+pub fn draw(screen: !Target, cpus: cpu_sides.CpuSides, sides: [2]session.Side)
+  for player in 0..<sides.len do
+    continue if sides[player] != session.Side.cpu
+    room: ![40]u8 = { [_] = 0 }
+    label := label_of(room!, cpus.cpus[player])
+    x := view.LEFT
+    x = view.RIGHT - letters.width(label, 1.0) if player == measures.ORANGE
+    letters.write(screen!, label, x, TOP, 1.0, colours.PADDLES[player])
+  end
+end

@@ -1,15 +1,23 @@
--- A Session being played: its steps, two to a frame, and what is drawn of them.
+-- A Session being played: its steps, two to a frame, and what is drawn of them. `Setup` says its
+-- kind and who plays each side. Entering starts a new one, and a Match that finishes goes to its end
+-- screen.
 
+use "../cpu_progress.ludo"
 use "../looks/backdrop.ludo"
 use "../looks/colours.ludo"
+use "../looks/cpu_label.ludo"
 use "../looks/hud.ludo"
 use "../looks/letters.ludo"
+use "../looks/notice.ludo"
 use "../looks/view.ludo"
+use "../rules/cpu_sides.ludo"
 use "../rules/events.ludo"
 use "../rules/measures.ludo"
 use "../rules/mulberry.ludo"
 use "../rules/paddle.ludo"
 use "../rules/session.ludo"
+use "../saved.ludo"
+use "../scenes.ludo"
 
 const STEPS: u32 = 2 -- in a frame
 pub const FRAME: f64 = STEPS as f64 * measures.DT
@@ -18,26 +26,75 @@ pub const FRAME: f64 = STEPS as f64 * measures.DT
 -- frame here is two whole steps: so all of it.
 const BLEND: f64 = 1.0
 
-const AGAIN_Y: f32 = 93.0 -- where the original's notices are
+-- What to play, until the title is there to say it (#281).
+pub const CHOICES: string = "1: one player   2: two players   D: CPU level"
+const CHOICES_Y: f32 = 5.0
 
-pub type Play = struct
-  session: session.Session
-  hud:     hud.Hud = {}
+pub type Setup = struct
+  kind:  session.Kind
+  sides: [2]session.Side
 end
 
-pub fn enter(seed: u32) -> Play
-  sides: [2]session.Side = { [_] = session.Side.player }
-  { session = session.start(session.Kind.a_match, sides, mulberry.seeded(seed)) }
+pub fn one_player() -> Setup
+  return { kind = session.Kind.a_match, sides = { session.Side.player, session.Side.cpu } }
+end
+
+pub fn two_players() -> Setup
+  return { kind = session.Kind.a_match, sides = { [_] = session.Side.player } }
+end
+
+pub type Play = struct
+  session:       session.Session
+  cpus:          cpu_sides.CpuSides
+  hud:           hud.Hud = {}
+  notice:        notice.Notice = {}
+  result:        ?events.Finished = none -- once the Match is over
+  new_highscore: bool = false
+end
+
+-- The CPU opponents are at the CPU level in `kept`, the Adaptive one as it had learnt to play.
+pub fn enter(setup: Setup, kept: saved.Saved, seed: u32) -> Play
+  return {
+    session = session.start(setup.kind, setup.sides, mulberry.seeded(seed)),
+    cpus    = cpu_sides.at_level(kept.cpu_level, kept.learnt),
+  }
+end
+
+-- What a step told, read before the next step.
+fn react(p: !Play, kept: !saved.Saved, happened: !List[events.Event])
+  cpu_progress.react(p!.cpus, p!.session, kept!, p!.notice, happened!)
+  for i in 0..<happened.len do
+    match happened[i] do
+      finished(it) then
+        p!.result = it
+        p!.new_highscore = saved.beat_highscore(kept!, it.highscore)
+      end
+      _ then
+        continue
+      end
+    end
+  end
 end
 
 -- One frame. Both its steps are given the same input: the first one sees what changed, and to the
--- second it has been so for a step. What a step tells is read here, before the next step.
-pub fn update(p: !Play, inputs: [2]paddle.Input, happened: !List[events.Event])
+-- second it has been so for a step.
+pub fn update(p: !Play, kept: !saved.Saved, inputs: [2]paddle.Input,
+              happened: !List[events.Event]) -> ?scenes.Scene
   for _ in 0..<STEPS do
     happened!.truncate(0)
-    session.step(p!.session, inputs, measures.DT, happened!)
+    all := cpu_sides.inputs(p!.cpus, p!.session, inputs, measures.DT)
+    session.step(p!.session, all, measures.DT, happened!)
+    react(p!, kept!, happened!)
   end
   hud.update(p!.hud, p.session, FRAME)
+  linger(p!)
+  return scenes.Scene.match_end if p.session.finished
+  none
+end
+
+-- What goes on for a frame when the Match is over too, under the end screen.
+pub fn linger(p: !Play)
+  notice.update(p!.notice, FRAME)
 end
 
 -- From the back to the front. `time` is how long the game has run.
@@ -46,8 +103,10 @@ pub fn draw(p: Play, screen: !Target, time: f64)
   view.draw_net(screen!, p.session.rally.length)
   hud.draw_on_floor(screen!, p.session)
   view.draw_pieces(screen!, p.session, BLEND, time)
+  notice.draw(screen!, p.notice)
   hud.draw_over(screen!, p.hud, p.session, BLEND)
-  if p.session.finished then
-    letters.centred(screen!, "PRESS 2 TO PLAY AGAIN", view.WIDTH / 2.0, AGAIN_Y, 2.0, colours.YELLOW)
+  cpu_label.draw(screen!, p.cpus, p.session.sides)
+  if p.session.phase == session.Phase.opening then
+    letters.centred(screen!, CHOICES, view.WIDTH / 2.0, CHOICES_Y, 1.0, colours.GREY)
   end
 end
