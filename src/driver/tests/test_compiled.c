@@ -546,8 +546,9 @@ static ludo_stub_answers answers_for_mypong(void) {
     return answers;
 }
 
-/* mypong (#275), with a keyboard: 2 on the title starts a Match, whose Paddles can move from frame 97
-   of it. Cyan goes to the top Wall and orange to the bottom one, and each taps Fire for a frame. */
+/* mypong (#275), with a keyboard: 2 on the title starts a Match, whose Paddles can move from frame
+   97 of it. Cyan goes to the top Wall and orange to the bottom one, and each taps Fire for a frame.
+ */
 static void check_the_keys_of_mypong(void) {
     static const ludo_key two[] = {LUDO_KEY_DIGIT_2};
     static const ludo_key apart[] = {LUDO_KEY_W, LUDO_KEY_DOWN};
@@ -581,8 +582,8 @@ static void check_the_keys_of_mypong(void) {
     check_plays(MYPONG "mypong.ludo", &how);
 }
 
-/* Cyan's by the mouse, which 0 on the title gives them: to the place its motion comes to, a flick each way, and the lock asked for,
-   lost and asked for again. */
+/* Cyan's by the mouse, which 0 on the title gives them: to the place its motion comes to, a flick
+   each way, and the lock asked for, lost and asked for again. */
 static void check_the_mouse_of_mypong(void) {
     enum { LEFT = 1u << LUDO_POINTER_LEFT };
     static const ludo_key mouse[] = {LUDO_KEY_DIGIT_0};
@@ -620,8 +621,9 @@ static void check_the_mouse_of_mypong(void) {
     check_plays(MYPONG "mypong.ludo", &how);
 }
 
-/* The title by its keys (#281), then a lone player with the whole keyboard (#276): the up arrow, Left
-   Shift. The engine before this one had left the CPU level at Champion and the mouse with player 1. */
+/* The title by its keys (#281), then a lone player with the whole keyboard (#276): the up arrow,
+   Left Shift. The engine before this one had left the CPU level at Champion and the mouse with
+   player 1. */
 static void check_the_title_and_a_lone_player(void) {
     static const ludo_key down[] = {LUDO_KEY_S};
     static const ludo_key right[] = {LUDO_KEY_RIGHT};
@@ -739,7 +741,8 @@ static void check_the_soundboard_of_mypong(void) {
 #define CYAN_AT_THE_TOP "stroke_line\ttarget=3\tpoint_a.x=192 (0x43400000)\tpoint_a.y=65.59"
 #define ORANGE_AT_THE_BOTTOM "stroke_line\ttarget=3\tpoint_a.x=1088 (0x44880000)\tpoint_a.y=545.6"
 
-/* Two gamepads (#277), which go down to Two players and choose it: the first one pressed has orange, whatever its slot, and the other cyan. */
+/* Two gamepads (#277), which go down to Two players and choose it: the first one pressed has
+ * orange, whatever its slot, and the other cyan. */
 static void check_two_gamepads_in_mypong(void) {
     static const held up = {.player = 0, .direction = {0, -1}};
     static const held moves[] = {
@@ -812,12 +815,13 @@ static void check_who_plays_mypong(void) {
         {.frames = 1, .keys = any, .key_count = 1},
         {.frames = 1, .buttons = 1u << LUDO_BUTTON_TWO, .source = LUDO_SOURCE_GAMEPAD},
         {.frames = 1, .keys = x, .key_count = 1}};
-    static const char *const shows[] = {
-        "line='each side has its device'", "frame 2, fill_text\ttarget=3\ttext='Space'",
-        "frame 3, fill_text\ttarget=3\ttext='A'", "frame 8, fill_text\ttarget=3\ttext='A'",
-        "frame 9, fill_text\ttarget=3\ttext='Space'",
-        "frame 10, print\tline='back to the title'",
-        "frame 11, print\tline='back to the title'"};
+    static const char *const shows[] = {"line='each side has its device'",
+                                        "frame 2, fill_text\ttarget=3\ttext='Space'",
+                                        "frame 3, fill_text\ttarget=3\ttext='A'",
+                                        "frame 8, fill_text\ttarget=3\ttext='A'",
+                                        "frame 9, fill_text\ttarget=3\ttext='Space'",
+                                        "frame 10, print\tline='back to the title'",
+                                        "frame 11, print\tline='back to the title'"};
     const play how = {
         .frames = 11, .script = moves, .script_count = 6, .shows = shows, .show_count = 7};
     check_plays(MYPONG "who_plays.ludo", &how);
