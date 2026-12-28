@@ -361,11 +361,12 @@ play-web: $(WEB_RUNNER)/ludo.js $(BUILD)/ludo
 	@python3 tools/package-web.py $(BUILD)/ludo $(WEB_RUNNER) "$$LUDO_GAME" \
 	  "$${LUDO_WEB_OUT:-$(BUILD)/web/$$(basename -- "$$LUDO_GAME" .ludo)}"
 
-# What pages.yml publishes at https://ludo-lang.github.io/ludo/ (#231): the folder play-web
-# writes, and a root page that links to it.
+# What pages.yml publishes at https://ludo-lang.github.io/ludo/ (#231, #287): the folder play-web
+# writes for each game, and a root page that links to them.
 .PHONY: site
 site:
 	$(MAKE) play-web GAME=examples/invaders/invaders.ludo WEB_OUT=$(BUILD)/site/invaders
+	$(MAKE) play-web GAME=examples/mypong/mypong.ludo WEB_OUT=$(BUILD)/site/mypong
 	cp src/web/site.html $(BUILD)/site/index.html
 
 # Builds the games it plays with play-web, so $(MAKE) and its variables go along.
@@ -383,9 +384,10 @@ platform-test: $(BUILD)/test_platform $(BUILD)/play/ludo
 platform-check:
 	$(MAKE) BUILD="$(BUILD)/san" EXTRA="$(SAN) $(EXTRA)" platform-test
 
-# How long a save takes to reach the screen, a cold start and a check, at the three sizes of
-# ch8 6 (#254). `measure` prints the numbers, and `measure-page` writes them to the page as
-# well. A slow number fails neither. Without a display: `xvfb-run -a make measure`.
+# How long a save takes to reach the screen, a cold start and a check, at the three sizes
+# of ch8 6 (#254) and for mypong (#287). `measure` prints the numbers, and `measure-page`
+# writes them to the page as well. A slow number fails neither. Without a display:
+# `xvfb-run -a make measure`.
 MEASURED = docs/save-to-screen.md
 .PHONY: measure measure-page
 measure: $(BUILD)/play/ludo

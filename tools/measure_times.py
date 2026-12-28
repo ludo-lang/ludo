@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Measure save-to-screen, cold start and check at the three sizes of ch8 6 (#254).
+"""Measure save-to-screen, cold start and check at the three sizes of ch8 6 (#254), and of mypong,
+a whole game (#287).
 
-  tools/measure_times.py build/play/ludo                  prints the nine numbers
+  tools/measure_times.py build/play/ludo                  prints the numbers
   tools/measure_times.py build/play/ludo --write PAGE     and writes them as a page
 
 `make measure` and `make measure-page` build that ludo and run this. It needs Linux on
@@ -19,6 +20,7 @@ import os
 from pathlib import Path
 import platform
 import select
+import shutil
 from statistics import median
 import subprocess
 import sys
@@ -41,6 +43,9 @@ NOTICING = 0.100
 COLOUR = "$.rgb8(255, 255, 255)"
 END = "  })\nend\n"
 SHOWN = "shown"
+MYPONG = ROOT / "examples/mypong"
+MYPONG_DRAWS = "  game.draw(state!, screen!)\n"
+MYPONG_CYAN = "Colour = { r = 0x75, g = 0xce, b = 0xc8 }"
 RELOADED = b"ms from save to screen"
 
 # save, cold and check are each run's seconds.
@@ -113,19 +118,18 @@ class Playing:
         return wait_for(self.terminal, RELOADED, self.running) - begun
 
 
-def measure(ludo, shape, name):
-    with tempfile.TemporaryDirectory() as directory:
-        entry, lines = write_program(shape, Path(directory) / "program")
-        checks = [time_check(ludo, entry) for _ in range(RUNS)]
-        source = entry.read_text(encoding="utf-8")
-        if source.count(COLOUR) != 1 or not source.endswith(END):
-            fail("generate_program.py writes another main.ludo than this knows")
-        # In the second frame, so that the first has been shown.
-        source = source[:-len("end\n")] + f'  $.print("{SHOWN}") if tick == 2\nend\n'
-        entry.write_text(source, encoding="utf-8", newline="\n")
-        # SDL's silent device: a machine without a sound card would only add its complaints.
-        environment = dict(os.environ, SDL_AUDIO_DRIVER="dummy",
-                           XDG_DATA_HOME=str(Path(directory) / "data"))
+def replace_once(text, old, new):
+    if text.count(old) != 1:
+        fail(f"the program to measure no longer has {old!r} once")
+    return text.replace(old, new)
+
+
+def measure(ludo, entry, edited, edit):
+    """The save, cold and check of the program at `entry`, which prints SHOWN in its second frame,
+    so that the first has been shown. A save writes edit(run) to the file `edited`."""
+    # SDL's silent device: a machine without a sound card would only add its complaints.
+    with tempfile.TemporaryDirectory() as data:
+        environment = dict(os.environ, SDL_AUDIO_DRIVER="dummy", XDG_DATA_HOME=data)
         cold = []
         for _ in range(RUNS):
             with Playing(ludo, entry, environment) as playing:
@@ -135,9 +139,44 @@ def measure(ludo, shape, name):
             for run in range(RUNS):
                 # Saves fall anywhere between two of the runner's looks, as a person's do.
                 time.sleep(0.25 + run / RUNS / 10)
-                text = source.replace(COLOUR, f"$.rgb8({run}, 200, 100)")
-                saves.append(playing.time_save(entry, text))
+                saves.append(playing.time_save(edited, edit(run)))
+    return saves, cold
+
+
+def measure_shape(ludo, shape, name):
+    with tempfile.TemporaryDirectory() as directory:
+        entry, lines = write_program(shape, Path(directory) / "program")
+        checks = [time_check(ludo, entry) for _ in range(RUNS)]
+        source = entry.read_text(encoding="utf-8")
+        if not source.endswith(END):
+            fail("generate_program.py writes another main.ludo than this knows")
+        source = source[:-len("end\n")] + f'  $.print("{SHOWN}") if tick == 2\nend\n'
+        entry.write_text(source, encoding="utf-8", newline="\n")
+        saves, cold = measure(ludo, entry, entry, lambda run: replace_once(
+            source, COLOUR, f"$.rgb8({run}, 200, 100)"))
     return Size(NAMES[name], lines, shape.modules, shape.persists, saves, cold, checks)
+
+
+def measure_mypong(ludo):
+    """The game as it stands, on its title screen. The edit is the colour of its logo."""
+    with tempfile.TemporaryDirectory() as directory:
+        entry = Path(directory) / "mypong/mypong.ludo"
+        shutil.copytree(MYPONG, entry.parent)
+        checks = [time_check(ludo, entry) for _ in range(RUNS)]
+        listed = subprocess.run([ludo, "files", str(entry)], capture_output=True, check=True)
+        files = [os.fsdecode(name) for name in listed.stdout.split(b"\0")
+                 if name.endswith(b".ludo")]
+        lines = sum(Path(name).read_text(encoding="utf-8").count("\n") for name in files)
+        source = entry.read_text(encoding="utf-8")
+        persists = sum(line.startswith("persist ") for line in source.splitlines())
+        entry.write_text(replace_once(source, MYPONG_DRAWS, MYPONG_DRAWS
+                                      + f'  $.print("{SHOWN}") if state.frames == 2\n'),
+                         encoding="utf-8", newline="\n")
+        palette = entry.parent / "looks/colours.ludo"
+        colours = palette.read_text(encoding="utf-8")
+        saves, cold = measure(ludo, entry, palette, lambda run: replace_once(
+            colours, MYPONG_CYAN, MYPONG_CYAN.replace("0x75", f"0x{0x40 + run:02x}")))
+    return Size("mypong", lines, len(files) - 1, persists, saves, cold, checks)
 
 
 # ---- Telling -----------------------------------------------------------------------------
@@ -174,7 +213,7 @@ def verdict(sizes):
             step, taken = max(steps(it).items(), key=lambda item: item[1])
             lines.append(f"**{it.name} misses the target by {ms(over)} ms.** The longest step is "
                          f"{step}, about {ms(taken)} ms.")
-    return "\n\n".join(lines) or "**All three sizes meet the target of 1 second.**"
+    return "\n\n".join(lines) or "**All three sizes meet the target of 1 second, and so does mypong.**"
 
 
 def page(sizes, machine):
@@ -204,13 +243,15 @@ Each number is the median of {RUNS} runs, with the fastest and the slowest.
 
 - **Save to screen**: from just before the source file is written until the runner says that the
   first frame of the new code is on the screen. The game keeps playing meanwhile. The edit is a
-  colour in the entry file; every save compiles the whole program again, whichever file it is in.
+  colour, in the entry file or in mypong's palette; every save compiles the whole program again,
+  whichever file it is in.
 - **Cold start**: from starting `ludo --compiled` until the second frame, so that the first is on
   the screen. The files are in the system's cache already.
 - **Whole-project check**: all of `ludo check`.
 
-The programs are made by `tools/generate_program.py`, **without the C library** that chapter 8
-links into the two larger sizes: `extern fn` is not supported yet.
+The three sizes are made by `tools/generate_program.py`, **without the C library** that chapter 8
+links into the two larger ones: `extern fn` is not supported yet. The last row is a whole game,
+[mypong](../examples/mypong/mypong.ludo), on its title screen, with its images and sounds.
 
 ## Where a save's time goes
 
@@ -268,7 +309,9 @@ def main():
     parser.add_argument("--write", type=Path, metavar="PAGE", help="the page to write")
     args = parser.parse_args()
     machine = describe_machine(os.getloadavg()[0])
-    sizes = [measure(str(args.ludo.resolve()), shape, name) for name, shape in SHAPES.items()]
+    ludo = str(args.ludo.resolve())
+    sizes = [measure_shape(ludo, shape, name) for name, shape in SHAPES.items()]
+    sizes.append(measure_mypong(ludo))
     print(summary(sizes))
     print(verdict(sizes).replace("**", ""))
     if args.write:

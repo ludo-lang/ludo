@@ -189,7 +189,8 @@ def the_invaders_keep_their_best_score(r):
 
 def mypong_plays_a_match(r):
     """#275: the game itself, then its own scripted players, who go through a whole Match, its end
-    screen, one against the CPU (#276), the help (#284), the Playground (#285) and Attract mode (#286)."""
+    screen, one against the CPU (#276), the help (#284), the Playground (#285), the
+    pause menu (#283) and Attract mode (#286)."""
     result = r.run(MYPONG / "mypong.ludo", "--frames", "120")
     check(result.returncode == 0 and result.stderr == "", "mypong stopped", result.stderr)
     result = r.run(MYPONG / "play_through.ludo", "--frames", "660")
