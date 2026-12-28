@@ -13,6 +13,7 @@ pub type Control = enum
   menu_move
   menu_change
   confirm
+  pause
   move
   fire
   trigger     -- a gamepad's other Fire
@@ -39,7 +40,7 @@ pub type Keys = struct
   count: usize
 end
 
-fn one(name: string) -> Keys
+pub fn one(name: string) -> Keys
   return { caps = { [_] = Cap.label(name) }, count = 1 }
 end
 
@@ -60,6 +61,7 @@ pub fn on_keyboard(control: Control) -> Keys
     menu_move then return two(Cap.up, Cap.down) end
     menu_change then return two(Cap.left, Cap.right) end
     confirm then return one("Space") end
+    pause then return one("Enter") end
     move then return two(Cap.label("W"), Cap.label("S")) end
     fire then return one("Space") end
     trigger then return one("Space") end
@@ -81,6 +83,7 @@ pub fn on_gamepad(control: Control) -> ?Keys
   end
   return two(Cap.left, Cap.right) if control == Control.menu_change
   return one("A") if control == Control.fire or control == Control.confirm
+  return one("Start") if control == Control.pause
   return one("RT") if control == Control.trigger
   return one("B") if control == Control.title
   none

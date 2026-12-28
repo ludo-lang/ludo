@@ -3,6 +3,7 @@
 
 pub type Scene = enum
   title
+  help
   play
   match_end
 end

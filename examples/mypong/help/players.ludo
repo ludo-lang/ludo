@@ -1,0 +1,34 @@
+-- The help's page on what each player presses, as devices/controls.ludo reads it.
+
+use "../devices/prompts.ludo"
+use "../looks/colours.ludo"
+use "../rules/measures.ludo"
+use "./lines.ludo"
+
+pub fn page() -> lines.Page
+  steer  := lines.key_of(prompts.Control.move)
+  arrows := lines.key_of(prompts.Control.menu_move)
+  fire   := lines.key_of(prompts.Control.fire)
+  return {
+    title = "CONTROLS",
+    lines = {
+      lines.heading("One player"),
+      lines.Line.control({
+        keys = { steer, lines.between("or"), arrows, lines.blank() }, does = lines.says("Move your Paddle"),
+      }),
+      lines.Line.control({
+        keys = { fire, lines.between("or"), lines.key("Shift"), lines.blank() },
+        does = lines.says("Fire: hold to Twist, let go to Swing"),
+      }),
+      lines.heading_in(colours.PADDLES[measures.CYAN], "Two players: cyan"),
+      lines.Line.control({ keys = { steer, [_] = lines.blank() }, does = lines.says("Move") }),
+      lines.Line.control({ keys = { fire, [_] = lines.blank() }, does = lines.says("Fire") }),
+      lines.heading_in(colours.PADDLES[measures.ORANGE], "Two players: orange"),
+      lines.Line.control({ keys = { arrows, [_] = lines.blank() }, does = lines.says("Move") }),
+      lines.Line.control({
+        keys = { lines.key("Right Shift"), [_] = lines.blank() }, does = lines.says("Fire"),
+      }),
+      [_] = lines.Line.nothing,
+    },
+  }
+end

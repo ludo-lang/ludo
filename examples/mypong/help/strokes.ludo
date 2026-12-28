@@ -1,0 +1,94 @@
+-- The help's page on the Stroke, with a picture of a Twist, a Smash and a Block.
+
+use "precise"
+use "../devices/devices.ludo"
+use "../devices/prompts.ludo"
+use "../looks/colours.ludo"
+use "../looks/letters.ludo"
+use "../looks/pen.ludo"
+use "../looks/prompt.ludo"
+use "../looks/view.ludo"
+use "../rules/measures.ludo"
+use "../rules/paddle.ludo"
+use "../rules/rally.ludo"
+use "../rules/stroke.ludo"
+use "./lines.ludo"
+
+pub const PICTURE_H: f32 = 84.0
+
+const APART:     f32 = 112.0 -- from the middle of one picture to the next
+const PADDLE_X:  f32 = -16.0 -- in a picture, from its middle and its top
+const PADDLE_Y:  f32 = 32.0
+const CAPTION_Y: f32 = 70.0
+const BALL_R:    f32 = 5.0
+const DOWN:      f32 = 1.0 -- the way the Paddle faces
+
+-- What a Ball did to look as it does, and how it flies.
+type Shown = struct
+  half:   f32 -- the half of the Paddle it left: 1 for the Backward one, -1 for the Forward one
+  reach:  f32
+  rally:  rally.Rally
+  colour: colours.Colour -- its trail's
+end
+
+pub fn page() -> lines.Page
+  return {
+    title = "STROKES",
+    lines = {
+      lines.Line.strokes,
+      lines.words("Hold Fire with up or down to Twist, let go to Swing."),
+      lines.words("The lit half Smashes: the Rally speeds up for good,"),
+      lines.words("by more the longer you wound up. A fast enough"),
+      lines.words("Smash Staggers whoever can't Smash or Block it."),
+      lines.words("The dark half Blocks: the Ball leaves slowly."),
+      [_] = lines.Line.nothing,
+    },
+  }
+end
+
+-- How cyan's Paddle is turned this many steps into a Twist down.
+fn turned(steps: f64) -> f64
+  return -paddle.twist_angle(steps)
+end
+
+fn draw_twist(screen: !Target, x: f32, y: f32, d: devices.Devices)
+  at_x := x + PADDLE_X
+  at_y := y + PADDLE_Y
+  view.draw_turned_paddle(screen!, measures.CYAN, DOWN, at_x, at_y, turned(stroke.MAX_WIND as f64))
+  fire := prompts.or_key(d, prompts.Control.fire)
+  prompt.draw(screen!, { prompt.Item.keys(fire) }, at_x + 18.0, at_y - 14.0, colours.WHITE)
+  down: prompts.Keys = { caps = { [_] = prompts.Cap.down }, count = 1 }
+  prompt.draw(screen!, { prompt.Item.words("+"), prompt.Item.keys(down) }, at_x + 18.0, at_y + 1.0,
+              colours.WHITE)
+end
+
+-- A Ball just off a half of the Paddle, leaving square to the face.
+fn draw_return(screen: !Target, x: f32, y: f32, it: Shown, time: f64)
+  at_x := x + PADDLE_X
+  at_y := y + PADDLE_Y
+  rot  := turned(1.0)
+  sin  := precise.sin(rot) as f32
+  cos  := precise.cos(rot) as f32
+  from_x := at_x + sin * 14.0 * it.half + cos * 11.0
+  from_y := at_y + cos * 14.0 * it.half - sin * 11.0
+  view.draw_turned_paddle(screen!, measures.CYAN, DOWN, at_x, at_y, rot)
+  for i in 0 as u32..<6 do
+    part := i as f32 / 6.0
+    pen.faint_disc(screen!, from_x + cos * it.reach * part, from_y - sin * it.reach * part,
+                   1.0 + part * 3.0, it.colour, 0.15 + part * 0.5)
+  end
+  view.draw_ball_at(screen!, from_x + cos * it.reach, from_y - sin * it.reach, BALL_R, it.rally, time)
+end
+
+-- `y` is the picture's top.
+pub fn draw(screen: !Target, y: f32, d: devices.Devices, time: f64)
+  middle  := view.WIDTH / 2.0
+  smashed: Shown = { half = 1.0, reach = 40.0, rally = { smashed = true }, colour = colours.ORANGE }
+  blocked: Shown = { half = -1.0, reach = 22.0, rally = { blocked = true }, colour = colours.GREY }
+  draw_twist(screen!, middle - APART, y, d)
+  draw_return(screen!, middle, y, smashed, time)
+  draw_return(screen!, middle + APART, y, blocked, time)
+  letters.centred(screen!, "TWIST", middle - APART, y + CAPTION_Y, 1.0, colours.YELLOW)
+  letters.centred(screen!, "SMASH", middle, y + CAPTION_Y, 1.0, colours.YELLOW)
+  letters.centred(screen!, "BLOCK", middle + APART, y + CAPTION_Y, 1.0, colours.YELLOW)
+end

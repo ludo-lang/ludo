@@ -1,0 +1,92 @@
+-- What a page of the help is made of: a title and up to `MOST` lines, about nine of which fit.
+-- The keys come from devices/prompts.ludo and the numbers from the rules, so that neither is written
+-- here a second time.
+
+use "../devices/devices.ludo"
+use "../devices/prompts.ludo"
+use "../looks/colours.ludo"
+use "../looks/prompt.ludo"
+
+pub const MOST: usize = 10
+
+-- Words, or a number among them.
+pub type Part = enum
+  nothing
+  words(string)
+  number(u32)
+end
+
+pub type Heading = struct
+  words:  string
+  colour: colours.Colour = colours.YELLOW
+end
+
+-- What to press, and what it does.
+pub type Control = struct
+  keys:       [4]prompt.Item
+  on_gamepad: ?prompts.Control = none -- shown in place of `keys` when a gamepad is in use
+  does:       [4]Part
+end
+
+pub type Line = enum
+  nothing
+  heading(Heading)
+  control(Control)
+  words([4]Part)
+  strokes -- the picture of strokes.ludo
+end
+
+pub type Page = struct
+  title: string
+  lines: [MOST]Line
+end
+
+pub fn heading(words: string) -> Line
+  Line.heading({ words = words })
+end
+
+pub fn heading_in(colour: colours.Colour, words: string) -> Line
+  Line.heading({ words = words, colour = colour })
+end
+
+pub fn says(words: string) -> [4]Part
+  return { Part.words(words), [_] = Part.nothing }
+end
+
+pub fn words(all: string) -> Line
+  Line.words(says(all))
+end
+
+-- A line that begins with a number, or has it between `before` and `after`.
+pub fn counted(before: string, number: u32, after: string) -> Line
+  Line.words({ Part.words(before), Part.number(number), Part.words(after), [_] = Part.nothing })
+end
+
+pub fn key(name: string) -> prompt.Item
+  prompt.Item.keys(prompts.one(name))
+end
+
+pub fn key_of(control: prompts.Control) -> prompt.Item
+  prompt.Item.keys(prompts.on_keyboard(control))
+end
+
+pub fn button_of(control: prompts.Control) -> prompt.Item
+  prompt.Item.keys(prompts.on_gamepad(control) or prompts.on_keyboard(control))
+end
+
+pub fn between(word: string) -> prompt.Item
+  prompt.Item.words(word)
+end
+
+-- What fills a line's `keys`.
+pub fn blank() -> prompt.Item
+  between("")
+end
+
+pub fn keys_of(it: Control, d: devices.Devices) -> [4]prompt.Item
+  return it.keys unless control := it.on_gamepad
+  match d.in_use do
+    some(_) then return { button_of(control), [_] = blank() } end
+    none then return it.keys end
+  end
+end

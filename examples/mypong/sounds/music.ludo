@@ -48,6 +48,9 @@ pub fn wanted(scene: scenes.Scene, kind: session.Kind) -> Song
     title then
       return Song.title
     end
+    help then
+      return Song.title
+    end
     play then
       return Song.rally if kind == session.Kind.a_match
       return Song.no_song

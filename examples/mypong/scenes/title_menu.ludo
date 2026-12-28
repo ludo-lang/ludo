@@ -18,6 +18,7 @@ fn chosen(row: title_rows.Row) -> Outcome
   match row.does do
     start(setup) then return { scene = scenes.Scene.play, setup = setup, sound = sound } end
     change(_) then return { sound = sound } end
+    go(scene) then return { scene = scene, sound = sound } end
   end
 end
 

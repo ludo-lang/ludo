@@ -16,6 +16,7 @@ pub type Choice = enum
   two_players
   cpu_level
   mouse
+  help
   title
 end
 
@@ -138,6 +139,7 @@ fn read_choice() -> ?Choice
   return Choice.two_players if $.input.key_pressed($.input.Key.digit_2)
   return Choice.cpu_level if $.input.key_pressed($.input.Key.d)
   return Choice.mouse if $.input.key_pressed($.input.Key.digit_0)
+  return Choice.help if $.input.key_pressed($.input.Key.h)
   return Choice.title if $.input.key_pressed($.input.Key.x)
   none
 end

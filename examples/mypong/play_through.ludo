@@ -6,12 +6,13 @@
 -- It goes through the title's menu to a whole Match of two players, from the Opening to its last
 -- Serve and the Extra Serves after it, back to the title, then to the last three Serves of one
 -- against the CPU at the Adaptive level, plays that again from its end screen, and goes back to the
--- title once more. It stops the program if it does not get there. It keeps nothing.
+-- title once more, and through every page of the help. It stops the program if it does not get there. It keeps nothing.
 
 use "precise"
 use "./chance.ludo"
 use "./devices/controls.ludo"
 use "./game.ludo"
+use "./help/pages.ludo"
 use "./rules/cpu_levels.ludo"
 use "./rules/events.ludo"
 use "./rules/matches.ludo"
@@ -31,6 +32,7 @@ const SEED: u64 = 65
 const FEW: u32 = 3
 
 const SEEN: f64 = 1.0 -- seconds of each screen
+const PAGE_TURN: u32 = SPEED -- so that each page of the help is drawn once
 const NEAR: f64 = 4.0 -- Court units
 
 type Stage = enum
@@ -44,6 +46,8 @@ type Stage = enum
   the_same_again
   its_end
   the_last_title
+  the_help
+  the_title_after_help
   over
 end
 
@@ -146,6 +150,21 @@ fn go_on(g: !game.Game, at: !Stage) -> controls.Asked
       end
     end
     the_last_title then
+      if g.title.age > SEEN then
+        at! = Stage.the_help
+        return { menu = { choice = controls.Choice.help } }
+      end
+    end
+    the_help then
+      $.assert(g.scene == scenes.Scene.help, "H does not open the help")
+      if g.frames % PAGE_TURN == 0 then
+        return { menu = { change = 1 } } if g.help.page < pages.COUNT - 1
+        at! = Stage.the_title_after_help
+        return { menu = { confirm = true } }
+      end
+    end
+    the_title_after_help then
+      $.assert(g.scene == scenes.Scene.title, "the help does not go back to the title")
       if g.title.age > SEEN then
         $.print("PLAYED THROUGH")
         at! = Stage.over

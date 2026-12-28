@@ -11,6 +11,7 @@ use "./rules/events.ludo"
 use "./rules/session.ludo"
 use "./saved.ludo"
 use "./scenes.ludo"
+use "./scenes/help.ludo"
 use "./scenes/match_end.ludo"
 use "./scenes/play.ludo"
 use "./scenes/title.ludo"
@@ -28,9 +29,10 @@ pub type Game = struct
   scene:       scenes.Scene = scenes.Scene.title
   setup:       play.Setup -- what the next Session is
   title:       title.Title
+  help:        help.Help = {}
   play:        play.Play -- the last one, which the end screen shows too
   match_end:   match_end.MatchEnd = {}
-  empty_court: empty_court.EmptyCourt -- behind the title
+  empty_court: empty_court.EmptyCourt -- behind the title and the help
   voices:      voices.Voices = {} -- outside `play`, so that a sound rings on into the next screen
   music:       music.Music = {}
 end
@@ -52,11 +54,17 @@ pub fn start(seeds: chance.Chance, kept: saved.Saved) -> Game
 end
 
 fn change(g: !Game, to: scenes.Scene)
+  from := g.scene
   g!.scene = to
   match to do
     title then
       title.enter(g!.title)
-      g!.empty_court = empty_court.start(any_pattern(g!.chance, g.frames))
+      if from != scenes.Scene.help then
+        g!.empty_court = empty_court.start(any_pattern(g!.chance, g.frames))
+      end
+    end
+    help then
+      g!.help = {}
     end
     play then
       g!.play = play.enter(g.setup, g.saved, chance.next(g!.chance, g.frames))
@@ -79,6 +87,10 @@ pub fn update(g: !Game, asked: controls.Asked, happened: !List[events.Event])
     title then
       empty_court.update(g!.empty_court, play.FRAME)
       next = title.update(g!.title, asked.menu, g!.saved, g!.setup, g!.voices)
+    end
+    help then
+      empty_court.update(g!.empty_court, play.FRAME)
+      next = help.update(g!.help, asked.menu, g!.voices)
     end
     play then
       next = play.update(g!.play, g!.saved, inputs, happened!, g!.voices)
@@ -104,6 +116,10 @@ pub fn draw(g: !Game, screen: !Target)
     title then
       empty_court.draw(g!.empty_court, screen!, g.time)
       title.draw(g!.title, screen!, g.saved, g.devices, g.time)
+    end
+    help then
+      empty_court.draw(g!.empty_court, screen!, g.time)
+      help.draw(screen!, g.help, g.devices, g.time)
     end
     play then draw_play(g!, screen!) end
     match_end then

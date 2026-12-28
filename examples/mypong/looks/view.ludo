@@ -165,6 +165,12 @@ fn body_of(player: usize, x: f32, y: f32, along: f32, r: f32, rot: f64) -> Body
   }
 end
 
+-- A Paddle in a Stroke at a pixel, for a picture of one: `rot` as on the Court, `face` as its Stroke's.
+pub fn draw_turned_paddle(screen: !Target, player: usize, face: f32, x: f32, y: f32, rot: f64)
+  along := measures.CAPSULE_HALF as f32 * SCALE
+  draw_turned(screen!, body_of(player, x, y, along, measures.CAPSULE_R as f32 * SCALE, rot), face)
+end
+
 -- In the Opening a Paddle pops up as a ball, then grows to its length.
 fn draw_paddle(screen: !Target, p: paddle.Paddle, pressed: Pressed, since: f64, blend: f64,
                time: f64)
@@ -192,7 +198,7 @@ end
 
 -- A Ball at a pixel, `r` around: burning when Smashed (the Fire look), dull when Blocked, white
 -- otherwise.
-fn draw_ball_at(screen: !Target, x: f32, y: f32, r: f32, now: rally.Rally, time: f64)
+pub fn draw_ball_at(screen: !Target, x: f32, y: f32, r: f32, now: rally.Rally, time: f64)
   pen.disc(screen!, x + SHADOW_X, y + SHADOW_Y, r, colours.SHADOW)
   if now.smashed then
     grown: f32 = 0.5

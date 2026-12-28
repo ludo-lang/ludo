@@ -1,0 +1,38 @@
+-- The help's page on the Playground and its own controls.
+
+use "../devices/prompts.ludo"
+use "./lines.ludo"
+
+fn control(it: prompts.Control, does: string) -> lines.Line
+  lines.Line.control({ keys = { lines.key_of(it), [_] = lines.blank() }, does = lines.says(does) })
+end
+
+pub fn page() -> lines.Page
+  return {
+    title = "PLAYGROUND",
+    lines = {
+      lines.heading("Practise with no Points: both ends are Walls"),
+      control(prompts.Control.playground, "Start it from the title"),
+      lines.heading("While it runs"),
+      lines.Line.control({
+        keys = {
+          lines.key_of(prompts.Control.cyan_side), lines.between("or"),
+          lines.key_of(prompts.Control.orange_side), lines.blank(),
+        },
+        does = lines.says("Player, CPU or empty, for each side"),
+      }),
+      control(prompts.Control.cpu_level, "CPU level"),
+      control(prompts.Control.serve_again, "Serve again, at a Serve's speed"),
+      control(prompts.Control.speed, "The Rally's speed"),
+      control(prompts.Control.hitboxes, "Show where the Ball can touch"),
+      lines.Line.control({
+        keys = {
+          lines.key_of(prompts.Control.title), lines.between("or"),
+          lines.button_of(prompts.Control.title), lines.blank(),
+        },
+        does = lines.says("Back to title, by key or gamepad"),
+      }),
+      [_] = lines.Line.nothing,
+    },
+  }
+end

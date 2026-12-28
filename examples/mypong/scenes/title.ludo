@@ -120,6 +120,7 @@ fn draw_row(screen: !Target, row: title_rows.Row, y: f32, is_at: bool, kept: sav
     start(_) then
       draw_highscore(screen!, kept.highscore, y) if row.choice == controls.Choice.one_player
     end
+    go(_) then end
   end
 end
 

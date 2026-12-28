@@ -3,8 +3,12 @@
 -- tests/title_menu.lua and tests/match_end.lua.
 
 use "./devices/controls.ludo"
+use "./devices/devices.ludo"
 use "./devices/mouse.ludo"
+use "./devices/prompts.ludo"
 use "./game.ludo"
+use "./help/lines.ludo"
+use "./help/pages.ludo"
 use "./looks/cpu_label.ludo"
 use "./rules/adaptive.ludo"
 use "./rules/cpu_levels.ludo"
@@ -313,6 +317,134 @@ fn the_menu_goes_round(happened: !List[events.Event])
   $.assert(g.title.at == 0, "and down to the first")
 end
 
+-- ---- The help, from the title ---------------------------------------------------------------
+
+fn on_the_help(happened: !List[events.Event]) -> game.Game
+  g: !game.Game = game.start({}, {})
+  frames(g!, 30, {}, happened!)
+  choose(g!, controls.Choice.help, happened!)
+  $.assert(g.scene == scenes.Scene.help, "H opens the help")
+  g
+end
+
+fn h_opens_the_help_and_each_way_back_leaves_it(happened: !List[events.Event])
+  ways: [3]controls.Menu = {
+    { confirm = true }, { choice = controls.Choice.title }, { choice = controls.Choice.help },
+  }
+  for way in ways do
+    g: !game.Game = on_the_help(happened!)
+    frames(g!, 60, {}, happened!)
+    $.assert(g.scene == scenes.Scene.help, "it stays until it is told")
+    frames(g!, 1, { menu = way }, happened!)
+    $.assert(g.scene == scenes.Scene.title and g.saved.saves == 0, "Space, X or H")
+  end
+end
+
+fn the_helps_pages_turn_both_ways_and_round(happened: !List[events.Event])
+  g: !game.Game = on_the_help(happened!)
+  $.assert(g.help.page == 0, "it opens on the first page")
+  change(g!, 1, happened!)
+  $.assert(g.help.page == 1, "right")
+  change(g!, -1, happened!)
+  change(g!, -1, happened!)
+  $.assert(g.help.page == pages.COUNT - 1, "left, from the first page to the last")
+  change(g!, 1, happened!)
+  $.assert(g.help.page == 0, "and round")
+  change(g!, 1, happened!)
+  confirm(g!, happened!)
+  choose(g!, controls.Choice.help, happened!)
+  $.assert(g.help.page == 0, "it opens on the first page again")
+end
+
+fn the_pattern_goes_on_between_the_title_and_the_help(happened: !List[events.Event])
+  g: !game.Game = game.start({}, {})
+  frames(g!, 10, {}, happened!)
+  before := g.empty_court.backdrop.arrived
+  choose(g!, controls.Choice.help, happened!)
+  frames(g!, 1, {}, happened!)
+  $.assert(g.empty_court.backdrop.arrived > before, "behind the help")
+  confirm(g!, happened!)
+  frames(g!, 1, {}, happened!)
+  $.assert(g.empty_court.backdrop.arrived > before, "and back on the title")
+end
+
+-- A key by its name, or an arrow's.
+fn is_cap(cap: prompts.Cap, name: []u8) -> bool
+  match cap do
+    up then return is_text("up", name) end
+    down then return is_text("down", name) end
+    left then return is_text("left", name) end
+    right then return is_text("right", name) end
+    label(words) then return is_text(words, name) end
+  end
+end
+
+fn has_key(keys: prompts.Keys, name: []u8) -> bool
+  for i in 0..<keys.count do
+    return true if is_cap(keys.caps[i], name)
+  end
+  false
+end
+
+fn page_shows(topic: pages.Topic, d: devices.Devices, name: []u8) -> bool
+  for line in pages.of(topic).lines do
+    match line do
+      control(it) then
+        items := lines.keys_of(it, d)
+        for item in items do
+          match item do
+            keys(keys) then return true if has_key(keys, name) end
+            words(_) then end
+          end
+        end
+      end
+      _ then end
+    end
+  end
+  false
+end
+
+fn page_shows_all(topic: pages.Topic, d: devices.Devices, names: []string)
+  for name in names do
+    if not page_shows(topic, d, name) then
+      said: ![80]u8 = { [_] = 0 }
+      $.print(format(said!, "{} is on no line", name))
+      $.panic("a page leaves out a key")
+    end
+  end
+end
+
+-- What the original's tests/help_pages.lua asks for, without the online leaderboard's L.
+fn each_page_lists_the_keys_that_do_something_there()
+  keyboard: devices.Devices = {}
+  title: [13]string = { "up", "down", "W", "S", "left", "right", "Space", "1", "2", "3", "D", "0", "H" }
+  playground: [10]string = { "3", "1", "2", "D", "R", "-", "+", "H", "X", "B" }
+  during_play: [10]string = { "Enter", "Esc", "P", "Shift", "M", "Space", "1", "2", "3", "X" }
+  players: [6]string = { "W", "S", "up", "down", "Space", "Right Shift" }
+  gamepad: [8]string = { "up", "down", "A", "RT", "Start", "B", "T", "G" }
+  page_shows_all(pages.Topic.title, keyboard, title)
+  page_shows_all(pages.Topic.playground, keyboard, playground)
+  page_shows_all(pages.Topic.during_play, keyboard, during_play)
+  page_shows_all(pages.Topic.players, keyboard, players)
+  page_shows_all(pages.Topic.gamepad, keyboard, gamepad)
+  for topic in pages.all() do
+    $.assert(not page_shows(topic, keyboard, "L"), "there is no online leaderboard")
+  end
+end
+
+fn the_pages_show_the_gamepad_in_use()
+  held: devices.Devices = { in_use = 0 }
+  during_play: [3]string = { "Start", "A", "B" }
+  title: [5]string = { "up", "down", "left", "right", "A" }
+  page_shows_all(pages.Topic.during_play, held, during_play)
+  page_shows_all(pages.Topic.title, held, title)
+  $.assert(not page_shows(pages.Topic.during_play, held, "Esc"), "not the key that does the same")
+  $.assert(page_shows(pages.Topic.during_play, held, "M"), "but the key of what has no button")
+  $.assert(not page_shows(pages.Topic.title, held, "Space"), "on the title too")
+end
+
+-- ---- The title's settings -------------------------------------------------------------------
+
 fn the_cpu_level_goes_both_ways_and_round(happened: !List[events.Event])
   g: !game.Game = game.start({}, { cpu_level = cpu_levels.ROOKIE })
   choose(g!, controls.Choice.cpu_level, happened!)
@@ -436,6 +568,11 @@ the_game_opens_on_its_title_and_stays_there(happened!)
 moving_and_confirming_reaches_all_that_the_keys_do(happened!)
 its_keys_choose_who_plays(happened!)
 the_menu_goes_round(happened!)
+h_opens_the_help_and_each_way_back_leaves_it(happened!)
+the_helps_pages_turn_both_ways_and_round(happened!)
+the_pattern_goes_on_between_the_title_and_the_help(happened!)
+each_page_lists_the_keys_that_do_something_there()
+the_pages_show_the_gamepad_in_use()
 the_cpu_level_goes_both_ways_and_round(happened!)
 the_mouse_goes_to_each_player_and_to_no_one(happened!)
 the_mouse_plays_for_the_one_who_has_it(happened!)

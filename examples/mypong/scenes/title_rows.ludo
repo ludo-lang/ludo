@@ -6,6 +6,7 @@ use "../devices/controls.ludo"
 use "../devices/prompts.ludo"
 use "../looks/cpu_label.ludo"
 use "../saved.ludo"
+use "../scenes.ludo"
 use "./play.ludo"
 
 pub const MOST: usize = 7 -- they fit the screen
@@ -19,6 +20,7 @@ end
 pub type Does = enum
   start(play.Setup) -- a Session
   change(Setting)
+  go(scenes.Scene)
 end
 
 pub type Row = struct
@@ -45,6 +47,10 @@ pub fn rows() -> [MOST]?Row
     {
       choice = controls.Choice.mouse, control = prompts.Control.mouse, words = "Mouse",
       does = Does.change(Setting.mouse),
+    },
+    {
+      choice = controls.Choice.help, control = prompts.Control.help, words = "Help",
+      does = Does.go(scenes.Scene.help),
     },
     [_] = none,
   }
@@ -79,6 +85,7 @@ pub fn setup_of(choice: ?controls.Choice) -> ?play.Setup
   match row.does do
     start(setup) then return setup end
     change(_) then return none end
+    go(_) then return none end
   end
 end
 
