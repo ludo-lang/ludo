@@ -107,10 +107,15 @@ struct ludo_platform {
     bool tapped_buttons[LUDO_PLAYER_COUNT][SDL_GAMEPAD_BUTTON_COUNT];
     bool connected[LUDO_PLAYER_COUNT]; /* has produced input (ch6 6.4.8) */
     /* The buttons are 1u << LUDO_POINTER_LEFT and so on, and tapped is as for a key. */
-    SDL_FPoint pointer_at; /* in the window's units, as SDL has it */
+    SDL_FPoint pointer_at; /* in the window's units, as SDL has it; stays while it is locked */
     bool pointer_inside;   /* the window */
+    bool pointer_placed;   /* false: the next place is where it is, and no move from the last */
+    bool wants_lock;       /* the program does; a browser may grant it later */
+    bool pointer_locked;
+    bool cursor_hidden; /* by the program, which a pause does not change */
     uint8_t pointer_down;
     uint8_t tapped_pointer;
+    ludo_vec2 moved;         /* since the last latch, in the window's units */
     ludo_vec2 scrolled;      /* since the last latch */
     ludo_source last_source; /* ch6 6.6.3 */
     bool close_requested;
@@ -133,6 +138,16 @@ bool ludo_target_open_renderer(ludo_platform *p);
 extern const bool ludo_target_needs_opengl_window;
 /* A failure to keep a file that no write reported; false if there is none. */
 bool ludo_target_storage_failure(char *why, size_t capacity);
+
+/* In a browser, for LUDO_EVENT_LOCK to come. */
+void ludo_target_follow_lock(ludo_platform *p);
+/* Tries for the lock, or ends it. A desktop answers at once, with ludo_input_locked. A browser
+   answers later, with LUDO_EVENT_LOCK, whose user.code is 1 for a lock that began and 0 for one
+   that ended, the player's own Esc included. It is an event so that it is in order with the
+   mouse's: before and after it, SDL counts from different places. */
+void ludo_target_lock(ludo_platform *p);
+void ludo_target_unlock(ludo_platform *p);
+enum { LUDO_EVENT_LOCK = SDL_EVENT_USER };
 
 /* ---- window.c -------------------------------------------------------------------- */
 
@@ -177,6 +192,13 @@ void ludo_audio_wire(ludo_host *host);
 void ludo_input_event(ludo_platform *p, const SDL_Event *event);
 void ludo_input_latch(ludo_platform *p, ludo_frame_input *input);
 void ludo_input_close(ludo_platform *p);
+void ludo_input_wire(ludo_host *host);
+/* A lock began or ended. */
+void ludo_input_locked(ludo_platform *p, bool locked);
+/* Ends the lock, and drops a request that is not answered yet. */
+void ludo_input_free_pointer(ludo_platform *p);
+/* The cursor as the program set it. */
+void ludo_input_show_cursor(const ludo_platform *p);
 
 /* ---- storage.c ------------------------------------------------------------------- */
 

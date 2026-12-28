@@ -450,6 +450,131 @@ async function theProgramReadsThePointer(site) {
   await visit.close();
 }
 
+// A program that asks for the lock at a click, or at key z, and says what is so. r lets go of it, s
+// stops the program in the frame that asks. The motion is summed from when the lock began.
+const LOCK = "persist was: !bool = false\npersist sum: !$.vec2 = $.vec2(0.0, 0.0)\n" +
+  "persist begun: !bool = false\n" +
+  "frame(screen: !Target, scratch: !Scratch)\n" +
+  '  $.print("begun") if not begun\n  begun! = true\n' +
+  "  text: ![96]u8 = { [_] = 0 }\n  now := $.input.pointer_locked()\n" +
+  "  far := $.input.pointer_motion()\n" +
+  "  if now != was then\n" +
+  '    $.print("locked") if now\n    $.print("free") if not now\n' +
+  "    sum! = $.vec2(0.0, 0.0)\n  end\n  was! = now\n" +
+  "  if far.x != 0.0 or far.y != 0.0 then\n    sum! += far\n" +
+  "    at := $.input.pointer_position()\n" +
+  '    $.print(format(text!, "{} {} at {} {}", sum.x as i32, sum.y as i32, at.x as i32, at.y as i32))\n  end\n' +
+  "  $.input.set_cursor_visible(not $.input.key_down($.input.Key.h))\n" +
+  '  $.print("hidden") if not $.input.cursor_visible()\n' +
+  "  asks := $.input.pointer_pressed($.input.PointerButton.left) or $.input.key_pressed($.input.Key.z)\n" +
+  "  stops := $.input.key_pressed($.input.Key.s)\n" +
+  '  $.print("asked") if asks\n' +
+  "  $.input.request_pointer_lock() if asks or stops\n" +
+  "  $.input.release_pointer_lock() if $.input.key_pressed($.input.Key.r)\n" +
+  '  $.panic("enough") if stops\nend\n';
+
+const isLocked = (page) => page.evaluate(() => document.pointerLockElement === document.querySelector("canvas"));
+const cursor = (page) => page.evaluate(() => getComputedStyle(document.querySelector("canvas")).cursor);
+
+// The lock as Chromium has it (ch6 6.4.11), two canvas points to a pixel.
+async function aClickLocksThePointer(site) {
+  const visit = await site.play(site.build(await site.program("lock", LOCK)), { viewport: { width: 640, height: 360 } });
+  const { page } = visit;
+  const { mouse, keyboard } = page;
+  const hears = async (line, what) => check(await visit.heard(line), what, visit.lines.slice(-20).join("\n"));
+  await hears("begun", "the program does not start");
+  await mouse.move(300, 100);
+  await mouse.move(320, 180); // the first place it is seen at is no motion
+  await mouse.click(320, 180);
+  await hears("locked", "a click did not get the lock");
+  check(await isLocked(page), "the program says that it is locked, and the browser does not");
+  await mouse.move(330, 175);
+  await hears("20 -10 at 640 360", "the motion under the lock is not what the hand did");
+  await mouse.move(600, 175);
+  await hears("560 -10 at 640 360", "the motion ends where the window does");
+
+  // What Esc comes to: the browser takes the lock back, and tells the page. The hand moves on.
+  visit.lines.length = 0;
+  await page.evaluate(() => document.exitPointerLock());
+  await hears("free", "the program was not told that the lock is gone");
+  await mouse.move(100, 100);
+  await mouse.move(110, 100);
+  await hears("20 0 at 220 200", "the way back from the lock is told as motion");
+  visit.lines.length = 0;
+  await mouse.down({ button: "right" }); // which asks for nothing
+  await mouse.up({ button: "right" });
+  await sleep(300);
+  check(!(await isLocked(page)), "a click took the lock again, and the program did not ask");
+  await mouse.click(110, 100);
+  await hears("locked", "the lock cannot be had again");
+  await keyboard.press("r");
+  await hears("free", "the program cannot let go of the lock");
+  check(!(await isLocked(page)), "the browser still has the lock");
+
+  check((await cursor(page)) !== "none", "the cursor is hidden, and nobody asked");
+  await keyboard.down("h");
+  await hears("hidden", "the program does not see that the cursor is hidden");
+  check((await cursor(page)) === "none", "the cursor is not hidden");
+  await keyboard.up("h");
+  await page.waitForFunction(() => getComputedStyle(document.querySelector("canvas")).cursor !== "none", null, { timeout: WAIT })
+    .catch(() => check(false, "the cursor does not come back"));
+  visit.noError("the lock");
+
+  await mouse.click(110, 100);
+  await page.waitForFunction(() => document.pointerLockElement !== null, null, { timeout: WAIT }).catch(() => {});
+  await keyboard.down("h"); // and it stops with the lock and without a cursor
+  await sleep(100);
+  await keyboard.press("s");
+  check((await visit.stopped()).includes("enough"), "there was no fault");
+  await sleep(300);
+  check(!(await isLocked(page)), "a stopped game keeps the pointer");
+  check((await cursor(page)) !== "none", "a stopped game keeps the cursor hidden");
+  await visit.close();
+}
+
+// The page clicks its own button and presses the game's key, which is no hand of a player's, so
+// Chromium refuses. (Playwright's evaluate would count as one.) Then someone does click. The second
+// visit is refused by a browser of the older kind, which throws.
+async function aRefusedLockDoesNoHarm(site) {
+  const address = site.build(await site.program("lock", LOCK));
+  const alone = () => {
+    const press = () => {
+      for (const type of ["keydown", "keyup"]) {
+        window.dispatchEvent(new KeyboardEvent(type, { code: "KeyZ", key: "z", bubbles: true, cancelable: true }));
+      }
+    };
+    const start = () => {
+      const button = document.querySelector("#play:enabled");
+      if (button === null) return setTimeout(start, 20);
+      button.click();
+      setTimeout(press, 500);
+    };
+    start();
+  };
+  const throws = () => {
+    HTMLCanvasElement.prototype.requestPointerLock = () => { throw new Error("made up: no lock"); };
+  };
+  for (const older of [false, true]) {
+    const visit = await site.visit(address, {}, alone);
+    const { page } = visit;
+    if (older) await page.evaluate(throws);
+    check(await visit.heard("asked"), "the program did not ask");
+    await sleep(500);
+    check(!visit.lines.includes("locked"), "the lock was not refused, so this shows nothing");
+    await page.mouse.move(100, 100);
+    await page.mouse.move(110, 100);
+    const moved = () => visit.lines.some((line) => line.endsWith(" at 110 100"));
+    for (const end = Date.now() + WAIT; !moved() && Date.now() < end;) await sleep(20);
+    check(moved(), "the game does not go on after a refusal", visit.lines.join("\n"));
+    visit.noError("a refused lock");
+    if (!older) {
+      await page.mouse.click(110, 100);
+      check(await visit.heard("locked"), "a click after the refusal did not get the lock");
+    }
+    await visit.close();
+  }
+}
+
 async function printingReachesTheConsole(site) {
   const address = site.build(await site.program("hello", '$.print("hello, tab")\n'));
   const visit = await site.play(address);
@@ -905,6 +1030,8 @@ const CASES = [
   theProgramReadsTheKeyboard,
   theMarkFollowsThePointer,
   theProgramReadsThePointer,
+  aClickLocksThePointer,
+  aRefusedLockDoesNoHarm,
   printingReachesTheConsole,
   theReferenceProgramPlays,
   aGameMayBeInAnyFolder,

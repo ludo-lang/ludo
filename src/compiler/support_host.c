@@ -333,6 +333,47 @@ bool ludo_support_pointer_over(ludo_compiled *run, uint64_t *cells) {
     return true;
 }
 
+bool ludo_support_pointer_motion(ludo_compiled *run, uint64_t *cells) {
+    if (!has_latch(run, cells[1])) {
+        return false;
+    }
+    *(ludo_vec2 *)ludo_cell_address(cells[0]) = run->input->pointer.motion;
+    return true;
+}
+
+bool ludo_support_pointer_locked(ludo_compiled *run, uint64_t *cells) {
+    if (!has_latch(run, cells[0])) {
+        return false;
+    }
+    cells[0] = run->input->pointer.locked;
+    return true;
+}
+
+bool ludo_support_cursor_visible(ludo_compiled *run, uint64_t *cells) {
+    if (!has_latch(run, cells[0])) {
+        return false;
+    }
+    cells[0] = !run->input->pointer.cursor_hidden;
+    return true;
+}
+
+bool ludo_support_set_cursor_visible(ludo_compiled *run, uint64_t *cells) {
+    run->host->set_cursor_visible(run->host->context, (cells[0] & 1u) != 0);
+    return true;
+}
+
+bool ludo_support_request_pointer_lock(ludo_compiled *run, uint64_t *cells) {
+    (void)cells;
+    run->host->request_pointer_lock(run->host->context);
+    return true;
+}
+
+bool ludo_support_release_pointer_lock(ludo_compiled *run, uint64_t *cells) {
+    (void)cells;
+    run->host->release_pointer_lock(run->host->context);
+    return true;
+}
+
 typedef bool read_pointer(const ludo_frame_input *input, ludo_pointer_button button);
 
 static bool pointer(ludo_compiled *run, uint64_t *cells, read_pointer *reads) {

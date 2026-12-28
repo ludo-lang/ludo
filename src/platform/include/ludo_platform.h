@@ -154,8 +154,8 @@ bool ludo_platform_present(ludo_platform *platform, const ludo_overlay *overlay)
 bool ludo_platform_present_last(ludo_platform *platform, const ludo_overlay *overlay);
 
 /* For a program that is about to start again from the beginning: forgets the last picture and
-   ends every voice. Images, storage slots and the render scale stay: they are the process's or
-   the player's. */
+   ends every voice, and frees the pointer and shows the cursor. Images, storage slots and the
+   render scale stay: they are the process's or the player's. */
 void ludo_platform_restart(ludo_platform *platform);
 
 /* The first request since begin_frame, or since the host was opened, that it does not support
@@ -166,6 +166,11 @@ const char *ludo_platform_unsupported(const ludo_platform *platform);
 /* Writes changed slots now, for a turn that is not presented: a fault does not
    discard what the frame wrote before it (ch6 8.16). */
 void ludo_platform_flush(ludo_platform *platform);
+
+/* For a program that is paused or over (ch6 6.4.11.4): the lock ends, and the cursor is shown until
+   the next frame that is presented, which has it as the program set it. A lock that was asked for
+   and is granted only later ends at once. */
+void ludo_platform_free_pointer(ludo_platform *platform);
 
 /* Why a slot could not be read or written, for ch7's diagnostic stream (ch6
    8.11), or NULL. The first failure is the one kept. *slot is the one it was, or

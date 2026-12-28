@@ -193,10 +193,30 @@ static uint8_t pointer_button(Uint8 button) {
     }
 }
 
-static void pointer_event(ludo_platform *p, const SDL_Event *event) {
-    if (event->type == SDL_EVENT_MOUSE_MOTION) {
-        p->pointer_at = (SDL_FPoint){event->motion.x, event->motion.y};
+/* A locked pointer has no place of its own: SDL's moves on with it, and is not where the cursor
+   comes back to. */
+void ludo_input_locked(ludo_platform *p, bool locked) {
+    p->pointer_placed = false;
+    p->pointer_locked = locked;
+}
+
+static void pointer_moved(ludo_platform *p, const SDL_MouseMotionEvent *motion) {
+    if (p->pointer_locked || p->pointer_placed) {
+        p->moved.x += motion->xrel;
+        p->moved.y += motion->yrel;
+    }
+    if (!p->pointer_locked) {
+        p->pointer_at = (SDL_FPoint){motion->x, motion->y};
         p->pointer_inside = true;
+        p->pointer_placed = true;
+    }
+}
+
+static void pointer_event(ludo_platform *p, const SDL_Event *event) {
+    if (event->type == LUDO_EVENT_LOCK) {
+        ludo_input_locked(p, event->user.code != 0);
+    } else if (event->type == SDL_EVENT_MOUSE_MOTION) {
+        pointer_moved(p, &event->motion);
         /* One that goes nowhere is the window that came to be under it. */
         if (event->motion.xrel != 0.0f || event->motion.yrel != 0.0f) {
             p->last_source = LUDO_SOURCE_MOUSE;
@@ -216,6 +236,7 @@ static void pointer_event(ludo_platform *p, const SDL_Event *event) {
         p->pointer_inside = false;
     } else if (event->type == SDL_EVENT_WINDOW_FOCUS_LOST) {
         p->pointer_down = 0; /* it may come up over another window, which nobody tells us */
+        ludo_input_free_pointer(p);
     }
 }
 
@@ -255,6 +276,41 @@ void ludo_input_event(ludo_platform *p, const SDL_Event *event) {
     } else if (event->type == SDL_EVENT_GAMEPAD_REMOVED) {
         remove_pad(p, event->gdevice.which);
     }
+}
+
+/* ---- The lock and the cursor (ch6 6.4.11) ---------------------------------------- */
+
+static void host_request_pointer_lock(void *context) {
+    ludo_platform *p = context;
+    if (!p->wants_lock || !p->pointer_locked) {
+        p->wants_lock = true;
+        ludo_target_lock(p);
+    }
+}
+
+void ludo_input_free_pointer(ludo_platform *p) {
+    p->wants_lock = false;
+    if (p->pointer_locked) {
+        ludo_target_unlock(p);
+    }
+}
+
+static void host_release_pointer_lock(void *context) { ludo_input_free_pointer(context); }
+
+/* Seen once the frame is: one that faults leaves the player a cursor. */
+static void host_set_cursor_visible(void *context, bool visible) {
+    ludo_platform *p = context;
+    p->cursor_hidden = !visible;
+}
+
+void ludo_input_show_cursor(const ludo_platform *p) {
+    (void)(p->cursor_hidden ? SDL_HideCursor() : SDL_ShowCursor());
+}
+
+void ludo_input_wire(ludo_host *host) {
+    host->set_cursor_visible = host_set_cursor_visible;
+    host->request_pointer_lock = host_request_pointer_lock;
+    host->release_pointer_lock = host_release_pointer_lock;
 }
 
 void ludo_input_close(ludo_platform *p) {
@@ -373,6 +429,15 @@ static ludo_vec2 right_direction(const ludo_platform *p, size_t slot) {
                           : pressed;
 }
 
+/* How far apart two points of the window are on the canvas. */
+static ludo_vec2 canvas_step(const ludo_platform *p, ludo_vec2 step, SDL_FPoint scale) {
+    SDL_FPoint from = {0.0f, 0.0f};
+    SDL_FPoint to = {0.0f, 0.0f};
+    (void)SDL_RenderCoordinatesFromWindow(p->renderer, 0.0f, 0.0f, &from.x, &from.y);
+    (void)SDL_RenderCoordinatesFromWindow(p->renderer, step.x, step.y, &to.x, &to.y);
+    return (ludo_vec2){(to.x - from.x) / scale.x, (to.y - from.y) / scale.y};
+}
+
 /* The fit is taken out here and not as the pointer moves: the window can change under it. */
 static void latch_pointer(ludo_platform *p, ludo_pointer_input *pointer) {
     const platform_view view = ludo_draw_window_view(p);
@@ -386,7 +451,11 @@ static void latch_pointer(ludo_platform *p, ludo_pointer_input *pointer) {
                     pointer->position.y < LUDO_CANVAS_HEIGHT;
     pointer->down = p->pointer_down | p->tapped_pointer;
     pointer->scroll = p->scrolled;
+    pointer->motion = canvas_step(p, p->moved, view.scale);
+    pointer->locked = p->pointer_locked;
+    pointer->cursor_hidden = p->cursor_hidden;
     p->tapped_pointer = 0;
+    p->moved = (ludo_vec2){0.0f, 0.0f};
     p->scrolled = (ludo_vec2){0.0f, 0.0f};
 }
 

@@ -49,11 +49,12 @@ void report_storage(runner *r) {
                                                .severity = LUDO_SEVERITY_WARNING});
 }
 
-/* For a run that is over: a fault keeps what was saved before it (ch6 8.16). Not left to
-   run_close, which never comes in a browser. */
-void settle_storage(runner *r) {
+/* A fault keeps what was saved before it (ch6 8.16), and the player gets the pointer back (ch6
+   6.4.11.4). Not left to run_close, which never comes in a browser. */
+void let_go(runner *r) {
     if (r->platform != NULL) {
         ludo_platform_flush(r->platform);
+        ludo_platform_free_pointer(r->platform);
         report_storage(r);
     }
 }

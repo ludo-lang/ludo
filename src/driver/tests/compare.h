@@ -29,7 +29,7 @@ typedef struct held {
     size_t player;   /* 0 is player one */
     const ludo_key *keys;
     size_t key_count;
-    ludo_pointer_input pointer; /* but its edges, which are made */
+    ludo_pointer_input pointer; /* but its edges, which are made, and the cursor's visibility */
     ludo_source source;
 } held;
 

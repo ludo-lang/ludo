@@ -674,6 +674,11 @@ the declared images and slots, and turn the loop.
 - **The pointer is latched with the keys** (`input.c`,
   [#266](https://github.com/ludo-lang/ludo/issues/266)). SDL says where it is in the window's units,
   and the latch takes the fit out, so a resize moves the position without a move of the mouse.
+- **The lock is SDL's relative mode on a desktop, and the browser's own on the web**
+  ([#267](https://github.com/ludo-lang/ludo/issues/267), ch6 §6.4.11). SDL's relative mode in a
+  browser asks again at the next click after Esc and tells of no movement until then, so `web.c`
+  asks the browser itself, and hears what came of it as an event in SDL's queue, in order with the
+  mouse's. `let_go` in `driver/` frees the pointer when a run pauses or is over.
 - **`driver/` turns the loop over it**, which is the next section.
 
 ## `ludo FILE.ludo` plays the program

@@ -18,7 +18,7 @@ static runner *start(void) {
 
 static int finish(runner *r) {
     const int status = run_close(r);
-    LUDO_CHECK(host.open == 0 && host.flushed == 1 && host.misused == 0);
+    LUDO_CHECK(host.open == 0 && host.flushed == 1 && host.freed == 1 && host.misused == 0);
     return status;
 }
 

@@ -2020,6 +2020,175 @@ static void the_pointer_reaches_the_latch(void) {
     close_host(&f);
 }
 
+/* Moves by so much of the window's units; to is where SDL then has it. */
+static void move(float x, float y, SDL_FPoint to) {
+    SDL_Event event = {.type = SDL_EVENT_MOUSE_MOTION};
+    event.motion.x = to.x;
+    event.motion.y = to.y;
+    event.motion.xrel = x;
+    event.motion.yrel = y;
+    LUDO_CHECK(SDL_PushEvent(&event));
+}
+
+/* ch6 6.4.11.1: in canvas points at any window size, summed over a frame, and the same whatever the
+   render scale is. */
+static void the_motion_is_in_canvas_points(void) {
+    static const struct {
+        int width, height;
+        float scale; /* canvas points to one of the window's units */
+    } cases[] = {{160, 90, 8}, {160, 120, 8}, {200, 90, 8}, {320, 180, 4}};
+    for (size_t i = 0; i < SDL_arraysize(cases); i++) {
+        fixture f;
+        if (!open_host(&f, cases[i].width, cases[i].height)) {
+            return;
+        }
+        meet_the_pointer(&f);
+        const ludo_vec2 *motion = &f.input.pointer.motion;
+        f.host.set_render_scale(f.host.context, 0.5f);
+        move(0, 0, (SDL_FPoint){50, 50}); /* it is seen */
+        turn(&f);
+        move(3, -1, (SDL_FPoint){53, 49});
+        move(2, 5, (SDL_FPoint){55, 54});
+        turn(&f);
+        LUDO_CHECK(points(*motion, 5 * cases[i].scale, 4 * cases[i].scale));
+        turn(&f);
+        LUDO_CHECK(points(*motion, 0, 0));
+        close_host(&f);
+    }
+}
+
+/* The window gets the keyboard, as it does on a desktop: a lock is for the window that has it. */
+static bool take_the_keyboard(fixture *f) {
+    (void)SDL_RaiseWindow(f->window);
+    for (int i = 0; i < 400 && SDL_GetKeyboardFocus() != f->window; i++) {
+        SDL_Delay(5);
+        turn(f);
+    }
+    LUDO_CHECK(SDL_GetKeyboardFocus() == f->window);
+    return SDL_GetKeyboardFocus() == f->window;
+}
+
+/* ch6 6.4.11 to 6.4.11.2, with the window system's own lock. */
+static void a_lock_keeps_the_pointer_and_reports_its_motion(void) {
+    fixture f;
+    if (!open_host(&f, 160, 90)) {
+        return;
+    }
+    meet_the_pointer(&f);
+    const ludo_pointer_input *pointer = &f.input.pointer;
+    if (take_the_keyboard(&f)) {
+        point_at(80, 45);
+        turn(&f);
+        f.host.request_pointer_lock(f.host.context);
+        LUDO_CHECK(!pointer->locked); /* it is the next latch's */
+        turn(&f);
+        LUDO_CHECK(pointer->locked && SDL_GetWindowRelativeMouseMode(f.window));
+        /* Further than the window is wide: it stays where it was, and what it moved by is told. */
+        move(300, -7, (SDL_FPoint){159, 38});
+        turn(&f);
+        LUDO_CHECK(points(pointer->motion, 2400, -56));
+        LUDO_CHECK(points(pointer->position, 640, 360) && pointer->over);
+        LUDO_CHECK(f.input.source == LUDO_SOURCE_MOUSE);
+        f.host.request_pointer_lock(f.host.context); /* which changes nothing */
+        turn(&f);
+        LUDO_CHECK(pointer->locked);
+
+        f.host.release_pointer_lock(f.host.context);
+        turn(&f);
+        LUDO_CHECK(!pointer->locked && !SDL_GetWindowRelativeMouseMode(f.window));
+        for (int i = 0; i < 40; i++) { /* the window system puts it back, which is no motion */
+            SDL_Delay(5);
+            turn(&f);
+            LUDO_CHECK(points(pointer->motion, 0, 0) && points(pointer->position, 640, 360));
+        }
+        float x = 0.0f;
+        float y = 0.0f;
+        (void)SDL_GetMouseState(&x, &y);
+        LUDO_CHECK(x == 80.0f && y == 45.0f);
+        f.host.release_pointer_lock(f.host.context); /* there is none */
+        turn(&f);
+        LUDO_CHECK(!pointer->locked);
+    }
+    close_host(&f);
+}
+
+/* ch6 6.4.11.4: each gives the pointer back, and nothing takes it again but a request. */
+static void what_ends_a_lock(void) {
+    enum { FOCUS, FAULT, RESTART, WAYS };
+    for (int way = 0; way < WAYS; way++) {
+        fixture f;
+        if (!open_host(&f, 160, 90)) {
+            return;
+        }
+        meet_the_pointer(&f);
+        if (take_the_keyboard(&f)) {
+            f.host.set_cursor_visible(f.host.context, false);
+            f.host.request_pointer_lock(f.host.context);
+            turn(&f);
+            LUDO_CHECK(f.input.pointer.locked && f.input.pointer.cursor_hidden);
+            LUDO_CHECK(!SDL_CursorVisible());
+            if (way == FOCUS) {
+                happens(SDL_EVENT_WINDOW_FOCUS_LOST);
+            } else if (way == FAULT) {
+                ludo_platform_free_pointer(f.platform);
+            } else {
+                ludo_platform_restart(f.platform);
+            }
+            LUDO_CHECK(SDL_CursorVisible() == (way != FOCUS));
+            begin(&f);
+            LUDO_CHECK(!f.input.pointer.locked && !SDL_GetWindowRelativeMouseMode(f.window));
+            /* A program that goes on finds its cursor as it set it; one that starts again does not.
+             */
+            present(&f);
+            LUDO_CHECK(SDL_CursorVisible() == (way == RESTART));
+            LUDO_CHECK(f.input.pointer.cursor_hidden == (way != RESTART));
+            f.host.request_pointer_lock(f.host.context);
+            turn(&f);
+            LUDO_CHECK(f.input.pointer.locked);
+        }
+        close_host(&f);
+    }
+}
+
+/* ch6 6.4.11: with no window there is nothing to lock to, and nobody is told but by the latch. */
+static void a_lock_that_is_refused_does_no_harm(void) {
+    fixture f = {.output = tmpfile(), .log = tmpfile()};
+    ludo_platform_config config = config_of(160, 90, f.output, f.log);
+    char log[64];
+    config.windowed = false;
+    if (!open_with(&f, &config)) {
+        return;
+    }
+    turn(&f);
+    f.host.request_pointer_lock(f.host.context);
+    turn(&f);
+    LUDO_CHECK(!f.input.pointer.locked);
+    f.host.release_pointer_lock(f.host.context);
+    turn(&f);
+    LUDO_CHECK(!f.input.pointer.locked);
+    LUDO_CHECK(written_to(f.log, log, sizeof log)[0] == '\0');
+    close_host(&f);
+}
+
+static void the_cursor_is_hidden_and_shown(void) {
+    fixture f;
+    if (!open_host(&f, 160, 90)) {
+        return;
+    }
+    turn(&f);
+    LUDO_CHECK(!f.input.pointer.cursor_hidden && SDL_CursorVisible());
+    f.host.set_cursor_visible(f.host.context, false);
+    LUDO_CHECK(!f.input.pointer.cursor_hidden);
+    present(&f);
+    LUDO_CHECK(!SDL_CursorVisible());
+    turn(&f);
+    LUDO_CHECK(f.input.pointer.cursor_hidden);
+    f.host.set_cursor_visible(f.host.context, true);
+    turn(&f);
+    LUDO_CHECK(!f.input.pointer.cursor_hidden && SDL_CursorVisible());
+    close_host(&f);
+}
+
 static SDL_JoystickID plug_in(int sticks) {
     SDL_VirtualJoystickDesc desc;
     SDL_INIT_INTERFACE(&desc);
@@ -2683,6 +2852,11 @@ int main(int argc, char **argv) {
     the_real_pointer_is_read();
     the_pointer_is_in_canvas_points();
     the_pointer_reaches_the_latch();
+    the_motion_is_in_canvas_points();
+    a_lock_keeps_the_pointer_and_reports_its_motion();
+    what_ends_a_lock();
+    a_lock_that_is_refused_does_no_harm();
+    the_cursor_is_hidden_and_shown();
     the_last_source_is_what_was_used_last();
     gamepads_take_slots_and_reach_the_latch();
     the_cursor_follows_the_device();

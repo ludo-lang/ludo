@@ -2973,6 +2973,14 @@ static const struct {
                "  source: $.input.Source = $.input.last_source()\n"
                "  _ = source == $.input.Source.keyboard or source == $.input.Source.mouse or"
                " source == $.input.Source.gamepad\n")},
+    {"", FRAME("  far: $.vec2 = $.input.pointer_motion()\n"
+               "  $.input.set_cursor_visible(not $.input.cursor_visible())\n"
+               "  $.input.request_pointer_lock() if not $.input.pointer_locked()\n"
+               "  $.input.release_pointer_lock() if far.x > 1.0\n")},
+    {"bootstrap:check-arity", FRAME("  $.input.set_cursor_visible()\n")},
+    {"bootstrap:check-mismatch", FRAME("  $.input.set_cursor_visible(1)\n")},
+    /* ch6 6.4.11: whether it was granted is no answer of the request. */
+    {"bootstrap:check-mismatch", FRAME("  got: bool = $.input.request_pointer_lock()\n")},
     {"bootstrap:check-mismatch", FRAME("  _ = $.input.pointer_down($.input.Button.one)\n")},
     {"bootstrap:check-arity", FRAME("  _ = $.input.pointer_down()\n")},
     {"bootstrap:check-arity", FRAME("  _ = $.input.pointer_position(0)\n")},
@@ -3287,6 +3295,9 @@ static void check_reads_before_the_first_frame(void) {
                                         "$.input.pointer_pressed($.input.PointerButton.left)",
                                         "$.input.pointer_released($.input.PointerButton.left)",
                                         "$.input.scroll()",
+                                        "$.input.pointer_motion()",
+                                        "$.input.cursor_visible()",
+                                        "$.input.pointer_locked()",
                                         "$.input.last_source()",
                                         "$.video.render_scale()"};
     for (size_t i = 0; i < sizeof reads / sizeof reads[0]; i++) {
@@ -3315,6 +3326,10 @@ static void check_reads_before_the_first_frame(void) {
     expect_only(RANKS "r: Rock = { radius = 1.0 }\n" FRAME_OF("  _ = far(r)\n"), "");
     /* what sets the scale reads nothing */
     expect_only("$.video.set_render_scale(0.5)\n", "");
+    /* and so for the cursor and the lock */
+    expect_only("$.input.set_cursor_visible(false)\n$.input.request_pointer_lock()\n"
+                "$.input.release_pointer_lock()\n",
+                "");
 }
 
 /* Seconds to check `count` copies of a declaration, which holds each of its %d for the number

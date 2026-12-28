@@ -23,6 +23,7 @@ struct ludo_platform {
     void *context;
     const char *unsupported; /* this frame's, or NULL */
     int flushed;
+    int freed; /* the pointer */
     int open;
     int misused; /* calls that no runner should make */
     uint16_t held;

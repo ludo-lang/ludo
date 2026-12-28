@@ -1500,6 +1500,24 @@ static void record_set_render_scale(void *context, float scale) {
     out->stub.set_render_scale(out->stub.context, scale);
 }
 
+static void record_set_cursor_visible(void *context, bool visible) {
+    recorder *out = context;
+    record_line(out, visible ? "show the cursor" : "hide the cursor");
+    out->stub.set_cursor_visible(out->stub.context, visible);
+}
+
+static void record_request_pointer_lock(void *context) {
+    recorder *out = context;
+    record_line(out, "request the lock");
+    out->stub.request_pointer_lock(out->stub.context);
+}
+
+static void record_release_pointer_lock(void *context) {
+    recorder *out = context;
+    record_line(out, "release the lock");
+    out->stub.release_pointer_lock(out->stub.context);
+}
+
 static ludo_host_status record_storage_write(void *context, ludo_storage_id slot,
                                              const uint8_t *bytes, size_t len) {
     recorder *out = context;
@@ -1543,6 +1561,9 @@ static void recording_host(recorder *out, ludo_stub_state *state, ludo_host *hos
                         .set_voice = record_set_voice,
                         .audio_cursor = record_audio_cursor,
                         .set_render_scale = record_set_render_scale,
+                        .set_cursor_visible = record_set_cursor_visible,
+                        .request_pointer_lock = record_request_pointer_lock,
+                        .release_pointer_lock = record_release_pointer_lock,
                         .storage_write = record_storage_write,
                         .storage_read = record_storage_read};
 }
@@ -2457,6 +2478,21 @@ static void check_frames(void) {
          "  $.assert(not $.input.pointer_down($.input.PointerButton.middle), \"middle\")\n"
          "  $.assert($.input.last_source() == $.input.Source.mouse, \"the source\")\n",
          "", LUDO_FAULT_NONE},
+        /* ch6 6.4.11 to 6.4.11.2, and to a host that refuses the lock. */
+        {&ludo_stub_answers_active, 2, "persist n: !i32 = 0\n",
+         "  $.assert($.input.pointer_locked() == (n == 1), \"granted\")\n"
+         "  $.assert($.input.cursor_visible() == (n == 0), \"hidden\")\n"
+         "  far := $.input.pointer_motion()\n"
+         "  $.assert(far.x == 3.25 and far.y == -4.0, \"motion\")\n"
+         "  if n == 0 then\n    $.input.set_cursor_visible(false)\n"
+         "    $.input.request_pointer_lock()\n  else\n    $.input.release_pointer_lock()\n  end\n"
+         "  n! += 1\n",
+         "hide the cursor\nrequest the lock\nrelease the lock\n", LUDO_FAULT_NONE},
+        {&ludo_stub_answers_quiet, 2, "",
+         "  $.assert(not $.input.pointer_locked(), \"refused\")\n"
+         "  $.assert($.input.cursor_visible(), \"as it is at first\")\n"
+         "  $.input.request_pointer_lock()\n",
+         "request the lock\nrequest the lock\n", LUDO_FAULT_NONE},
         /* ch6 6.4.5: no mouse is one that does nothing. */
         {&ludo_stub_answers_quiet, 1, "",
          "  at := $.input.pointer_position() + $.input.scroll()\n"

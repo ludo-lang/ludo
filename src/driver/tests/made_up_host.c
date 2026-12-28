@@ -179,6 +179,8 @@ const char *ludo_platform_unsupported(const ludo_platform *p) { return p->unsupp
 
 void ludo_platform_flush(ludo_platform *p) { p->flushed++; }
 
+void ludo_platform_free_pointer(ludo_platform *p) { p->freed++; }
+
 const char *ludo_platform_storage_failure(const ludo_platform *p, ludo_storage_id *slot) {
     (void)p;
     (void)slot;
