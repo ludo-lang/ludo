@@ -1,0 +1,45 @@
+-- What a visit keeps for the next one, on a slot of its own: nothing is drawn. test_compiled.c runs it,
+-- and an assert that does not hold fails `make check`.
+
+use "nekomata"
+use "./saved.ludo"
+
+extern storage visit
+
+fn is_full(v: nekomata.Volumes) -> bool
+  v.effects == nekomata.FULL_VOLUME and v.sound_on
+end
+
+fn what_was_set_comes_back()
+  _ = visit.write("")
+  $.assert(is_full(saved.load(visit)), "a first visit has all of it")
+  saved.save(visit, { effects = 3, sound_on = false })
+  back := saved.load(visit)
+  $.assert(back.effects == 3 and not back.sound_on, "and the next one what this one left")
+end
+what_was_set_comes_back()
+
+fn damage_costs_one_setting()
+  saved.save(visit, { effects = 3, sound_on = false })
+  damaged: ![nekomata.ENTRY_SIZE * 2]u8 = { [_] = 0 }
+  if kept := visit.read() then
+    for i in 0..<damaged.len do
+      damaged![i] = kept[i]
+    end
+  end
+  damaged![0] = damaged[0] ~ 1
+  _ = visit.write(damaged)
+  back := saved.load(visit)
+  $.assert(back.effects == nekomata.FULL_VOLUME and not back.sound_on, "the volume alone")
+end
+damage_costs_one_setting()
+
+fn a_volume_is_never_above_full()
+  bytes: ![nekomata.ENTRY_SIZE]u8 = { [_] = 0 }
+  nekomata.put_entry(bytes!, 0, nekomata.FULL_VOLUME + 1, 0)
+  _ = visit.write(bytes)
+  $.assert(is_full(saved.load(visit)), "whatever wrote it")
+end
+a_volume_is_never_above_full()
+
+$.print("the settings keep their promises")

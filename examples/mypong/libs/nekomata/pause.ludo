@@ -2,6 +2,7 @@
 -- reads devices in `ask` alone, and pause_look.ludo draws it.
 
 use "./nekomata.ludo"
+use "./picture.ludo"
 use "./players.ludo"
 
 const FRAME: f64 = 1.0 / 60.0 -- seconds
@@ -164,7 +165,7 @@ pub fn update(n: !nekomata.Engine, asked: nekomata.Asked) -> nekomata.Told
     return { menu = nekomata.MenuEvent.opened }
   end
   n!.shake.age_shake(nekomata.zoom_of(n.settings.size), FRAME)
-  n!.flash.age_flash(FRAME)
+  picture.age_flash(n!.flash, FRAME)
   return { plays = true }
 end
 

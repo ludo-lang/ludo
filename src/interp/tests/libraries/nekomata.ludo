@@ -181,7 +181,7 @@ fn flashes_for(flashing: nekomata.Engine) -> u32
   n: !nekomata.Engine = flashing
   count: u32 = 0
   while n.flash.left > 0.001 do
-    n!.flash.age_flash(DT)
+    _ = n!.update({})
     count += 1
   end
   count
@@ -193,7 +193,7 @@ fn a_flash_ends()
   n!.flash(0.1, 255, 0, 77)
   $.assert(flashes_for(n) == 6, "it goes on for its time")
   for i in 0..<8 as u32 do
-    n!.flash.age_flash(DT)
+    _ = n!.update({})
   end
   $.assert(n.flash.left == 0.0, "and nothing is left of it")
 end
@@ -223,7 +223,7 @@ fn a_flash_covers_the_canvas(screen: !Target)
   expect_at(screen!, 0.0, 0.0, 0.0, 0.0)
   expect_at(screen!, 480.0, 270.0, 1280.0, 720.0)
   for i in 0..<3 as u32 do
-    n!.flash.age_flash(DT)
+    _ = n!.update({})
   end
   nekomata.begin(n, screen!, $.vec2(100.0, 10.0))
   n.finish(screen!)

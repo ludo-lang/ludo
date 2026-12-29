@@ -1,0 +1,30 @@
+-- What the pause menu sets, kept from one visit to the next. The best score is not: it lasts one visit.
+-- Never change what a number of an entry stands for, as players have it in their slots.
+
+use "nekomata"
+
+const EFFECTS: usize = 0
+const SOUND:   usize = 1 -- 0 for off
+const ENTRIES: usize = 2 -- how many there are
+
+-- What the last visit left. An entry that is missing or damaged is as on a first visit.
+pub fn load(slot: $.storage.Slot) -> nekomata.Volumes
+  v: !nekomata.Volumes = {}
+  if effects := nekomata.entry(slot.read(), EFFECTS) then
+    v!.effects = effects[0] if effects[0] <= nekomata.FULL_VOLUME
+  end
+  if sound := nekomata.entry(slot.read(), SOUND) then
+    v!.sound_on = sound[0] != 0
+  end
+  v
+end
+
+-- A slot that refuses it keeps what it had, and the game goes on.
+pub fn save(slot: $.storage.Slot, v: nekomata.Volumes)
+  bytes: ![ENTRIES * nekomata.ENTRY_SIZE]u8 = { [_] = 0 }
+  on: u32 = 0
+  on = 1 if v.sound_on
+  nekomata.put_entry(bytes!, EFFECTS, v.effects, 0)
+  nekomata.put_entry(bytes!, SOUND, on, 0)
+  _ = slot.write(bytes)
+end

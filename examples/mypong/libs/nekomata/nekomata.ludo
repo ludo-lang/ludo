@@ -138,12 +138,6 @@ pub fn flash(n: !Engine, seconds: f64, r: u8, g: u8, b: u8)
   end
 end
 
--- One frame of `dt` seconds. `update` does it for the engine's own.
-pub fn age_flash(f: !Flash, dt: f64)
-  f!.left = f.left - dt
-  f!.left = 0.0 if f.left < 0.0
-end
-
 -- ---- The players ----------------------------------------------------------------------------
 --
 -- Which device belongs to which player. A gamepad joins at its first press and takes the first free

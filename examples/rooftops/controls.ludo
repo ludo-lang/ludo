@@ -1,5 +1,6 @@
 -- Turns the devices into a jump. Nothing else reads a device, so a script can play instead.
 
+use "nekomata"
 use "./run.ludo"
 
 const GAMEPADS: i32 = 4
@@ -18,4 +19,17 @@ pub fn read() -> run.Jump
     jump!.held = jump.held or $.input.button_down($.input.Button.one, slot)
   end
   jump
+end
+
+-- What is asked of the pause menu, by its usual keys. Space and A are a jump too, so the menu is told
+-- whether one is held.
+pub fn ask_menu(players: nekomata.Players, jump: run.Jump) -> nekomata.Asked
+  asked: !nekomata.Asked = nekomata.ask_menu(players)
+  asked!.held[0] = jump.held
+  asked
+end
+
+-- What a prompt calls the jump on the device in use. A click jumps as well, wherever there is a J.
+pub fn jump_keys(players: nekomata.Players) -> nekomata.Keys
+  players.or_key({ keyboard = nekomata.key("J"), gamepad = nekomata.key("A") })
 end
