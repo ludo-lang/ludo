@@ -47,6 +47,6 @@ pub fn react(c: !cpu_sides.CpuSides, s: !session.Session, kept: !saved.Saved, n:
   return unless ended_rally(happened!)
   if learnt := cpu_sides.learnt(c!, s!) then
     kept!.learnt = learnt
-    saved.save(kept!)
+    saved.save(kept)
   end
 end

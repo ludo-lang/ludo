@@ -2694,6 +2694,8 @@ static void check_band5(void) {
         {"bootstrap:check-module-persist", "persist n: i32 = 1\n"},
         {"bootstrap:check-module-persist", "persist n: i32\n"},
         {"bootstrap:check-module-storage", "extern storage save1\n"},
+        {"", "pub fn keep(slot: $.storage.Slot) -> ?[]u8\n"
+             "  _ = $.storage.write(slot, \"a\")\n  slot.read()\nend\n"},
     };
     for (size_t i = 0; i < sizeof imported / sizeof imported[0]; i++) {
         test_file program[] = {{"main.ludo", "use \"./side.ludo\"\n", 0},
@@ -3029,6 +3031,21 @@ static const struct {
     {"bootstrap:check-mismatch",
      "extern image rock = \"rock.png\"\n" FRAME("  _ = $.storage.read(rock)\n")},
     {"bootstrap:check-arity", FRAME("  _ = $.storage.read()\n")},
+    /* ch6 8.2.2, 8.2.4: a slot is a value, kept wherever an image is. */
+    {"", "extern storage one\nextern storage two\n"
+         "type Save = struct\n  slot: $.storage.Slot\n  spare: ?$.storage.Slot = none\nend\n"
+         "fn other(first: bool) -> $.storage.Slot\n  return one if first\n  two\nend\n"
+         "persist kept: !$.storage.Slot = other(true)\n"
+         "persist all: !List[$.storage.Slot] = List.from(heap, { one, two })\n"
+         "both: [2]Save = { { slot = one }, { slot = two, spare = one } }\n" FRAME(
+             "  kept! = both[1].slot\n  _ = kept.write(\"a\")\n  _ = all[0].read()\n")},
+    /* 8.2.3: and only its declaration makes one. */
+    {"bootstrap:check-mismatch", FRAME("  s: $.storage.Slot = 1\n  _ = s\n")},
+    {"bootstrap:check-mismatch", FRAME("  s: $.storage.Slot = {}\n  _ = s\n")},
+    {"bootstrap:check-missing-field",
+     "type Save = struct\n  slot: $.storage.Slot\nend\n" FRAME("  s: Save = {}\n  _ = s\n")},
+    {"bootstrap:check-mismatch",
+     "extern image rock = \"rock.png\"\n" FRAME("  s: $.storage.Slot = rock\n  _ = s\n")},
     /* Still later: the calls the program does not make. */
     {"pending", FRAME("  $.audio.stop_all()\n")},
     {"pending", FRAME("  _ = $.audio.play({ waveform = $.audio.Waveform.saw, frequency = 1.0,"

@@ -22,6 +22,7 @@ use "./rules/matches.ludo"
 use "./rules/measures.ludo"
 use "./rules/paddle.ludo"
 use "./rules/session.ludo"
+use "./saved.ludo"
 use "./scenes.ludo"
 use "./scenes/match_end.ludo"
 use "./scenes/pause_menu.ludo"
@@ -66,10 +67,14 @@ end
 
 $.graphics.set_canvas($.graphics.Style.crisp)
 
-persist state:    !game.Game = game.start({ seed = SEED }, { cpu_level = cpu_levels.ADAPTIVE })
+extern storage played
+
+persist state:    !game.Game = game.start({ seed = SEED }, { cpu_level = cpu_levels.ADAPTIVE, slot = played })
 persist happened: !List[events.Event] = List.from(heap, {})
 persist stage:    !Stage = Stage.the_title
 persist seen:     !Seen = {}
+
+_ = played.write("") -- whatever it had been played through before
 
 -- A player who goes to the Ball once it is near, and winds up for every third Return: well enough
 -- for Rallies, and badly enough for a short Match.
@@ -98,11 +103,17 @@ fn say_result(g: game.Game)
                  result.points[measures.CYAN], result.points[measures.ORANGE]))
 end
 
+fn kept_nothing() -> bool
+  return true unless bytes := played.read()
+  bytes.len == 0
+end
+
 fn say_learnt(g: game.Game)
   learnt := g.saved.learnt
   said: ![80]u8 = { [_] = 0 }
-  $.print(format(said!, "Highscore {}, the CPU at {} after {} saves", g.saved.highscore,
-                 learnt.skill, g.saved.saves))
+  $.print(format(said!, "Highscore {}, the CPU at {}", g.saved.highscore, learnt.skill))
+  next := saved.load(played)
+  $.assert(next.highscore == g.saved.highscore and next.learnt.skill == learnt.skill, "kept for the next visit")
 end
 
 -- In the pause menu, a row at a time to the last, whose question is answered with no, and back to the
@@ -164,7 +175,7 @@ fn go_on(g: !game.Game, at: !Stage, seen: !Seen) -> controls.Asked
     end
     result then
       say_result(g)
-      $.assert(g.saved.saves == 0, "two players' Match keeps nothing")
+      $.assert(kept_nothing(), "two players' Match keeps nothing")
       at! = Stage.the_title_again
       return { menu = { choice = controls.Choice.title } }
     end

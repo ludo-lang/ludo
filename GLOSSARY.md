@@ -38,6 +38,11 @@ A mandated area of the reserved `$.` root — one module with a fixed, frozen se
 is a stable front over a tier free to evolve beneath it. There are five: `$.graphics`,
 `$.audio`, `$.input`, `$.storage` and `$.video` (ADR-0007, ADR-0009, ADR-0011, ADR-0026, ADR-0038).
 
+**Slot**:
+A named place for bytes that outlives the program, declared with `extern storage` in the entry file
+and passed to the functions that read and write it as a `$.storage.Slot` (ADR-0026, ADR-0086).
+_Avoid_: save file, key
+
 **Player preference**:
 A setting the runner owns and the program may read and set; `$.video` holds the two that exist,
 fullscreen and the render scale (ADR-0025, ADR-0038).

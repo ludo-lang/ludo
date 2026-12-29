@@ -119,12 +119,17 @@ static void name_type(const ludo_checked_program *program, const ludo_type *type
         ludo_check_append(out, list ? "List[" : "Handle[", list ? 5 : 7);
         name_type(program, types, t->inner, out);
         ludo_check_append(out, "]", 1);
+    } else if (t->kind == LUDO_TYPE_EXTERN) {
+        static const char *const classes[] = {[LUDO_EXTERN_IMAGE] = "$.graphics.Image",
+                                              [LUDO_EXTERN_FONT] = "$.graphics.Font",
+                                              [LUDO_EXTERN_SHADER] = "extern shader",
+                                              [LUDO_EXTERN_STORAGE] = "$.storage.Slot"};
+        ludo_check_append(out, classes[t->extern_class], strlen(classes[t->extern_class]));
     } else {
         const char *text = t->kind == LUDO_TYPE_RANGE       ? "Range"
                            : t->kind == LUDO_TYPE_REV_RANGE ? "RevRange"
                            : t->kind == LUDO_TYPE_FN        ? "fn"
-                           : t->kind == LUDO_TYPE_CHARS     ? "Iter[char]"
-                                                            : "extern";
+                                                            : "Iter[char]";
         ludo_check_append(out, text, strlen(text));
     }
     if (error != 0) {

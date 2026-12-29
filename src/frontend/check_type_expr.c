@@ -189,11 +189,19 @@ static ludo_type_id resolve_blessed(checker *c, ludo_node_id id, ludo_node_id na
 /* `$.module.Name` in type position. */
 static ludo_type_id resolve_facade_type(checker *c, ludo_node_id id, ludo_node_id module,
                                         ludo_node_id name) {
-    if (named(c, module, "graphics") && (named(c, name, "Image") || named(c, name, "Font"))) {
-        /* What an extern item of the class is (ch5 8.1), or a facade's own. */
-        return ludo_check_signature_type_of(
-            c, (ludo_signature_type){LUDO_TYPE_EXTERN, named(c, name, "Image") ? LUDO_EXTERN_IMAGE
-                                                                               : LUDO_EXTERN_FONT});
+    /* What an extern item of the class is (ch5 8.1, ch6 8.2.2), or a facade's own. */
+    static const struct {
+        const char *module;
+        const char *name;
+        ludo_extern_class class_id;
+    } declared[] = {{"graphics", "Image", LUDO_EXTERN_IMAGE},
+                    {"graphics", "Font", LUDO_EXTERN_FONT},
+                    {"storage", "Slot", LUDO_EXTERN_STORAGE}};
+    for (size_t i = 0; i < sizeof declared / sizeof declared[0]; i++) {
+        if (named(c, module, declared[i].module) && named(c, name, declared[i].name)) {
+            return ludo_check_signature_type_of(
+                c, (ludo_signature_type){LUDO_TYPE_EXTERN, declared[i].class_id});
+        }
     }
     ludo_type_id type = ludo_check_find_facade_type(c, NULL, module, name);
     return type != 0 ? type : ludo_check_pending_path(c, id, "", id);

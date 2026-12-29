@@ -27,12 +27,10 @@ use "./saved.ludo"
 $.graphics.set_canvas($.graphics.Style.crisp)
 
 extern storage last_seed
-extern storage saved_data -- what saved.ludo makes of it
+extern storage saved_data -- read and written by saved.ludo
 
-persist state: !game.Game =
-  game.start(chance.from_bytes($.storage.read(last_seed)), saved.from_bytes($.storage.read(saved_data)))
+persist state: !game.Game = game.start(chance.from_bytes($.storage.read(last_seed)), saved.load(saved_data))
 persist kept:     !u64 = 0 -- the seed in the slot
-persist saves:    !u32 = 0 -- how many of the game's saves are in the other one
 persist happened: !List[events.Event] = List.from(heap, {})
 
 frame(screen: !Target, scratch: !Scratch)
@@ -41,10 +39,6 @@ frame(screen: !Target, scratch: !Scratch)
   if state.chance.seed != kept then
     kept! = state.chance.seed
     _ = $.storage.write(last_seed, chance.to_bytes(state.chance))
-  end
-  if state.saved.saves != saves then
-    saves! = state.saved.saves
-    _ = $.storage.write(saved_data, saved.to_bytes(state.saved))
   end
   game.draw(state!, screen!)
 end

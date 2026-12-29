@@ -110,6 +110,11 @@ CASES = [
  ("bootstrap:check-operator", "an enum has no order: only `==` and `!=` compare one",
   PHASE + 'fn f(p: Phase) -> bool\n  p < Phase.over\nend\n',
   PHASE + 'fn f(p: Phase) -> bool\n  p == Phase.over\nend\n'),
+ ("bootstrap:check-operator", "a storage slot is only read and written, never compared",
+  'extern storage one\nextern storage two\nsame := one == two\n',
+  'type Which = enum\n  first\n  second\nend\ntype Save = struct\n  slot: $.storage.Slot\n  which: Which\nend\n'
+  'extern storage one\nextern storage two\na: Save = { slot = one, which = Which.first }\n'
+  'b: Save = { slot = two, which = Which.second }\nsame := a.which == b.which\n'),
  ("bootstrap:check-operator", "bitwise operators take matching integers",
   'fn f(a: u32, b: u8) -> u32\n  a & b\nend\n', 'fn f(a: u32, b: u8) -> u32\n  a & b as u32\nend\n'),
  ("bootstrap:check-operator", "this operator is not defined on this type",
@@ -521,7 +526,8 @@ CASES = [
   {'main.ludo': 'use "./hud.ludo"\npersist score: !i32 = 0\nhud.add(score!)\n', 'hud.ludo': 'pub fn add(score: !i32)\n  score! += 1\nend\n'}),
  ("bootstrap:check-module-storage", 'a storage slot outlives the program, so only the entry file declares one',
   {'main.ludo': 'use "./hud.ludo"\n', 'hud.ludo': 'extern storage save1\n'},
-  'extern storage save1\n'),
+  {'main.ludo': 'use "./hud.ludo"\nextern storage save1\n_ = hud.load(save1)\n',
+   'hud.ludo': 'pub fn load(slot: $.storage.Slot) -> ?[]u8\n  slot.read()\nend\n'}),
  ("bootstrap:check-persist-initialiser", 'a `persist` declaration carries an initialiser',
   'persist tick: !u64\n',
   'persist tick: !u64 = 0\n'),

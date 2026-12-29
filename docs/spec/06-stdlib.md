@@ -1641,17 +1641,44 @@ construction, no path, no directory and no string lookup**. (ADR-0026 §3.)
 **8.2.1** **Only the entry file declares a slot.** A slot is mutable state that
 outlives the program, so chapter 5 §4.2.1's rule for `persist` is its rule too,
 and chapter 5 §8.2's licence for assets, which are immutable content, is not. An
-`extern storage` in an imported module is a **compile error**; a library takes
-the slot as a parameter. (Authored by repair, Band 5 —
+`extern storage` in an imported module is a **compile error**; a module or a
+library takes the slot as a parameter (§8.2.2). (Authored by repair, Band 5 —
 [#147](https://github.com/ludo-lang/ludo/issues/147).)
+
+**8.2.2 The type of a declared slot is `$.storage.Slot`.** Any function of any
+module may take one, and `read` and `write` it:
+
+```ludo
+pub fn load(slot: $.storage.Slot) -> ?[]u8
+  slot.read()
+end
+```
+
+A `Slot` is a name for the slot and not its contents, so a copy of one is the
+same slot, and two slots stay two wherever they are passed. Writing changes what
+is in the slot and not the `Slot`, so `write` takes no mark. (ADR-0086 §1.)
+
+**8.2.3 A `Slot` comes from an `extern storage` declaration and from nowhere
+else.** It has no literal, no default, no cast from a number or a name, and no
+call returns a new one. The entry file's declarations are therefore all the slots
+a program has. (ADR-0086 §1.)
+
+**8.2.4** **A `Slot` may be kept wherever an `Image` may**: in a field, an array,
+a container or a `persist`. The slot is the runner's for the life of the process
+(§8.12), so nothing outlives it. It is no constant, so a `const` MUST NOT hold
+one. (ADR-0086 §2.)
+
+**8.2.5** **A `Slot` has no operator.** Comparing two, with `==`, `!=` or an
+ordering, is a **compile error**, and so it is for a `distinct` type over
+`Slot`. (ADR-0086 §3.)
 
 **8.3** A program declares as many slots as it wants. (ADR-0026 §3.)
 
 **8.4**
 
 ```
-$.storage.write(save1, bytes) -> !
-$.storage.read(save1)         -> ?[]u8
+$.storage.write(slot: Slot, bytes: []u8) -> !
+$.storage.read(slot: Slot)               -> ?[]u8
 ```
 
 Two functions under one root name. (ADR-0026 §4.)
@@ -1707,6 +1734,10 @@ did-my-write-land query**. (ADR-0026 §7.)
 **8.14** A reload **preserves resolved contents** exactly as it preserves
 `persist`. The runner's only reload obligation is to **flush pending writes before
 the swap**. (ADR-0026 §8; #17.)
+
+**8.14.1** A `Slot` that a `persist` holds is the same slot after a reload,
+wherever its declaration is now. If the new version no longer declares it, it
+stays readable and writable until the process ends. (ADR-0086 §2.)
 
 **8.15** **Live state for the quiescence predicate is `persist`, plus declared
 assets, plus resolved storage contents.** The predicate itself is chapter 5's.

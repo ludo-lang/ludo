@@ -22,6 +22,9 @@ status: accepted
 > gains a fifth spelled module, `$.video` (4 functions, 0 types, 0 values). §9's second
 > paragraph, that the root's own contents are enumerated nowhere, is **unaffected and still
 > open**; ADR-0038 §10 cites it as the reason bare root names were rejected.
+>
+> **Amended by [ADR-0086](0086-a-storage-slot-has-a-type-that-only-a-declaration-makes.md):** §9's
+> `$.storage` has 2 types, `Slot` and `WriteError`, and not 0.
 
 # A stamp can go stale, and the companion count is reconciled
 
