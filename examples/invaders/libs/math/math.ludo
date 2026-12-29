@@ -16,6 +16,8 @@ const QUARTER_TURN: f32 = 0.5 * PI
 const SQRT_3:       f32 = 1.7320508
 const TAN_15:       f32 = 0.26794919 -- the tangent of 15 degrees
 
+const LN_2: f64 = 0.6931471805599453 -- e to the power of this is 2
+
 pub fn min(a: f32, b: f32) -> f32
   return a if a < b
   b
@@ -53,6 +55,58 @@ pub fn sqrt(value: f32) -> f32
     guess = following
   end
   guess
+end
+
+-- e to the power of `x`: how much is left, or has grown, at a steady rate. Good to 6 parts in
+-- 100 million, which is the nearest `f32` or the next one. Above 88.72 it is infinity. Below
+-- -87.33 it loses digits, and below -103.97 it is 0.
+pub fn exp(x: f32) -> f32
+  return x if x != x
+
+  -- A power of 2, times a small power of e. In `f64`, so that all of it is rounded once.
+  bounded := clamp(x, -200.0, 200.0) as f64
+  half: f64 = 0.5
+  half = -0.5 if bounded < 0.0
+  twos := (bounded / LN_2 + half) as i32
+  (small_exp(bounded - twos as f64 * LN_2) * power_of_two(twos)) as f32
+end
+
+-- `value` on its way to `target`, `dt` seconds later: a camera that follows, a speed with drag,
+-- a fade. The way that is left shrinks by the same share in each second, `rate` being how
+-- fast: at 1.0, a second leaves 0.37 of it, and at 5.0 it leaves 0.007.
+--
+--     camera_x = math.decay(camera_x, player_x, 5.0, dt)
+--
+-- Two steps of half the time give what one step gives, so a game looks the same at any frame
+-- rate. They differ by rounding alone, by less than 3 parts in 10 million of `value` and
+-- `target` together. A `rate` or a `dt` below zero is a bug, and stops the program.
+pub fn decay(value: f32, target: f32, rate: f32, dt: f32) -> f32
+  $.assert(not (rate < 0.0), "math.decay: the rate is below zero")
+  $.assert(not (dt < 0.0), "math.decay: the time is below zero")
+  target + (value - target) * exp(-rate * dt)
+end
+
+-- The Taylor series, up to the 10th power of x, for an x within 0.35 of zero.
+fn small_exp(x: f64) -> f64
+  sum: f64 = 1.0
+  for n in 11>..1 as i32 do
+    sum = 1.0 + x / n as f64 * sum
+  end
+  sum
+end
+
+fn power_of_two(power: i32) -> f64
+  factor: f64 = 2.0
+  factor = 0.5 if power < 0
+  left: i32 = power
+  left = -power if power < 0
+  product: f64 = 1.0
+  while left > 0 do
+    product = product * factor if left % 2 == 1
+    factor = factor * factor
+    left = left / 2
+  end
+  product
 end
 
 pub fn from_degrees(degrees: f32) -> $.Radians

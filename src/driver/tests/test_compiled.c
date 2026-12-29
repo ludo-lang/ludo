@@ -1266,9 +1266,9 @@ static void check_the_looks_of_mypong(void) {
 /* Each project library's own test program asserts what it promises: the numbers of a seed are
    Python's. A game's own copies are the same files, which tools/check-play.py checks. */
 static void check_the_project_libraries(const char *folder) {
-    static const char *const names[] = {"math", "precise", "random"};
-    static const char *const folders[] = {"", "/libs", "/libs/math", "/libs/precise",
-                                          "/libs/random"};
+    static const char *const names[] = {"math", "precise", "random", "text"};
+    static const char *const folders[] = {
+        "", "/libs", "/libs/math", "/libs/precise", "/libs/random", "/libs/text"};
     make_folders(folder, folders, sizeof folders / sizeof folders[0]);
     for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {
         char from[512];

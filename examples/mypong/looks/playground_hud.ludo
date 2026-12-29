@@ -2,6 +2,7 @@
 -- each side, and its controls.
 
 use "precise"
+use "text"
 use "../devices/devices.ludo"
 use "../devices/prompts.ludo"
 use "../rules/measures.ludo"
@@ -9,7 +10,6 @@ use "../rules/rally.ludo"
 use "../rules/session.ludo"
 use "./colours.ludo"
 use "./cpu_label.ludo"
-use "./decimals.ludo"
 use "./letters.ludo"
 use "./pen.ludo"
 use "./prompt.ludo"
@@ -60,23 +60,23 @@ end
 
 pub fn speed_of(room: ![]u8, h: PlaygroundHud) -> []u8
   return "BALL" unless speed := h.speed
-  tenths := decimals.nearest(speed * 10.0)
-  format(room!, "BALL {}.{}", tenths / 10, tenths % 10)
+  digits: ![8]u8 = { [_] = 0 }
+  format(room!, "BALL {}", text.fixed(digits!, speed, 1))
 end
 
 pub fn detail_of(room: ![]u8, h: PlaygroundHud, now: rally.Rally) -> []u8
   speed := h.speed or now.speed
-  hundredths := decimals.nearest(speed / rally.SERVE_DX * 100.0)
+  times: ![8]u8 = { [_] = 0 }
   steps: ![8]u8 = { [_] = 0 }
-  format(room!, "x{}.{}{} a Serve's    Speed steps: {}", hundredths / 100, hundredths / 10 % 10,
-         hundredths % 10, steps_of(steps!, now.steps))
+  format(room!, "x{} a Serve's    Speed steps: {}", text.fixed(times!, speed / rally.SERVE_DX, 2),
+         steps_of(steps!, now.steps))
 end
 
 pub fn mark_of(room: ![]u8, h: PlaygroundHud) -> []u8
   sign: string = "+"
   sign = "-" if h.change < 0.0
-  tenths := decimals.nearest(precise.abs(h.change) * 10.0)
-  format(room!, "{}{}.{}", sign, tenths / 10, tenths % 10)
+  digits: ![8]u8 = { [_] = 0 }
+  format(room!, "{}{}", sign, text.fixed(digits!, precise.abs(h.change), 1))
 end
 
 fn who_of(who: session.Side) -> string
