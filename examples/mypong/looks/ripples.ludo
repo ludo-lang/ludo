@@ -52,7 +52,7 @@ end
 
 -- A ring, less what would lie past the Walls. Each side is as long as from one of its corners to
 -- the next, and turned as the way to its middle.
-fn draw_ring(screen: !Target, x: f32, y: f32, r: f32, colour: colours.Colour, alpha: f32)
+fn draw_ring(screen: !Target, x: f32, y: f32, r: f32, colour: colours.Colour)
   half   := precise.PI / SEGMENTS as f64
   middle := r * precise.cos(half) as f32
   length := 2.0 * r * precise.sin(half) as f32
@@ -66,7 +66,7 @@ fn draw_ring(screen: !Target, x: f32, y: f32, r: f32, colour: colours.Colour, al
     at_y := y + down * middle
     if at_y - reach >= view.TOP and at_y + reach <= view.BOTTOM then
       angle := (2 * i + 1) as f64 * half
-      pen.turned(screen!, x + across * middle, at_y, WIDTH, length, angle as f32, colour, alpha)
+      pen.turned(screen!, x + across * middle, at_y, WIDTH, length, angle as f32, colour)
     end
     was := across
     across = was * turn_x - down * turn_y
@@ -80,6 +80,6 @@ pub fn draw(r: !Ripples, screen: !Target)
     ripple := r.ripples[i]
     left   := (1.0 - ripple.age) as f32
     around := START_R + (ripple.size - START_R) * (1.0 - left * left)
-    draw_ring(screen!, ripple.x, ripple.y, around, ripple.colour, ALPHA * left)
+    draw_ring(screen!, ripple.x, ripple.y, around, colours.faint(ripple.colour, ALPHA * left))
   end
 end

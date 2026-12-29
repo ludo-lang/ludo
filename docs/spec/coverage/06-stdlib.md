@@ -20,7 +20,7 @@ types: `$.vec2` is a `$.`-rooted stdlib type, not a facade.
 
 ---
 
-**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079, ADR-0080, ADR-0084, ADR-0085.
+**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079, ADR-0080, ADR-0081, ADR-0084, ADR-0085.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -777,8 +777,9 @@ signature.
 [#148](https://github.com/ludo-lang/ludo/issues/148) also corrected the reference program, which declared `elapsed: Seconds` in
 the bare spelling §12.4.3 refuses. It opened no new hole here and leaves these to
 a ticket: §12.4.2 writes the math types `$.Vec2` while ADR-0016 §1 and the
-reference program write `$.vec2`; no clause spells a `Color` with alpha. What
-the latch reads while top level runs was a third, and ADR-0078 closes it below. Two more it left, when a one-shot
+reference program write `$.vec2`; no clause spells a `Color` with alpha, which
+ADR-0081 closes below. What the latch reads while top level runs was a third, and
+ADR-0078 closes it below. Two more it left, when a one-shot
 oscillator voice ends and whether a NaN amplitude is §5.7.8's bug, are repaired by
 [#173](https://github.com/ludo-lang/ludo/issues/173).
 
@@ -813,6 +814,19 @@ The repair opens no new hole.
 | §5 No #24 delta | Nothing to transcribe; ch1 §13 does not move |
 
 The repair opens no new hole.
+
+**A `Color` has an alpha and no program could write one** ([#294](https://github.com/ludo-lang/ludo/issues/294)).
+§12.1 also left the colour constructors off its list of what the root holds, which the same repair mends.
+
+| ADR-0081 clause | Landed |
+|---|---|
+| §1 `$.rgba8` and its two ends | §4.3.7.2, §4.3.7, §1.4, §12.1 |
+| §2 Why | Rationale. **Explicitly dropped** |
+| §3 The rejected spellings | Rationale. **Explicitly dropped** |
+| §4 The cost | §4.3.7.2, that one call blends a pixel once |
+| §5 One root name | ch8 §9.3.1, §9.3.1.3, §9.3.2 |
+
+The repair opens no new hole. `$.rgbf` still has no signature.
 
 **A keyboard and a gamepad could not be two players** ([#291](https://github.com/ludo-lang/ludo/issues/291)).
 §6.4.7 pinned the keyboard to player 0, where §6.4.7.1 puts the first pad, so the repair changes a

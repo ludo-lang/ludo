@@ -17,7 +17,7 @@ end
 pub fn draw(screen: !Target, left: f32, y: f32, w: f32, h: f32)
   right := left + w - 4.0
   foot  := y + h - 3.0
-  pen.faint_rect(screen!, left, y - 1.0, w, h, colours.WHITE, 0.08)
+  pen.rect(screen!, left, y - 1.0, w, h, colours.faint(colours.WHITE, 0.08))
   pen.capsule(screen!, left + 3.0, y + 2.0, left + 3.0, foot, 2.0, colours.PADDLES[measures.CYAN])
   pen.capsule(screen!, right, y + 2.0, right, foot, 2.0, colours.PADDLES[measures.ORANGE])
 end

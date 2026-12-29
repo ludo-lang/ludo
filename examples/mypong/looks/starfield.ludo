@@ -4,7 +4,6 @@
 use "precise"
 use "../rules/mulberry.ludo"
 use "./colours.ludo"
-use "./pen.ludo"
 use "./view.ludo"
 
 const COUNT:         usize = 260
@@ -76,16 +75,12 @@ fn look_at(star: Star, time: f64) -> Shown
   x     := precise.floor((star.x + star.speed * time) % view.WIDTH as f64) as f32
   shine := 0.75 + 0.25 * precise.sin(time * star.twinkle + star.phase)
   alpha := (star.brightness * shine) as f32
-  under := colours.BLACK
-  if view.is_on_court(x, star.y) then
-    alpha = alpha * THROUGH_FLOOR
-    under = colours.FLOOR
-  end
+  alpha = alpha * THROUGH_FLOOR if view.is_on_court(x, star.y)
   size: f32 = 1.0
   size = 2.0 if star.brightness >= LARGE_FROM
   return {
     position = $.vec2(x, star.y), size = $.vec2(size, size),
-    colour = colours.over(under, star.colour, alpha),
+    colour = colours.faint(star.colour, alpha),
   }
 end
 

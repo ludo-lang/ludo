@@ -2407,6 +2407,20 @@ static void check_frames(void) {
          "stroke_line 3 0.5 (1,2) (3,4) #010203ff alpha\n"
          "stroke_line 3 6 (3,4) (1,2) #010203ff additive\n",
          LUDO_FAULT_NONE},
+        /* ch6 4.3.7.2: every paint takes an alpha, and 255 is what $.rgb8 gives. */
+        {&ludo_stub_answers_quiet, 1, "",
+         "  at := $.vec2(1.0, 2.0)\n"
+         "  screen!.fill_rect({ position = at, size = at, paint = $.rgba8(1, 2, 3, 0) })\n"
+         "  screen!.fill_ellipse({ position = at, size = at, paint = $.rgba8(1, 2, 3, 255) })\n"
+         "  screen!.stroke_line({ point_a = at, point_b = at, thickness = 6.0,\n"
+         "    paint = $.rgba8(1, 2, 3, 128), blend = $.graphics.Blend.additive })\n"
+         "  screen!.fill_sprite({ image = $.graphics.debug_image, position = at, size = at,\n"
+         "    paint = $.rgba8(1, 2, 3, 127) })\n",
+         "fill_rect 3 (1,2) (1,2) #01020300 alpha\n"
+         "fill_ellipse 3 (1,2) (1,2) #010203ff alpha\n"
+         "stroke_line 3 6 (1,2) (1,2) #01020380 additive\n"
+         "fill_sprite 3 image 2 (1,2) (1,2) (0.5,0.5) (0.5,0.5) 0 #0102037f alpha\n",
+         LUDO_FAULT_NONE},
         /* An ellipse's outline and the triangles, each point where it was written. */
         {&ludo_stub_answers_quiet, 1, "",
          "  screen!.stroke_ellipse({ position = $.vec2(1.0, 2.0), size = $.vec2(3.0, 4.0),\n"

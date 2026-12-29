@@ -130,7 +130,7 @@ fn draw_menu(screen: !Target, t: !Title, kept: saved.Saved, d: devices.Devices)
   all := title_rows.rows()
   h   := title_rows.count(all) as f32 * ROW_H
   top := precise.floor((MENU_Y - h / 2.0 + 0.5) as f64) as f32 -- for sharp letters
-  pen.faint_rect(screen!, LEFT - 4.0, top - 5.0, MENU_W + 8.0, h + 8.0, colours.BLACK, 0.75)
+  pen.rect(screen!, LEFT - 4.0, top - 5.0, MENU_W + 8.0, h + 8.0, colours.faint(colours.BLACK, 0.75))
   pen.outline(screen!, LEFT - 4.0, top - 5.0, MENU_W + 8.0, h + 8.0, colours.WALL_DARK)
   menu_cursor.draw(screen!, LEFT, top + t.cursor * ROW_H, MENU_W, ROW_H)
   for i, it in all.pairs() do
