@@ -333,6 +333,11 @@ void ludo_input_wire(ludo_host *host) {
     host->release_pointer_lock = host_release_pointer_lock;
 }
 
+/* A program that starts anew has had no input (ch6 6.4.8). The gamepads stay. */
+void ludo_input_forget_players(ludo_platform *p) {
+    SDL_memset(p->connected, 0, sizeof p->connected);
+}
+
 void ludo_input_close(ludo_platform *p) {
     for (size_t i = 0; i < LUDO_PLAYER_COUNT; i++) {
         SDL_CloseGamepad(p->pads[i]);
@@ -515,6 +520,7 @@ void ludo_input_latch(ludo_platform *p, ludo_frame_input *input) {
         p->connected[i] = p->connected[i] || player->down != 0 || !still(player->direction_left) ||
                           !still(player->direction_right);
         player->connected = p->connected[i];
+        player->gamepad = p->pads[i] != NULL;
     }
     for (int i = 0; i < SDL_SCANCODE_COUNT; i++) {
         if (key(p, (SDL_Scancode)i) && p->named_keys[i] != LUDO_KEY_COUNT) {

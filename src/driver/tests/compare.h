@@ -27,6 +27,7 @@ typedef struct held {
     ludo_vec2 direction;
     ludo_vec2 right; /* the other stick */
     size_t player;   /* 0 is player one */
+    unsigned gone;   /* 1u << a slot whose gamepad is unplugged; the others have one */
     const ludo_key *keys;
     size_t key_count;
     ludo_pointer_input pointer; /* but its edges, which are made, and the cursor's visibility */

@@ -47,7 +47,7 @@ where the two share player 0, still asks for each key.
 ## 5. #24 delta
 
 **Zero.** There is no new token, keyword, production or root name: the call is under `$.input`, whose
-count goes from 22 functions to 23 (ch8 §9.3.1).
+count goes up by one function (ch8 §9.3.1).
 
 ## 6. Amendments this ADR makes
 

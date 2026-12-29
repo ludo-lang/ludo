@@ -75,11 +75,14 @@ static void check_input(void) {
             "      told(\"released\", n, p) if $.input.button_released(b, p)\n"
             "      n += 1\n"
             "    end\n"
+            "    told(\"connected\", 0, p) if $.input.connected(p)\n"
+            "    told(\"gamepad\", 0, p) if $.input.gamepad_present(p)\n"
             "    l := $.input.direction($.input.Side.left, p)\n"
             "    r := $.input.direction($.input.Side.right, p)\n"
             "    put_at(screen!, l.x, l.y)\n    put_at(screen!, r.x, r.y)\n"
             "  end\n"
             "  put_at(screen!, $.input.direction().x, $.input.direction($.input.Side.right).y)\n"
+            "  told(\"here\", 0, 0) if $.input.connected() and not $.input.gamepad_present()\n"
             "  told(\"one\", 0, 0) if $.input.button_down($.input.Button.one)\n"
             "  told(\"one now\", 0, 0) if $.input.button_pressed($.input.Button.one)\n"
             "  told(\"one no more\", 0, 0) if $.input.button_released($.input.Button.one)\n"
@@ -97,15 +100,22 @@ static void check_input(void) {
     static const held hands[] = {
         {.frames = 2, .buttons = 0x0FFF, .direction = {0.5f, -1.0f}, .right = {-0.0f, 0.25f}},
         {.frames = 1, .buttons = 0x0A05, .player = 3, .direction = {1.0f, 0.0f}},
-        {.frames = 1, .player = 1, .right = {0.0f, 1.0f}, .keys = first, .key_count = 2},
+        {.frames = 1, .player = 1, .gone = 1, .right = {0.0f, 1.0f}, .keys = first, .key_count = 2},
         {.frames = 2, .buttons = 1, .keys = second, .key_count = 1}};
-    static const char *const shows[] = {"line='released 12 of 0'", "line='pressed 10 of 3'",
-                                        "line='key released 0 of 0'", "line='one no more 0 of 0'"};
+    static const char *const shows[] = {"line='released 12 of 0'",
+                                        "line='pressed 10 of 3'",
+                                        "line='key released 0 of 0'",
+                                        "line='one no more 0 of 0'",
+                                        "frame 3, print\tline='gamepad 0 of 0'",
+                                        "frame 4, print\tline='connected 0 of 0'",
+                                        "frame 4, print\tline='gamepad 0 of 3'",
+                                        "frame 4, print\tline='here 0 of 0'",
+                                        "frame 5, print\tline='gamepad 0 of 0'"};
     subject program;
     LUDO_CHECK(subject_from_source(&program, "input.ludo", source));
     if (program.checked != NULL) {
         const play how = {
-            .frames = 8, .script = hands, .script_count = 4, .shows = shows, .show_count = 4};
+            .frames = 8, .script = hands, .script_count = 4, .shows = shows, .show_count = 9};
         LUDO_CHECK(plays_the_same(&program, &interpreter, &compiled, &how));
         for (size_t t = 0; t < LUDO_STUB_TABLE_COUNT; t++) {
             const play table = {.frames = 2, .answers = ludo_stub_tables[t]};
@@ -1075,13 +1085,14 @@ static void check_two_gamepads_in_mypong(void) {
 
 /* The keyboard and the gamepad in slot 0, which are one player to ludo (#277). The gamepad has
    orange, and cyan's spare keys are told of. T and the stick move a Paddle each. W, which is also
-   that player's direction, moves cyan's alone. Then the gamepad goes still, as an unplugged one
-   does, and orange's Paddle with it: up for 10 frames, and in the same place 30 frames later. */
+   that player's direction, moves cyan's alone. Then the stick takes orange's up for 10 frames and
+   the gamepad is unplugged (#298): the Paddle stays there for 30, and then its own keys move it. */
 static void check_a_gamepad_and_the_keyboard_in_mypong(void) {
     static const ludo_key t[] = {LUDO_KEY_T};
     static const ludo_key g[] = {LUDO_KEY_G};
     static const ludo_key w[] = {LUDO_KEY_W};
     static const ludo_key two[] = {LUDO_KEY_DIGIT_2};
+    static const ludo_key down[] = {LUDO_KEY_DOWN};
     static const held moves[] = {
         {.frames = 1, .keys = two, .key_count = 1},
         {.frames = 1, .buttons = 1u << LUDO_BUTTON_ONE, .source = LUDO_SOURCE_GAMEPAD},
@@ -1089,7 +1100,9 @@ static void check_a_gamepad_and_the_keyboard_in_mypong(void) {
         {.frames = 60, .keys = t, .key_count = 1, .direction = {0, 1}},
         {.frames = 100, .keys = g, .key_count = 1},
         {.frames = 100, .keys = w, .key_count = 1, .direction = {0, -1}},
-        {.frames = 10, .direction = {0, -1}, .source = LUDO_SOURCE_GAMEPAD}};
+        {.frames = 10, .direction = {0, -1}, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 30, .gone = 1, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 60, .gone = 1, .keys = down, .key_count = 1, .direction = {0, 1}}};
     static const char *const shows[] = {
         "frame 98, fill_text\ttarget=3\ttext='T'",
         "frame 161, " CYAN_AT_THE_TOP,
@@ -1099,9 +1112,10 @@ static void check_a_gamepad_and_the_keyboard_in_mypong(void) {
         "frame 361, " ORANGE_AT_THE_BOTTOM,
         "frame 372, stroke_line\ttarget=3\tpoint_a.x=1088 (0x44880000)\tpoint_a.y=482.6",
         "frame 401, stroke_line\ttarget=3\tpoint_a.x=1088 (0x44880000)\tpoint_a.y=482.6",
+        "frame 461, " ORANGE_AT_THE_BOTTOM,
     };
     const ludo_stub_answers answers = answers_for_mypong();
-    const play how = {.frames = 401,
+    const play how = {.frames = 461,
                       .answers = &answers,
                       .script = moves,
                       .script_count = sizeof moves / sizeof moves[0],
@@ -1136,9 +1150,9 @@ static void check_who_plays_mypong(void) {
 
 /* T, G and B are the keyboard's beside the first gamepad (#277), so they do not take its side from
    it, however long it was still: first from orange's, then from cyan's, once the second gamepad
-   gave orange back to the keyboard. */
+   is unplugged and orange is the keyboard's. */
 static void check_the_spare_keys_in_mypong(void) {
-    enum { A = 1u << LUDO_BUTTON_ONE, LONG = 200 };
+    enum { A = 1u << LUDO_BUTTON_ONE, LONG = 200, SECOND = 1u << 1 };
     static const ludo_key t[] = {LUDO_KEY_T};
     static const ludo_key up[] = {LUDO_KEY_UP};
     static const held of_orange[] = {
@@ -1149,11 +1163,11 @@ static void check_the_spare_keys_in_mypong(void) {
     static const held of_cyan[] = {
         {.frames = 1, .player = 1, .buttons = A, .source = LUDO_SOURCE_GAMEPAD},
         {.frames = 1, .buttons = A, .source = LUDO_SOURCE_GAMEPAD},
-        {.frames = LONG, .source = LUDO_SOURCE_GAMEPAD},
-        {.frames = 1, .keys = up, .key_count = 1},
-        {.frames = 1, .source = LUDO_SOURCE_GAMEPAD},
-        {.frames = 1, .keys = t, .key_count = 1},
-        {.frames = 1, .direction = {0, -1}, .source = LUDO_SOURCE_GAMEPAD}};
+        {.frames = LONG, .gone = SECOND, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 1, .gone = SECOND, .keys = up, .key_count = 1},
+        {.frames = 1, .gone = SECOND, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 1, .gone = SECOND, .keys = t, .key_count = 1},
+        {.frames = 1, .gone = SECOND, .direction = {0, -1}, .source = LUDO_SOURCE_GAMEPAD}};
     static const char *const orange_shows[] = {"frame 202, print\tline='P1 goes up'",
                                                "frame 203, print\tline='P1 goes up'",
                                                "frame 204, print\tline='P2 goes up'"};
@@ -1625,6 +1639,14 @@ static void check_layouts(void) {
         "  paint = $.rgb8(0, 0, 0) }\n"
         "sprite: $.graphics.SpriteDesc = { position = zero, size = zero,\n"
         "  image = $.graphics.debug_image }\n"
+        "ring: $.graphics.EllipseStrokeDesc = { position = zero, size = zero, thickness = 1.0,\n"
+        "  paint = $.rgb8(0, 0, 0) }\n"
+        "corners: $.graphics.TriangleDesc = { point_a = zero, point_b = zero, point_c = zero,\n"
+        "  paint = $.rgb8(0, 0, 0) }\n"
+        "sides: $.graphics.TriangleStrokeDesc = { point_a = zero, point_b = zero,\n"
+        "  point_c = zero, thickness = 1.0, paint = $.rgb8(0, 0, 0) }\n"
+        "edge: $.graphics.SpriteStrokeDesc = { position = zero, size = zero, thickness = 1.0,\n"
+        "  image = $.graphics.debug_image }\n"
         "words: $.graphics.TextDesc = { text = \"\", font = $.graphics.default_font,\n"
         "  font_size = 1.0, position = zero, anchor = zero, paint = $.rgb8(0, 0, 0) }\n"
         "metrics := $.graphics.measure_text(words)\n"
@@ -1658,6 +1680,14 @@ static void check_layouts(void) {
         {"line: $.graphics.LineDesc", sizeof(support_line_desc), _Alignof(support_line_desc)},
         {"sprite: $.graphics.SpriteDesc", sizeof(support_sprite_desc),
          _Alignof(support_sprite_desc)},
+        {"ring: $.graphics.EllipseStrokeDesc", sizeof(support_rect_stroke_desc),
+         _Alignof(support_rect_stroke_desc)},
+        {"corners: $.graphics.TriangleDesc", sizeof(support_triangle_desc),
+         _Alignof(support_triangle_desc)},
+        {"sides: $.graphics.TriangleStrokeDesc", sizeof(support_triangle_stroke_desc),
+         _Alignof(support_triangle_stroke_desc)},
+        {"edge: $.graphics.SpriteStrokeDesc", sizeof(support_sprite_stroke_desc),
+         _Alignof(support_sprite_stroke_desc)},
         {"words: $.graphics.TextDesc", sizeof(support_text_desc), _Alignof(support_text_desc)},
         {"metrics: $.graphics.TextMetrics", sizeof(support_text_metrics),
          _Alignof(support_text_metrics)},
