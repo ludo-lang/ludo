@@ -32,6 +32,7 @@ int ludo_font_glyph(uint32_t codepoint);
 typedef struct platform_image {
     SDL_Texture *pixels;
     SDL_Texture *silhouette; /* white, with the image's alpha (ch6 4.7.4) */
+    SDL_Surface *shape;      /* the same, for this side to read (4.7.8) */
 } platform_image;
 
 typedef struct platform_slot {
@@ -105,6 +106,8 @@ struct ludo_platform {
     size_t image_count;
     size_t image_capacity;
     ludo_slices slices; /* of those */
+    int32_t *counters;  /* stroke_sprite's, kept for the next one */
+    size_t counter_capacity;
 
     platform_slot *slots;
     size_t slot_count;

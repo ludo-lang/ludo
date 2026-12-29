@@ -341,6 +341,19 @@ static run box_row(const platform_world *world, double at, const box *it) {
     return row;
 }
 
+/* One row of a shape, less the row of the hole in it. */
+static void add_row(batch *b, const ludo_platform *p, int y, run row, run hole) {
+    if (!(row.left < row.right)) {
+        return;
+    }
+    if (hole.left < hole.right) {
+        add(b, column(p, row.left), y, column(p, hole.left), y + 1);
+        add(b, column(p, hole.right), y, column(p, row.right), y + 1);
+    } else {
+        add(b, column(p, row.left), y, column(p, row.right), y + 1);
+    }
+}
+
 /* A box under a turned camera, one row of pixels at a time, less the hole in it. hole may be NULL,
    and one with no area is none. */
 static void add_turned(batch *b, const ludo_platform *p, const box *it, const box *hole) {
@@ -355,17 +368,8 @@ static void add_turned(batch *b, const ludo_platform *p, const box *it, const bo
     const double low = world->cosine * it->bottom;
     const int bottom = row_of(p, SDL_max(one, other) + SDL_max(high, low));
     for (int y = row_of(p, SDL_min(one, other) + SDL_min(high, low)); y < bottom; y++) {
-        const run row = box_row(world, centre_of(p, y), it);
-        if (!(row.left < row.right)) {
-            continue;
-        }
-        const run gap = holed ? box_row(world, centre_of(p, y), hole) : (run){0};
-        if (gap.left < gap.right) {
-            add(b, column(p, row.left), y, column(p, gap.left), y + 1);
-            add(b, column(p, gap.right), y, column(p, row.right), y + 1);
-        } else {
-            add(b, column(p, row.left), y, column(p, row.right), y + 1);
-        }
+        const double at = centre_of(p, y);
+        add_row(b, p, y, box_row(world, at, it), holed ? box_row(world, at, hole) : (run){0});
     }
 }
 
@@ -395,6 +399,11 @@ static double half_of(double thickness, double scale) {
     return half * scale < 0.5 ? LEAST / scale : half;
 }
 
+/* Half a stroke's thickness in the world, for a shape that is not upright in the picture. */
+static double half_any_way(const ludo_platform *p, float thickness) {
+    return half_of((double)thickness, SDL_min(p->world.scale_x, p->world.scale_y));
+}
+
 /* Four bands that do not overlap, or a translucent corner would show twice. */
 static void add_frame(batch *b, span outer, span inner) {
     if (inner.left >= inner.right || inner.top >= inner.bottom) { /* ch6 4.6.2 */
@@ -416,9 +425,9 @@ static void host_stroke_rect(void *context, ludo_target_id target,
     }
     const platform_world *world = &p->world;
     const bool upright = world->sine == 0.0;
-    const double thinner = SDL_min(world->scale_x, world->scale_y);
-    const double x = half_of((double)desc->thickness, upright ? world->scale_x : thinner);
-    const double y = half_of((double)desc->thickness, upright ? world->scale_y : thinner);
+    const double either = half_any_way(p, desc->thickness);
+    const double x = upright ? half_of((double)desc->thickness, world->scale_x) : either;
+    const double y = upright ? half_of((double)desc->thickness, world->scale_y) : either;
     const box it = box_of(desc->position, desc->size);
     if (!(desc->thickness > 0.0f) || !(it.right >= it.left) || !(it.bottom >= it.top)) {
         return;
@@ -435,97 +444,348 @@ static void host_stroke_rect(void *context, ludo_target_id target,
     flush(&b);
 }
 
+/* The points within half a thickness of a segment, which has round caps then (ch6 4.6.1): a disc at
+   each end and the band between them. In doubles, because a line may start far outside the
+   canvas. */
+typedef struct capsule {
+    point a;
+    point b;
+    double half;
+    double length;
+    double along_x; /* one long, from a to b */
+    double along_y;
+    int top; /* rows of pixels */
+    int bottom;
+} capsule;
+
+/* Between two points that are turned. No rows if any of it is not finite. */
+static capsule capsule_of(const ludo_platform *p, point a, point b, double half) {
+    capsule made = {.a = a, .b = b, .half = half, .length = hypot(b.x - a.x, b.y - a.y)};
+    if (!isfinite(half) || !isfinite(made.length)) {
+        return made;
+    }
+    /* A line with no length is a dot: which way it points makes no difference. */
+    made.along_x = made.length > 0.0 ? (b.x - a.x) / made.length : 1.0;
+    made.along_y = made.length > 0.0 ? (b.y - a.y) / made.length : 0.0;
+    made.top = row_of(p, SDL_min(a.y, b.y) - half);
+    made.bottom = row_of(p, SDL_max(a.y, b.y) + half);
+    return made;
+}
+
 /* The row of a disc `down` below its centre. */
 static run disc_row(double center_x, double down, double radius) {
     double across = sqrt(SDL_max(radius * radius - down * down, 0.0));
     return (run){center_x - across, center_x + across};
 }
 
-/* The points within half the thickness of the segment, which has round caps then
-   (ch6 4.6.1), one row of pixels at a time: a disc at each end and the band
-   between them. The three are one convex shape, so a row of it is one run and a
-   translucent cap does not show twice. In doubles, because a line may start far
-   outside the canvas. */
+/* The three are one convex shape, so a row of it is one run and a translucent cap does not show
+   twice. */
+static run capsule_row(const capsule *it, double at) {
+    const double down = at - it->a.y;
+    run row = disc_row(it->a.x, down, it->half);
+    run band = {-INFINITY, INFINITY};
+    keep_between(&band, it->along_x, it->along_y * down - it->along_x * it->a.x, 0.0, it->length);
+    /* A flat line's rows are top to bottom. Asked again here, a row whose centre
+       is on the edge could get the other answer, and a thin line vanish. */
+    if (it->along_y != 0.0) {
+        keep_between(&band, -it->along_y, it->along_x * down + it->along_y * it->a.x, -it->half,
+                     it->half);
+    }
+    const run others[] = {disc_row(it->b.x, at - it->b.y, it->half), band};
+    for (size_t i = 0; i < SDL_arraysize(others); i++) {
+        if (!(others[i].left < others[i].right)) {
+            continue;
+        }
+        const bool empty = !(row.left < row.right);
+        row.left = empty ? others[i].left : SDL_min(row.left, others[i].left);
+        row.right = empty ? others[i].right : SDL_max(row.right, others[i].right);
+    }
+    return row;
+}
+
 static void host_stroke_line(void *context, ludo_target_id target, const ludo_line_desc *desc) {
     ludo_platform *p = context;
-    if (!may_fill(p, target, "stroke_line", &desc->paint, desc->blend)) {
+    if (!may_fill(p, target, "stroke_line", &desc->paint, desc->blend) ||
+        !(desc->thickness > 0.0f)) {
         return;
     }
     const platform_world *world = &p->world;
-    double half = half_of((double)desc->thickness, SDL_min(world->scale_x, world->scale_y));
-    const point one = turned(world, (double)desc->point_a.x, (double)desc->point_a.y);
-    const point other = turned(world, (double)desc->point_b.x, (double)desc->point_b.y);
-    double a_x = one.x;
-    double a_y = one.y;
-    double b_x = other.x;
-    double b_y = other.y;
-    double length = hypot(b_x - a_x, b_y - a_y);
-    if (!(desc->thickness > 0.0f) || !isfinite(half) || !isfinite(length)) {
-        return;
-    }
-    /* A line with no length is a dot: which way it points makes no difference. */
-    double along_x = length > 0.0 ? (b_x - a_x) / length : 1.0;
-    double along_y = length > 0.0 ? (b_y - a_y) / length : 0.0;
+    const capsule it =
+        capsule_of(p, turned(world, (double)desc->point_a.x, (double)desc->point_a.y),
+                   turned(world, (double)desc->point_b.x, (double)desc->point_b.y),
+                   half_any_way(p, desc->thickness));
     batch b = {.renderer = p->renderer};
-    int top = row_of(p, SDL_min(a_y, b_y) - half);
-    int bottom = row_of(p, SDL_max(a_y, b_y) + half);
     set_color(p->renderer, desc->paint.color, desc->blend);
-    for (int y = top; y < bottom; y++) {
-        double at = centre_of(p, y);
-        double down = at - a_y;
-        run row = disc_row(a_x, down, half);
-        run cap = disc_row(b_x, at - b_y, half);
-        run band = {-INFINITY, INFINITY};
-        keep_between(&band, along_x, along_y * down - along_x * a_x, 0.0, length);
-        /* A flat line's rows are top to bottom. Asked again here, a row whose centre
-           is on the edge could get the other answer, and a thin line vanish. */
-        if (along_y != 0.0) {
-            keep_between(&band, -along_y, along_x * down + along_y * a_x, -half, half);
-        }
-        const run others[] = {cap, band};
-        for (size_t i = 0; i < SDL_arraysize(others); i++) {
-            if (!(others[i].left < others[i].right)) {
-                continue;
-            }
-            bool empty = !(row.left < row.right);
-            row.left = empty ? others[i].left : SDL_min(row.left, others[i].left);
-            row.right = empty ? others[i].right : SDL_max(row.right, others[i].right);
-        }
-        add(&b, column(p, row.left), y, column(p, row.right), y + 1);
+    for (int y = it.top; y < it.bottom; y++) {
+        add_row(&b, p, y, capsule_row(&it, centre_of(p, y)), (run){0});
     }
     flush(&b);
 }
 
-/* Inscribed in its box (ch6 4.6.6), one row of pixels at a time. With u and v from the centre,
-   turned, it is where a*u*u + 2*b*u*v + c*v*v <= 1. */
-static void host_fill_ellipse(void *context, ludo_target_id target, const ludo_ellipse_desc *desc) {
-    ludo_platform *p = context;
-    if (!may_fill(p, target, "fill_ellipse", &desc->paint, desc->blend)) {
-        return;
-    }
-    const platform_world *world = &p->world;
-    const double radius_x = (double)desc->size.x / 2.0;
-    const double radius_y = (double)desc->size.y / 2.0;
-    const point center =
-        turned(world, (double)desc->position.x + radius_x, (double)desc->position.y + radius_y);
-    if (!(radius_x > 0.0) || !(radius_y > 0.0) || !isfinite(radius_x) || !isfinite(radius_y)) {
-        return;
-    }
+/* With u and v from the centre, turned, it is where a*u*u + 2*b*u*v + c*v*v <= 1. */
+typedef struct ellipse {
+    point center;
+    double a;
+    double b;
+    double ac_less_bb;
+    double reach; /* from the centre, down */
+} ellipse;
+
+/* Both radii are above zero. */
+static ellipse ellipse_of(const platform_world *world, point center, double radius_x,
+                          double radius_y) {
     const double across = 1.0 / (radius_x * radius_x);
     const double down = 1.0 / (radius_y * radius_y);
-    const double a = world->cosine * world->cosine * across + world->sine * world->sine * down;
-    const double b_of = world->cosine * world->sine * (down - across);
-    const double reach = hypot(radius_x * world->sine, radius_y * world->cosine);
+    return (ellipse){.center = center,
+                     .a = world->cosine * world->cosine * across + world->sine * world->sine * down,
+                     .b = world->cosine * world->sine * (down - across),
+                     .ac_less_bb = across * down,
+                     .reach = hypot(radius_x * world->sine, radius_y * world->cosine)};
+}
+
+static run ellipse_row(const ellipse *it, double at) {
+    const double v = at - it->center.y;
+    const double middle = it->center.x - it->b * v / it->a;
+    const double half = sqrt(SDL_max(it->a - v * v * it->ac_less_bb, 0.0)) / it->a;
+    return (run){middle - half, middle + half};
+}
+
+static void add_ellipse(ludo_platform *p, const ellipse *it) {
     batch b = {.renderer = p->renderer};
-    const int bottom = row_of(p, center.y + reach);
-    set_color(p->renderer, desc->paint.color, desc->blend);
-    for (int y = row_of(p, center.y - reach); y < bottom; y++) {
-        const double v = centre_of(p, y) - center.y;
-        const double middle = center.x - b_of * v / a;
-        const double half = sqrt(SDL_max(a - v * v * across * down, 0.0)) / a;
-        add(&b, column(p, middle - half), y, column(p, middle + half), y + 1);
+    const int bottom = row_of(p, it->center.y + it->reach);
+    for (int y = row_of(p, it->center.y - it->reach); y < bottom; y++) {
+        const double at = centre_of(p, y);
+        add_row(&b, p, y, ellipse_row(it, at), (run){0});
     }
     flush(&b);
+}
+
+/* Inscribed in its box (ch6 4.6.6). */
+static void host_fill_ellipse(void *context, ludo_target_id target, const ludo_ellipse_desc *desc) {
+    ludo_platform *p = context;
+    const double x = (double)desc->size.x / 2.0;
+    const double y = (double)desc->size.y / 2.0;
+    if (!may_fill(p, target, "fill_ellipse", &desc->paint, desc->blend) || !(x > 0.0) ||
+        !(y > 0.0) || !isfinite(x) || !isfinite(y)) {
+        return;
+    }
+    const point center =
+        turned(&p->world, (double)desc->position.x + x, (double)desc->position.y + y);
+    const ellipse it = ellipse_of(&p->world, center, x, y);
+    set_color(p->renderer, desc->paint.color, desc->blend);
+    add_ellipse(p, &it);
+}
+
+/* Some columns of pixels, from the first up to and without the last. */
+typedef struct columns {
+    int from;
+    int to;
+} columns;
+
+/* Wide enough for one pixel at least, and to touch what the row above has of the same side, if that
+   is not empty. */
+static columns joined(columns part, columns above) {
+    part.to = SDL_max(part.to, part.from + 1);
+    if (above.from < above.to) {
+        part.to = SDL_max(part.to, above.from);
+        part.from = SDL_min(part.from, above.to);
+    }
+    return part;
+}
+
+/* As `column`, but what is outside the view stays outside it, by a pixel or two. */
+static int column_near(const ludo_platform *p, double x) {
+    const int low = p->view.left - 2;
+    const int high = p->view.right + 2;
+    const double at = p->world.origin_x + x * p->world.scale_x;
+    return pixel((float)SDL_clamp(at, (double)low, (double)high), low, high);
+}
+
+/* A flat ellipse's band is thinner than its thickness for a part of the way, and could be under a
+   pixel there: too thin to have a centre in it at each step. So each row's part of a side reaches
+   the one above it (ch6 4.6.1.1). Where the band is a pixel thick, it does that already. */
+static void add_ring(ludo_platform *p, const ellipse *outer, const ellipse *inner) {
+    const platform_view *view = &p->view;
+    batch b = {.renderer = p->renderer};
+    columns left = {0};
+    columns right = {0};
+    const int bottom = row_of(p, outer->center.y + outer->reach);
+    const int hole_top = row_of(p, inner->center.y - inner->reach);
+    const int hole_bottom = row_of(p, inner->center.y + inner->reach);
+    for (int y = row_of(p, outer->center.y - outer->reach); y < bottom; y++) {
+        const double at = centre_of(p, y);
+        const run row = ellipse_row(outer, at);
+        const run hole = ellipse_row(inner, at);
+        const int from = column_near(p, row.left);
+        const int to = column_near(p, row.right);
+        const bool holed = y >= hole_top && y < hole_bottom;
+        if (!holed && from == to) {
+            continue; /* the very tip */
+        }
+        left = joined((columns){from, holed ? column_near(p, hole.left) : to}, left);
+        right = joined((columns){holed ? column_near(p, hole.right) : from, to}, right);
+        const bool whole = left.to >= right.from;
+        if (whole) {
+            left = right = (columns){SDL_min(left.from, right.from), SDL_max(left.to, right.to)};
+        }
+        add(&b, SDL_max(left.from, view->left), y, SDL_min(left.to, view->right), y + 1);
+        if (!whole) {
+            add(&b, SDL_max(right.from, view->left), y, SDL_min(right.to, view->right), y + 1);
+        }
+    }
+    flush(&b);
+}
+
+/* The ellipse whose radii are longer by half the thickness, less the one whose are shorter, which
+   is not as thick all the way round (ch6 4.6.4). */
+static void host_stroke_ellipse(void *context, ludo_target_id target,
+                                const ludo_ellipse_stroke_desc *desc) {
+    ludo_platform *p = context;
+    const double x = (double)desc->size.x / 2.0;
+    const double y = (double)desc->size.y / 2.0;
+    if (!may_fill(p, target, "stroke_ellipse", &desc->paint, desc->blend) ||
+        !(desc->thickness > 0.0f) || !(x >= 0.0) || !(y >= 0.0)) {
+        return;
+    }
+    const double half = half_any_way(p, desc->thickness);
+    if (!isfinite(x) || !isfinite(y) || !isfinite(half)) {
+        return;
+    }
+    const point center =
+        turned(&p->world, (double)desc->position.x + x, (double)desc->position.y + y);
+    const ellipse outer = ellipse_of(&p->world, center, x + half, y + half);
+    set_color(p->renderer, desc->paint.color, desc->blend);
+    if (x > half && y > half) {
+        const ellipse inner = ellipse_of(&p->world, center, x - half, y - half);
+        add_ring(p, &outer, &inner);
+    } else {
+        add_ellipse(p, &outer); /* ch6 4.6.2 */
+    }
+}
+
+/* Its points from the top down, and from the left where two are level, so that it is the same one
+   whichever way they went round. Two triangles with a side in common then work out the same side,
+   and a pixel on it is in one of them. */
+typedef struct triangle {
+    point at[3];
+    int rows[3]; /* the first row of pixels not above each */
+} triangle;
+
+static triangle triangle_of(const ludo_platform *p, point a, point b, point c) {
+    triangle made = {.at = {a, b, c}};
+    static const int pairs[3][2] = {{0, 1}, {1, 2}, {0, 1}};
+    for (size_t i = 0; i < SDL_arraysize(pairs); i++) {
+        point *first = &made.at[pairs[i][0]];
+        point *second = &made.at[pairs[i][1]];
+        if (second->y < first->y || (second->y == first->y && second->x < first->x)) {
+            const point other = *first;
+            *first = *second;
+            *second = other;
+        }
+    }
+    for (size_t i = 0; i < SDL_arraysize(made.at); i++) {
+        made.rows[i] = row_of(p, made.at[i].y);
+    }
+    return made;
+}
+
+/* Where a side is in a row. from is above to. */
+static double side_at(point from, point to, double at) {
+    const double x = from.x + (at - from.y) * ((to.x - from.x) / (to.y - from.y));
+    return SDL_clamp(x, SDL_min(from.x, to.x), SDL_max(from.x, to.x));
+}
+
+static run triangle_row(const triangle *it, int y, double at) {
+    if (y < it->rows[0] || y >= it->rows[2]) {
+        return (run){0};
+    }
+    const double one = side_at(it->at[0], it->at[2], at);
+    const double other =
+        y < it->rows[1] ? side_at(it->at[0], it->at[1], at) : side_at(it->at[1], it->at[2], at);
+    return (run){SDL_min(one, other), SDL_max(one, other)};
+}
+
+/* hole may be NULL. */
+static void add_triangle(ludo_platform *p, const triangle *it, const triangle *hole) {
+    batch b = {.renderer = p->renderer};
+    for (int y = it->rows[0]; y < it->rows[2]; y++) {
+        const double at = centre_of(p, y);
+        add_row(&b, p, y, triangle_row(it, y, at),
+                hole != NULL ? triangle_row(hole, y, at) : (run){0});
+    }
+    flush(&b);
+}
+
+/* Twice its area, or 0 for three points that are not all finite. */
+static double doubled_area(const triangle *it) {
+    const double area = fabs((it->at[1].x - it->at[0].x) * (it->at[2].y - it->at[0].y) -
+                             (it->at[2].x - it->at[0].x) * (it->at[1].y - it->at[0].y));
+    return isfinite(area) ? area : 0.0;
+}
+
+static triangle triangle_in_world(const ludo_platform *p, ludo_vec2 a, ludo_vec2 b, ludo_vec2 c) {
+    return triangle_of(p, turned(&p->world, (double)a.x, (double)a.y),
+                       turned(&p->world, (double)b.x, (double)b.y),
+                       turned(&p->world, (double)c.x, (double)c.y));
+}
+
+static void host_fill_triangle(void *context, ludo_target_id target,
+                               const ludo_triangle_desc *desc) {
+    ludo_platform *p = context;
+    if (!may_fill(p, target, "fill_triangle", &desc->paint, desc->blend)) {
+        return;
+    }
+    const triangle it = triangle_in_world(p, desc->point_a, desc->point_b, desc->point_c);
+    if (doubled_area(&it) > 0.0) {
+        set_color(p->renderer, desc->paint.color, desc->blend);
+        add_triangle(p, &it, NULL);
+    }
+}
+
+/* A triangle whose sides are all moved out by as much, and in by less than its inscribed circle's
+   radius, is the same one, larger or smaller about that circle's centre. Its corners are then the
+   mitres (ch6 4.6.3). */
+static triangle resized(const ludo_platform *p, const triangle *it, point center, double by) {
+    point at[3];
+    for (size_t i = 0; i < SDL_arraysize(at); i++) {
+        at[i] = (point){center.x + (it->at[i].x - center.x) * by,
+                        center.y + (it->at[i].y - center.y) * by};
+    }
+    return triangle_of(p, at[0], at[1], at[2]);
+}
+
+/* One with no area has no inside to grow, and its mitres would have no end: it draws nothing. */
+static void host_stroke_triangle(void *context, ludo_target_id target,
+                                 const ludo_triangle_stroke_desc *desc) {
+    ludo_platform *p = context;
+    if (!may_fill(p, target, "stroke_triangle", &desc->paint, desc->blend) ||
+        !(desc->thickness > 0.0f)) {
+        return;
+    }
+    const triangle it = triangle_in_world(p, desc->point_a, desc->point_b, desc->point_c);
+    const double area = doubled_area(&it);
+    const double half = half_any_way(p, desc->thickness);
+    if (!(area > 0.0) || !isfinite(half)) {
+        return;
+    }
+    double sides[3]; /* each is across from the point */
+    for (size_t i = 0; i < SDL_arraysize(sides); i++) {
+        const point from = it.at[(i + 1) % 3];
+        const point to = it.at[(i + 2) % 3];
+        sides[i] = hypot(to.x - from.x, to.y - from.y);
+    }
+    const double round = sides[0] + sides[1] + sides[2];
+    const double radius = area / round;
+    const point center = {
+        (sides[0] * it.at[0].x + sides[1] * it.at[1].x + sides[2] * it.at[2].x) / round,
+        (sides[0] * it.at[0].y + sides[1] * it.at[1].y + sides[2] * it.at[2].y) / round};
+    const triangle outer = resized(p, &it, center, (radius + half) / radius);
+    if (!(doubled_area(&outer) > 0.0)) {
+        return;
+    }
+    const triangle inner = resized(p, &it, center, SDL_max(radius - half, 0.0) / radius);
+    set_color(p->renderer, desc->paint.color, desc->blend);
+    add_triangle(p, &outer, half < radius ? &inner : NULL); /* ch6 4.6.2 */
 }
 
 /* ---- Images ---------------------------------------------------------------------- */
@@ -552,6 +812,7 @@ static void whiten(SDL_Surface *rgba) {
 /* Takes an RGBA32 surface, which it changes. Both textures are made now: a
    program decides at a call which one it draws, and that is no time to upload. */
 static bool make_image(ludo_platform *p, SDL_Surface *rgba, platform_image *out) {
+    *out = (platform_image){0};
     out->pixels = texture_of(p, rgba);
     if (out->pixels == NULL) {
         return false;
@@ -562,12 +823,15 @@ static bool make_image(ludo_platform *p, SDL_Surface *rgba, platform_image *out)
         SDL_DestroyTexture(out->pixels);
         return false;
     }
+    rgba->refcount++; /* the caller lets go of its own */
+    out->shape = rgba;
     return true;
 }
 
 static void drop_image(platform_image *image) {
     SDL_DestroyTexture(image->pixels);
     SDL_DestroyTexture(image->silhouette);
+    SDL_DestroySurface(image->shape);
 }
 
 static ludo_image_id add_image(ludo_platform *p, SDL_Surface *rgba) {
@@ -668,67 +932,302 @@ static texels texels_of(int from, int count, int whole) {
                     ((float)(from + count) - inset) / (float)whole};
 }
 
+/* Where a sprite's picture comes from. */
+typedef struct sprite_source {
+    const platform_image *image;
+    SDL_Texture *texture;
+    ludo_slice region; /* of the image; the whole of it for one that is no slice */
+    SDL_FColor tint;
+} sprite_source;
+
 /* A sprite's own image, stretched and not shifted, is its default paint and the
-   ordinary sprite (ch6 4.7.3). A colour paints its silhouette (4.7.4). */
-static void host_fill_sprite(void *context, ludo_target_id target, const ludo_sprite_desc *desc) {
-    ludo_platform *p = context;
+   ordinary sprite (ch6 4.7.3). A colour paints its silhouette (4.7.4). False: draw nothing. */
+static bool may_draw_sprite(ludo_platform *p, ludo_target_id target, const char *call,
+                            const ludo_sprite_desc *desc, sprite_source *out) {
     const ludo_texture *paint = &desc->paint.texture;
     bool silhouette = desc->paint.kind == LUDO_PAINT_COLOR;
     if (!silhouette && paint->image != desc->image) {
-        ludo_draw_refuse(p, "fill_sprite", "another image as its paint");
-        return;
+        ludo_draw_refuse(p, call, "another image as its paint");
+        return false;
     }
     if (!silhouette && (paint->mapping != LUDO_MAPPING_STRETCH || paint->offset.x != 0.0f ||
                         paint->offset.y != 0.0f)) {
-        ludo_draw_refuse(p, "fill_sprite", "a tiled or shifted paint");
-        return;
+        ludo_draw_refuse(p, call, "a tiled or shifted paint");
+        return false;
     }
     const ludo_slice *part = NULL;
     const platform_image *image = image_behind(p, desc->image, &part);
-    if (!may_draw(p, target, "fill_sprite", desc->blend) || image == NULL ||
-        !(desc->size.x > 0.0f) || !(desc->size.y > 0.0f)) {
-        return; /* a negative size is no flip (ch6 4.7.2) */
+    if (!may_draw(p, target, call, desc->blend) || image == NULL || !(desc->size.x > 0.0f) ||
+        !(desc->size.y > 0.0f)) {
+        return false; /* a negative size is no flip (ch6 4.7.2) */
     }
     SDL_Texture *texture = silhouette ? image->silhouette : image->pixels;
     const ludo_slice all = {.width = texture->w, .height = texture->h};
     const ludo_slice region = part != NULL ? *part : all;
     if (region.width == 0 || region.height == 0 || region.x + region.width > all.width ||
         region.y + region.height > all.height) {
-        return; /* nothing of it, or the image was edited and is too small now (ch6 4.9.8.2) */
+        return false; /* nothing of it, or the image was edited and is too small now (ch6 4.9.8.2)
+                       */
     }
-    ludo_color color = silhouette ? desc->paint.color : (ludo_color){255, 255, 255, 255};
-    SDL_FColor tint = {(float)color.r / 255.0f, (float)color.g / 255.0f, (float)color.b / 255.0f,
-                       (float)color.a / 255.0f};
+    const ludo_color color = silhouette ? desc->paint.color : (ludo_color){255, 255, 255, 255};
+    *out = (sprite_source){.image = image,
+                           .texture = texture,
+                           .region = region,
+                           .tint = {(float)color.r / 255.0f, (float)color.g / 255.0f,
+                                    (float)color.b / 255.0f, (float)color.a / 255.0f}};
+    return true;
+}
 
-    ludo_vec2 size = desc->size;
-    ludo_vec2 pivot = {
-        desc->position.x + (desc->rotation_anchor.x - desc->anchor.x) * size.x,
-        desc->position.y + (desc->rotation_anchor.y - desc->anchor.y) * size.y,
-    };
-    float cosine = cosf(desc->angle);
-    float sine = sinf(desc->angle);
-    const texels columns = texels_of(region.x, region.width, all.width);
-    const texels rows = texels_of(region.y, region.height, all.height);
-    static const SDL_FPoint corners[4] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+/* Where a sprite's box is, turned by its own angle and by the camera's. */
+typedef struct sprite_place {
+    const platform_world *world;
+    const ludo_sprite_desc *desc;
+    ludo_vec2 pivot;
+    float cosine;
+    float sine;
+} sprite_place;
+
+static sprite_place place_of(const ludo_platform *p, const ludo_sprite_desc *desc) {
+    return (sprite_place){
+        .world = &p->world,
+        .desc = desc,
+        .pivot = {desc->position.x + (desc->rotation_anchor.x - desc->anchor.x) * desc->size.x,
+                  desc->position.y + (desc->rotation_anchor.y - desc->anchor.y) * desc->size.y},
+        .cosine = cosf(desc->angle),
+        .sine = sinf(desc->angle)};
+}
+
+/* The point of the box that is as far across it and down it, from 0 to 1. */
+static point sprite_point(const sprite_place *it, float across, float down) {
+    const float x = (across - it->desc->rotation_anchor.x) * it->desc->size.x;
+    const float y = (down - it->desc->rotation_anchor.y) * it->desc->size.y;
+    return turned(it->world, (double)(it->pivot.x + x * it->cosine - y * it->sine),
+                  (double)(it->pivot.y + x * it->sine + y * it->cosine));
+}
+
+/* corners: from the top left, clockwise. */
+static void draw_quad(ludo_platform *p, SDL_Texture *texture, const SDL_Vertex corners[4]) {
     static const int triangles[6] = {0, 1, 2, 0, 2, 3};
+    (void)SDL_RenderGeometry(p->renderer, texture, corners, 4, triangles,
+                             (int)SDL_arraysize(triangles));
+}
+
+static const SDL_FPoint quad_corners[4] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+
+static void host_fill_sprite(void *context, ludo_target_id target, const ludo_sprite_desc *desc) {
+    ludo_platform *p = context;
+    sprite_source from;
+    if (!may_draw_sprite(p, target, "fill_sprite", desc, &from)) {
+        return;
+    }
+    const sprite_place place = place_of(p, desc);
+    const texels columns = texels_of(from.region.x, from.region.width, from.texture->w);
+    const texels rows = texels_of(from.region.y, from.region.height, from.texture->h);
     SDL_Vertex vertices[4];
-    for (size_t i = 0; i < SDL_arraysize(corners); i++) {
-        float x = (corners[i].x - desc->rotation_anchor.x) * size.x;
-        float y = (corners[i].y - desc->rotation_anchor.y) * size.y;
-        const point corner = {(double)(pivot.x + x * cosine - y * sine),
-                              (double)(pivot.y + x * sine + y * cosine)};
-        const SDL_FPoint at = placed(&p->world, turned(&p->world, corner.x, corner.y));
+    for (size_t i = 0; i < SDL_arraysize(vertices); i++) {
+        const SDL_FPoint corner = quad_corners[i];
+        const SDL_FPoint at = placed(&p->world, sprite_point(&place, corner.x, corner.y));
         if (!isfinite(at.x) || !isfinite(at.y)) {
             return;
         }
-        const bool right = (corners[i].x > 0.0f) != desc->flip_horizontal;
-        const bool bottom = (corners[i].y > 0.0f) != desc->flip_vertical;
+        const bool right = (corner.x > 0.0f) != desc->flip_horizontal;
+        const bool bottom = (corner.y > 0.0f) != desc->flip_vertical;
         SDL_FPoint texel = {right ? columns.to : columns.from, bottom ? rows.to : rows.from};
-        vertices[i] = (SDL_Vertex){at, tint, texel};
+        vertices[i] = (SDL_Vertex){at, from.tint, texel};
     }
-    (void)SDL_SetTextureBlendMode(texture, blend_mode(desc->blend));
-    (void)SDL_RenderGeometry(p->renderer, texture, vertices, (int)SDL_arraysize(vertices),
-                             triangles, (int)SDL_arraysize(triangles));
+    (void)SDL_SetTextureBlendMode(from.texture, blend_mode(desc->blend));
+    draw_quad(p, from.texture, vertices);
+}
+
+/* ---- A sprite's outline ------------------------------------------------------------ */
+
+/* The outline is every point within half the thickness of the silhouette's edge (ch6 4.7.9.1). The
+   edge is made of the sides that a solid pixel of the image shares with one that is not, so the
+   outline is a capsule round each. They overlap, and a translucent one may show only once: each row
+   of pixels has counters, up where a capsule's run begins and down where it ends. */
+typedef struct outline {
+    const ludo_platform *p;
+    const sprite_source *from;
+    const sprite_place *place;
+    double half;
+    span bounds;
+    int32_t *counters; /* a row's are one more than its pixels */
+} outline;
+
+static size_t outline_columns(const outline *it) {
+    return (size_t)(it->bounds.right - it->bounds.left) + 1;
+}
+
+/* ch6 4.7.8. What is outside the region is not solid. */
+static bool is_solid(const sprite_source *from, int x, int y) {
+    const ludo_slice *region = &from->region;
+    if (x < 0 || y < 0 || x >= region->width || y >= region->height) {
+        return false;
+    }
+    const SDL_Surface *shape = from->image->shape;
+    const uint8_t *row = (const uint8_t *)shape->pixels + (ptrdiff_t)(region->y + y) * shape->pitch;
+    return row[(ptrdiff_t)(region->x + x) * 4 + 3] >= 128;
+}
+
+/* A corner between the pixels of the region. */
+static point texel_corner(const outline *it, int x, int y) {
+    const ludo_sprite_desc *desc = it->place->desc;
+    const float across = (float)x / (float)it->from->region.width;
+    const float down = (float)y / (float)it->from->region.height;
+    return sprite_point(it->place, desc->flip_horizontal ? 1.0f - across : across,
+                        desc->flip_vertical ? 1.0f - down : down);
+}
+
+static void count_edge(const outline *it, SDL_Point one, SDL_Point other) {
+    const capsule edge = capsule_of(it->p, texel_corner(it, one.x, one.y),
+                                    texel_corner(it, other.x, other.y), it->half);
+    for (int y = SDL_max(edge.top, it->bounds.top); y < SDL_min(edge.bottom, it->bounds.bottom);
+         y++) {
+        const run row = capsule_row(&edge, centre_of(it->p, y));
+        const int left = SDL_max(column(it->p, row.left), it->bounds.left);
+        const int right = SDL_min(column(it->p, row.right), it->bounds.right);
+        if (left < right) {
+            int32_t *counters = &it->counters[(size_t)(y - it->bounds.top) * outline_columns(it)];
+            counters[left - it->bounds.left]++;
+            counters[right - it->bounds.left]--;
+        }
+    }
+}
+
+/* The edges along one line between the region's pixels, each as long as it goes. */
+static void count_edges_along(const outline *it, bool level, int line, int length) {
+    int from = -1;
+    for (int i = 0; i <= length; i++) {
+        const bool edge =
+            i < length && (level ? is_solid(it->from, i, line - 1) != is_solid(it->from, i, line)
+                                 : is_solid(it->from, line - 1, i) != is_solid(it->from, line, i));
+        if (edge && from < 0) {
+            from = i;
+        } else if (!edge && from >= 0) {
+            count_edge(it, level ? (SDL_Point){from, line} : (SDL_Point){line, from},
+                       level ? (SDL_Point){i, line} : (SDL_Point){line, i});
+            from = -1;
+        }
+    }
+}
+
+/* The box round the sprite's own, grown by half the thickness, in pixels. */
+static span outline_bounds(const ludo_platform *p, const sprite_place *place, double half) {
+    double left = INFINITY;
+    double top = INFINITY;
+    double right = -INFINITY;
+    double bottom = -INFINITY;
+    for (size_t i = 0; i < SDL_arraysize(quad_corners); i++) {
+        const point at = sprite_point(place, quad_corners[i].x, quad_corners[i].y);
+        if (!isfinite(at.x) || !isfinite(at.y)) {
+            return (span){0};
+        }
+        left = SDL_min(left, at.x);
+        top = SDL_min(top, at.y);
+        right = SDL_max(right, at.x);
+        bottom = SDL_max(bottom, at.y);
+    }
+    return (span){column(p, left - half), row_of(p, top - half), column(p, right + half),
+                  row_of(p, bottom + half)};
+}
+
+/* Some pixels of a row in the sprite's own image, which is stretched over its box grown by half the
+   thickness (ch6 4.7.9.2). */
+static void draw_textured_run(ludo_platform *p, const outline *it, int left, int right, int y) {
+    const ludo_sprite_desc *desc = it->place->desc;
+    const platform_world *world = &p->world;
+    const texels columns =
+        texels_of(it->from->region.x, it->from->region.width, it->from->texture->w);
+    const texels rows =
+        texels_of(it->from->region.y, it->from->region.height, it->from->texture->h);
+    const point corner = sprite_point(it->place, 0.0f, 0.0f);
+    const point along = sprite_point(it->place, 1.0f, 0.0f);
+    const double width = (double)desc->size.x;
+    const double height = (double)desc->size.y;
+    const double way_x = (along.x - corner.x) / width; /* one long, across the sprite */
+    const double way_y = (along.y - corner.y) / width;
+    SDL_Vertex vertices[4];
+    for (size_t i = 0; i < SDL_arraysize(vertices); i++) {
+        const SDL_FPoint at = {quad_corners[i].x > 0.0f ? (float)right : (float)left,
+                               (float)y + quad_corners[i].y};
+        const double x = ((double)at.x - world->origin_x) / world->scale_x - corner.x;
+        const double down = ((double)at.y - world->origin_y) / world->scale_y - corner.y;
+        float u = (float)((x * way_x + down * way_y + it->half) / (width + 2.0 * it->half));
+        float v = (float)((down * way_x - x * way_y + it->half) / (height + 2.0 * it->half));
+        u = desc->flip_horizontal ? 1.0f - u : u;
+        v = desc->flip_vertical ? 1.0f - v : v;
+        vertices[i] = (SDL_Vertex){at,
+                                   it->from->tint,
+                                   {columns.from + u * (columns.to - columns.from),
+                                    rows.from + v * (rows.to - rows.from)}};
+    }
+    draw_quad(p, it->from->texture, vertices);
+}
+
+static void draw_outline(ludo_platform *p, const outline *it) {
+    const ludo_sprite_desc *desc = it->place->desc;
+    const bool plain = desc->paint.kind == LUDO_PAINT_COLOR;
+    batch b = {.renderer = p->renderer};
+    if (plain) {
+        set_color(p->renderer, desc->paint.color, desc->blend);
+    } else {
+        (void)SDL_SetTextureBlendMode(it->from->texture, blend_mode(desc->blend));
+    }
+    const int32_t *counters = it->counters;
+    for (int y = it->bounds.top; y < it->bounds.bottom; y++) {
+        int32_t capsules = 0;
+        int left = it->bounds.left;
+        for (int x = it->bounds.left; x <= it->bounds.right; x++) {
+            const int32_t before = capsules;
+            capsules += *counters++;
+            if (before == 0 && capsules != 0) {
+                left = x;
+            } else if (before != 0 && capsules == 0 && plain) {
+                add(&b, left, y, x, y + 1);
+            } else if (before != 0 && capsules == 0) {
+                draw_textured_run(p, it, left, x, y);
+            }
+        }
+    }
+    flush(&b);
+}
+
+static void host_stroke_sprite(void *context, ludo_target_id target,
+                               const ludo_sprite_stroke_desc *desc) {
+    ludo_platform *p = context;
+    sprite_source from;
+    if (!may_draw_sprite(p, target, "stroke_sprite", &desc->sprite, &from) ||
+        !(desc->thickness > 0.0f)) {
+        return;
+    }
+    const sprite_place place = place_of(p, &desc->sprite);
+    outline it = {.p = p, .from = &from, .place = &place, .half = half_any_way(p, desc->thickness)};
+    if (!isfinite(it.half)) {
+        return;
+    }
+    it.bounds = outline_bounds(p, &place, it.half);
+    if (it.bounds.left >= it.bounds.right || it.bounds.top >= it.bounds.bottom) {
+        return;
+    }
+    const size_t needed = outline_columns(&it) * (size_t)(it.bounds.bottom - it.bounds.top);
+    if (needed > p->counter_capacity) { /* an arena keeps what it outgrew, so at least doubled */
+        const size_t wider = SDL_max(needed, 2 * p->counter_capacity);
+        int32_t *room = ludo_arena_alloc(&p->arena, wider * sizeof *room);
+        if (room == NULL) {
+            return;
+        }
+        p->counters = room;
+        p->counter_capacity = wider;
+    }
+    it.counters = p->counters;
+    SDL_memset(it.counters, 0, needed * sizeof *it.counters);
+    for (int y = 0; y <= from.region.height; y++) {
+        count_edges_along(&it, true, y, from.region.width);
+    }
+    for (int x = 0; x <= from.region.width; x++) {
+        count_edges_along(&it, false, x, from.region.height);
+    }
+    draw_outline(p, &it);
 }
 
 /* ---- Text ------------------------------------------------------------------------ */
@@ -927,8 +1426,12 @@ void ludo_draw_wire(ludo_host *host) {
     host->fill_ellipse = host_fill_ellipse;
     host->stroke_rect = host_stroke_rect;
     host->stroke_line = host_stroke_line;
+    host->stroke_ellipse = host_stroke_ellipse;
+    host->fill_triangle = host_fill_triangle;
+    host->stroke_triangle = host_stroke_triangle;
     host->fill_text = host_fill_text;
     host->fill_sprite = host_fill_sprite;
+    host->stroke_sprite = host_stroke_sprite;
     host->measure_text = host_measure_text;
     host->image_size = host_image_size;
     host->slice_image = host_slice_image;

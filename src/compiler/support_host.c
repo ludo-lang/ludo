@@ -119,6 +119,46 @@ bool ludo_support_stroke_line(ludo_compiled *run, uint64_t *cells) {
     return true;
 }
 
+bool ludo_support_stroke_ellipse(ludo_compiled *run, uint64_t *cells) {
+    const support_rect_stroke_desc *of = ludo_cell_address(cells[1]);
+    const ludo_ellipse_stroke_desc desc = {.position = of->position,
+                                           .size = of->size,
+                                           .thickness = of->thickness,
+                                           .paint = host_paint(of->paint),
+                                           .blend = (ludo_blend)of->blend};
+    run->host_call = (ludo_node_id)cells[2];
+    run->host->stroke_ellipse(run->host->context, (ludo_target_id)cells[0], &desc);
+    run->host_call = 0;
+    return true;
+}
+
+bool ludo_support_fill_triangle(ludo_compiled *run, uint64_t *cells) {
+    const support_triangle_desc *of = ludo_cell_address(cells[1]);
+    const ludo_triangle_desc desc = {.point_a = of->point_a,
+                                     .point_b = of->point_b,
+                                     .point_c = of->point_c,
+                                     .paint = host_paint(of->paint),
+                                     .blend = (ludo_blend)of->blend};
+    run->host_call = (ludo_node_id)cells[2];
+    run->host->fill_triangle(run->host->context, (ludo_target_id)cells[0], &desc);
+    run->host_call = 0;
+    return true;
+}
+
+bool ludo_support_stroke_triangle(ludo_compiled *run, uint64_t *cells) {
+    const support_triangle_stroke_desc *of = ludo_cell_address(cells[1]);
+    const ludo_triangle_stroke_desc desc = {.point_a = of->point_a,
+                                            .point_b = of->point_b,
+                                            .point_c = of->point_c,
+                                            .thickness = of->thickness,
+                                            .paint = host_paint(of->paint),
+                                            .blend = (ludo_blend)of->blend};
+    run->host_call = (ludo_node_id)cells[2];
+    run->host->stroke_triangle(run->host->context, (ludo_target_id)cells[0], &desc);
+    run->host_call = 0;
+    return true;
+}
+
 bool ludo_support_fill_sprite(ludo_compiled *run, uint64_t *cells) {
     const support_sprite_desc *of = ludo_cell_address(cells[1]);
     const ludo_sprite_desc desc = {.image = of->image,
@@ -133,6 +173,25 @@ bool ludo_support_fill_sprite(ludo_compiled *run, uint64_t *cells) {
                                    .blend = (ludo_blend)of->blend};
     run->host_call = (ludo_node_id)cells[2];
     run->host->fill_sprite(run->host->context, (ludo_target_id)cells[0], &desc);
+    run->host_call = 0;
+    return true;
+}
+
+bool ludo_support_stroke_sprite(ludo_compiled *run, uint64_t *cells) {
+    const support_sprite_stroke_desc *of = ludo_cell_address(cells[1]);
+    const ludo_sprite_stroke_desc desc = {.sprite = {.image = of->image,
+                                                     .position = of->position,
+                                                     .size = of->size,
+                                                     .anchor = of->anchor,
+                                                     .rotation_anchor = of->rotation_anchor,
+                                                     .angle = of->angle,
+                                                     .flip_horizontal = of->flip_horizontal,
+                                                     .flip_vertical = of->flip_vertical,
+                                                     .paint = host_paint(of->paint),
+                                                     .blend = (ludo_blend)of->blend},
+                                          .thickness = of->thickness};
+    run->host_call = (ludo_node_id)cells[2];
+    run->host->stroke_sprite(run->host->context, (ludo_target_id)cells[0], &desc);
     run->host_call = 0;
     return true;
 }
