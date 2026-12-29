@@ -22,6 +22,10 @@ typedef struct recorder {
     const char *fault; /* the kind of the one that ended it, or NULL */
     size_t printed;    /* the last line it printed: where in the text, and how long; 0 for none */
     size_t printed_length;
+    bool on_canvas;    /* play.on_canvas */
+    ludo_vec2 canvas;
+    ludo_camera camera; /* of this frame, so far */
+    bool turned;        /* one of them was, which on_canvas does not know */
 } recorder;
 
 /* ---- Writing it down --------------------------------------------------------------- */
@@ -82,6 +86,32 @@ static void add_vec2(recorder *out, const char *x, const char *y, ludo_vec2 valu
     add_float(out, y, value.y);
 }
 
+/* As if the program had multiplied, to the bit: by the zoom before what moves it, and each product
+   rounded, which one expression would let a compiler leave out. */
+static float placed(float world, float zoom, float position, float canvas) {
+    const float centre = position * zoom;
+    const float from_corner = world * zoom;
+    const float moved = canvas / 2.0f - centre;
+    return from_corner + moved;
+}
+
+static void add_place(recorder *out, const char *x, const char *y, ludo_vec2 value) {
+    if (out->on_canvas) {
+        const ludo_camera *by = &out->camera;
+        value.x = placed(value.x, by->zoom, by->position.x, out->canvas.x);
+        value.y = placed(value.y, by->zoom, by->position.y, out->canvas.y);
+    }
+    add_vec2(out, x, y, value);
+}
+
+static float scaled(const recorder *out, float length) {
+    return out->on_canvas ? length * out->camera.zoom : length;
+}
+
+static void add_size(recorder *out, ludo_vec2 value) {
+    add_vec2(out, "size.x", "size.y", (ludo_vec2){scaled(out, value.x), scaled(out, value.y)});
+}
+
 static void add_bytes(recorder *out, const char *name, const uint8_t *bytes, size_t length) {
     static const char hex[] = "0123456789abcdef";
     key(out, name);
@@ -123,14 +153,16 @@ static void on_set_camera(void *context, ludo_target_id target, const ludo_camer
     add_float(out, "zoom", camera->zoom);
     add_float(out, "angle", camera->angle);
     end(out);
+    out->camera = *camera;
+    out->turned = out->turned || camera->angle != 0.0f;
 }
 
 static void on_fill_rect(void *context, ludo_target_id target, const ludo_rect_desc *desc) {
     recorder *out = context;
     begin(out, "fill_rect");
     add_integer(out, "target", target);
-    add_vec2(out, "position.x", "position.y", desc->position);
-    add_vec2(out, "size.x", "size.y", desc->size);
+    add_place(out, "position.x", "position.y", desc->position);
+    add_size(out, desc->size);
     add_paint(out, &desc->paint, desc->blend);
     end(out);
 }
@@ -139,8 +171,8 @@ static void on_fill_ellipse(void *context, ludo_target_id target, const ludo_ell
     recorder *out = context;
     begin(out, "fill_ellipse");
     add_integer(out, "target", target);
-    add_vec2(out, "position.x", "position.y", desc->position);
-    add_vec2(out, "size.x", "size.y", desc->size);
+    add_place(out, "position.x", "position.y", desc->position);
+    add_size(out, desc->size);
     add_paint(out, &desc->paint, desc->blend);
     end(out);
 }
@@ -150,9 +182,9 @@ static void on_stroke_rect(void *context, ludo_target_id target,
     recorder *out = context;
     begin(out, "stroke_rect");
     add_integer(out, "target", target);
-    add_vec2(out, "position.x", "position.y", desc->position);
-    add_vec2(out, "size.x", "size.y", desc->size);
-    add_float(out, "thickness", desc->thickness);
+    add_place(out, "position.x", "position.y", desc->position);
+    add_size(out, desc->size);
+    add_float(out, "thickness", scaled(out, desc->thickness));
     add_paint(out, &desc->paint, desc->blend);
     end(out);
 }
@@ -161,9 +193,9 @@ static void on_stroke_line(void *context, ludo_target_id target, const ludo_line
     recorder *out = context;
     begin(out, "stroke_line");
     add_integer(out, "target", target);
-    add_vec2(out, "point_a.x", "point_a.y", desc->point_a);
-    add_vec2(out, "point_b.x", "point_b.y", desc->point_b);
-    add_float(out, "thickness", desc->thickness);
+    add_place(out, "point_a.x", "point_a.y", desc->point_a);
+    add_place(out, "point_b.x", "point_b.y", desc->point_b);
+    add_float(out, "thickness", scaled(out, desc->thickness));
     add_paint(out, &desc->paint, desc->blend);
     end(out);
 }
@@ -173,9 +205,9 @@ static void on_stroke_ellipse(void *context, ludo_target_id target,
     recorder *out = context;
     begin(out, "stroke_ellipse");
     add_integer(out, "target", target);
-    add_vec2(out, "position.x", "position.y", desc->position);
-    add_vec2(out, "size.x", "size.y", desc->size);
-    add_float(out, "thickness", desc->thickness);
+    add_place(out, "position.x", "position.y", desc->position);
+    add_size(out, desc->size);
+    add_float(out, "thickness", scaled(out, desc->thickness));
     add_paint(out, &desc->paint, desc->blend);
     end(out);
 }
@@ -184,9 +216,9 @@ static void on_fill_triangle(void *context, ludo_target_id target, const ludo_tr
     recorder *out = context;
     begin(out, "fill_triangle");
     add_integer(out, "target", target);
-    add_vec2(out, "point_a.x", "point_a.y", desc->point_a);
-    add_vec2(out, "point_b.x", "point_b.y", desc->point_b);
-    add_vec2(out, "point_c.x", "point_c.y", desc->point_c);
+    add_place(out, "point_a.x", "point_a.y", desc->point_a);
+    add_place(out, "point_b.x", "point_b.y", desc->point_b);
+    add_place(out, "point_c.x", "point_c.y", desc->point_c);
     add_paint(out, &desc->paint, desc->blend);
     end(out);
 }
@@ -196,10 +228,10 @@ static void on_stroke_triangle(void *context, ludo_target_id target,
     recorder *out = context;
     begin(out, "stroke_triangle");
     add_integer(out, "target", target);
-    add_vec2(out, "point_a.x", "point_a.y", desc->point_a);
-    add_vec2(out, "point_b.x", "point_b.y", desc->point_b);
-    add_vec2(out, "point_c.x", "point_c.y", desc->point_c);
-    add_float(out, "thickness", desc->thickness);
+    add_place(out, "point_a.x", "point_a.y", desc->point_a);
+    add_place(out, "point_b.x", "point_b.y", desc->point_b);
+    add_place(out, "point_c.x", "point_c.y", desc->point_c);
+    add_float(out, "thickness", scaled(out, desc->thickness));
     add_paint(out, &desc->paint, desc->blend);
     end(out);
 }
@@ -207,8 +239,8 @@ static void on_stroke_triangle(void *context, ludo_target_id target,
 static void add_text_desc(recorder *out, const ludo_text_desc *desc) {
     add_bytes(out, "text", desc->text, desc->text_len);
     add_integer(out, "font", desc->font);
-    add_float(out, "font_size", desc->font_size);
-    add_vec2(out, "position.x", "position.y", desc->position);
+    add_float(out, "font_size", scaled(out, desc->font_size));
+    add_place(out, "position.x", "position.y", desc->position);
     add_vec2(out, "anchor.x", "anchor.y", desc->anchor);
     add_paint(out, &desc->paint, desc->blend);
 }
@@ -249,8 +281,8 @@ static ludo_image_id on_slice_image(void *context, ludo_image_id image, const lu
 
 static void add_sprite_desc(recorder *out, const ludo_sprite_desc *desc) {
     add_integer(out, "image", desc->image);
-    add_vec2(out, "position.x", "position.y", desc->position);
-    add_vec2(out, "size.x", "size.y", desc->size);
+    add_place(out, "position.x", "position.y", desc->position);
+    add_size(out, desc->size);
     add_vec2(out, "anchor.x", "anchor.y", desc->anchor);
     add_vec2(out, "rotation_anchor.x", "rotation_anchor.y", desc->rotation_anchor);
     add_float(out, "angle", desc->angle);
@@ -272,7 +304,7 @@ static void on_stroke_sprite(void *context, ludo_target_id target,
     recorder *out = context;
     begin(out, "stroke_sprite");
     add_integer(out, "target", target);
-    add_float(out, "thickness", desc->thickness);
+    add_float(out, "thickness", scaled(out, desc->thickness));
     add_sprite_desc(out, &desc->sprite);
     end(out);
 }
@@ -515,6 +547,8 @@ static void play_once(recorder *out, side on, const play *how) {
     ludo_stub_constants(&constants);
     constants.style = ludo_program_style(on.program->checked);
     constants.failing_allocation = how->failing_allocation;
+    out->on_canvas = how->on_canvas;
+    out->canvas = constants.canvas_size;
     if (!bind_stubbed(on.program->checked, &out->arena, &constants)) {
         out->out_of_memory = true;
         return;
@@ -528,6 +562,7 @@ static void play_once(recorder *out, side on, const play *how) {
     }
     while (out->status == LUDO_INTERP_OK && out->frame < how->frames) {
         out->frame++;
+        out->camera = ludo_camera_identity(out->canvas);
         const ludo_frame_input input = input_for(out, how, &down);
         out->status = on.engine->frame(run, &input);
         ludo_stub_next_frame(&out->state);
@@ -732,6 +767,9 @@ bool compare_runs(side first, side second, const play *how, char *why, size_t ca
     bool equal = !a.out_of_memory && !b.out_of_memory;
     if (!equal) {
         say_words(&out, "no memory to write a run down");
+    } else if (how->on_canvas && (a.turned || b.turned)) {
+        say_words(&out, "on_canvas does not know a turned camera");
+        equal = false;
     }
     equal = equal && same_text(&a, &b, &out) && ended_well(&a, how, "first", &out) &&
             ended_well(&b, how, "second", &out) && shows_all(&a, how, &out);
