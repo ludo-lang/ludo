@@ -21,7 +21,6 @@ use "./rules/stroke.ludo"
 use "./saved.ludo"
 use "./scenes.ludo"
 use "./scenes/match_end.ludo"
-use "./scenes/pause_menu.ludo"
 use "./scenes/title_rows.ludo"
 use "./sounds/voices.ludo"
 
@@ -850,16 +849,16 @@ fn press_pause(g: !game.Game, happened: !List[events.Event])
 end
 
 -- To a row of the pause menu, by moving.
-fn go_to(g: !game.Game, row: pause_menu.Row, happened: !List[events.Event])
+fn go_to(g: !game.Game, row: nekomata.Row, happened: !List[events.Event])
   moves: u32 = 0
-  while pause_menu.row_at(g.pause_menu) != row do
+  while nekomata.row_at(g.engine.menu) != row do
     move(g!, 1, happened!)
     moves += 1
     $.assert(moves < 10, "the pause menu has no such row")
   end
 end
 
-fn pick(g: !game.Game, row: pause_menu.Row, happened: !List[events.Event])
+fn pick(g: !game.Game, row: nekomata.Row, happened: !List[events.Event])
   go_to(g!, row, happened!)
   confirm(g!, happened!)
 end
@@ -901,7 +900,7 @@ fn a_match_goes_on_from_the_same_step(happened: !List[events.Event])
     $.assert(stand_alike(never, paused), "nothing moves while it is paused")
     $.assert(all_wait(paused.voices) and all_wait(paused.music.voices), "nor sounds")
     press_pause(paused!, happened!)
-    $.assert(not paused.paused, "the same key goes on")
+    $.assert(not paused.engine.paused, "the same key goes on")
   end
   frames(never!, 60, {}, happened!)
   frames(paused!, 60, {}, happened!)
@@ -911,16 +910,16 @@ end
 fn every_screen_can_be_paused(happened: !List[events.Event])
   g: !game.Game = start({})
   press_pause(g!, happened!)
-  $.assert(g.paused and g.scene == scenes.Scene.title and pause_menu.rows_of(g.pause_menu).count == 5, "the title")
+  $.assert(g.engine.paused and g.scene == scenes.Scene.title and nekomata.row_count(g.engine.menu) == 5, "the title")
   frames(g!, 1, { menu = { confirm = true } }, happened!)
-  $.assert(not g.paused and g.scene == scenes.Scene.title, "Resume chooses nothing under it")
+  $.assert(not g.engine.paused and g.scene == scenes.Scene.title, "Resume chooses nothing under it")
   choose(g!, controls.Choice.help, happened!)
   press_pause(g!, happened!)
   choose(g!, controls.Choice.title, happened!)
-  $.assert(g.paused and g.scene == scenes.Scene.help, "the help, whose keys do nothing meanwhile")
+  $.assert(g.engine.paused and g.scene == scenes.Scene.help, "the help, whose keys do nothing meanwhile")
   over: !game.Game = ended(105, 60, false, happened!)
   press_pause(over!, happened!)
-  pick(over!, pause_menu.Row.resume, happened!)
+  pick(over!, nekomata.Row.resume, happened!)
   frames(over!, 60, {}, happened!)
   $.assert(over.scene == scenes.Scene.match_end, "the end screen, and Fire on Resume does not play again")
 end
@@ -931,8 +930,8 @@ fn the_pause_menu_leads_back_to_the_title(happened: !List[events.Event])
     g: !game.Game = in_a_match({}, chosen, happened!)
     frames(g!, 150, {}, happened!)
     press_pause(g!, happened!)
-    pick(g!, pause_menu.Row.title, happened!)
-    $.assert(g.scene == scenes.Scene.title and not g.paused, "from a Match and from the Playground")
+    pick(g!, nekomata.Row.own_1, happened!)
+    $.assert(g.scene == scenes.Scene.title and not g.engine.paused, "from a Match and from the Playground")
     $.assert(nothing_was_saved(), "and changes nothing that is kept")
   end
 end
@@ -950,7 +949,7 @@ fn who_comes_back_from_a_pause_is_there(happened: !List[events.Event])
   frames(g!, 2, {}, happened!)
   $.assert(g.scene == scenes.Scene.attract, "Attract mode")
   press_pause(g!, happened!)
-  $.assert(g.paused and pause_menu.rows_of(g.pause_menu).count == 6, "can be paused as well")
+  $.assert(g.engine.paused and nekomata.row_count(g.engine.menu) == 6, "can be paused as well")
   press_pause(g!, happened!)
   frames(g!, 1, {}, happened!)
   $.assert(g.scene == scenes.Scene.title, "and ends once it is not")
@@ -980,13 +979,13 @@ fn the_pointer_is_free_while_it_is_paused(happened: !List[events.Event])
   locked: controls.Asked = { hand = { locked = true } }
   frames(g!, 150, locked, happened!)
   frames(g!, 1, { hand = { locked = true }, pause = { opens = true } }, happened!)
-  $.assert(g.paused and g.grip == mouse.Grip.let_go, "let go")
+  $.assert(g.engine.paused and g.grip == mouse.Grip.let_go, "let go")
   frames(g!, 30, {}, happened!)
   $.assert(g.grip == mouse.Grip.leave, "and not asked for")
   press_pause(g!, happened!)
   $.assert(g.grip == mouse.Grip.ask, "until play goes on")
   frames(g!, 5, {}, happened!)
-  $.assert(not g.paused and g.grip == mouse.Grip.ask, "a browser may take its time")
+  $.assert(not g.engine.paused and g.grip == mouse.Grip.ask, "a browser may take its time")
 end
 
 -- The pointer is free in the pause and away from play, and the Paddle goes on from where it stood.
@@ -1002,7 +1001,8 @@ fn a_twist_outlasts_a_pause_and_not_its_match(happened: !List[events.Event])
   press_pause(g!, happened!)
   frames(g!, 2, {}, happened!)
   frames(g!, 90, { hand = { locked = true } }, happened!)
-  $.assert(not g.paused and stroke.is_upright(g.play.session.paddles[measures.CYAN].stroke), "let go in the pause")
+  $.assert(not g.engine.paused and stroke.is_upright(g.play.session.paddles[measures.CYAN].stroke),
+           "let go in the pause")
   $.assert(g.play.session.paddles[measures.CYAN].z == 2.0, "it goes on from where it stood")
 
   frames(g!, 1, { hand = { locked = true, held = true, pressed = true } }, happened!)
@@ -1024,22 +1024,22 @@ fn a_quick_way_back_does_not_pause_again(happened: !List[events.Event])
   frames(g!, 1, { hand = locked, menu = { confirm = true } }, happened!)
   frames(g!, 2, { hand = locked }, happened!)
   frames(g!, 3, {}, happened!)
-  $.assert(not g.paused and g.grip == mouse.Grip.ask, "it plays on, and asks for the lock")
+  $.assert(not g.engine.paused and g.grip == mouse.Grip.ask, "it plays on, and asks for the lock")
 end
 
 fn a_player_who_takes_the_pointer_back_pauses(happened: !List[events.Event])
   g: !game.Game = in_a_match({ mouse_player = measures.CYAN }, controls.Choice.two_players, happened!)
   frames(g!, 30, {}, happened!)
-  $.assert(not g.paused, "without a lock there is none to lose")
+  $.assert(not g.engine.paused, "without a lock there is none to lose")
   frames(g!, 120, { hand = { locked = true } }, happened!)
   frames(g!, 1, {}, happened!)
-  $.assert(g.paused, "Esc in a browser, another window on a desktop")
+  $.assert(g.engine.paused, "Esc in a browser, another window on a desktop")
   frames(g!, 5, {}, happened!)
   press_pause(g!, happened!)
-  $.assert(g.paused, "the same Esc, told late, does not end it")
+  $.assert(g.engine.paused, "the same Esc, told late, does not end it")
   frames(g!, 20, {}, happened!)
   press_pause(g!, happened!)
-  $.assert(not g.paused, "another one does")
+  $.assert(not g.engine.paused, "another one does")
 end
 
 fn volumes_are(g: game.Game, music: u32, effects: u32) -> bool
@@ -1050,7 +1050,7 @@ fn the_volumes_go_by_steps_and_are_kept(happened: !List[events.Event])
   g: !game.Game = in_a_match({}, controls.Choice.two_players, happened!)
   full := g.music.voices.volume
   press_pause(g!, happened!)
-  go_to(g!, pause_menu.Row.music, happened!)
+  go_to(g!, nekomata.Row.music, happened!)
   change(g!, 1, happened!)
   $.assert(volumes_are(g, 10, 10) and nothing_was_saved(), "no louder than full")
   for _ in 0..<5 as u32 do
@@ -1058,7 +1058,7 @@ fn the_volumes_go_by_steps_and_are_kept(happened: !List[events.Event])
     $.assert(was_saved(g.saved), "each step is kept")
   end
   $.assert(volumes_are(g, 5, 10), "five steps down")
-  go_to(g!, pause_menu.Row.effects, happened!)
+  go_to(g!, nekomata.Row.effects, happened!)
   for step in 0..<12 as u32 do
     change(g!, -1, happened!)
     if step < 10 then
@@ -1085,7 +1085,7 @@ fn the_sound_goes_off_and_on_on_any_screen(happened: !List[events.Event])
   press_pause(g!, happened!)
   frames(g!, 1, { sound = true }, happened!)
   $.assert(g.saved.sound_on and volumes_are(g, 4, 10), "in the pause too, and the volumes stay")
-  pick(g!, pause_menu.Row.sound, happened!)
+  pick(g!, nekomata.Row.sound, happened!)
   $.assert(not g.saved.sound_on, "its row does the same")
   change(g!, 1, happened!)
   $.assert(g.saved.sound_on, "either way")
@@ -1096,18 +1096,18 @@ fn clearing_asks_once_and_then_it_is_a_first_visit(happened: !List[events.Event]
   frames(g!, 150, { hand = { locked = true } }, happened!)
   g!.hitboxes = true
   press_pause(g!, happened!)
-  pick(g!, pause_menu.Row.clear, happened!)
-  $.assert(nothing_was_saved() and pause_menu.row_at(g.pause_menu) == pause_menu.Row.keep, "it asks")
+  pick(g!, nekomata.Row.clear, happened!)
+  $.assert(nothing_was_saved() and nekomata.row_at(g.engine.menu) == nekomata.Row.keep, "it asks")
   confirm(g!, happened!)
-  $.assert(g.paused and came_back(g.saved) == 13 and pause_menu.row_at(g.pause_menu) == pause_menu.Row.clear, "No")
+  $.assert(g.engine.paused and came_back(g.saved) == 13 and nekomata.row_at(g.engine.menu) == nekomata.Row.clear, "No")
   confirm(g!, happened!)
   press_pause(g!, happened!)
-  $.assert(g.paused and not g.pause_menu.asks and nothing_was_saved(), "Esc is a no too")
-  pick(g!, pause_menu.Row.clear, happened!)
-  pick(g!, pause_menu.Row.forget, happened!)
+  $.assert(g.engine.paused and not g.engine.menu.asks and nothing_was_saved(), "Esc is a no too")
+  pick(g!, nekomata.Row.clear, happened!)
+  pick(g!, nekomata.Row.forget, happened!)
   $.assert(is_a_first_visit(g.saved) and was_saved(g.saved), "Yes: it is all gone, from the slot too")
   $.assert(is_a_first_visit(saved.from_bytes(saved.to_bytes(g.saved))), "and stays so")
-  $.assert(not g.paused and g.scene == scenes.Scene.title and g.title.at == 0 and not g.hitboxes, "at the title")
+  $.assert(not g.engine.paused and g.scene == scenes.Scene.title and g.title.at == 0 and not g.hitboxes, "at the title")
   choose(g!, controls.Choice.one_player, happened!)
   frames(g!, 1, {}, happened!)
   $.assert(g.play.cpus.cpus[measures.ORANGE].level == cpu_levels.CLUB and g.grip == mouse.Grip.leave, "in a Match")

@@ -1,10 +1,15 @@
 -- What a game needs around its rules: `use "nekomata"`, keep an engine, and call it in each frame.
 --
+--     $.input.set_keyboard_player(none)
+--
 --     persist engine: !nekomata.Engine = nekomata.start({ size = $.vec2(320.0, 180.0) })
 --
 --     frame(screen: !Target, scratch: !Scratch)
---       engine!.shake.age_shake(nekomata.zoom_of(engine.settings.size), 1.0 / 60.0)
---       engine!.flash.age_flash(1.0 / 60.0)
+--       engine!.players.read_players({ 0, 1 })
+--       told := engine!.update(nekomata.ask_menu(engine.players))
+--       if told.plays then
+--         -- a frame of the game
+--       end
 --       nekomata.begin(engine, screen!, $.vec2(0.0, 0.0))
 --       -- and draw with ludo's own calls, in the game's own pixels
 --       nekomata.finish(engine, screen!)
@@ -17,6 +22,7 @@
 
 library nekomata
 
+use "./pause.ludo"
 use "./picture.ludo"
 use "./players.ludo"
 use "./prompts.ludo"
@@ -25,6 +31,8 @@ use "./sheets.ludo"
 
 pub type Settings = struct
   size: $.vec2 -- the screen in the game's own pixels, 16 by 9 as the canvas is
+  menu: MenuSetup = {}
+  look: Look = {} -- the colours of the pause menu
 end
 
 -- The one value a game keeps. It is a plain value, so a reload keeps it too.
@@ -33,11 +41,23 @@ pub type Engine = struct
   shake:    Shake = {}
   flash:    Flash = {}
   players:  Players = {}
+  volumes:  Volumes = {} -- a game that keeps them between visits puts them here as it starts
+  menu:     PauseMenu = {}
+  paused:   bool = false
+  passed:   [PLAYERS]bool = { [_] = false } -- what `let_through` last returned for each
+  spent:    [PLAYERS]bool = { [_] = false } -- it ended the pause, and is not let go yet
 end
 
 pub fn start(settings: Settings) -> Engine
   $.assert(picture.has_the_canvas_shape(settings.size), "nekomata.start: the size is not 16 by 9")
   return { settings = settings }
+end
+
+-- First thing in a frame. It opens the pause menu and runs it, and says whether to play this frame of
+-- the game: neither the one that opens a pause nor the one that ends it is played. The shake and the
+-- flash go on with the game, and stand still with it. It plays no sound, but tells what happened.
+pub fn update(n: !Engine, asked: Asked) -> Told
+  pause.update(n!, asked)
 end
 
 -- ---- The small screen -----------------------------------------------------------------------
@@ -57,8 +77,8 @@ pub fn begin(n: Engine, screen: !Target, scroll: $.vec2)
   picture.set_up(n, screen!, scroll)
 end
 
--- Last thing in a frame: lays the flash over all that was drawn. No shake or scrolling moves it. The
--- game's pixels stay as they are without both.
+-- Last thing in a frame: lays the flash over all that was drawn, and then the pause menu, if it is
+-- open. No shake or scrolling moves them. The game's pixels stay as they are without both.
 pub fn finish(n: Engine, screen: !Target)
   picture.finish(n, screen!)
 end
@@ -88,7 +108,8 @@ pub fn screen_shake(s: !Shake, seconds: f64, pixels: f64)
   s!.most = pixels
 end
 
--- One frame of `dt` seconds. A game that stands still does not call it, and the shake stands too.
+-- One frame of `dt` seconds. `update` does this for the engine's own: it is for a shake that a game
+-- keeps elsewhere, and puts in the engine before `begin`.
 pub fn age_shake(s: !Shake, zoom: f32, dt: f64)
   picture.age_shake(s!, zoom, dt)
 end
@@ -117,7 +138,7 @@ pub fn flash(n: !Engine, seconds: f64, r: u8, g: u8, b: u8)
   end
 end
 
--- One frame of `dt` seconds, as for a shake.
+-- One frame of `dt` seconds. `update` does it for the engine's own.
 pub fn age_flash(f: !Flash, dt: f64)
   f!.left = f.left - dt
   f!.left = 0.0 if f.left < 0.0
@@ -279,6 +300,139 @@ end
 -- How wide a line is in the game's pixels, for a game that centres it.
 pub fn prompt_width(items: []Item) -> f32
   prompts.width(items)
+end
+
+-- ---- The pause menu -------------------------------------------------------------------------
+--
+-- It has the rows that the game asks for in `Settings.menu`, opens with Enter, Esc, P or Start, and
+-- lies over the game, which stands still. The volumes are only numbers here: a game multiplies what
+-- it plays by `loudness`, and saves them when `Told.kept` says so.
+--
+--     if told.kept then save(engine.volumes) end
+--     match told.menu do
+--       opened then stop_all_sounds() end
+--       chose_own then to_the_title() end -- told.row says which, when there are several
+--       forgot then clear_the_save() end
+--       _ then end
+--     end
+
+pub const FULL_VOLUME: u32 = 10
+
+pub type Volumes = struct
+  music:    u32 = FULL_VOLUME -- from 0
+  effects:  u32 = FULL_VOLUME
+  sound_on: bool = true -- off, both are silent and keep their volume
+end
+
+-- What a volume comes to for an amplitude, from 0 to 1, and 0 while the sound is off. The ear hears
+-- less difference between two loud sounds than between two soft ones, so the steps grow.
+pub fn loudness(v: Volumes, volume: u32) -> f32
+  return 0.0 if not v.sound_on
+  part := volume as f32 / FULL_VOLUME as f32
+  part * part
+end
+
+-- The rows beside "Resume", which is always there.
+pub type MenuSetup = struct
+  music:    bool = false -- its volume
+  effects:  bool = false -- and the Sound effects'
+  sound:    bool = false -- the switch for both
+  own:      [3]string = { [_] = "" } -- the words of the game's own rows; "" is none
+  clear:    bool = false -- clears the saved data, once the player has said yes
+  question: [3]string = { [_] = "" } -- up to three lines that say what is lost by it
+end
+
+-- Its colours. It stands on a see-through veil over the whole screen.
+pub type Look = struct
+  words:      $.Color = $.rgb8(255, 255, 255)
+  row:        $.Color = $.rgb8(255, 236, 39) -- the row it is at, and the question
+  head:       $.Color = $.rgb8(255, 255, 255)
+  hints:      $.Color = $.rgb8(194, 195, 199) -- what the keys at its foot do
+  dimmed:     $.Color = $.rgb8(120, 120, 128) -- a volume, while the sound is off
+  edge:       $.Color = $.rgb8(95, 87, 79) -- around it, and a volume's empty steps
+  veil:       $.Color = $.rgba8(0, 0, 0, 140)
+  box:        $.Color = $.rgba8(0, 0, 0, 224)
+  light:      $.Color = $.rgba8(255, 255, 255, 20) -- over the row it is at, between two marks
+  left_mark:  $.Color = $.rgb8(255, 236, 39)
+  right_mark: $.Color = $.rgb8(255, 236, 39)
+  caps:       CapLook = {
+    side = $.rgb8(95, 87, 79), top = $.rgb8(194, 195, 199), shine = $.rgb8(255, 255, 255), mark = $.rgb8(0, 0, 0),
+  }
+end
+
+pub type Row = enum
+  resume
+  music
+  effects
+  sound
+  own_1
+  own_2
+  own_3
+  clear
+  -- Its question's.
+  keep
+  forget
+end
+
+-- What is asked of the menu, all of it in this frame alone but `held`.
+pub type Asked = struct
+  opens:    bool = false
+  leaves:   bool = false -- the menu, or its question
+  confirms: bool = false
+  move:     i32 = 0 -- -1 up, 1 down
+  change:   i32 = 0 -- -1 left, 1 right
+  taken:    bool = false -- the player, or their browser, took a locked pointer back: that pauses too
+  held:     [PLAYERS]bool = { [_] = false } -- does each player hold what `let_through` is asked for?
+end
+
+pub type MenuEvent = enum
+  nothing
+  opened
+  moved     -- to another row, or what a row sets by one
+  chose     -- the sound's switch, or the row that asks a question
+  went_back -- out of the question
+  -- These end the pause.
+  resumed
+  chose_own
+  forgot    -- the game clears its saved data. The volumes here are full again.
+end
+
+pub type Told = struct
+  plays: bool = false -- play this frame of the game?
+  menu:  MenuEvent = MenuEvent.nothing
+  row:   Row = Row.resume -- the one it happened on
+  kept:  bool = false -- a volume or the switch changed: save them
+end
+
+pub type PauseMenu = struct
+  setup:  MenuSetup = {} -- as it was when the menu opened
+  sudden: bool = false -- it opened as the pointer was taken back, and not by a key
+  asks:   bool = false -- whether to clear the saved data
+  at:     usize = 0
+  cursor: f32 = 0.0 -- where it is drawn, on its way to `at`
+  age:    f64 = 0.0
+end
+
+pub fn row_at(m: PauseMenu) -> Row
+  pause.row_at(m)
+end
+
+pub fn row_count(m: PauseMenu) -> usize
+  pause.rows_of(m).count
+end
+
+-- What the usual keys and buttons ask of it: the arrows, W and S, Enter or Space, Esc or P, and on a
+-- gamepad the d-pad or the stick, A, B and Start. In a frame only, after `read_players`.
+pub fn ask_menu(p: Players) -> Asked
+  pause.ask(p)
+end
+
+-- For something that is held to act, such as a jump: whether this player holds it, but for a press that
+-- was the menu's. That one counts for nothing until it is let go. Once in each frame that is played,
+-- and `Asked.held` says the same in all the others.
+pub fn let_through(n: !Engine, player: usize, held: bool) -> bool
+  $.assert(player < PLAYERS, "nekomata.let_through: there is no such player")
+  pause.let_through(n!, player, held)
 end
 
 -- ---- Sprites by number ----------------------------------------------------------------------

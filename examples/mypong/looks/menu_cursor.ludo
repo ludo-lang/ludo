@@ -1,4 +1,5 @@
--- The mark of the row that a menu is at: two small Paddles, either side of it, and a faint light over it.
+-- The mark of the row that the title's menu is at: two small Paddles, either side of it, and a faint
+-- light over it. The pause menu's, which the `nekomata` library draws, looks the same.
 
 use "../rules/measures.ludo"
 use "./colours.ludo"

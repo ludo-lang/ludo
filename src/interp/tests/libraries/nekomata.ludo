@@ -555,6 +555,268 @@ fn the_prompts_are_drawn(screen: !Target)
 end
 
 -- ---------------------------------------------------------------------------
+-- The pause menu
+-- ---------------------------------------------------------------------------
+
+const QUESTION: [3]string = { "The best run is lost.", "", "" }
+
+-- With no music and no row of its own.
+const QUIET: nekomata.MenuSetup = { effects = true, sound = true, clear = true, question = QUESTION }
+
+-- With all there is, and two rows of its own, of three.
+const WHOLE: nekomata.MenuSetup = {
+  music = true, effects = true, sound = true, own = { "Restart", "", "Quit" }, clear = true, question = QUESTION,
+}
+
+fn with_menu(menu: nekomata.MenuSetup) -> nekomata.Engine
+  nekomata.start({ size = $.vec2(320.0, 180.0), menu = menu })
+end
+
+-- One frame in which this is told, and the game stands still.
+fn expect(n: !nekomata.Engine, asked: nekomata.Asked, event: nekomata.MenuEvent, row: nekomata.Row, kept: bool)
+  told := n!.update(asked)
+  $.assert(not told.plays, "the game stands still")
+  $.assert(told.menu == event, "it tells what happened")
+  $.assert(told.row == row, "and on which row")
+  $.assert(told.kept == kept, "and whether there is a setting to save")
+end
+
+fn paused(menu: nekomata.MenuSetup) -> nekomata.Engine
+  n: !nekomata.Engine = with_menu(menu)
+  expect(n!, { opens = true, leaves = true }, nekomata.MenuEvent.opened, nekomata.Row.resume, false)
+  n
+end
+
+fn plays(n: !nekomata.Engine) -> bool
+  told := n!.update({})
+  told.plays and told.menu == nekomata.MenuEvent.nothing and not told.kept
+end
+
+fn go_to(n: !nekomata.Engine, row: nekomata.Row)
+  moves: usize = 0
+  while n.menu.row_at() != row do
+    _ = n!.update({ move = 1 })
+    moves += 1
+    $.assert(moves < n.menu.row_count(), "the menu has no such row")
+  end
+end
+
+fn a_key_pauses_and_the_same_key_goes_on()
+  n: !nekomata.Engine = with_menu(QUIET)
+  $.assert(plays(n!) and not n.paused, "a game plays until someone pauses it")
+  n = paused(QUIET)
+  $.assert(n.paused, "it is paused")
+  expect(n!, {}, nekomata.MenuEvent.nothing, nekomata.Row.resume, false)
+  expect(n!, { opens = true, leaves = true }, nekomata.MenuEvent.resumed, nekomata.Row.resume, false)
+  $.assert(not n.paused and plays(n!), "and plays from the next frame on")
+  n = paused(QUIET)
+  expect(n!, { opens = true, confirms = true }, nekomata.MenuEvent.resumed, nekomata.Row.resume, false)
+end
+a_key_pauses_and_the_same_key_goes_on()
+
+-- Down through every row and round, and back up to the last.
+fn expect_rows(menu: nekomata.MenuSetup, rows: []nekomata.Row)
+  n: !nekomata.Engine = paused(menu)
+  $.assert(n.menu.row_count() == rows.len, "so many rows")
+  for i in 0..<rows.len do
+    $.assert(n.menu.row_at() == rows[i], "each in its place")
+    expect(n!, { move = 1 }, nekomata.MenuEvent.moved, rows[(i + 1) % rows.len], false)
+  end
+  expect(n!, { move = -1 }, nekomata.MenuEvent.moved, rows[rows.len - 1], false)
+end
+
+fn a_game_has_the_rows_it_asks_for()
+  expect_rows(QUIET, {
+    nekomata.Row.resume, nekomata.Row.effects, nekomata.Row.sound, nekomata.Row.clear,
+  })
+  expect_rows(WHOLE, {
+    nekomata.Row.resume, nekomata.Row.music, nekomata.Row.effects, nekomata.Row.sound, nekomata.Row.own_1,
+    nekomata.Row.own_3, nekomata.Row.clear,
+  })
+  bare := paused({})
+  $.assert(bare.menu.row_count() == 1 and bare.menu.row_at() == nekomata.Row.resume, "at least the way on")
+end
+a_game_has_the_rows_it_asks_for()
+
+-- As a game does whose title has no way back to the title.
+fn a_row_can_come_and_go_between_pauses()
+  n: !nekomata.Engine = with_menu(QUIET)
+  n!.settings.menu.own[0] = "Back to title"
+  _ = n!.update({ opens = true })
+  $.assert(n.menu.row_count() == 5, "one more")
+  n!.settings.menu.own[0] = ""
+  $.assert(n.menu.row_count() == 5, "a menu that is open keeps its rows")
+  _ = n!.update({ leaves = true })
+  _ = n!.update({ opens = true })
+  $.assert(n.menu.row_count() == 4, "and the next one is without it")
+end
+a_row_can_come_and_go_between_pauses()
+
+fn a_row_of_the_games_own_ends_the_pause()
+  n: !nekomata.Engine = paused(WHOLE)
+  go_to(n!, nekomata.Row.own_3)
+  expect(n!, { confirms = true }, nekomata.MenuEvent.chose_own, nekomata.Row.own_3, false)
+  $.assert(not n.paused and plays(n!), "the game does the rest")
+end
+a_row_of_the_games_own_ends_the_pause()
+
+fn a_volume_goes_by_steps_from_none_to_full()
+  n: !nekomata.Engine = paused(WHOLE)
+  go_to(n!, nekomata.Row.music)
+  expect(n!, { change = 1 }, nekomata.MenuEvent.nothing, nekomata.Row.music, false)
+  $.assert(n.volumes.music == 10, "no louder than full")
+  for step in 0..<10 as u32 do
+    expect(n!, { change = -1 }, nekomata.MenuEvent.moved, nekomata.Row.music, true)
+    $.assert(n.volumes.music == 9 - step, "a step softer")
+  end
+  expect(n!, { change = -1 }, nekomata.MenuEvent.nothing, nekomata.Row.music, false)
+  $.assert(n.volumes.music == 0 and n.volumes.effects == 10, "down to nothing, and the other one stays")
+  expect(n!, { confirms = true }, nekomata.MenuEvent.nothing, nekomata.Row.music, false)
+  go_to(n!, nekomata.Row.effects)
+  expect(n!, { change = -1 }, nekomata.MenuEvent.moved, nekomata.Row.effects, true)
+  $.assert(n.volumes.music == 0 and n.volumes.effects == 9, "each has its own")
+end
+a_volume_goes_by_steps_from_none_to_full()
+
+fn the_sound_goes_off_and_on()
+  n: !nekomata.Engine = paused(QUIET)
+  go_to(n!, nekomata.Row.sound)
+  expect(n!, { confirms = true }, nekomata.MenuEvent.chose, nekomata.Row.sound, true)
+  $.assert(not n.volumes.sound_on, "off")
+  expect(n!, { change = -1 }, nekomata.MenuEvent.moved, nekomata.Row.sound, true)
+  $.assert(n.volumes.sound_on, "on again, whichever way")
+  $.assert(n.volumes.effects == 10, "and the volume is as it was")
+end
+the_sound_goes_off_and_on()
+
+fn a_volume_is_as_loud_as_its_square()
+  v: !nekomata.Volumes = {}
+  $.assert(v.loudness(v.music) == 1.0, "full")
+  $.assert(v.loudness(5) == 0.25, "half the steps")
+  $.assert(v.loudness(0) == 0.0, "none")
+  v!.sound_on = false
+  $.assert(v.loudness(10) == 0.0, "and none while the sound is off")
+end
+a_volume_is_as_loud_as_its_square()
+
+fn asked_to_clear() -> nekomata.Engine
+  n: !nekomata.Engine = paused(QUIET)
+  n!.volumes.effects = 3
+  go_to(n!, nekomata.Row.clear)
+  expect(n!, { confirms = true }, nekomata.MenuEvent.chose, nekomata.Row.clear, false)
+  $.assert(n.menu.asks and n.menu.row_count() == 2, "it asks first")
+  $.assert(n.menu.row_at() == nekomata.Row.keep, "from the answer that clears nothing")
+  n
+end
+
+fn no_keeps_the_saved_data()
+  n: !nekomata.Engine = asked_to_clear()
+  expect(n!, { confirms = true }, nekomata.MenuEvent.went_back, nekomata.Row.keep, false)
+  $.assert(n.paused and n.menu.row_at() == nekomata.Row.clear, "back where it was asked")
+  n = asked_to_clear()
+  _ = n!.update({ move = 1 })
+  expect(n!, { leaves = true }, nekomata.MenuEvent.went_back, nekomata.Row.forget, false)
+  $.assert(n.paused and not n.menu.asks and n.volumes.effects == 3, "and to leave is a no, on either answer")
+end
+no_keeps_the_saved_data()
+
+fn yes_clears_it()
+  n: !nekomata.Engine = asked_to_clear()
+  _ = n!.update({ move = 1 })
+  expect(n!, { confirms = true }, nekomata.MenuEvent.forgot, nekomata.Row.forget, false)
+  $.assert(not n.paused and plays(n!), "the pause is over")
+  $.assert(n.volumes.effects == 10, "the settings are as on a first visit")
+end
+yes_clears_it()
+
+-- Someone's jump, held or not, in a frame that is played.
+fn jumps(n: !nekomata.Engine, player: usize, held: bool) -> bool
+  $.assert(plays(n!), "the game plays")
+  n!.let_through(player, held)
+end
+
+fn what_ends_the_pause_does_nothing_else_until_it_is_let_go()
+  n: !nekomata.Engine = with_menu(QUIET)
+  $.assert(jumps(n!, 0, true) and not jumps(n!, 0, false), "it goes through before any pause")
+  n = paused(QUIET)
+  _ = n!.update({ confirms = true, held = { true, false } })
+  $.assert(not jumps(n!, 0, true) and not jumps(n!, 0, true), "not while it is still held")
+  $.assert(n!.let_through(1, true), "it is none of the other player's")
+  $.assert(not jumps(n!, 0, false) and jumps(n!, 0, true), "and again once it was let go")
+end
+what_ends_the_pause_does_nothing_else_until_it_is_let_go()
+
+fn what_was_held_before_the_pause_goes_on()
+  n: !nekomata.Engine = with_menu(QUIET)
+  $.assert(jumps(n!, 0, true), "held")
+  _ = n!.update({ opens = true, held = { true, false } })
+  _ = n!.update({ leaves = true, held = { true, false } })
+  $.assert(jumps(n!, 0, true), "it is the same press")
+end
+what_was_held_before_the_pause_goes_on()
+
+-- The key that made the browser take the pointer back may be told a little later: 0.3 seconds.
+fn a_pointer_taken_back_pauses()
+  n: !nekomata.Engine = with_menu(QUIET)
+  expect(n!, { taken = true }, nekomata.MenuEvent.opened, nekomata.Row.resume, false)
+  for i in 0..<10 as u32 do
+    expect(n!, { leaves = true }, nekomata.MenuEvent.nothing, nekomata.Row.resume, false)
+  end
+  for i in 0..<10 as u32 do
+    expect(n!, {}, nekomata.MenuEvent.nothing, nekomata.Row.resume, false)
+  end
+  expect(n!, { leaves = true }, nekomata.MenuEvent.resumed, nekomata.Row.resume, false)
+end
+a_pointer_taken_back_pauses()
+
+fn a_shake_and_a_flash_stand_still_in_a_pause()
+  n: !nekomata.Engine = with_menu(QUIET)
+  n!.shake.screen_shake(0.5, 10.0)
+  n!.flash(0.5, 255, 0, 77)
+  $.assert(plays(n!), "a frame of both")
+  $.assert(off((n.shake.left * 60.0) as f32, 29.0) < 0.001 and off((n.flash.left * 60.0) as f32, 29.0) < 0.001,
+           "a frame less of each")
+  before := n
+  _ = n!.update({ opens = true })
+  for i in 0..<60 as u32 do
+    _ = n!.update({})
+  end
+  _ = n!.update({ leaves = true })
+  $.assert(n.shake.left == before.shake.left and n.shake.x == before.shake.x and n.shake.y == before.shake.y,
+           "the shake")
+  $.assert(n.flash.left == before.flash.left, "and the flash")
+  $.assert(plays(n!) and n.shake.left < before.shake.left and n.flash.left < before.flash.left, "then go on")
+end
+a_shake_and_a_flash_stand_still_in_a_pause()
+
+-- test_compiled.c looks at where it lands and in which colours: on the second row, with a volume of 3,
+-- then in the question. A shake and scrolling do not move it. On a screen half as large its own
+-- pixels are half as large, or it would not fit.
+fn the_menu_is_drawn(screen: !Target)
+  n: !nekomata.Engine = paused(QUIET)
+  n!.settings.look.box = $.rgb8(0, 51, 51)
+  n!.settings.look.row = $.rgb8(51, 0, 51)
+  n!.shake = { x = 12.0, y = -8.0 }
+  n!.volumes.effects = 3
+  go_to(n!, nekomata.Row.effects)
+  for i in 0..<60 as u32 do
+    _ = n!.update({}) -- until the cursor is there
+  end
+  nekomata.begin(n, screen!, $.vec2(100.0, 10.0))
+  n.finish(screen!)
+  expect_at(screen!, 72.0, 45.0, 288.0, 180.0)
+  go_to(n!, nekomata.Row.clear)
+  _ = n!.update({ confirms = true })
+  n.finish(screen!)
+
+  small: !nekomata.Engine = nekomata.start({ size = $.vec2(160.0, 90.0), menu = WHOLE })
+  _ = small!.update({ opens = true })
+  small!.players.in_use = 0
+  small.finish(screen!)
+  expect_at(screen!, 72.0, 45.0, 576.0, 360.0)
+end
+
+-- ---------------------------------------------------------------------------
 -- Sprites by number
 -- ---------------------------------------------------------------------------
 
@@ -688,5 +950,6 @@ frame(screen: !Target, scratch: !Scratch)
   no_one_is_there()
   the_sprites_of_a_sheet(screen!)
   the_prompts_are_drawn(screen!)
+  the_menu_is_drawn(screen!)
   $.print("the library keeps its promises")
 end

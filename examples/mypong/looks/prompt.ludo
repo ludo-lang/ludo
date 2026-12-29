@@ -7,14 +7,18 @@
 use "nekomata"
 use "./colours.ludo"
 
--- Draws `items` from (x, y), in pixels, where a line of text at `y` would be.
-pub fn draw(screen: !Target, items: []nekomata.Item, x: f32, y: f32, colour: colours.Colour)
-  nekomata.draw_prompt(screen!, items, $.vec2(x, y), colours.paint(colour), {
+pub fn caps() -> nekomata.CapLook
+  return {
     side  = colours.paint(colours.WALL_DARK),
     top   = colours.paint(colours.WALL),
     shine = colours.paint(colours.WHITE),
     mark  = colours.paint(colours.SHADOW),
-  })
+  }
+end
+
+-- Draws `items` from (x, y), in pixels, where a line of text at `y` would be.
+pub fn draw(screen: !Target, items: []nekomata.Item, x: f32, y: f32, colour: colours.Colour)
+  nekomata.draw_prompt(screen!, items, $.vec2(x, y), colours.paint(colour), caps())
 end
 
 -- `x` is the middle of the line, and `y` its top.
