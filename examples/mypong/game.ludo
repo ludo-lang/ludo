@@ -1,6 +1,7 @@
 -- The whole game: what lives from one frame to the next, and which screen it is on. It reads no
 -- device: it is handed what the players ask for.
 
+use "nekomata"
 use "./chance.ludo"
 use "./devices/controls.ludo"
 use "./devices/devices.ludo"
@@ -9,7 +10,6 @@ use "./looks/colours.ludo"
 use "./looks/empty_court.ludo"
 use "./looks/letters.ludo"
 use "./looks/playground_hud.ludo"
-use "./looks/spare_keys.ludo"
 use "./looks/view.ludo"
 use "./playground.ludo"
 use "./rules/measures.ludo"
@@ -32,6 +32,7 @@ use "./sounds/volumes.ludo"
 const SIGN_TIME: f64 = 1.1 -- seconds, as a notice
 
 pub type Game = struct
+  engine:      nekomata.Engine
   time:        f64 = 0.0 -- seconds it has run
   frames:      u32 = 0
   devices:     devices.Devices = {} -- which one plays which side; devices/controls.ludo keeps it
@@ -68,10 +69,15 @@ pub fn start(seeds: chance.Chance, kept: saved.Saved) -> Game
   setup   := play.ONE_PLAYER
   pattern := any_pattern(chances!, 0)
   return {
-    chance = chances, saved = kept, setup = setup,
+    engine = nekomata.start(view.settings()), chance = chances, saved = kept, setup = setup,
     title = title.start(), empty_court = empty_court.start(pattern),
     play = play.enter(setup, kept, 0), -- not to be played: it has to be something
   }
+end
+
+-- Whether what this screen shows is `Game.play`.
+fn shows_play(scene: scenes.Scene) -> bool
+  scene != scenes.Scene.title and scene != scenes.Scene.help
 end
 
 fn change(g: !Game, to: scenes.Scene)
@@ -117,7 +123,7 @@ end
 
 fn pause(g: !Game, sudden: bool)
   g!.paused = true
-  g!.pause_menu = { offers_title = g.scene != scenes.Scene.title and g.scene != scenes.Scene.help,
+  g!.pause_menu = { offers_title = shows_play(g.scene),
                     sudden = sudden }
   volumes.stop_all(g!.voices, g!.music)
 end
@@ -240,8 +246,12 @@ fn play_on(g: !Game, asked: controls.Asked, happened: !List[events.Event])
   voices.update(g!.voices, measures.FRAME)
 end
 
--- Changes nothing: `g` is lent because it is large.
+-- Changes nothing that lasts: `g` is lent because it is large. All that is drawn moves with the
+-- shake, and what that leaves is black.
 pub fn draw(g: !Game, screen: !Target)
+  g!.engine.shake = {}
+  g!.engine.shake = g.play.impact.shake if shows_play(g.scene)
+  nekomata.begin(g.engine, screen!, $.vec2(0.0, 0.0))
   draw_scene(g!, screen!)
   if g.paused then
     pause_menu.draw(screen!, g.pause_menu, g.saved, g.devices)
@@ -279,5 +289,4 @@ fn draw_play(g: !Game, screen: !Target)
   if g.play.session.kind == session.Kind.playground then
     playground_hud.draw_around(screen!, g.play.session.sides, g.saved.cpu_level, g.devices)
   end
-  spare_keys.draw(screen!, g.devices, g.play.session.sides, g.play.hud)
 end

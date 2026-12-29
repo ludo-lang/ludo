@@ -51,5 +51,5 @@ pub fn draw(screen: !Target, n: Notice)
   scale = LONG_SCALE if letters.width(text, SCALE) > LONG
   x, y := view.to_screen(0.0, Z)
   alpha := precise.min(1.0, n.left / FADE) as f32
-  letters.centred(screen!, text, x, y, scale, colours.over(colours.FLOOR, colours.YELLOW, alpha))
+  letters.centred(screen!, text, x, y, scale, colours.faint(colours.YELLOW, alpha))
 end

@@ -1,0 +1,180 @@
+-- The `nekomata` project library, called as a game calls it. test_interp.c and test_compiled.c put
+-- this file beside a copy of libs/nekomata and run it, so an assert that fails fails `make check`.
+-- `to_logical` says where the camera puts a point of the game on the canvas.
+
+use "nekomata"
+
+const DT: f64 = 1.0 / 60.0
+
+fn small() -> nekomata.Engine
+  nekomata.start({ size = $.vec2(480.0, 270.0) })
+end
+
+fn off(a: f32, b: f32) -> f32
+  return b - a if a < b
+  a - b
+end
+
+fn is_whole(value: f32) -> bool
+  value as i32 as f32 == value
+end
+
+-- ---------------------------------------------------------------------------
+-- The small screen
+-- ---------------------------------------------------------------------------
+
+fn the_zoom_follows_from_the_size()
+  $.assert(nekomata.zoom_of($.vec2(320.0, 180.0)) == 4.0, "a size that fits four times")
+  $.assert(nekomata.zoom_of($.vec2(1280.0, 720.0)) == 1.0, "the canvas's own size")
+  $.assert(off(nekomata.zoom_of($.vec2(480.0, 270.0)) * 3.0, 8.0) < 0.00001, "a size that fits unevenly")
+end
+the_zoom_follows_from_the_size()
+
+-- To less than a thousandth of a canvas unit.
+fn expect_at(screen: !Target, x: f32, y: f32, canvas_x: f32, canvas_y: f32)
+  at := screen.to_logical($.vec2(x, y))
+  $.assert(off(at.x, canvas_x) < 0.001 and off(at.y, canvas_y) < 0.001, "it lands elsewhere")
+end
+
+fn the_game_fills_the_canvas(screen: !Target)
+  nekomata.begin(small(), screen!, $.vec2(0.0, 0.0))
+  expect_at(screen!, 0.0, 0.0, 0.0, 0.0)
+  expect_at(screen!, 480.0, 270.0, 1280.0, 720.0)
+  expect_at(screen!, 72.0, 45.0, 192.0, 120.0)
+end
+
+-- A screen of 100 pixels further right and 10 further down, and then what does not scroll.
+fn the_game_scrolls(screen: !Target)
+  n := small()
+  nekomata.begin(n, screen!, $.vec2(100.0, 10.0))
+  expect_at(screen!, 100.0, 10.0, 0.0, 0.0)
+  expect_at(screen!, 172.0, 55.0, 192.0, 120.0)
+  nekomata.begin(n, screen!, $.vec2(0.0, 0.0))
+  expect_at(screen!, 72.0, 45.0, 192.0, 120.0)
+end
+
+-- ---------------------------------------------------------------------------
+-- The shake
+-- ---------------------------------------------------------------------------
+
+const FRAMES: usize = 30 -- of the shakes below, which last half a second
+
+-- Ages it by a frame. It moved by whole canvas units, `most` at most.
+fn shake_on(s: !nekomata.Shake, zoom: f32, most: f64)
+  s!.age_shake(zoom, DT)
+  $.assert(is_whole(s.x) and is_whole(s.y), "a shake moves by whole canvas units")
+  $.assert(off(s.x, 0.0) as f64 <= most + 0.5 and off(s.y, 0.0) as f64 <= most + 0.5, "it goes no further")
+end
+
+-- A tenth of its way each tenth of its time: 10 of the game's pixels are 40 canvas units.
+fn a_shake_weakens_evenly_and_ends()
+  s: !nekomata.Shake = {}
+  furthest: f32 = 0.0
+  for turn in 0..<20 as u32 do -- each has other numbers
+    s!.screen_shake(0.5, 10.0)
+    for i in 0..<FRAMES do
+      shake_on(s!, 4.0, 40.0 * (FRAMES - i) as f64 / FRAMES as f64)
+      furthest = off(s.x, 0.0) if off(s.x, 0.0) > furthest
+    end
+    s!.age_shake(4.0, DT)
+    $.assert(s.x == 0.0 and s.y == 0.0, "nothing is left of it")
+  end
+  $.assert(furthest > 30.0, "it goes about as far as it says")
+end
+a_shake_weakens_evenly_and_ends()
+
+fn a_shake_goes_every_way()
+  s: !nekomata.Shake = {}
+  left:  u32 = 0
+  right: u32 = 0
+  up:    u32 = 0
+  down:  u32 = 0
+  apart: u32 = 0
+  s!.screen_shake(0.5, 10.0)
+  for i in 0..<FRAMES do
+    s!.age_shake(4.0, DT)
+    left += 1 if s.x < 0.0
+    right += 1 if s.x > 0.0
+    up += 1 if s.y < 0.0
+    down += 1 if s.y > 0.0
+    apart += 1 if s.x != s.y
+  end
+  $.assert(left > 5 and right > 5 and up > 5 and down > 5, "to all sides")
+  $.assert(apart > 20, "down is not across")
+end
+a_shake_goes_every_way()
+
+fn no_shake_moves_nothing()
+  s: !nekomata.Shake = {}
+  for i in 0..<FRAMES do
+    s!.age_shake(4.0, DT)
+    $.assert(s.x == 0.0 and s.y == 0.0, "nothing shakes")
+  end
+end
+no_shake_moves_nothing()
+
+-- How many frames it goes on for.
+fn frames_left(shaking: nekomata.Shake) -> u32
+  s: !nekomata.Shake = shaking
+  count: u32 = 0
+  while s.left > 0.001 do
+    s!.age_shake(4.0, DT)
+    count += 1
+  end
+  count
+end
+
+fn a_weaker_shake_does_not_cut_a_stronger_one_short()
+  s: !nekomata.Shake = {}
+  s!.screen_shake(0.5, 10.0)
+  s!.screen_shake(0.1, 4.0)
+  $.assert(frames_left(s) == 30, "the stronger one goes on")
+  s!.screen_shake(2.0, 4.0)
+  $.assert(frames_left(s) == 30, "nor does a longer one take over")
+  -- 20 frames on, a third of the stronger one is left, and that is weaker.
+  for i in 0..<20 as u32 do
+    s!.age_shake(4.0, DT)
+  end
+  s!.screen_shake(0.1, 4.0)
+  $.assert(frames_left(s) == 6, "until it is the weaker one")
+end
+a_weaker_shake_does_not_cut_a_stronger_one_short()
+
+fn a_stronger_shake_takes_over()
+  s: !nekomata.Shake = {}
+  s!.screen_shake(2.0, 4.0)
+  s!.screen_shake(0.5, 10.0)
+  $.assert(frames_left(s) == 30, "the stronger one, though it is shorter")
+  furthest: f32 = 0.0
+  for i in 0..<10 as u32 do
+    s!.age_shake(4.0, DT)
+    furthest = off(s.x, 0.0) if off(s.x, 0.0) > furthest
+  end
+  $.assert(furthest > 16.0, "and as far as it goes")
+end
+a_stronger_shake_takes_over()
+
+-- The whole picture moves by the shake, wherever the game has scrolled to.
+fn a_shake_adds_to_the_scrolling(screen: !Target)
+  n: !nekomata.Engine = small()
+  n!.shake.screen_shake(0.5, 4.5)
+  moved: u32 = 0
+  for i in 0..<FRAMES do
+    n!.shake.age_shake(nekomata.zoom_of(n.settings.size), DT)
+    x := n.shake.x
+    y := n.shake.y
+    moved += 1 if x != 0.0 or y != 0.0
+    nekomata.begin(n, screen!, $.vec2(0.0, 0.0))
+    expect_at(screen!, 72.0, 45.0, 192.0 + x, 120.0 + y)
+    nekomata.begin(n, screen!, $.vec2(100.0, 10.0))
+    expect_at(screen!, 172.0, 55.0, 192.0 + x, 120.0 + y)
+  end
+  $.assert(moved > 20, "it shakes")
+end
+
+frame(screen: !Target, scratch: !Scratch)
+  the_game_fills_the_canvas(screen!)
+  the_game_scrolls(screen!)
+  a_shake_adds_to_the_scrolling(screen!)
+  $.print("the library keeps its promises")
+end

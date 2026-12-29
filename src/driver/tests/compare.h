@@ -68,6 +68,11 @@ typedef struct play {
     const char *const *shows;
     size_t show_count;
 
+    /* Records the places and sizes of what is drawn or measured as the camera puts them on the
+       canvas, for a game that draws in pixels of its own. Without it they are as the program passed
+       them. */
+    bool on_canvas;
+
     /* When not NULL, one for each node of the program: true is written where the interpreter,
        as one of the two, executed the node (ludo_interp_executed). */
     bool *executed;

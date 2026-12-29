@@ -327,7 +327,13 @@ void ludo_input_show_cursor(const ludo_platform *p) {
     (void)(p->cursor_hidden ? SDL_HideCursor() : SDL_ShowCursor());
 }
 
+static void host_set_keyboard_player(void *context, int player) {
+    ludo_platform *p = context;
+    p->keyboard_player = player;
+}
+
 void ludo_input_wire(ludo_host *host) {
+    host->set_keyboard_player = host_set_keyboard_player;
     host->set_cursor_visible = host_set_cursor_visible;
     host->request_pointer_lock = host_request_pointer_lock;
     host->release_pointer_lock = host_release_pointer_lock;
@@ -402,6 +408,11 @@ static bool bound_key(const ludo_platform *p, const binding *it) {
     return false;
 }
 
+/* ch6 6.4.7.2. */
+static bool has_keyboard(const ludo_platform *p, size_t slot) {
+    return p->keyboard_player == (int)slot;
+}
+
 static uint16_t key_buttons(const ludo_platform *p) {
     unsigned down = 0;
     for (size_t i = 0; i < SDL_arraysize(bindings); i++) {
@@ -446,7 +457,7 @@ static uint16_t pad_buttons(const ludo_platform *p, size_t slot) {
 /* The union of ch6 6.3.5: a direction that is pressed is already at full length,
    so the stick answers only when none is. */
 static ludo_vec2 left_direction(const ludo_platform *p, size_t slot) {
-    bool keyboard = slot == 0;
+    bool keyboard = has_keyboard(p, slot);
     ludo_vec2 pressed =
         from_keys((keyboard && (key(p, SDL_SCANCODE_A) || key(p, SDL_SCANCODE_LEFT))) ||
                       pad_button(p, slot, SDL_GAMEPAD_BUTTON_DPAD_LEFT),
@@ -465,7 +476,7 @@ static ludo_vec2 left_direction(const ludo_platform *p, size_t slot) {
 static bool face_direction(const ludo_platform *p, size_t slot, ludo_button face) {
     const binding *it = &bindings[face];
     bool pad = p->pads[slot] != NULL && !SDL_GamepadHasAxis(p->pads[slot], SDL_GAMEPAD_AXIS_RIGHTX);
-    return (slot == 0 && bound_key(p, it)) || (pad && pad_button(p, slot, it->pad));
+    return (has_keyboard(p, slot) && bound_key(p, it)) || (pad && pad_button(p, slot, it->pad));
 }
 
 static ludo_vec2 right_direction(const ludo_platform *p, size_t slot) {
@@ -506,22 +517,38 @@ static void latch_pointer(ludo_platform *p, ludo_pointer_input *pointer) {
     p->scrolled = (ludo_vec2){0.0f, 0.0f};
 }
 
+/* The buttons of a slot, and how those of the latch before change where the keyboard went to
+   another player since: a key that is held meanwhile is no press of one's and no release of the
+   other's (ch6 6.4.7.3). */
+static void latch_buttons(ludo_platform *p, size_t slot, uint16_t keys, ludo_player_input *player) {
+    /* The d-pad is no Button. */
+    const uint16_t pads = player->pad_down & (LUDO_PAD_LEFT - 1u);
+    const uint16_t pads_before = p->latched_pads[slot];
+    const uint16_t with_keys = pads_before | p->latched_keys;
+    const uint16_t was = p->latched_player == (int)slot ? with_keys : pads_before;
+    const uint16_t would_be = has_keyboard(p, slot) ? with_keys : pads_before;
+    player->down = has_keyboard(p, slot) ? pads | keys : pads;
+    player->moved = was ^ would_be;
+    p->latched_pads[slot] = pads;
+}
+
 void ludo_input_latch(ludo_platform *p, ludo_frame_input *input) {
     latch_pointer(p, &input->pointer);
     input->source = p->last_source;
+    const uint16_t keys = key_buttons(p);
     for (size_t i = 0; i < LUDO_PLAYER_COUNT; i++) {
         ludo_player_input *player = &input->players[i];
         player->direction_left = left_direction(p, i);
         player->direction_right = right_direction(p, i);
         player->pad_down = pad_buttons(p, i);
-        /* The keyboard is player 0's (ch6 6.4.7), and the d-pad is no Button. */
-        player->down =
-            (uint16_t)((player->pad_down & (LUDO_PAD_LEFT - 1u)) | (i == 0 ? key_buttons(p) : 0u));
+        latch_buttons(p, i, keys, player);
         p->connected[i] = p->connected[i] || player->down != 0 || !still(player->direction_left) ||
                           !still(player->direction_right);
         player->connected = p->connected[i];
         player->gamepad = p->pads[i] != NULL;
     }
+    p->latched_keys = keys;
+    p->latched_player = p->keyboard_player;
     for (int i = 0; i < SDL_SCANCODE_COUNT; i++) {
         if (key(p, (SDL_Scancode)i) && p->named_keys[i] != LUDO_KEY_COUNT) {
             input->keys.down[p->named_keys[i]] = true;

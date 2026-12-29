@@ -1,10 +1,10 @@
--- The game's palette, the original's, and its mixes. ludo's colours are opaque, so what the
--- original draws with an alpha is drawn in the colour that it comes to.
+-- The game's palette, the original's.
 
 pub type Colour = struct
   r: u8
   g: u8
   b: u8
+  a: u8 = 0xff
 end
 
 pub const BLACK:       Colour = { r = 0x00, g = 0x00, b = 0x00 }
@@ -28,30 +28,11 @@ pub const ORANGE_DARK: Colour = { r = 0x7a, g = 0x3d, b = 0x24 }
 pub const PADDLES:      [2]Colour = { CYAN, ORANGE }
 pub const PADDLES_DARK: [2]Colour = { CYAN_DARK, ORANGE_DARK }
 
-fn mix(under: u8, top: u8, alpha: f32) -> u8
-  (under as f32 + (top as f32 - under as f32) * alpha) as u8
-end
-
--- What `top` comes to over `under`, `alpha` from 0 to 1.
-pub fn over(under: Colour, top: Colour, alpha: f32) -> Colour
-  return {
-    r = mix(under.r, top.r, alpha), g = mix(under.g, top.g, alpha), b = mix(under.b, top.b, alpha),
-  }
-end
-
-fn more(under: u8, top: u8, alpha: f32) -> u8
-  return 0 if top < under
-  return ((top - under) as f32 * alpha + 0.5) as u8
-end
-
--- The light that turns `under` into what `top` comes to over it, for the additive blend. On anything
--- else it adds as much, which is close where that is nearly as dark.
-pub fn light(under: Colour, top: Colour, alpha: f32) -> Colour
-  return {
-    r = more(under.r, top.r, alpha), g = more(under.g, top.g, alpha), b = more(under.b, top.b, alpha),
-  }
+-- `colour` see-through: `alpha` is from 0, which cannot be seen, to 1.
+pub fn faint(colour: Colour, alpha: f32) -> Colour
+  return { r = colour.r, g = colour.g, b = colour.b, a = (alpha * 255.0 + 0.5) as u8 }
 end
 
 pub fn paint(colour: Colour) -> $.Color
-  $.rgb8(colour.r, colour.g, colour.b)
+  $.rgba8(colour.r, colour.g, colour.b, colour.a)
 end

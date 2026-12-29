@@ -5,8 +5,10 @@
 --
 -- Up and down choose the other one, and right skips four bars: from then on it stays with that song.
 
+use "nekomata"
 use "./looks/colours.ludo"
 use "./looks/letters.ludo"
+use "./looks/view.ludo"
 use "./sounds/music.ludo"
 use "./sounds/songs/rally.ludo"
 use "./sounds/songs/title.ludo"
@@ -37,6 +39,7 @@ frame(screen: !Target, scratch: !Scratch)
   -- Its last row has been played.
   which! = other(which) if not by_hand and before == rows - 1 and heard.row != before
 
+  nekomata.begin(nekomata.start(view.settings()), screen!, $.vec2(0.0, 0.0))
   name: string = "TITLE"
   name = "MATCH" if heard.playing == music.Song.rally
   room: ![40]u8 = { [_] = 0 }

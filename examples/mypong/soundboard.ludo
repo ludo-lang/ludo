@@ -5,8 +5,10 @@
 --
 -- Up and down choose another one and Space plays it again: from then on it waits for you.
 
+use "nekomata"
 use "./looks/colours.ludo"
 use "./looks/letters.ludo"
+use "./looks/view.ludo"
 use "./rules/measures.ludo"
 use "./sounds/effects.ludo"
 use "./sounds/voices.ludo"
@@ -75,6 +77,7 @@ frame(screen: !Target, scratch: !Scratch)
   effects.play(heard!, BOARD[at].effect, BOARD[at].how) if plays
   voices.update(heard!, measures.FRAME)
 
+  nekomata.begin(nekomata.start(view.settings()), screen!, $.vec2(0.0, 0.0))
   letters.write(screen!, "SOUND EFFECTS", 12.0, 8.0, 1.0, colours.WALL)
   for i in 0..<BOARD.len do
     x: f32 = 12.0

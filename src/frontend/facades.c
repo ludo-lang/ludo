@@ -309,6 +309,14 @@ const facade_call_row ludo_facade_calls[] = {
      .result = {LUDO_TYPE_FACADE, LUDO_FACADE_COLOR},
      .params = {{LUDO_TYPE_U8, 0}, {LUDO_TYPE_U8, 0}, {LUDO_TYPE_U8, 0}},
      .count = 3},
+    /* ch6 4.3.7.2 */
+    {.module = NULL,
+     .name = "rgba8",
+     .ref = LUDO_REF_FACADE,
+     .index = LUDO_FACADE_RGBA8,
+     .result = {LUDO_TYPE_FACADE, LUDO_FACADE_COLOR},
+     .params = {{LUDO_TYPE_U8, 0}, {LUDO_TYPE_U8, 0}, {LUDO_TYPE_U8, 0}, {LUDO_TYPE_U8, 0}},
+     .count = 4},
     /* ch6 12.2: the message is required. */
     {.module = NULL,
      .name = "assert",
@@ -681,6 +689,14 @@ const facade_call_row ludo_facade_calls[] = {
      .result = {LUDO_TYPE_BOOL, 0},
      .count = 0,
      .in_frame = true},
+    /* ch6 6.4.7.2 */
+    {.module = "input",
+     .name = "set_keyboard_player",
+     .ref = LUDO_REF_FACADE,
+     .index = LUDO_FACADE_SET_KEYBOARD_PLAYER,
+     .result = {LUDO_TYPE_UNIT, 0},
+     .params = {{LUDO_TYPE_OPTIONAL, LUDO_TYPE_I32}},
+     .count = 1},
     /* ch6 7.5 */
     {.module = "video",
      .name = "render_scale",
