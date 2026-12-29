@@ -1,6 +1,7 @@
 -- The weight of a Return, a Wall bounce or a Miss: turns the Session's events into sparks, ripples
 -- and shake, and into how a Paddle squashes and gives way. It only reads the Session.
 
+use "nekomata"
 use "precise"
 use "../rules/events.ludo"
 use "../rules/measures.ludo"
@@ -34,15 +35,6 @@ const SMASH_JOLTS: [3]Jolt = { -- by its wind-up
 const STAGGER_JOLT: Jolt = { duration = 0.28, most = 3.5 }
 const MISS_JOLT:    Jolt = { duration = 0.35, most = 4.5 }
 
--- It weakens evenly until it ends.
-pub type Shake = struct
-  left:     f64 = 0.0 -- seconds
-  duration: f64 = 1.0
-  most:     f64 = 0.0
-  x:        f32 = 0.0 -- how far the picture is moved in this frame, in canvas units
-  y:        f32 = 0.0
-end
-
 -- A disc of light where a Smash hit.
 type Flash = struct
   x:    f32 = 0.0 -- pixels
@@ -57,16 +49,12 @@ pub type Impact = struct
   ripples: ripples.Ripples = {}
   trail:   trail.Trail = {}
   flashes: [2]Flash = { [_] = {} } -- a player's own: neither Smashes twice in one's time
-  shake:   Shake = {}
+  shake:   nekomata.Shake = {} -- game.ludo moves the picture by it
   paddles: [2]view.Recoil = { [_] = {} }
 end
 
--- Unless it is still shaking harder.
 fn jolt(i: !Impact, how: Jolt)
-  return if i.shake.most * i.shake.left / i.shake.duration > how.most
-  i!.shake.left = how.duration
-  i!.shake.duration = how.duration
-  i!.shake.most = how.most
+  i!.shake.screen_shake(how.duration, how.most)
 end
 
 fn squash(i: !Impact, player: usize, amount: f64)
@@ -217,33 +205,16 @@ pub fn react(i: !Impact, happened: []events.Event, s: session.Session)
   shed_embers(i!, s)
 end
 
--- Somewhere from -1 to 1 times `most`, in whole canvas units: so nothing changes size as it shakes.
-fn thrown(i: !Impact, most: f64) -> f32
-  precise.floor((mulberry.next(i!.random) * 2.0 - 1.0) * most * pen.PIXEL as f64 + 0.5) as f32
-end
-
-fn update_shake(i: !Impact, dt: f64)
-  most := i.shake.most * i.shake.left / i.shake.duration
-  i!.shake.x = thrown(i!, most)
-  i!.shake.y = thrown(i!, most)
-  i!.shake.left = precise.max(0.0, i.shake.left - dt)
-end
-
 -- One frame of `dt`.
 pub fn update(i: !Impact, dt: f64)
   sparks.update(i!.sparks, dt as f32)
   ripples.update(i!.ripples, dt)
-  update_shake(i!, dt)
+  i!.shake.age_shake(view.zoom(), dt)
   for player in 0..<i.paddles.len do
     i!.paddles[player].squash = precise.max(0.0, i.paddles[player].squash - dt / SQUASH_T)
     i!.paddles[player].give = precise.max(0.0, i.paddles[player].give - dt / GIVE_T)
     i!.flashes[player].left = precise.max(0.0, i.flashes[player].left - dt)
   end
-end
-
--- First thing in a frame: the whole picture moves with the shake. What it leaves is black.
-pub fn shake_the_picture(i: !Impact, screen: !Target)
-  screen!.set_camera({ position = $.graphics.canvas_size * 0.5 - $.vec2(i.shake.x, i.shake.y) })
 end
 
 -- What lies under the Walls and the pieces in play. `time` is how long the game has run.

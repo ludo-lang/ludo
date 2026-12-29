@@ -120,7 +120,6 @@ end
 -- Playground alone. What it has around its Court is drawn after this (playground_hud.ludo).
 pub fn draw(p: !Play, screen: !Target, time: f64, shows_hitboxes: bool)
   in_playground := p.session.kind == session.Kind.playground
-  impact.shake_the_picture(p!.impact, screen!)
   backdrop.draw(p!.backdrop, screen!, time)
   view.draw_net(screen!, p.session.rally.length)
   hud.draw_on_floor(screen!, p.session)

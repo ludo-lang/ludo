@@ -2,6 +2,7 @@
 -- gamepads. An assertion that fails stops the program. `make check` runs it, interpreted and compiled,
 -- and plays the game with gamepads and keys (src/driver/tests/test_compiled.c).
 
+use "nekomata"
 use "./checks.ludo"
 use "./devices/controls.ludo"
 use "./devices/devices.ludo"
@@ -9,6 +10,7 @@ use "./devices/gamepads.ludo"
 use "./devices/prompts.ludo"
 use "./looks/colours.ludo"
 use "./looks/prompt.ludo"
+use "./looks/view.ludo"
 use "./rules/measures.ludo"
 use "./rules/session.ludo"
 
@@ -173,6 +175,7 @@ frame(screen: !Target, scratch: !Scratch)
     room: ![24]u8 = { [_] = 0 }
     $.print(format(room!, "someone, {}", touches))
   end
+  nekomata.begin(nekomata.start(view.settings()), screen!, $.vec2(0.0, 0.0))
   items: [2]prompt.Item = {
     prompt.Item.keys(prompts.or_key(here, prompts.Control.fire)), prompt.Item.words("play again"),
   }

@@ -84,7 +84,7 @@ fn look_at(star: Star, time: f64) -> Shown
   size: f32 = 1.0
   size = 2.0 if star.brightness >= LARGE_FROM
   return {
-    position = pen.at(x, star.y), size = pen.at(size, size),
+    position = $.vec2(x, star.y), size = $.vec2(size, size),
     colour = colours.over(under, star.colour, alpha),
   }
 end

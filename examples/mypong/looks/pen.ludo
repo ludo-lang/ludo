@@ -1,22 +1,16 @@
 -- Draws in the original's pixels, on its screen of 480 by 270, so that its numbers can be used as
--- they are. Edges fall on the window's own pixels, not on those: it is drawn sharp.
+-- they are: the `nekomata` library makes a screen of them (game.ludo). Edges fall on the window's own
+-- pixels, not on those: it is drawn sharp.
 
 use "precise"
 use "./colours.ludo"
-
--- One of the original's pixels, in canvas units.
-pub const PIXEL: f32 = 8.0 / 3.0
 
 -- 256 white pixels in a row, from one that cannot be seen to a solid one: what is see-through is
 -- drawn with one of them, as a colour has no alpha.
 extern image veil = "../art/veil.png"
 
-pub fn at(x: f32, y: f32) -> $.vec2
-  $.vec2(x * PIXEL, y * PIXEL)
-end
-
 pub fn rect(screen: !Target, x: f32, y: f32, w: f32, h: f32, colour: colours.Colour)
-  screen!.fill_rect({ position = at(x, y), size = at(w, h), paint = colours.paint(colour) })
+  screen!.fill_rect({ position = $.vec2(x, y), size = $.vec2(w, h), paint = colours.paint(colour) })
 end
 
 -- Only its edge, one pixel thick.
@@ -29,20 +23,20 @@ end
 
 pub fn triangle(screen: !Target, ax: f32, ay: f32, bx: f32, by: f32, cx: f32, cy: f32, colour: colours.Colour)
   screen!.fill_triangle({
-    point_a = at(ax, ay), point_b = at(bx, by), point_c = at(cx, cy), paint = colours.paint(colour),
+    point_a = $.vec2(ax, ay), point_b = $.vec2(bx, by), point_c = $.vec2(cx, cy), paint = colours.paint(colour),
   })
 end
 
 pub fn disc(screen: !Target, x: f32, y: f32, r: f32, colour: colours.Colour)
   screen!.fill_ellipse({
-    position = at(x - r, y - r), size = at(2.0 * r, 2.0 * r), paint = colours.paint(colour),
+    position = $.vec2(x - r, y - r), size = $.vec2(2.0 * r, 2.0 * r), paint = colours.paint(colour),
   })
 end
 
 -- Only a disc's edge, one pixel thick.
 pub fn ring(screen: !Target, x: f32, y: f32, r: f32, colour: colours.Colour)
   screen!.stroke_ellipse({
-    position = at(x - r, y - r), size = at(2.0 * r, 2.0 * r), thickness = PIXEL,
+    position = $.vec2(x - r, y - r), size = $.vec2(2.0 * r, 2.0 * r), thickness = 1.0,
     paint = colours.paint(colour),
   })
 end
@@ -50,7 +44,7 @@ end
 -- A line with round ends, `r` around. One with no length is a disc.
 pub fn capsule(screen: !Target, ax: f32, ay: f32, bx: f32, by: f32, r: f32, colour: colours.Colour)
   screen!.stroke_line({
-    point_a = at(ax, ay), point_b = at(bx, by), thickness = 2.0 * r * PIXEL,
+    point_a = $.vec2(ax, ay), point_b = $.vec2(bx, by), thickness = 2.0 * r,
     paint = colours.paint(colour),
   })
 end
@@ -62,8 +56,8 @@ pub fn turned(screen: !Target, x: f32, y: f32, w: f32, h: f32, angle: f32, colou
   column := (alpha * 255.0 + 0.5) as u32 as f32
   screen!.fill_sprite({
     image    = veil.slice_image({ position = $.vec2(column, 0.0), size = $.vec2(1.0, 1.0) }),
-    position = at(x, y),
-    size     = at(w, h),
+    position = $.vec2(x, y),
+    size     = $.vec2(w, h),
     angle    = angle as $.Radians,
     paint    = colours.paint(colour),
   })
@@ -94,7 +88,7 @@ end
 -- A disc that is see-through, on the Court's floor.
 pub fn faint_disc(screen: !Target, x: f32, y: f32, r: f32, colour: colours.Colour, alpha: f32)
   screen!.fill_ellipse({
-    position = at(x - r, y - r), size = at(2.0 * r, 2.0 * r),
+    position = $.vec2(x - r, y - r), size = $.vec2(2.0 * r, 2.0 * r),
     paint = colours.paint(colours.light(colours.FLOOR, colour, alpha)),
     blend = $.graphics.Blend.additive,
   })
@@ -106,8 +100,8 @@ pub fn faint_image(screen: !Target, image: $.graphics.Image, x: f32, y: f32, w: 
                    colour: colours.Colour, alpha: f32)
   screen!.fill_sprite({
     image    = image,
-    position = at(x, y),
-    size     = at(w, h),
+    position = $.vec2(x, y),
+    size     = $.vec2(w, h),
     anchor   = $.vec2(0.0, 0.0),
     paint    = colours.paint(colours.light(colours.FLOOR, colour, alpha)),
     blend    = $.graphics.Blend.additive,

@@ -12,13 +12,10 @@
 -- does as here. Without the lock the pointer is the system's and can be seen: it moves on, and the
 -- Paddle goes to it once it is free, as in the original.
 
-use "../looks/pen.ludo"
 use "../looks/view.ludo"
 use "../rules/paddle.ludo"
 use "../rules/session.ludo"
 use "../rules/stroke.ludo"
-
-const HEIGHT: f32 = view.HEIGHT * pen.PIXEL -- the canvas's
 
 -- What the hand did in a frame.
 pub type Hand = struct
@@ -34,7 +31,7 @@ end
 pub type Mouse = struct
   player: ?usize = none       -- who has it
   steers: bool = false        -- it moved since a movement key was last held
-  y:      f32 = HEIGHT / 2.0  -- its place, down the canvas
+  y:      f32 = $.graphics.canvas_size.y / 2.0 -- its place, down the canvas
   adrift: bool = false        -- it moved under the lock: its place is not the pointer's
   plays:  bool = false        -- in the last frame
   wants:  bool = false        -- to ask for the lock, until it is there
@@ -90,7 +87,7 @@ fn follow(m: !Mouse, hand: Hand, stands: ?f64) -> bool
     m!.adrift = m.adrift or hand.moved
     m!.y = clamp(m.y + hand.motion)
     if z := stands then
-      m!.y = view.from_court_z(z) * pen.PIXEL
+      m!.y = view.from_court_z(z) * view.zoom()
     end
     return false
   end
@@ -103,7 +100,7 @@ end
 
 fn clamp(y: f32) -> f32
   return 0.0 if y < 0.0
-  return HEIGHT if y > HEIGHT
+  return $.graphics.canvas_size.y if y > $.graphics.canvas_size.y
   y
 end
 
@@ -119,7 +116,7 @@ pub fn add_to(m: !Mouse, given: [2]paddle.Input, sides: [2]session.Side, hand: H
     m!.steers = false if given[player].dir != 0.0
     all![player].fire = given[player].fire or hand.held
     -- With no spot for a frame, the jump is not taken for a flick.
-    all![player].aim = view.to_court_z(m.y / pen.PIXEL) if m.steers and not jumped
+    all![player].aim = view.to_court_z(m.y / view.zoom()) if m.steers and not jumped
   end
   all
 end

@@ -1,6 +1,7 @@
 -- Draws the Court flat from above: the Net, the Walls and the pieces in play. It alone turns Court
 -- units into pixels, which are the original's (looks/pen.ludo).
 
+use "nekomata"
 use "precise"
 use "../rules/court.ludo"
 use "../rules/measures.ludo"
@@ -14,6 +15,15 @@ use "./pen.ludo"
 
 pub const WIDTH:  f32 = 480.0
 pub const HEIGHT: f32 = 270.0
+
+pub fn settings() -> nekomata.Settings
+  return { size = $.vec2(WIDTH, HEIGHT) }
+end
+
+-- How many canvas units a pixel takes.
+pub fn zoom() -> f32
+  nekomata.zoom_of($.vec2(WIDTH, HEIGHT))
+end
 
 pub const WALL_H: f32 = 10.0 -- how thick a Wall is
 
