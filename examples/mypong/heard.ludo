@@ -48,7 +48,8 @@ fn a_held_note_is_stopped_and_comes_back_for_the_rest_of_its_time()
   for _ in 0..<21 as u32 do
     voices.update(v!, measures.FRAME)
   end
-  voices.stop_all(v!)
+  $.audio.stop_all()
+  voices.were_stopped(v!)
   $.assert(v.count == 2 and voices.is_waiting(v, 0) and voices.is_waiting(v, 1), "nothing sounds")
   $.assert(v.playing[0].note.amplitude == 0.05, "it had settled")
   $.assert(v.playing[1].note.after == 0.5, "what waited still does")

@@ -20,7 +20,7 @@ types: `$.vec2` is a `$.`-rooted stdlib type, not a facade.
 
 ---
 
-**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079, ADR-0080, ADR-0081, ADR-0084, ADR-0085, ADR-0086, ADR-0087.
+**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079, ADR-0080, ADR-0081, ADR-0084, ADR-0085, ADR-0086, ADR-0087, ADR-0088.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -242,7 +242,7 @@ chapter's commit, owed whether or not the chapter changed the rule. Their
 | Ramping: linear over one frame, five named parameters | §5.3.1 |
 | Amplitude ramps in amplitude, frequency in Hz | §5.3.2 |
 | Discrete parameters switch at the frame boundary | §5.3.3 |
-| `stop`/`stop_all` ramp to zero over one frame, then free | §5.3.5 |
+| `stop`/`stop_all` ramp to zero over one frame, then free | §5.3.5, §5.3.5.1 |
 | The handle goes gone immediately; the slot frees a frame later | §5.3.6 |
 | A release segment runs instead | §5.3.7 |
 | Amplitude envelope is ADSR | §5.4.1 |
@@ -882,3 +882,19 @@ fits. The repair changes a signature, so it has an ADR.
 | §5 No #24 delta | Nothing to transcribe; ch8 §9.3.1 does not move |
 
 The repair opens no new hole.
+
+**The filter had no fields, and `stop_all` met the release** ([#292](https://github.com/ludo-lang/ludo/issues/292)).
+§5.2.8.1 left the filter's names open. §5.3.5 and §5.3.7 said two things of a voice with a release under
+`stop_all`. Building the filter found four more places where two implementations could differ: which
+of the cookbook's bandpasses it is, what ramps, where it stands beside the amplitude, and a cutoff of 0.
+
+| ADR-0088 clause | Landed |
+|---|---|
+| §1 The three fields, their defaults, and the numbers that are bugs | §5.2.8, §5.2.8.1, §5.7.8.3 |
+| §2 What a patch does to the filter | §5.2.5.1, §5.2.8 |
+| §3 `stop_all` cuts a release | §5.3.5.1, §5.3.7 |
+| §4 The four that the build found | §5.10.2.1, §5.10.4.1, §5.10.5, §5.10.6, §5.10.7 |
+| §5 The rejected answers | Rationale. **Explicitly dropped** |
+| §6 No #24 delta | Nothing to transcribe: ch8 §9.3.1 already counts `stop_all` and `FilterType` |
+
+The repair opens no new hole. A clip's fields stay open, for [#310](https://github.com/ludo-lang/ludo/issues/310).

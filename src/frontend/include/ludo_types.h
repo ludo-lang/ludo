@@ -94,6 +94,7 @@ typedef enum ludo_facade_type {
     LUDO_FACADE_POINTER_BUTTON,
     LUDO_FACADE_SOURCE,
     LUDO_FACADE_WAVEFORM,
+    LUDO_FACADE_FILTER_TYPE,
     LUDO_FACADE_WRITE_ERROR,   /* ch6 8.4.1 */
     LUDO_FACADE_OUT_OF_MEMORY, /* ch3 9.6 */
     /* Structs: a value has one slot per ludo_facade_field, whichever it is. */
@@ -160,6 +161,9 @@ typedef enum ludo_facade_field {
     LUDO_FIELD_PITCH_OFFSET,
     LUDO_FIELD_PITCH_TIME,
     LUDO_FIELD_LOOPING,
+    LUDO_FIELD_FILTER,
+    LUDO_FIELD_CUTOFF,
+    LUDO_FIELD_RESONANCE,
     LUDO_FIELD_COUNT
 } ludo_facade_field;
 
@@ -281,6 +285,7 @@ typedef enum ludo_facade_call {
     LUDO_FACADE_TO_LOGICAL,
     LUDO_FACADE_PLAY,
     LUDO_FACADE_STOP,
+    LUDO_FACADE_STOP_ALL,
     LUDO_FACADE_SET_VOICE,
     LUDO_FACADE_CURSOR,
     LUDO_FACADE_SAMPLE_RATE,

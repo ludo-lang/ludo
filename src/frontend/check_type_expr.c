@@ -162,12 +162,13 @@ ludo_type_id ludo_check_find_facade_type(checker *c, const char *module, ludo_no
 /* The field of this name in a facade struct, with its type, or false. */
 bool ludo_check_find_facade_field(checker *c, ludo_facade_type owner, ludo_node_id name,
                                   uint32_t *index, ludo_type_id *type) {
-    uint32_t fields = ludo_facade_types[owner].required | ludo_facade_types[owner].defaulted;
+    uint64_t fields = ludo_facade_types[owner].required | ludo_facade_types[owner].defaulted;
     for (uint32_t i = 0; i < LUDO_FIELD_COUNT; i++) {
-        if ((fields & ((uint32_t)1 << i)) != 0 && named(c, name, ludo_facade_fields[i].name)) {
+        if ((fields & ludo_facade_field_bit(i)) != 0 &&
+            named(c, name, ludo_facade_fields[i].name)) {
             *index = i;
             *type = ludo_check_signature_type_of(c, ludo_facade_fields[i].type);
-            if (owner == LUDO_FACADE_VOICE_PATCH) {
+            if (ludo_facade_field_is_optional(owner, i)) {
                 *type = ludo_check_wrap(c, LUDO_TYPE_OPTIONAL, *type);
             }
             return true;

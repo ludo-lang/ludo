@@ -65,12 +65,12 @@ static layout struct_layout(ludo_facade_type type, ludo_facade_field until) {
     const ludo_facade_type_row *row = &ludo_facade_types[type];
     layout made = NOWHERE;
     for (uint32_t i = 0; i < LUDO_FIELD_COUNT; i++) {
-        const bool has = ((row->required | row->defaulted) >> i & 1u) != 0;
+        const bool has = ((row->required | row->defaulted) & ludo_facade_field_bit(i)) != 0;
         if (!has || i > (uint32_t)until) {
             continue;
         }
         layout field = signature_layout(ludo_facade_fields[i].type);
-        if (type == LUDO_FACADE_VOICE_PATCH) { /* each is optional: a tag, and then the value */
+        if (ludo_facade_field_is_optional(type, i)) { /* a tag, and then the value */
             field = (layout){.size = field.align + field.size, .align = field.align};
         }
         made.size = (made.size + field.align - 1) / field.align * field.align;
