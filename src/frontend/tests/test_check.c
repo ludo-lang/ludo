@@ -2985,6 +2985,8 @@ static const struct {
                "  source: $.input.Source = $.input.last_source()\n"
                "  _ = source == $.input.Source.keyboard or source == $.input.Source.mouse or"
                " source == $.input.Source.gamepad\n")},
+    {"", FRAME("  any: bool = $.input.any_pressed()\n  _ = any\n")},
+    {"bootstrap:check-arity", FRAME("  _ = $.input.any_pressed(0)\n")},
     {"", FRAME("  far: $.vec2 = $.input.pointer_motion()\n"
                "  $.input.set_cursor_visible(not $.input.cursor_visible())\n"
                "  $.input.request_pointer_lock() if not $.input.pointer_locked()\n"
@@ -3311,6 +3313,7 @@ static void check_reads_before_the_first_frame(void) {
                                         "$.input.cursor_visible()",
                                         "$.input.pointer_locked()",
                                         "$.input.last_source()",
+                                        "$.input.any_pressed()",
                                         "$.video.render_scale()"};
     for (size_t i = 0; i < sizeof reads / sizeof reads[0]; i++) {
         char body[256];

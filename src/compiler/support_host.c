@@ -341,6 +341,14 @@ bool ludo_support_last_source(ludo_compiled *run, uint64_t *cells) {
     return true;
 }
 
+bool ludo_support_any_pressed(ludo_compiled *run, uint64_t *cells) {
+    if (!has_latch(run, cells[0])) {
+        return false;
+    }
+    cells[0] = ludo_input_any_pressed(run->input);
+    return true;
+}
+
 bool ludo_support_pointer_position(ludo_compiled *run, uint64_t *cells) {
     if (!has_latch(run, cells[1])) {
         return false;

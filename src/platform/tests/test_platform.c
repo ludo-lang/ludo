@@ -2589,6 +2589,74 @@ static void the_last_source_is_what_was_used_last(void) {
     close_host(&f);
 }
 
+/* ch6 6.6.5, 6.4.1.1: what a gamepad alone holds, the d-pad and a short pull of a trigger with it.
+ */
+static void what_a_gamepad_holds_reaches_the_latch(void) {
+    fixture f;
+    if (!open_host(&f, 160, 90)) {
+        return;
+    }
+    const SDL_JoystickID first = plug_in(2);
+    turn(&f);
+    const SDL_JoystickID second = plug_in(2);
+    turn(&f);
+    SDL_Joystick *pad = SDL_OpenJoystick(second);
+    LUDO_CHECK(first != 0 && pad != NULL);
+    const ludo_player_input *one = &f.input.players[0];
+    const ludo_player_input *two = &f.input.players[1];
+
+    static const struct {
+        SDL_GamepadButton button;
+        unsigned bit;
+    } ways[] = {{SDL_GAMEPAD_BUTTON_DPAD_LEFT, LUDO_PAD_LEFT},
+                {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, LUDO_PAD_RIGHT},
+                {SDL_GAMEPAD_BUTTON_DPAD_UP, LUDO_PAD_UP},
+                {SDL_GAMEPAD_BUTTON_DPAD_DOWN, LUDO_PAD_DOWN}};
+    for (size_t i = 0; i < SDL_arraysize(ways); i++) {
+        LUDO_CHECK(SDL_SetJoystickVirtualButton(pad, ways[i].button, true));
+        turn(&f);
+        LUDO_CHECK(two->pad_down == ways[i].bit && two->down == 0 && one->pad_down == 0);
+        LUDO_CHECK(SDL_SetJoystickVirtualButton(pad, ways[i].button, false));
+        turn(&f);
+        LUDO_CHECK(two->pad_down == 0);
+    }
+    /* No Button, so no program can ask for it. */
+    LUDO_CHECK(SDL_SetJoystickVirtualButton(pad, SDL_GAMEPAD_BUTTON_GUIDE, true));
+    axis(pad, SDL_GAMEPAD_AXIS_LEFTX, 1.0f);
+    turn(&f);
+    LUDO_CHECK(two->pad_down == 0 && points(two->direction_left, 1, 0));
+
+    static const struct {
+        int axis;
+        unsigned bit;
+    } triggers[] = {{SDL_GAMEPAD_AXIS_LEFT_TRIGGER, 1u << LUDO_BUTTON_SEVEN},
+                    {SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 1u << LUDO_BUTTON_EIGHT}};
+    for (size_t i = 0; i < SDL_arraysize(triggers); i++) {
+        axis(pad, triggers[i].axis, 1.0f); /* pulled and let go before the frame */
+        SDL_UpdateGamepads();
+        axis(pad, triggers[i].axis, 0.0f);
+        turn(&f);
+        LUDO_CHECK(two->pad_down == triggers[i].bit && two->down == triggers[i].bit);
+        turn(&f);
+        LUDO_CHECK(two->pad_down == 0 && two->down == 0);
+        axis(pad, triggers[i].axis, 1.0f);
+        turn(&f);
+        LUDO_CHECK(two->pad_down == triggers[i].bit);
+        axis(pad, triggers[i].axis, 0.6f); /* on its way up it is not pulled again */
+        SDL_UpdateGamepads();
+        axis(pad, triggers[i].axis, 0.0f);
+        turn(&f);
+        LUDO_CHECK(two->pad_down == 0);
+    }
+
+    /* The keyboard's part of player 0 is none of its gamepad's. */
+    print_key(SDL_SCANCODE_SPACE, SDLK_SPACE, true);
+    turn(&f);
+    LUDO_CHECK(one->down == 1u << LUDO_BUTTON_ONE && one->pad_down == 0);
+    SDL_CloseJoystick(pad);
+    close_host(&f);
+}
+
 static void gamepads_take_slots_and_reach_the_latch(void) {
     fixture f;
     if (!open_host(&f, 160, 90)) {
@@ -3186,6 +3254,7 @@ int main(int argc, char **argv) {
     a_lock_that_is_refused_does_no_harm();
     the_cursor_is_hidden_and_shown();
     the_last_source_is_what_was_used_last();
+    what_a_gamepad_holds_reaches_the_latch();
     gamepads_take_slots_and_reach_the_latch();
     the_cursor_follows_the_device();
     the_cursor_goes_through_an_underrun();

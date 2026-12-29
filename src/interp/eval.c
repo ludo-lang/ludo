@@ -1706,6 +1706,12 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
                         : ludo_input_pointer_released(in->input, button));
         return FLOW_NORMAL;
     }
+    case LUDO_FACADE_ANY_PRESSED:
+        if (in->input == NULL) {
+            break;
+        }
+        *out = boolean(ludo_input_any_pressed(in->input));
+        return FLOW_NORMAL;
     case LUDO_FACADE_LAST_SOURCE:
         if (in->input == NULL) {
             break;

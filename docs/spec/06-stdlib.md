@@ -1420,6 +1420,9 @@ $.input.button_released(b: Button, player: int = 0) -> bool
 $.input.connected(player: int = 0) -> bool
 $.input.last_source() -> Source
 
+# Any device
+$.input.any_pressed() -> bool
+
 # Pointer
 $.input.pointer_position() -> Vec2
 $.input.pointer_motion() -> Vec2
@@ -1465,6 +1468,16 @@ is not using it. Before any of these it is `keyboard`. (Authored by repair —
 
 **6.6.4** **`to_world` is not in `$.input`** — see §4.2.8. (ADR-0011, *the
 mandated set*.)
+
+**6.6.5** **`any_pressed()` is true in a frame where any of these goes down**: a key that has a `Key`
+member (§6.5.2), a pointer button, or, on a gamepad in any slot, one of the twelve `Button`s, the
+triggers included, or a way of the d-pad. It is an edge as §6.4.1 has it: holding does not keep it
+true, a second press while something else is held is one more, and §6.4.1.1 holds for it. (ADR-0085
+§1, §2.)
+
+**6.6.5.1** **Movement is no press**: not the pointer's, the wheel's or a stick's. This is therefore
+narrower than what §6.6.3.1 counts as used. A key that has no `Key` member does not count even where
+§6.7.1 makes it a `Button`, nor does a gamepad's button that is none of the twelve. (ADR-0085 §1, §2.)
 
 ### 6.7 The normative default binding table
 

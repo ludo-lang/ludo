@@ -27,6 +27,9 @@ status: accepted
 >
 > **Absorbed by [spec ch6 §6](../spec/06-stdlib.md):** the chapter is normative; this ADR
 > keeps the argument.
+>
+> **Amended by [ADR-0085](0085-any-pressed-counts-presses-and-not-movement.md):** the mandated set
+> gains `any_pressed`.
 
 # The input facade: a virtual controller over ordinal buttons, with the raw devices beneath
 

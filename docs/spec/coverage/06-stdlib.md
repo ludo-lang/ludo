@@ -20,7 +20,7 @@ types: `$.vec2` is a `$.`-rooted stdlib type, not a facade.
 
 ---
 
-**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079.
+**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079, ADR-0085.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -454,7 +454,7 @@ chapter's commit, owed whether or not the chapter changed the rule. Their
 | `key_label` rejected by name; the same-frame rebind idiom | §6.5.8 |
 | `mapping_for` not mandated | §6.5.9 |
 | No controller name | §6.5.10 |
-| The 22-function mandated set and five types | §6.6.1 |
+| The 22-function mandated set and five types | §6.6.1; **a 23rd added by ADR-0085** |
 | No descriptor struct anywhere in `$.input` | §6.6.2 |
 | `last_source()` drives glyph switching | §6.6.3 |
 | `to_world` lives in `$.graphics` | §4.2.8, §6.6.4 |
@@ -762,13 +762,14 @@ rather than by reading.
 | [#268](https://github.com/ludo-lang/ludo/issues/268) | §4.9.9 forbids a slice to outlive its parent, and does not say that a declared image has no end to outlive; what a compiler checks for an image of `create_pixel_image`, whose own lifetime no clause gives, stays open | §4.9.9.1 |
 | [#266](https://github.com/ludo-lang/ludo/issues/266) | §6.4 does not say when a press shorter than a frame is released, what `pointer_over` and the position are outside the window, or which way and how far `scroll` counts; and §6.6.3 does not say what uses a device | §6.4.1.1, §6.4.10.1, §6.4.12.1, §6.6.3.1 |
 | [#267](https://github.com/ludo-lang/ludo/issues/267) | §6.4.11 calls the lock a request that can fail, and does not say how a program learns of it, what ends a lock, or what the position is under one; nor what `pointer_motion` counts, or when `cursor_visible` answers | §6.4.11.1, §6.4.11.2, §6.4.11.3, §6.4.11.4 |
+| ADR-0085 | §6.6.1 has no query for *press any key*, and §6.6.3 tells which device was used and not that it was used in this frame | §6.6.5, §6.6.5.1 |
 
 `$.print` is a #24 delta of one root name, which §12.1 asks to be counted at
-chapter 8 §9.3 and is. Every row but #194's, #214's, ADR-0070's and ADR-0074's is repaired in the text without
+chapter 8 §9.3 and is. Every row but #194's, #214's, ADR-0070's, ADR-0074's and ADR-0085's is repaired in the text without
 an ADR (ADR-0044 §6). #194 changes a decision ADR-0009 and ADR-0010 made, so it has one,
 and it opens no new hole. #214 decides what a library this project publishes is, so it has
 one too, and it opens no new hole either. ADR-0070 changes a table ADR-0011 made, and opens
-none. ADR-0074 gives ADR-0005's transform its call, and opens none. ADR-0052 §5's snippet prints an element of a vector column, which
+none. ADR-0074 gives ADR-0005's transform its call, and opens none. ADR-0085 adds a query to ADR-0011's set, and opens none. ADR-0052 §5's snippet prints an element of a vector column, which
 §12.6.3 does not admit; the snippet illustrates a view's death and decides no
 signature.
 

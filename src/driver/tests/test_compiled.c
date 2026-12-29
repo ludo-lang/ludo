@@ -139,7 +139,8 @@ static void check_the_pointer(void) {
                    "  $.print(\"mouse\") if now == $.input.Source.mouse\n"
                    "  $.print(\"gamepad\") if now == $.input.Source.gamepad\n"
                    "  $.print(\"another\") if now != was\n"
-                   "  was! = now\n");
+                   "  was! = now\n"
+                   "  $.print(\"any\") if $.input.any_pressed()\n");
     enum { LEFT = 1u << LUDO_POINTER_LEFT, RIGHT = 1u << LUDO_POINTER_RIGHT };
     static const held hands[] = {
         {.frames = 1, .pointer = {.position = {12.5f, 700.25f}, .over = true}},
@@ -148,16 +149,27 @@ static void check_the_pointer(void) {
          .source = LUDO_SOURCE_MOUSE},
         {.frames = 1,
          .pointer = {.down = 1u << LUDO_POINTER_MIDDLE},
-         .source = LUDO_SOURCE_GAMEPAD}};
-    static const char *const shows[] = {
-        "position.x=-40 ",  "position.y=700.25 ", "position.x=0.5 ",   "line='over'",
-        "line='pressed 2'", "line='released 0'",  "line='released 1'", "line='keyboard'",
-        "line='mouse'",     "line='gamepad'",     "line='another'"};
+         .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 2, .player = 3, .buttons = 1u << LUDO_BUTTON_EIGHT}};
+    static const char *const shows[] = {"position.x=-40 ",
+                                        "position.y=700.25 ",
+                                        "position.x=0.5 ",
+                                        "line='over'",
+                                        "line='pressed 2'",
+                                        "line='released 0'",
+                                        "line='released 1'",
+                                        "line='keyboard'",
+                                        "line='mouse'",
+                                        "line='gamepad'",
+                                        "line='another'",
+                                        "frame 2, print\tline='any'",
+                                        "frame 4, print\tline='any'",
+                                        "frame 5, print\tline='any'"};
     subject program;
     LUDO_CHECK(subject_from_source(&program, "pointer.ludo", source));
     if (program.checked != NULL) {
         const play how = {
-            .frames = 6, .script = hands, .script_count = 3, .shows = shows, .show_count = 11};
+            .frames = 6, .script = hands, .script_count = 4, .shows = shows, .show_count = 14};
         LUDO_CHECK(plays_the_same(&program, &interpreter, &compiled, &how));
         for (size_t t = 0; t < LUDO_STUB_TABLE_COUNT; t++) {
             const play table = {.frames = 2, .answers = ludo_stub_tables[t]};

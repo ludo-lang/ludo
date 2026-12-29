@@ -201,3 +201,20 @@ bool ludo_input_pointer_pressed(const ludo_frame_input *input, ludo_pointer_butt
 bool ludo_input_pointer_released(const ludo_frame_input *input, ludo_pointer_button button) {
     return input != NULL && pointer_in(input->pointer.released, button);
 }
+
+bool ludo_input_any_pressed(const ludo_frame_input *input) {
+    if (input == NULL) {
+        return false;
+    }
+    for (size_t i = 0; i < LUDO_KEY_COUNT; i++) {
+        if (input->keys.pressed[i]) {
+            return true;
+        }
+    }
+    for (size_t i = 0; i < LUDO_PLAYER_COUNT; i++) {
+        if (input->players[i].pad_pressed != 0) {
+            return true;
+        }
+    }
+    return input->pointer.pressed != 0;
+}
