@@ -18,8 +18,6 @@ pub type Control = enum
   move
   fire
   trigger     -- a gamepad's other Fire
-  spare_move  -- cyan's or orange's, beside the gamepad in slot 0 (gamepads.ludo)
-  spare_fire
   cyan_side
   orange_side
   serve_again
@@ -72,8 +70,6 @@ pub fn on_keyboard(control: Control) -> Keys
     move then return two(Cap.label("W"), Cap.label("S")) end
     fire then return one("Space") end
     trigger then return one("Space") end
-    spare_move then return two(Cap.label("T"), Cap.label("G")) end
-    spare_fire then return one("B") end
     cyan_side then return one("1") end
     orange_side then return one("2") end
     serve_again then return one("R") end

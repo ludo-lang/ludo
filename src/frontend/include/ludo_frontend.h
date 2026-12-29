@@ -391,8 +391,8 @@ ludo_node_id ludo_checked_lookup(const ludo_checked_program *checked, const char
 
 /* A type a facade's signature names: a fixed kind, a FACADE or DISTINCT whose
    `of` is a ludo_facade_type, an EXTERN whose `of` is its class, a FALLIBLE
-   that yields nothing or the error set `of`, an OPTIONAL view of the fixed
-   `of`, or another kind over it. */
+   that yields nothing or the error set `of`, an OPTIONAL of the
+   fixed `of`, or of a view of it where that is U8, or another kind over it. */
 typedef struct ludo_signature_type {
     ludo_type_kind kind;
     uint32_t of;

@@ -419,7 +419,7 @@ fn each_page_lists_the_keys_that_do_something_there()
   playground: [10]string = { "3", "1", "2", "D", "R", "-", "+", "H", "X", "B" }
   during_play: [10]string = { "Enter", "Esc", "P", "Shift", "M", "Space", "1", "2", "3", "X" }
   players: [6]string = { "W", "S", "up", "down", "Space", "Right Shift" }
-  gamepad: [8]string = { "up", "down", "A", "RT", "Start", "B", "T", "G" }
+  gamepad: [6]string = { "up", "down", "A", "RT", "Start", "B" }
   page_shows_all(pages.Topic.title, keyboard, title)
   page_shows_all(pages.Topic.playground, keyboard, playground)
   page_shows_all(pages.Topic.during_play, keyboard, during_play)
