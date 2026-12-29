@@ -17,6 +17,7 @@ library nekomata
 
 use "./picture.ludo"
 use "./players.ludo"
+use "./prompts.ludo"
 use "./saves.ludo"
 use "./sheets.ludo"
 
@@ -153,6 +154,92 @@ end
 -- What was just pressed on these gamepads, as one. Menus go by it.
 pub fn just_pressed(pads: [SLOTS]Gamepad) -> Held
   players.just_pressed(pads)
+end
+
+-- ---- The prompts ----------------------------------------------------------------------------
+--
+-- What to press, drawn as keys among words. A game says once what each of its controls is called on
+-- a keyboard and on a gamepad, and the prompts go by the device used last.
+--
+--     jump: nekomata.Control = { keyboard = nekomata.key("Space"), gamepad = nekomata.key("A") }
+--     line: [2]nekomata.Item = {
+--       nekomata.Item.keys(engine.players.or_key(jump)), nekomata.Item.words("jump"),
+--     }
+--
+-- For one player's own device, such as the first one's, ask players of that one alone:
+--
+--     mine: nekomata.Players = { in_use = engine.players.owners[0] }
+
+-- One key or button.
+pub type Cap = enum
+  up
+  down
+  left
+  right
+  label(string)
+end
+
+-- One of them, or two side by side.
+pub type Keys = struct
+  caps:  [2]Cap
+  count: usize
+end
+
+pub type Control = struct
+  keyboard: Keys
+  gamepad:  ?Keys = none -- none when it only has a key
+end
+
+pub fn key(name: string) -> Keys
+  return { caps = { [_] = Cap.label(name) }, count = 1 }
+end
+
+pub fn two_keys(first: Cap, second: Cap) -> Keys
+  return { caps = { first, second }, count = 2 }
+end
+
+-- One of these keys alone, by number from 0.
+pub fn one_of(keys: Keys, number: usize) -> Keys
+  $.assert(number < keys.count, "nekomata.one_of: there is no such key")
+  return { caps = { [_] = keys.caps[number] }, count = 1 }
+end
+
+-- What to press on the device in use, or none when that is a gamepad and the control only has a key.
+pub fn shown(p: Players, control: Control) -> ?Keys
+  match p.in_use do
+    some(_) then return control.gamepad end
+    none then return control.keyboard end
+  end
+end
+
+-- The same, with the control's key when a gamepad has nothing for it.
+pub fn or_key(p: Players, control: Control) -> Keys
+  p.shown(control) or control.keyboard
+end
+
+-- What a line is made of.
+pub type Item = enum
+  words(string)
+  keys(Keys)
+end
+
+-- The colours of a key.
+pub type CapLook = struct
+  side:  $.Color -- below its top, so that it stands up
+  top:   $.Color
+  shine: $.Color -- along its upper edge
+  mark:  $.Color -- what is on it
+end
+
+-- Draws a line from `at`, the top left of a line of text 12 pixels high; a key goes 2 below that.
+-- `words` is the colour of its words.
+pub fn draw_prompt(screen: !Target, items: []Item, at: $.vec2, words: $.Color, caps: CapLook)
+  prompts.draw(screen!, items, at, words, caps)
+end
+
+-- How wide a line is in the game's pixels, for a game that centres it.
+pub fn prompt_width(items: []Item) -> f32
+  prompts.width(items)
 end
 
 -- ---- Sprites by number ----------------------------------------------------------------------

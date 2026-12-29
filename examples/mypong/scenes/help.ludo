@@ -115,10 +115,10 @@ pub fn draw(screen: !Target, h: Help, d: nekomata.Players, time: f64)
   for line in page.lines do
     y = draw_line(screen!, line, y, d, time)
   end
-  turn: [4]prompt.Item = {
-    prompt.Item.keys(prompts.or_key(d, prompts.Control.menu_change)),
-    prompt.Item.words("turn the page  "),
-    prompt.Item.keys(prompts.or_key(d, prompts.Control.confirm)), prompt.Item.words("back to title"),
+  turn: [4]nekomata.Item = {
+    nekomata.Item.keys(prompts.or_key(d, prompts.Control.menu_change)),
+    nekomata.Item.words("turn the page  "),
+    nekomata.Item.keys(prompts.or_key(d, prompts.Control.confirm)), nekomata.Item.words("back to title"),
   }
   prompt.centred(screen!, turn, X, PROMPT_Y, colours.WALL)
 end

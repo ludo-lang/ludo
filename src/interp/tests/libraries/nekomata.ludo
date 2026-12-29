@@ -364,6 +364,138 @@ fn no_one_is_there()
 end
 
 -- ---------------------------------------------------------------------------
+-- The prompts
+-- ---------------------------------------------------------------------------
+
+fn jump() -> nekomata.Control
+  return { keyboard = nekomata.key("Space"), gamepad = nekomata.key("A") }
+end
+
+fn walk() -> nekomata.Control
+  return {
+    keyboard = nekomata.two_keys(nekomata.Cap.label("A"), nekomata.Cap.label("D")),
+    gamepad  = nekomata.two_keys(nekomata.Cap.left, nekomata.Cap.right),
+  }
+end
+
+fn cheat() -> nekomata.Control
+  return { keyboard = nekomata.key("C") } -- with no button
+end
+
+fn is_text(a: []u8, b: []u8) -> bool
+  return false if a.len != b.len
+  for i in 0..<a.len do
+    return false if a[i] != b[i]
+  end
+  true
+end
+
+fn is_named(cap: nekomata.Cap, name: []u8) -> bool
+  match cap do
+    label(said) then return is_text(said, name) end
+    _ then return false end
+  end
+end
+
+fn is_key(keys: nekomata.Keys, name: []u8) -> bool
+  keys.count == 1 and is_named(keys.caps[0], name)
+end
+
+fn is_left_and_right(keys: nekomata.Keys) -> bool
+  return false if keys.count != 2
+  match keys.caps[0] do
+    left then end
+    _ then return false end
+  end
+  match keys.caps[1] do
+    right then return true end
+    _ then return false end
+  end
+end
+
+fn a_prompt_names_the_device_in_use()
+  p: !nekomata.Players = {}
+  $.assert(is_key(p.or_key(jump()), "Space"), "a key before any press")
+  press(p!, { 1 }, FIRST_IS_0)
+  $.assert(is_key(p.or_key(jump()), "A"), "a button after a gamepad")
+  $.assert(is_left_and_right(p.or_key(walk())), "and both of two")
+  p!.hand_out(p.pads, true, FIRST_IS_0)
+  $.assert(is_key(p.or_key(jump()), "Space"), "a key after a key")
+  walking := p.or_key(walk())
+  $.assert(walking.count == 2 and is_named(walking.caps[0], "A") and is_named(walking.caps[1], "D"), "both keys")
+end
+a_prompt_names_the_device_in_use()
+
+fn a_control_with_no_button_shows_its_key()
+  p: !nekomata.Players = {}
+  if keys := p.shown(cheat()) then
+    $.assert(is_key(keys, "C"), "its key, on the keyboard")
+  else
+    $.panic("the keyboard has it")
+  end
+  press(p!, { 0 }, FIRST_IS_0)
+  if _keys := p.shown(cheat()) then
+    $.panic("a gamepad has nothing for it")
+  end
+  $.assert(is_key(p.or_key(cheat()), "C"), "so its key")
+end
+a_control_with_no_button_shows_its_key()
+
+-- Player 0 has a gamepad, and player 1 the keyboard and used it last.
+fn a_prompt_for_one_player_names_their_own_device()
+  p: !nekomata.Players = {}
+  press(p!, { 2 }, FIRST_IS_0)
+  p!.hand_out(at_rest(p), true, FIRST_IS_0)
+  first:  nekomata.Players = { in_use = p.owners[0] }
+  second: nekomata.Players = { in_use = p.owners[1] }
+  $.assert(is_key(first.or_key(jump()), "A"), "the one with a gamepad")
+  $.assert(is_key(second.or_key(jump()), "Space"), "and the one with keys")
+end
+a_prompt_for_one_player_names_their_own_device()
+
+fn one_of_two_keys_stands_alone()
+  walking := walk().keyboard
+  $.assert(is_key(walking.one_of(0), "A") and is_key(walking.one_of(1), "D"), "the first and the second")
+end
+one_of_two_keys_stands_alone()
+
+-- A letter takes 6 pixels and an arrow 5. A key has 3 more on each side of what is on it, less the
+-- empty one after a letter. 2 are between two keys, and 5 between two items.
+fn a_line_says_how_wide_it_is()
+  arrows := nekomata.two_keys(nekomata.Cap.up, nekomata.Cap.down)
+  $.assert(nekomata.prompt_width({ nekomata.Item.words("jump") }) == 24.0, "words alone")
+  $.assert(nekomata.prompt_width({ nekomata.Item.keys(nekomata.key("A")) }) == 11.0, "a key alone")
+  $.assert(nekomata.prompt_width({ nekomata.Item.keys(nekomata.key("Space")) }) == 35.0, "a longer one")
+  $.assert(nekomata.prompt_width({ nekomata.Item.keys(arrows) }) == 24.0, "two keys side by side")
+  $.assert(nekomata.prompt_width({ nekomata.Item.keys(arrows.one_of(0)) }) == 11.0, "an arrow")
+  line: [3]nekomata.Item = {
+    nekomata.Item.keys(nekomata.key("Space")), nekomata.Item.words("jump"), nekomata.Item.keys(arrows),
+  }
+  $.assert(nekomata.prompt_width(line) == 93.0, "and a line of them")
+  $.assert(nekomata.prompt_width({}) == 0.0, "nothing takes no room")
+end
+a_line_says_how_wide_it_is()
+
+-- test_compiled.c looks at where all this lands and in which colours. A screen of 320 by 180 is
+-- four times as large on the canvas.
+fn the_prompts_are_drawn(screen: !Target)
+  p: !nekomata.Players = {}
+  press(p!, { 0 }, FIRST_IS_0)
+  look: nekomata.CapLook = {
+    side = $.rgb8(51, 0, 0), top = $.rgb8(0, 51, 0), shine = $.rgb8(0, 0, 51), mark = $.rgb8(51, 51, 0),
+  }
+  white := $.rgb8(255, 255, 255)
+  up_and_down := nekomata.two_keys(nekomata.Cap.up, nekomata.Cap.down)
+  nekomata.begin(nekomata.start({ size = $.vec2(320.0, 180.0) }), screen!, $.vec2(0.0, 0.0))
+  nekomata.draw_prompt(screen!, { nekomata.Item.words("words") }, $.vec2(10.0, 20.0), white, look)
+  nekomata.draw_prompt(screen!, { nekomata.Item.keys(p.or_key(jump())) }, $.vec2(10.0, 40.0), white, look)
+  nekomata.draw_prompt(screen!, { nekomata.Item.keys(up_and_down) }, $.vec2(10.0, 60.0), white, look)
+  nekomata.draw_prompt(screen!, { nekomata.Item.keys(p.or_key(walk())) }, $.vec2(10.0, 80.0), white, look)
+  line: [2]nekomata.Item = { nekomata.Item.keys(p.or_key(cheat())), nekomata.Item.words("cheat") }
+  nekomata.draw_prompt(screen!, line, $.vec2(10.0, 100.0), white, look)
+end
+
+-- ---------------------------------------------------------------------------
 -- Sprites by number
 -- ---------------------------------------------------------------------------
 
@@ -495,5 +627,6 @@ frame(screen: !Target, scratch: !Scratch)
   a_shake_adds_to_the_scrolling(screen!)
   no_one_is_there()
   the_sprites_of_a_sheet(screen!)
+  the_prompts_are_drawn(screen!)
   $.print("the library keeps its promises")
 end

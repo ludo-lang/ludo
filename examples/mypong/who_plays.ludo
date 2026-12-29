@@ -115,7 +115,7 @@ fn a_lone_player_has_everything()
   expect(d, other, measures.ORANGE, Keys.whole, { 0, 2 })
 end
 
-fn is_label(cap: prompts.Cap, name: string) -> bool
+fn is_label(cap: nekomata.Cap, name: string) -> bool
   match cap do
     label(said) then return checks.is_text(said, name) end
     _ then return false end
@@ -175,8 +175,8 @@ frame(screen: !Target, scratch: !Scratch)
     $.print(format(room!, "someone, {}", touches))
   end
   nekomata.begin(nekomata.start(view.settings()), screen!, $.vec2(0.0, 0.0))
-  items: [2]prompt.Item = {
-    prompt.Item.keys(prompts.or_key(here, prompts.Control.fire)), prompt.Item.words("play again"),
+  items: [2]nekomata.Item = {
+    nekomata.Item.keys(prompts.or_key(here, prompts.Control.fire)), nekomata.Item.words("play again"),
   }
   prompt.draw(screen!, items, 20.0, 20.0, colours.WHITE)
 end

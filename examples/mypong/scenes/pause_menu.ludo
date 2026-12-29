@@ -188,11 +188,11 @@ end
 -- The keys that change a row's value, either side of it.
 fn draw_arrows(screen: !Target, value_w: f32, y: f32, d: nekomata.Players)
   arrows := prompts.or_key(d, prompts.Control.menu_change)
-  right: [1]prompt.Item = { prompt.Item.keys(prompts.one_of(arrows, 1)) }
-  left:  [1]prompt.Item = { prompt.Item.keys(prompts.one_of(arrows, 0)) }
-  w := prompt.width(right)
+  right: [1]nekomata.Item = { nekomata.Item.keys(nekomata.one_of(arrows, 1)) }
+  left:  [1]nekomata.Item = { nekomata.Item.keys(nekomata.one_of(arrows, 0)) }
+  w := nekomata.prompt_width(right)
   prompt.draw(screen!, right, RIGHT - w, y, colours.WHITE)
-  prompt.draw(screen!, left, RIGHT - w - 5.0 - value_w - 5.0 - prompt.width(left), y, colours.WHITE)
+  prompt.draw(screen!, left, RIGHT - w - 5.0 - value_w - 5.0 - nekomata.prompt_width(left), y, colours.WHITE)
 end
 
 fn draw_row(screen: !Target, row: Row, y: f32, is_at: bool, kept: saved.Saved, d: nekomata.Players)
@@ -238,10 +238,10 @@ pub fn draw(screen: !Target, m: PauseMenu, kept: saved.Saved, d: nekomata.Player
   for i in 0..<rows.count do
     draw_row(screen!, rows.rows[i], first + i as f32 * ROW_H, i == m.at, kept, d)
   end
-  how: [6]prompt.Item = {
-    prompt.Item.keys(prompts.or_key(d, prompts.Control.menu_move)), prompt.Item.words("move  "),
-    prompt.Item.keys(prompts.or_key(d, prompts.Control.confirm)), prompt.Item.words("choose  "),
-    prompt.Item.keys(prompts.or_key(d, prompts.Control.back)), prompt.Item.words("back"),
+  how: [6]nekomata.Item = {
+    nekomata.Item.keys(prompts.or_key(d, prompts.Control.menu_move)), nekomata.Item.words("move  "),
+    nekomata.Item.keys(prompts.or_key(d, prompts.Control.confirm)), nekomata.Item.words("choose  "),
+    nekomata.Item.keys(prompts.or_key(d, prompts.Control.back)), nekomata.Item.words("back"),
   }
   prompt.centred(screen!, how, X, top + h - 19.0, colours.WALL)
 end

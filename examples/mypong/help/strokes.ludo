@@ -56,9 +56,9 @@ fn draw_twist(screen: !Target, x: f32, y: f32, d: nekomata.Players)
   at_y := y + PADDLE_Y
   view.draw_turned_paddle(screen!, measures.CYAN, DOWN, at_x, at_y, turned(stroke.MAX_WIND as f64))
   fire := prompts.or_key(d, prompts.Control.fire)
-  prompt.draw(screen!, { prompt.Item.keys(fire) }, at_x + 18.0, at_y - 14.0, colours.WHITE)
-  down: prompts.Keys = { caps = { [_] = prompts.Cap.down }, count = 1 }
-  prompt.draw(screen!, { prompt.Item.words("+"), prompt.Item.keys(down) }, at_x + 18.0, at_y + 1.0,
+  prompt.draw(screen!, { nekomata.Item.keys(fire) }, at_x + 18.0, at_y - 14.0, colours.WHITE)
+  down: nekomata.Keys = { caps = { [_] = nekomata.Cap.down }, count = 1 }
+  prompt.draw(screen!, { nekomata.Item.words("+"), nekomata.Item.keys(down) }, at_x + 18.0, at_y + 1.0,
               colours.WHITE)
 end
 

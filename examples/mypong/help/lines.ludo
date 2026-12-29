@@ -5,7 +5,6 @@
 use "nekomata"
 use "../devices/prompts.ludo"
 use "../looks/colours.ludo"
-use "../looks/prompt.ludo"
 
 pub const MOST: usize = 10
 
@@ -23,7 +22,7 @@ end
 
 -- What to press, and what it does.
 pub type Control = struct
-  keys:       [4]prompt.Item
+  keys:       [4]nekomata.Item
   on_gamepad: ?prompts.Control = none -- shown in place of `keys` when a gamepad is in use
   does:       [4]Part
 end
@@ -62,28 +61,29 @@ pub fn counted(before: string, number: u32, after: string) -> Line
   Line.words({ Part.words(before), Part.number(number), Part.words(after), [_] = Part.nothing })
 end
 
-pub fn key(name: string) -> prompt.Item
-  prompt.Item.keys(prompts.one(name))
+pub fn key(name: string) -> nekomata.Item
+  nekomata.Item.keys(nekomata.key(name))
 end
 
-pub fn key_of(control: prompts.Control) -> prompt.Item
-  prompt.Item.keys(prompts.on_keyboard(control))
+pub fn key_of(control: prompts.Control) -> nekomata.Item
+  nekomata.Item.keys(prompts.called(control).keyboard)
 end
 
-pub fn button_of(control: prompts.Control) -> prompt.Item
-  prompt.Item.keys(prompts.on_gamepad(control) or prompts.on_keyboard(control))
+pub fn button_of(control: prompts.Control) -> nekomata.Item
+  called := prompts.called(control)
+  nekomata.Item.keys(called.gamepad or called.keyboard)
 end
 
-pub fn between(word: string) -> prompt.Item
-  prompt.Item.words(word)
+pub fn between(word: string) -> nekomata.Item
+  nekomata.Item.words(word)
 end
 
 -- What fills a line's `keys`.
-pub fn blank() -> prompt.Item
+pub fn blank() -> nekomata.Item
   between("")
 end
 
-pub fn keys_of(it: Control, d: nekomata.Players) -> [4]prompt.Item
+pub fn keys_of(it: Control, d: nekomata.Players) -> [4]nekomata.Item
   return it.keys unless control := it.on_gamepad
   match d.in_use do
     some(_) then return { button_of(control), [_] = blank() } end
