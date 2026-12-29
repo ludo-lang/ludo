@@ -88,6 +88,13 @@ static const compiled_program items[] = {
     ENDS_IN("a slice whose ends are the wrong way about", "out-of-bounds",
             "persist n: !usize = 3\n" FRAME(
                 "  xs: [4]u32 = { 1, 2, 3, 4 }\n  v := xs[n..<2]\n" SHOW("v.len as f32", "0.0"))),
+    {.name = "a loop over a marked view writes the items themselves",
+     .source = "fn bump(xs: ![]i32)\n  for x in xs! do\n    x! += 1\n  end\nend\n"
+               "fn number(xs: ![]i32)\n  for i, x in xs!.pairs() do\n    x! = i as i32\n  end\n"
+               "end\n" FRAME("  xs: ![3]i32 = { 1, 2, 3 }\n  bump(xs!)\n" IS("xs[0]", "2")
+                                 IS("xs[2]", "4") "  number(xs![1..<3])\n" IS("xs[0]", "2")
+                                     IS("xs[1]", "0") IS("xs[2]", "1")),
+     .frames = 1},
 };
 
 const compiled_programs programs_views = {items, sizeof items / sizeof items[0]};

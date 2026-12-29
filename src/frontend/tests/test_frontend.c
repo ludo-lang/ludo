@@ -1,6 +1,8 @@
 #include "ludo_frontend.h"
 #include "test.h"
 
+#include <float.h>
+#include <math.h>
 #include <string.h>
 
 /* The non-whitespace tokens of src, rendered as `kind` for a fixed spelling and
@@ -122,12 +124,70 @@ static void test_spans(void) {
     LUDO_CHECK(!ludo_token_kind_is_trivia(LUDO_TOK_IDENT));
 }
 
+/* before, then count times fill, then after, read as a float literal. */
+static double long_literal(const char *before, char fill, size_t count, const char *after,
+                           bool single) {
+    static char text[8192];
+    const size_t head = strlen(before);
+    const size_t tail = strlen(after);
+    LUDO_CHECK(head + count + tail <= sizeof text);
+    memcpy(text, before, head);
+    memset(text + head, fill, count);
+    memcpy(text + head + count, after, tail);
+    return ludo_literal_float(text, head + count + tail, single);
+}
+
+static double short_literal(const char *text) {
+    return ludo_literal_float(text, strlen(text), false);
+}
+
+/* ch1 3.1: a literal is worth what its digits say, however many there are (#307). */
+static void test_float_values(void) {
+    LUDO_CHECK(short_literal("1.5") == 1.5 && short_literal("2e10") == 2e10);
+    LUDO_CHECK(short_literal("3.0E-2") == 3.0E-2 && short_literal("4e+1") == 4e+1);
+    LUDO_CHECK(short_literal("1_000.2_5") == 1000.25 && short_literal("007.50") == 7.5);
+    LUDO_CHECK(short_literal("0.0") == 0.0 && short_literal("0.0e999") == 0.0);
+    LUDO_CHECK(short_literal("4.9e-324") == DBL_TRUE_MIN);
+    LUDO_CHECK(short_literal("1.7976931348623157e308") == DBL_MAX);
+    LUDO_CHECK(short_literal("1.0e400") == HUGE_VAL && short_literal("1.0e-400") == 0.0);
+    /* An exponent too long for any integer. */
+    LUDO_CHECK(short_literal("1.0e99999999999999999999999") == HUGE_VAL);
+    LUDO_CHECK(short_literal("1.0e-99999999999999999999999") == 0.0);
+
+    LUDO_CHECK(long_literal("0.", '0', 130, "1", false) == 1e-131);
+    LUDO_CHECK(long_literal("1", '0', 130, ".0", false) == 1e130);
+    LUDO_CHECK(long_literal("1", '0', 400, ".0", false) == HUGE_VAL);
+    LUDO_CHECK(long_literal("0.", '0', 400, "1", false) == 0.0);
+    LUDO_CHECK(long_literal("0.", '0', 5000, "", false) == 0.0);
+    LUDO_CHECK(long_literal("", '0', 5000, "1.5", false) == 1.5);
+    LUDO_CHECK(long_literal("0.", '3', 5000, "", false) == 1.0 / 3.0);
+    LUDO_CHECK(long_literal("1.5", '_', 5000, "5", false) == 1.55);
+    LUDO_CHECK(long_literal("0.", '0', 5000, "25e5001", false) == 2.5);
+    LUDO_CHECK(long_literal("25", '0', 5000, ".0e-5001", false) == 2.5);
+    LUDO_CHECK(long_literal("1.5e", '0', 5000, "2", false) == 150.0);
+
+    /* Halfway between 1 and the next f64, which is a tie, and a digit far past it. */
+#define HALF "1.00000000000000011102230246251565404236316680908203125"
+    LUDO_CHECK(long_literal(HALF, '0', 5000, "", false) == 1.0);
+    LUDO_CHECK(long_literal(HALF, '0', 5000, "1", false) == 1.0 + DBL_EPSILON);
+#undef HALF
+    /* The same for an f32: rounded once, and not to an f64 first. */
+#define HALF "1.000000059604644775390625"
+    LUDO_CHECK(long_literal(HALF, '0', 5000, "", true) == 1.0);
+    LUDO_CHECK(long_literal(HALF, '0', 5000, "1", true) == 1.0 + (double)FLT_EPSILON);
+    LUDO_CHECK(long_literal(HALF, '0', 20, "1", true) == 1.0 + (double)FLT_EPSILON);
+#undef HALF
+    LUDO_CHECK(long_literal("0.", '3', 5000, "", true) == (double)(1.0f / 3.0f));
+    LUDO_CHECK(long_literal("1", '0', 39, ".0", true) == HUGE_VAL);
+}
+
 LUDO_TEST_MAIN({
     LUDO_CHECK(strcmp(ludo_frontend_version(), "") != 0);
     test_words();
     test_punctuation();
     test_comments();
     test_numbers();
+    test_float_values();
     test_strings();
     test_bad_bytes();
     test_spans();

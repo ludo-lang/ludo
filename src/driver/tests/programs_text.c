@@ -163,6 +163,49 @@ static const compiled_program items[] = {
      .fault = "panic",
      .allocations = 3,
      .persist_allocations = 1},
+    {.name = "the text of a buffer, as a view",
+     .source = "type Entry = struct\n"
+               "  score: u8 = 3\n"
+               "  name: TextBuf[6] = {}\n"
+               "end\n"
+               "persist entry: !Entry = {}\n"
+               "persist none_at_all: !TextBuf[0] = {}\n"
+               "fn label(e: Entry) -> []u8\n"
+               "  return \"unknown\" if e.name.len == 0\n"
+               "  e.name.view()\n"
+               "end\n"
+               "frame(screen: !Target, scratch: !Scratch)\n"
+               "  out: ![32]u8 = { [_] = 0 }\n"
+               "  $.print(label(entry))\n"
+               "  entry!.name.append(\"ab\")\n"
+               "  $.print(label(entry))\n"
+               "  $.assert(entry.name.view().len == entry.name.len, \"what was written\")\n"
+               "  entry!.name.append(entry.name.view())\n"
+               "  $.print(format(out!, \"<{}> {}\", entry.name.view(), entry.name.len))\n"
+               "  name: !TextBuf[8] = {}\n"
+               "  $.assert(name.view().len == 0, \"none yet\")\n"
+               "  name!.append(\"caf\\u{e9}!\")\n"
+               "  seen := name.view()\n"
+               "  copy: !TextBuf[8] = name\n"
+               "  copy!.clear()\n"
+               "  copy!.append(seen[1..<3])\n"
+               "  $.print(copy.view())\n"
+               "  $.print(seen)\n"
+               "  for c in name.view().chars() do\n"
+               "    $.print(\"e\") if c as u32 == 233\n"
+               "  end\n"
+               "  for i, b in name.view().pairs() do\n"
+               "    $.print(\"c\") if i == 0 and b == 99\n"
+               "  end\n"
+               "  screen!.fill_text({ text = name.view(), font = $.graphics.default_font,\n"
+               "    font_size = 8.0, position = $.vec2(0.0, 0.0), anchor = $.vec2(0.0, 0.0),\n"
+               "    paint = $.rgb8(1, 2, 3) })\n"
+               "  name!.clear()\n"
+               "  $.assert(name.view().len == 0, \"cleared\")\n"
+               "  none_at_all!.append(\"x\")\n"
+               "  $.assert(none_at_all.view().len == 0, \"no room\")\n"
+               "end\n",
+     .frames = 3},
 };
 
 const compiled_programs programs_text = {items, sizeof items / sizeof items[0]};

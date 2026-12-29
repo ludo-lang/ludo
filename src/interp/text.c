@@ -162,8 +162,7 @@ size_t ludo_text_float(double value, bool single, uint8_t *out) {
         used = write_decimal(&candidate, out);
         memcpy(text, out, used);
         text[used] = '\0';
-        double back = strtod(text, NULL);
-        if ((single ? (double)(float)back : back) == magnitude) {
+        if ((single ? (double)strtof(text, NULL) : strtod(text, NULL)) == magnitude) {
             break;
         }
     }

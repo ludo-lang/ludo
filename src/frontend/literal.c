@@ -2,7 +2,6 @@
    string is made of. */
 #include "ludo_frontend.h"
 
-#include <math.h>
 #include <stdlib.h>
 
 bool ludo_literal_integer(const char *text, size_t length, uint64_t *value) {
@@ -35,22 +34,59 @@ bool ludo_literal_integer(const char *text, size_t length, uint64_t *value) {
     return true;
 }
 
-/* strtod wants a terminated buffer and the source is not one; the digit
-   separators ch1 3.1 admits are dropped on the way. A float literal longer
-   than the buffer reads as infinity, which no literal in a real program is. */
-double ludo_literal_float(const char *text, size_t length) {
-    char buffer[128];
+/* strtod wants a terminated buffer and the source is not one, so the literal is written again
+   as `digits e exponent`, which has a bound where the source has none: two neighbouring f64s,
+   and the point halfway between them, differ within 768 significant digits. Of the digits
+   after those, only whether one is not zero can matter, and a last 1 says that. */
+double ludo_literal_float(const char *text, size_t length, bool single) {
+    enum { DIGITS = 768, EXPONENT_MAX = 9999 }; /* past the maximum, all is infinity or zero */
+    static const int64_t written_max = INT64_C(1000000000000000); /* no source is this long */
+    char buffer[DIGITS + sizeof "1e-9999"];
     size_t used = 0;
-    for (size_t i = 0; i < length; i++) {
-        if (text[i] != '_') {
-            if (used + 1 >= sizeof buffer) {
-                return HUGE_VAL;
+    int64_t exponent = 0;
+    bool after_point = false;
+    bool more = false;
+    size_t i = 0;
+    for (; i < length && text[i] != 'e' && text[i] != 'E'; i++) {
+        if (text[i] == '.') {
+            after_point = true;
+        } else if (text[i] != '_') {
+            const bool kept = used < DIGITS;
+            if (kept && (used != 0 || text[i] != '0')) {
+                buffer[used++] = text[i];
             }
-            buffer[used++] = text[i];
+            more = more || (!kept && text[i] != '0');
+            exponent += (kept ? 0 : 1) - (after_point ? 1 : 0);
         }
     }
+    if (used == 0) {
+        return 0.0;
+    }
+    if (more) {
+        buffer[used++] = '1';
+        exponent--;
+    }
+    if (i < length) {
+        i++;
+        const bool negative = text[i] == '-';
+        i += negative || text[i] == '+' ? 1u : 0u;
+        int64_t written = 0;
+        for (; i < length && written < written_max; i++) {
+            written = written * 10 + (text[i] - '0');
+        }
+        exponent += negative ? -written : written;
+    }
+    buffer[used++] = 'e';
+    if (exponent < 0) {
+        buffer[used++] = '-';
+        exponent = -exponent;
+    }
+    exponent = exponent > EXPONENT_MAX ? EXPONENT_MAX : exponent;
+    for (int64_t place = 1000; place != 0; place /= 10) {
+        buffer[used++] = (char)('0' + exponent / place % 10);
+    }
     buffer[used] = '\0';
-    return strtod(buffer, NULL);
+    return single ? (double)strtof(buffer, NULL) : strtod(buffer, NULL);
 }
 
 static uint32_t digit_of(char ch) {

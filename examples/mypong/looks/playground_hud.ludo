@@ -121,8 +121,8 @@ end
 
 -- Around the Court: who plays each side beside its end Wall, and the other controls below.
 pub fn draw_around(screen: !Target, sides: [2]session.Side, cpu_level: usize, d: devices.Devices)
-  for player in 0..<sides.len do
-    draw_side(screen!, d, player, sides[player])
+  for player, side in sides.pairs() do
+    draw_side(screen!, d, player, side)
   end
   pen.rect(screen!, 0.0, CONTROLS_Y - 1.0, view.WIDTH, view.HEIGHT - CONTROLS_Y + 1.0, colours.BLACK)
   items: [12]prompt.Item = {

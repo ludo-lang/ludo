@@ -29,6 +29,17 @@
      .frames = 2,                                                                                  \
      .fault = "overflow"}
 
+/* A float literal of any length (#307), as a constant and in a function. */
+#define X10(text) text text text text text text text text text text
+#define ZEROS_130 X10("0000000000000")
+#define THREES_4000 X10(X10(X10("3333")))
+#define LONG_FLOAT(literal, value)                                                                 \
+    "const LONG: f64 = " literal "\nconst SHORT: f64 = " value "\n"                                \
+    "$.assert(LONG == SHORT, \"folded\")\n"                                                        \
+    "fn long() -> f64\n  " literal "\nend\nfn short() -> f64\n  " value                            \
+    "\nend\n" FRAME(IS("long()", "short()") IS("long()", "SHORT")                                  \
+                        IS("LONG", "short()") "  $.print(\"right\")\n")
+
 static const compiled_program items[] = {
     {.name = "f32", .source = F32("1.1", "0.3"), .frames = 1},
     {.name = "f32 equal", .source = F32("0.1", "0.1"), .frames = 1},
@@ -47,6 +58,24 @@ static const compiled_program items[] = {
                       SAY("a() + b() == 0.30000000000000004", "+") SAY("a() - b() == -0.1", "-")
                           SAY("a() * b() == 0.020000000000000004", "*") SAY("a() / b() == 0.5", "/")
                               SAY("5.5 % (a() + 1.9) == 1.5", "%") SAY("-a() == -0.1", "neg")),
+     .frames = 1},
+    {.name = "a long small literal",
+     .source = LONG_FLOAT("0." ZEROS_130 "1", "1.0e-131"),
+     .frames = 1},
+    {.name = "a long large literal",
+     .source = LONG_FLOAT("1" ZEROS_130 ".0", "1.0e130"),
+     .frames = 1},
+    {.name = "a literal of thousands of digits",
+     .source = LONG_FLOAT("0." THREES_4000, "0.3333333333333333"),
+     .frames = 1},
+    {.name = "a long literal with underscores and an exponent",
+     .source = LONG_FLOAT("0." ZEROS_130 "_2_5e132", "25.0"),
+     .frames = 1},
+    {.name = "a long f32 literal rounds once",
+     .source = "const LONG: f32 = 1.000000059604644775390625" ZEROS_130 "1\n"
+               "$.assert(LONG == 1.00000011920928955078125, \"folded\")\n"
+               "fn long() -> f32\n  1.000000059604644775390625" ZEROS_130
+               "1\nend\n" FRAME(IS("long()", "1.00000011920928955078125") SHOW("long()", "LONG")),
      .frames = 1},
     {.name = "f64 NaN", .source = FLOATS("f64", "0.0 / 0.0", "1.0", ""), .frames = 1},
 

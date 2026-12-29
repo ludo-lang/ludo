@@ -55,6 +55,63 @@ static const compiled_program items[] = {
          FRAME("  n: u64 = 18446744073709551615\n  few := n - 3..<n\n"
                "  for i in few do\n" SAY("i == n - 1", "last") "    $.print(\"turn\")\n  end\n"),
      .frames = 1},
+    {.name = "pairs: each item with its index",
+     .source = PUT_AT
+     "type Rock = struct\n  pos: $.vec2\n  hits: i32 = 0\nend\n"
+     "const TABLE: [3]f32 = { 0.5, 0.25, 0.125 }\n"
+     "persist rocks: !List[Rock] = List.from(heap, { { pos = $.vec2(1.0, 2.0) },\n"
+     "  { pos = $.vec2(3.0, 4.0) }, { pos = $.vec2(5.0, 6.0) } })\n"
+     "fn weigh(xs: []i32) -> i32\n"
+     "  sum: i32 = 0\n"
+     "  for i, x in xs.pairs() do\n"
+     "    sum = sum * 10 + x * (i as i32 + 1)\n"
+     "  end\n"
+     "  sum\n"
+     "end\n"
+     "fn place_of[T: Same[T]](xs: []T, wanted: T) -> usize\n"
+     "  for i, x in xs.pairs() do\n"
+     "    return i if same(x, wanted)\n"
+     "  end\n"
+     "  xs.len\n"
+     "end\n"
+     "type Same[T] = interface\n  fn same(a: T, b: T) -> bool\nend\n"
+     "type Kind = enum\n  low\n  high\nend\n"
+     "fn same(a: Kind, b: Kind) -> bool\n  a == b\nend\n"
+     "impl Kind: Same[Kind]\n"
+     "fn made() -> [2]i32\n  $.print(\"made\")\n  { 7, 8 }\nend\n"
+     "frame(screen: !Target, scratch: !Scratch)\n"
+     "  xs: ![4]i32 = { 1, 2, 3, 4 }\n"
+     "  $.assert(weigh(xs) == 1506, \"an array\")\n"
+     "  $.assert(weigh(xs[1..<3]) == 26, \"a slice begins at 0\")\n"
+     "  $.assert(weigh(xs[2..<2]) == 0, \"nothing\")\n"
+     "  for i, x in xs.pairs() do\n"
+     "    continue if i == 1\n"
+     "    break if i == 3\n"
+     "    xs![i] = x * 10\n"
+     "    xs![i + 1] = 9\n"
+     "    $.assert(x == i as i32 + 1 or x == 9, \"it reads what is there\")\n"
+     "  end\n"
+     "  $.assert(xs[0] == 10 and xs[1] == 9 and xs[2] == 30 and xs[3] == 9, \"written\")\n"
+     "  for i, rock in rocks!.pairs() do\n"
+     "    rock!.hits += i as i32\n"
+     "    rock!.pos.x += 1.0\n"
+     "  end\n"
+     "  for i, rock in rocks.pairs() do\n"
+     "    put_at(screen!, rock.pos.x + i as f32, rock.hits as f32)\n"
+     "  end\n"
+     "  $.assert(rocks[2].hits == 2 or rocks[2].hits == 4, \"the rocks themselves\")\n"
+     "  for i, _ in made().pairs() do\n"
+     "    $.print(\"turn\") if i == 1\n"
+     "  end\n"
+     "  for _, x in TABLE.pairs() do\n"
+     "    put_at(screen!, x, 0.0)\n"
+     "  end\n"
+     "  kinds: [2]Kind = { Kind.low, Kind.high }\n"
+     "  $.assert(place_of(kinds, Kind.high) == 1, \"found\")\n"
+     "end\n",
+     .frames = 2,
+     .allocations = 1,
+     .persist_allocations = 1},
 };
 
 const compiled_programs programs_loops = {items, sizeof items / sizeof items[0]};
