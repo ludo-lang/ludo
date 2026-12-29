@@ -5,6 +5,9 @@ status: accepted
 > **Absorbed by [spec ch4 §12.2](../spec/04-modules.md):** the chapter is normative; this ADR
 > keeps the argument.
 
+> **Amended by [ADR-0082](0082-a-constant-may-hold-a-variant-none-and-a-rounded-float.md):** §1's
+> values include a variant without a payload and `none`, written or as a default.
+
 # A constant may hold an array or a struct literal
 
 [#197](https://github.com/ludo-lang/ludo/issues/197).

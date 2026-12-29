@@ -11,6 +11,10 @@ status: accepted
 > *literals* include array and struct literals whose values are all constant, and reading an element,
 > a field or an array's `len` from a constant folds.
 
+> **Amended by [ADR-0082](0082-a-constant-may-hold-a-variant-none-and-a-rounded-float.md):** §1's
+> subset gains variants without a payload and `none`, and under §5 a cast between float types rounds
+> and is not lossy.
+
 > **Absorbed by [spec ch4](../spec/04-modules.md):** the chapter is normative; this ADR
 > keeps the argument — `const`, the folded expression set and the no-calls, no-loops fence are transcribed there.
 

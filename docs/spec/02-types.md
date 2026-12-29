@@ -208,8 +208,10 @@ width** — information destroyed, not merely a changed value. Same-width
 reinterpretation (§2.9.1) and value-preserving widening are bijective and
 const-fold freely, so ADR-0007's formula is const-evaluable; a narrowing that
 discards a set bit, a float→integer that truncates a fraction or saturates, and
-an integer→float that does not round-trip each fail the build. (#98; chapter 4
-§12.9.)
+an integer→float that does not round-trip each fail the build. **A float→float
+cast is the exception: it rounds as §2.9.4 says and is never lossy**, because
+rounding is what float arithmetic does everywhere (§2.5). (#98; ADR-0082 §2;
+chapter 4 §12.9, §12.9.1.)
 
 **2.9.9 `#explicit` says nothing about casts.** No lint fires on a cast, in
 either layer. A cast is already the most explicit construct in the language —
@@ -1001,12 +1003,12 @@ growth point. (#11 Q13; #8.)
 time. The positions requiring one are `const` declarations, array lengths, and
 generic value arguments (chapter 1 §5.6, §9.5, §10.9).
 
-**15.2** The evaluable subset is **literals, other constants, reads of their
-elements and fields, arithmetic, comparison and bitwise operators, and casts, and
+**15.2** The evaluable subset is **literals, variants without a payload, `none`,
+other constants, reads of their elements and fields, arithmetic, comparison and bitwise operators, and casts, and
 nothing else** — no calls, no
 loops, no recursion, no `if` or `match` selection, no allocation, no I/O. An
-array or struct literal counts when every value in it is const-evaluable. (ADR-0021 §1; ADR-0065; chapter 4
-§12.2.1, §12.2.2.)
+array or struct literal counts when every value in it is const-evaluable. (ADR-0021 §1; ADR-0065; ADR-0082;
+chapter 4 §12.2.1–§12.2.3.)
 
 **15.3** An expression in a const position that is not foldable under §15.2 is a
 **compile error**. (ADR-0021 §5.)

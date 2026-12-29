@@ -224,13 +224,17 @@ fn chances_of(r: rally.Rally, level: cpu_levels.Level, learnt: adaptive.Learnt) 
   chances
 end
 
+-- Whose those chances are.
+const PICKED: [3]cpu_levels.Shot = {
+  cpu_levels.Shot.smash, cpu_levels.Shot.place, cpu_levels.Shot.ricochet,
+}
+
 fn pick_shot(chances: [3]f64, roll: f64) -> cpu_levels.Shot
   left: f64 = roll
-  return cpu_levels.Shot.smash if left < chances[0]
-  left -= chances[0]
-  return cpu_levels.Shot.place if left < chances[1]
-  left -= chances[1]
-  return cpu_levels.Shot.ricochet if left < chances[2]
+  for i in 0..<PICKED.len do
+    return PICKED[i] if left < chances[i]
+    left -= chances[i]
+  end
   cpu_levels.Shot.plain
 end
 

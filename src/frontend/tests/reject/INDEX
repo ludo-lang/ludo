@@ -280,9 +280,10 @@ ch4 8.4     case        duplicate-root-name
 ch4 8.8     none        a rule for implementations, not programs
 ch4 9.3     case        library-claims-root.ludo
 ch4 9.4     none        a rule for implementations, not programs
-ch4 12.2    case        const-calls-fn.ludo const-reads-optional.ludo
-ch4 12.2.1  case        const-array-calls.ludo const-default-calls.ludo
+ch4 12.2    case        const-calls-fn.ludo const-calls-rgb8.ludo const-reads-optional.ludo
+ch4 12.2.1  case        const-array-calls.ludo const-calls-rgb8.ludo const-default-calls.ludo
 ch4 12.2.2  case        const-holds-view.ludo const-reads-slice.ludo
+ch4 12.2.3  case        const-holds-payload.ludo
 ch4 12.3    none        a rule for implementations, not programs
 ch4 12.3.1  case        const-cycle.ludo const-cycle-through-empty.ludo const-cycle-through-type.ludo constant-cycle-across-modules
 ch4 12.6    case        const-calls-fn.ludo
