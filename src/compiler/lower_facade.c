@@ -119,11 +119,10 @@ static ir_temp set_keyboard_player(lowering *l, ludo_node_id id, ludo_node_id pl
 }
 
 /* A Color is its four channels, r lowest: written as bytes, and read as one u32. */
-static ir_temp rgb8(lowering *l, const ir_temp *channels) {
+static ir_temp color_of(lowering *l, const ir_temp *channels) {
     const ir_address at = ludo_lower_slot(l, (layout){.size = 4, .align = 4});
-    const ir_temp opaque = ludo_lower_const(l, IR_U8, 255);
     for (uint32_t i = 0; i < 4; i++) {
-        ludo_lower_store(l, IR_U8, ludo_ir_offset(at, i), i < 3 ? channels[i] : opaque);
+        ludo_lower_store(l, IR_U8, ludo_ir_offset(at, i), channels[i]);
     }
     return ludo_lower_load(l, IR_U32, at);
 }
@@ -136,13 +135,17 @@ ir_temp ludo_lower_facade_call(lowering *l, ludo_node_id id, ir_address to) {
         ludo_lower_effect(l, first); /* the window opened with it (ch5 9.4) */
         return 0;
     }
-    if (which == LUDO_FACADE_RGB8) {
-        ir_temp channels[3];
+    if (which == LUDO_FACADE_RGB8 || which == LUDO_FACADE_RGBA8) {
+        const size_t written = which == LUDO_FACADE_RGB8 ? 3 : 4;
+        ir_temp channels[4];
         ludo_node_id it = first;
-        for (size_t i = 0; i < 3; i++, it = ludo_lower_next_argument(l, id, it)) {
+        for (size_t i = 0; i < written; i++, it = ludo_lower_next_argument(l, id, it)) {
             channels[i] = ludo_lower_scalar(l, it);
         }
-        return rgb8(l, channels);
+        if (written == 3) {
+            channels[3] = ludo_lower_const(l, IR_U8, 255);
+        }
+        return color_of(l, channels);
     }
     if (which == LUDO_FACADE_SET_KEYBOARD_PLAYER) {
         return set_keyboard_player(l, id, first);

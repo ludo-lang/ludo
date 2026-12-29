@@ -106,7 +106,7 @@ end
 
 -- Over the empty Court. `time` is how long the game has run.
 pub fn draw(screen: !Target, h: Help, d: devices.Devices, time: f64)
-  pen.faint_rect(screen!, PANEL_X, PANEL_Y, PANEL_W, PANEL_H, colours.BLACK, 0.88)
+  pen.rect(screen!, PANEL_X, PANEL_Y, PANEL_W, PANEL_H, colours.faint(colours.BLACK, 0.88))
   pen.outline(screen!, PANEL_X, PANEL_Y, PANEL_W, PANEL_H, colours.WALL_DARK)
   page := pages.of(pages.ALL[h.page])
   letters.centred(screen!, page.title, X, TITLE_Y, 2.0, colours.CYAN)

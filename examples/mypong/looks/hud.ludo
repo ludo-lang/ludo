@@ -73,7 +73,7 @@ fn draw_serves_left(screen: !Target, s: session.Session)
   end
 end
 
--- Each tag follows its Paddle, then fades into the floor.
+-- Each tag follows its Paddle, then fades away.
 fn draw_tags(screen: !Target, h: Hud, s: session.Session, blend: f64)
   for p in s.paddles do
     continue if s.sides[p.player] == session.Side.empty
@@ -87,7 +87,7 @@ fn draw_tags(screen: !Target, h: Hud, s: session.Session, blend: f64)
       tag := format(room!, "P{}", p.player + 1)
       tag = format(room!, "CPU") if s.sides[p.player] == session.Side.cpu
       letters.centred(screen!, tag, x, y - (faded * TAG_RISE) as f32,
-                      TAG_SCALE, colours.over(colours.FLOOR, colours.PADDLES[p.player], left))
+                      TAG_SCALE, colours.faint(colours.PADDLES[p.player], left))
     end
   end
 end

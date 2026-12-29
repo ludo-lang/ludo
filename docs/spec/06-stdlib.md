@@ -88,7 +88,7 @@ them. `SCREAMING_CASE` does not appear anywhere under `$.`. (ADR-0009, *case
 conventions*.)
 
 **1.4 Root names are constructors for blessed types; modules are facade areas.**
-`$.rgb8`, `$.rgbf` and `$.vec3` sit at the root and are not violations of
+`$.rgb8`, `$.rgba8`, `$.rgbf` and `$.vec3` sit at the root and are not violations of
 §1.1.1, because a `Color` or a `Vec3` is used by code that never draws.
 (ADR-0009, *the module is `$.graphics`*; ADR-0004; #15.)
 
@@ -393,12 +393,20 @@ mode and no UV set**. The mapping is a field of the paint and nothing more.
 
 **4.3.7** **Every descriptor carries `paint: Paint`** — fills, strokes and text
 alike. `Color` is **not a descriptor field type anywhere**, while remaining a
-`Paint` variant and the return type of `$.rgb8` and `$.rgbf`. (ADR-0010,
+`Paint` variant and the return type of `$.rgb8`, `$.rgba8` and `$.rgbf`. (ADR-0010,
 *`Paint` replaces `Color`*.)
 
 **4.3.7.1** The byte constructor is `$.rgb8(r: u8, g: u8, b: u8) -> Color`, and its
 alpha is opaque. (Authored by repair, Band 6 —
 [#148](https://github.com/ludo-lang/ludo/issues/148).)
+
+**4.3.7.2** The byte constructor with an alpha is
+`$.rgba8(r: u8, g: u8, b: u8, a: u8) -> Color`. The alpha is straight (§4.1.4): under
+every `Blend`, a colour whose `a` is 0 leaves what is under it as it was, and one whose
+`a` is 255 is `$.rgb8(r, g, b)`. Between them, `Blend.alpha` gives
+`(color * a + under * (255 - a)) / 255` for each channel, and `Blend.additive` gives
+`under + color * a / 255`, at most 255. **One call blends each pixel it covers once**, so a stroke has no
+darker corners. (ADR-0081 §1.)
 
 **4.3.8** There is **no implicit `Color`-to-`Paint` conversion**. (ADR-0010,
 *`Paint` replaces `Color`*.)
@@ -2030,8 +2038,9 @@ kinds**, and this section is the list:
 
 1. the **five facade modules** — `$.graphics`, `$.audio`, `$.input`, `$.video`,
    `$.storage` (§4–§8);
-2. the **blessed math constructors** — §3.5's positional constructors, including
-   §12.3's integer widths;
+2. the **blessed constructors** — §3.5's positional math constructors, including
+   §12.3's integer widths, and `Color`'s, which are `$.rgb8`, `$.rgba8` and `$.rgbf`
+   (§4.3.7);
 3. the **blessed types**, which are root names under §12.4;
 4. the **two bug-declaring calls**, `$.assert` and `$.panic` (§12.2);
 5. the **output call**, `$.print` (§12.6).

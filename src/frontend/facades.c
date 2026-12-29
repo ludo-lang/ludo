@@ -309,6 +309,14 @@ const facade_call_row ludo_facade_calls[] = {
      .result = {LUDO_TYPE_FACADE, LUDO_FACADE_COLOR},
      .params = {{LUDO_TYPE_U8, 0}, {LUDO_TYPE_U8, 0}, {LUDO_TYPE_U8, 0}},
      .count = 3},
+    /* ch6 4.3.7.2 */
+    {.module = NULL,
+     .name = "rgba8",
+     .ref = LUDO_REF_FACADE,
+     .index = LUDO_FACADE_RGBA8,
+     .result = {LUDO_TYPE_FACADE, LUDO_FACADE_COLOR},
+     .params = {{LUDO_TYPE_U8, 0}, {LUDO_TYPE_U8, 0}, {LUDO_TYPE_U8, 0}, {LUDO_TYPE_U8, 0}},
+     .count = 4},
     /* ch6 12.2: the message is required. */
     {.module = NULL,
      .name = "assert",

@@ -120,10 +120,11 @@ pub fn draw(s: !Sparks, screen: !Target)
     if spark.y >= view.TOP and spark.y <= view.BOTTOM then
       alpha: f32 = spark.left / (spark.life * FADE)
       alpha = 1.0 if alpha > 1.0
+      colour := colours.faint(spark.colour, alpha)
       streak := streak_of(spark)
       pen.turned(screen!, spark.x - spark.vx * streak * 0.5, spark.y - spark.vy * streak * 0.5,
-                 1.0, spark.speed * streak, spark.angle, spark.colour, alpha)
-      pen.faint_rect(screen!, spark.x, spark.y, SIZE, SIZE, spark.colour, alpha)
+                 1.0, spark.speed * streak, spark.angle, colour)
+      pen.rect(screen!, spark.x, spark.y, SIZE, SIZE, colour)
     end
   end
 end
