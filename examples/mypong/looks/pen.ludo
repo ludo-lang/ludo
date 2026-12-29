@@ -23,21 +23,23 @@ pub fn outline(screen: !Target, x: f32, y: f32, w: f32, h: f32, colour: colours.
   rect(screen!, x + w - 1.0, y + 1.0, 1.0, h - 2.0, colour)
 end
 
--- A triangle that stands on a level foot, `half` to each side of (x, y), with its tip above that.
--- ludo has no `fill_triangle` yet, so it is rows, two to a pixel.
-pub fn spike(screen: !Target, x: f32, y: f32, half: f32, tip_x: f32, tip_y: f32, colour: colours.Colour)
-  rows := ((y - tip_y) * 2.0) as u32 + 1
-  high := (y - tip_y) / rows as f32
-  for i in 0..<rows do
-    up := (i as f32 + 0.5) / rows as f32
-    w  := half * (1.0 - up)
-    rect(screen!, x + (tip_x - x) * up - w, y - (i + 1) as f32 * high, 2.0 * w, high, colour)
-  end
+pub fn triangle(screen: !Target, ax: f32, ay: f32, bx: f32, by: f32, cx: f32, cy: f32, colour: colours.Colour)
+  screen!.fill_triangle({
+    point_a = at(ax, ay), point_b = at(bx, by), point_c = at(cx, cy), paint = colours.paint(colour),
+  })
 end
 
 pub fn disc(screen: !Target, x: f32, y: f32, r: f32, colour: colours.Colour)
   screen!.fill_ellipse({
     position = at(x - r, y - r), size = at(2.0 * r, 2.0 * r), paint = colours.paint(colour),
+  })
+end
+
+-- Only a disc's edge, one pixel thick.
+pub fn ring(screen: !Target, x: f32, y: f32, r: f32, colour: colours.Colour)
+  screen!.stroke_ellipse({
+    position = at(x - r, y - r), size = at(2.0 * r, 2.0 * r), thickness = PIXEL,
+    paint = colours.paint(colour),
   })
 end
 

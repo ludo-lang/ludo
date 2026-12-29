@@ -1,5 +1,6 @@
 -- Reads the gamepads. A gamepad goes by its slot, 0 to 3, and is known from its first press on, since
--- one that no one touched is told to no one. devices.ludo says which side each one plays.
+-- one that no one touched plays nothing, until it is unplugged. devices.ludo says which side each one
+-- plays.
 --
 -- ludo has the keyboard and the gamepad in slot 0 as one player (ch6 6.4.7): W and its stick are one
 -- `direction`, Space and its A one button. So what may be a key's doing is not read as the gamepad's:
@@ -27,7 +28,7 @@ pub type Held = struct
 end
 
 pub type Gamepad = struct
-  joined:  bool = false -- it was pressed at some time
+  joined:  bool = false -- it was pressed at some time since it was plugged in
   pressed: bool = false -- something on it, in this frame
   held:    Held = {}
   before:  Held = {} -- the frame before
@@ -144,17 +145,19 @@ fn is_gamepads_own() -> bool
   last == $.input.Source.gamepad or (last == $.input.Source.mouse and not any_key.is_pressed())
 end
 
--- Each gamepad in this frame, given what it was in the last one.
+fn read_gamepad(slot: usize, last: Gamepad) -> Gamepad
+  held: !Held = read_slot(slot as i32)
+  held = without_keys(held, last.held) if slot == 0
+  pressed := anything(fresh(held, last.held)) and (slot > 0 or is_gamepads_own())
+  return { joined = last.joined or pressed, pressed = pressed, held = held, before = last.held }
+end
+
+-- Each gamepad in this frame, given what it was in the last one. A slot with none is all at rest: what
+-- slot 0 tells then is the keyboard's.
 pub fn read(last: [SLOTS]Gamepad) -> [SLOTS]Gamepad
-  pads: ![SLOTS]Gamepad = last
+  pads: ![SLOTS]Gamepad = { [_] = {} }
   for slot in 0..<SLOTS do
-    before := last[slot].held
-    held: !Held = read_slot(slot as i32)
-    held = without_keys(held, before) if slot == 0
-    pressed := anything(fresh(held, before)) and (slot > 0 or is_gamepads_own())
-    pads![slot] = {
-      joined = last[slot].joined or pressed, pressed = pressed, held = held, before = before,
-    }
+    pads![slot] = read_gamepad(slot, last[slot]) if $.input.gamepad_present(slot as i32)
   end
   pads
 end

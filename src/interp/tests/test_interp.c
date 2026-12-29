@@ -83,6 +83,12 @@ static void check_latch(void) {
     LUDO_CHECK(ludo_input_direction_left(&input, 3).x == 0.0f);
     LUDO_CHECK(!ludo_input_button_down(&input, LUDO_BUTTON_ONE, 99));
     LUDO_CHECK(!ludo_input_button_down(NULL, LUDO_BUTTON_ONE, 0));
+
+    /* ch6 6.4.6.1: one question each, and neither is the other's answer. */
+    input.players[2].gamepad = true;
+    LUDO_CHECK(ludo_input_connected(&input, 0) && !ludo_input_gamepad_present(&input, 0));
+    LUDO_CHECK(!ludo_input_connected(&input, 2) && ludo_input_gamepad_present(&input, 2));
+    LUDO_CHECK(!ludo_input_connected(&input, 4) && !ludo_input_gamepad_present(&input, -1));
 }
 
 /* ch8 P15's vector, verbatim: set_render_scale(x) then render_scale() returns,
@@ -1404,6 +1410,38 @@ static void record_stroke_line(void *context, ludo_target_id target, const ludo_
     record_line(context, line);
 }
 
+static void record_stroke_ellipse(void *context, ludo_target_id target,
+                                  const ludo_ellipse_stroke_desc *desc) {
+    char line[256];
+    (void)snprintf(line, sizeof line, "stroke_ellipse %u %g", target, (double)desc->thickness);
+    add_vec2(line, sizeof line, desc->position);
+    add_vec2(line, sizeof line, desc->size);
+    add_paint(line, sizeof line, &desc->paint, desc->blend);
+    record_line(context, line);
+}
+
+static void record_fill_triangle(void *context, ludo_target_id target,
+                                 const ludo_triangle_desc *desc) {
+    char line[256];
+    (void)snprintf(line, sizeof line, "fill_triangle %u", target);
+    add_vec2(line, sizeof line, desc->point_a);
+    add_vec2(line, sizeof line, desc->point_b);
+    add_vec2(line, sizeof line, desc->point_c);
+    add_paint(line, sizeof line, &desc->paint, desc->blend);
+    record_line(context, line);
+}
+
+static void record_stroke_triangle(void *context, ludo_target_id target,
+                                   const ludo_triangle_stroke_desc *desc) {
+    char line[256];
+    (void)snprintf(line, sizeof line, "stroke_triangle %u %g", target, (double)desc->thickness);
+    add_vec2(line, sizeof line, desc->point_a);
+    add_vec2(line, sizeof line, desc->point_b);
+    add_vec2(line, sizeof line, desc->point_c);
+    add_paint(line, sizeof line, &desc->paint, desc->blend);
+    record_line(context, line);
+}
+
 static void add_text(char *line, size_t size, const ludo_text_desc *desc) {
     size_t used = strlen(line);
     (void)snprintf(line + used, size - used, " '%.*s' font %u %g", (int)desc->text_len,
@@ -1457,17 +1495,30 @@ static ludo_image_id record_slice_image(void *context, ludo_image_id image,
     return made;
 }
 
+static void add_sprite(char *line, size_t size, const ludo_sprite_desc *desc) {
+    add_vec2(line, size, desc->position);
+    add_vec2(line, size, desc->size);
+    add_vec2(line, size, desc->anchor);
+    add_vec2(line, size, desc->rotation_anchor);
+    size_t used = strlen(line);
+    (void)snprintf(line + used, size - used, " %g%s%s", (double)desc->angle,
+                   desc->flip_horizontal ? " fliph" : "", desc->flip_vertical ? " flipv" : "");
+    add_paint(line, size, &desc->paint, desc->blend);
+}
+
 static void record_fill_sprite(void *context, ludo_target_id target, const ludo_sprite_desc *desc) {
     char line[256];
     (void)snprintf(line, sizeof line, "fill_sprite %u image %u", target, desc->image);
-    add_vec2(line, sizeof line, desc->position);
-    add_vec2(line, sizeof line, desc->size);
-    add_vec2(line, sizeof line, desc->anchor);
-    add_vec2(line, sizeof line, desc->rotation_anchor);
-    size_t used = strlen(line);
-    (void)snprintf(line + used, sizeof line - used, " %g%s%s", (double)desc->angle,
-                   desc->flip_horizontal ? " fliph" : "", desc->flip_vertical ? " flipv" : "");
-    add_paint(line, sizeof line, &desc->paint, desc->blend);
+    add_sprite(line, sizeof line, desc);
+    record_line(context, line);
+}
+
+static void record_stroke_sprite(void *context, ludo_target_id target,
+                                 const ludo_sprite_stroke_desc *desc) {
+    char line[256];
+    (void)snprintf(line, sizeof line, "stroke_sprite %u %g image %u", target,
+                   (double)desc->thickness, desc->sprite.image);
+    add_sprite(line, sizeof line, &desc->sprite);
     record_line(context, line);
 }
 
@@ -1576,6 +1627,10 @@ static void recording_host(recorder *out, ludo_stub_state *state, ludo_host *hos
                         .fill_ellipse = record_fill_ellipse,
                         .stroke_rect = record_stroke_rect,
                         .stroke_line = record_stroke_line,
+                        .stroke_ellipse = record_stroke_ellipse,
+                        .fill_triangle = record_fill_triangle,
+                        .stroke_triangle = record_stroke_triangle,
+                        .stroke_sprite = record_stroke_sprite,
                         .fill_text = record_fill_text,
                         .fill_sprite = record_fill_sprite,
                         .measure_text = record_measure_text,
@@ -2357,6 +2412,32 @@ static void check_frames(void) {
          "stroke_line 3 6 (1,2) (1,2) #01020380 additive\n"
          "fill_sprite 3 image 2 (1,2) (1,2) (0.5,0.5) (0.5,0.5) 0 #0102037f alpha\n",
          LUDO_FAULT_NONE},
+        /* An ellipse's outline and the triangles, each point where it was written. */
+        {&ludo_stub_answers_quiet, 1, "",
+         "  screen!.stroke_ellipse({ position = $.vec2(1.0, 2.0), size = $.vec2(3.0, 4.0),\n"
+         "    thickness = 0.5, paint = $.rgb8(1, 2, 3) })\n"
+         "  screen!.fill_triangle({ point_c = $.vec2(5.0, 6.0), point_a = $.vec2(1.0, 2.0),\n"
+         "    point_b = $.vec2(3.0, 4.0), paint = $.rgb8(1, 2, 3) })\n"
+         "  $.graphics.stroke_triangle(screen!, { point_a = $.vec2(1.0, 2.0),\n"
+         "    point_b = $.vec2(3.0, 4.0), point_c = $.vec2(5.0, 6.0), thickness = 6.0,\n"
+         "    paint = $.rgb8(1, 2, 3), blend = $.graphics.Blend.additive })\n",
+         "stroke_ellipse 3 0.5 (1,2) (3,4) #010203ff alpha\n"
+         "fill_triangle 3 (1,2) (3,4) (5,6) #010203ff alpha\n"
+         "stroke_triangle 3 6 (1,2) (3,4) (5,6) #010203ff additive\n",
+         LUDO_FAULT_NONE},
+        /* A sprite's outline has a sprite's defaults. */
+        {&ludo_stub_answers_quiet, 1, "",
+         "  half: f32 = 0.5\n"
+         "  screen!.stroke_sprite({ image = $.graphics.debug_image, position = $.vec2(1.0, 2.0),\n"
+         "    size = $.vec2(3.0, 4.0), thickness = 7.0 })\n"
+         "  screen!.stroke_sprite({ image = $.graphics.debug_image, thickness = 8.0,\n"
+         "    position = $.vec2(1.0, 2.0), size = $.vec2(3.0, 4.0), anchor = $.vec2(0.0, 1.0),\n"
+         "    rotation_anchor = $.vec2(1.0, 0.0), angle = half as $.Radians,\n"
+         "    flip_horizontal = true, flip_vertical = true, paint = $.rgb8(1, 2, 3),\n"
+         "    blend = $.graphics.Blend.additive })\n",
+         "stroke_sprite 3 7 image 2 (1,2) (3,4) (0.5,0.5) (0.5,0.5) 0 image 2 alpha\n"
+         "stroke_sprite 3 8 image 2 (1,2) (3,4) (0,1) (1,0) 0.5 fliph flipv #010203ff additive\n",
+         LUDO_FAULT_NONE},
         /* A handle that persists, a patch of one field and of all three. */
         {&ludo_stub_answers_quiet, 2, "persist voice: !?$.audio.Voice = none\n",
          "  match voice do\n"
@@ -2550,6 +2631,15 @@ static void check_frames(void) {
          "  $.assert(not $.input.button_down(one, 1), \"player 1\")\n"
          "  $.assert(not $.input.button_released(two, 1), \"player 1\")\n",
          "", LUDO_FAULT_NONE},
+        /* ch6 6.4.6.1, 6.4.8: of slot 0 where none is named, and no for what is no slot. */
+        {&ludo_stub_answers_active, 1, "",
+         "  $.assert($.input.connected() and $.input.gamepad_present(), \"slot 0\")\n"
+         "  $.assert(not $.input.connected(1) and not $.input.gamepad_present(1), \"slot 1\")\n"
+         "  $.assert(not $.input.connected(4) and not $.input.gamepad_present(-1), \"none\")\n",
+         "", LUDO_FAULT_NONE},
+        {&ludo_stub_answers_quiet, 1, "",
+         "  $.assert(not $.input.connected() and not $.input.gamepad_present(), \"quiet\")\n", "",
+         LUDO_FAULT_NONE},
         /* ch6 6.5: the same three for a key. The last of the list is the host's last. */
         {&ludo_stub_answers_active, 1, "",
          "  space := $.input.Key.space\n"

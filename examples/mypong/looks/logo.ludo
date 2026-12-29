@@ -146,8 +146,8 @@ fn draw_flames(screen: !Target, x: f32, y: f32, r: f32, time: f64)
     foot_y := y + down as f32 * r * 0.9
     pace := (7 + i % 4 * 2) as f64
     lick := FLAME_H * (0.55 + 0.45 * precise.sin(time * pace + n * 2.3)) * (0.5 - down / 2.0)
-    pen.spike(screen!, foot_x, foot_y + 3.0, FLAME_W, foot_x + (along * 3.0) as f32,
-              foot_y - 3.0 - lick as f32, colours.ORANGE)
+    pen.triangle(screen!, foot_x - FLAME_W, foot_y + 3.0, foot_x + FLAME_W, foot_y + 3.0,
+                 foot_x + (along * 3.0) as f32, foot_y - 3.0 - lick as f32, colours.ORANGE)
   end
 end
 

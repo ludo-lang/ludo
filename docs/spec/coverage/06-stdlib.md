@@ -20,7 +20,7 @@ types: `$.vec2` is a `$.`-rooted stdlib type, not a facade.
 
 ---
 
-**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079, ADR-0081.
+**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079, ADR-0081, ADR-0084.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -454,7 +454,7 @@ chapter's commit, owed whether or not the chapter changed the rule. Their
 | `key_label` rejected by name; the same-frame rebind idiom | §6.5.8 |
 | `mapping_for` not mandated | §6.5.9 |
 | No controller name | §6.5.10 |
-| The 22-function mandated set and five types | §6.6.1 |
+| The 22-function mandated set and five types | §6.6.1; **a 23rd added by ADR-0084** |
 | No descriptor struct anywhere in `$.input` | §6.6.2 |
 | `last_source()` drives glyph switching | §6.6.3 |
 | `to_world` lives in `$.graphics` | §4.2.8, §6.6.4 |
@@ -762,6 +762,7 @@ rather than by reading.
 | [#268](https://github.com/ludo-lang/ludo/issues/268) | §4.9.9 forbids a slice to outlive its parent, and does not say that a declared image has no end to outlive; what a compiler checks for an image of `create_pixel_image`, whose own lifetime no clause gives, stays open | §4.9.9.1 |
 | [#266](https://github.com/ludo-lang/ludo/issues/266) | §6.4 does not say when a press shorter than a frame is released, what `pointer_over` and the position are outside the window, or which way and how far `scroll` counts; and §6.6.3 does not say what uses a device | §6.4.1.1, §6.4.10.1, §6.4.12.1, §6.6.3.1 |
 | [#267](https://github.com/ludo-lang/ludo/issues/267) | §6.4.11 calls the lock a request that can fail, and does not say how a program learns of it, what ends a lock, or what the position is under one; nor what `pointer_motion` counts, or when `cursor_visible` answers | §6.4.11.1, §6.4.11.2, §6.4.11.3, §6.4.11.4 |
+| [#297](https://github.com/ludo-lang/ludo/issues/297) | §4.6.3 gives a stroked triangle miters without a limit, which have no end where its points are on one line; §4.6.4 lets an ellipse's band be thinner than §4.6.1.1's one pixel for a part of the way; and §4.7.8 and §4.7.9 give an outline its threshold and its unit, and say neither what its corners and holes are nor what box its paint is laid over | §4.6.3.1, §4.6.4.1, §4.7.9.1, §4.7.9.2 |
 
 `$.print` is a #24 delta of one root name, which §12.1 asks to be counted at
 chapter 8 §9.3 and is. Every row but #194's, #214's, ADR-0070's and ADR-0074's is repaired in the text without
@@ -825,3 +826,16 @@ The repair opens no new hole.
 | §5 One root name | ch8 §9.3.1, §9.3.1.3, §9.3.2 |
 
 The repair opens no new hole. `$.rgbf` still has no signature.
+
+**Nothing told a program that a gamepad was unplugged** ([#298](https://github.com/ludo-lang/ludo/issues/298)).
+§6.4.6 leaves its slot idle and §6.4.8 keeps `connected` true, so a new query was needed, and it has an ADR.
+
+| ADR-0084 clause | Landed |
+|---|---|
+| §1 `gamepad_present`; what `connected` keeps, and when it is false again; the browser | §6.4.6.1, §6.4.8, §6.6.1 |
+| §2 The admission test | Rationale; the test is ch8 §8. **Explicitly dropped** |
+| §3 The rejected answers | Rationale. **Explicitly dropped** |
+| §4 The cost | §6.4.6.1, as the browser's rule |
+| §5 One function more | ch8 §9.3.1 |
+
+The repair opens no new hole.

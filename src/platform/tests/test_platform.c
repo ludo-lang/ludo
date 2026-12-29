@@ -134,6 +134,17 @@ static bool shows_rect(const fixture *f, SDL_Rect rect, ludo_color inside, ludo_
     return f->frame != NULL;
 }
 
+static bool shows_nothing(const fixture *f) {
+    for (int y = 0; f->frame != NULL && y < f->frame->h; y++) {
+        for (int x = 0; x < f->frame->w; x++) {
+            if (!near_to(pixel_at(f, x, y), BLACK, 1)) {
+                return false;
+            }
+        }
+    }
+    return f->frame != NULL;
+}
+
 /* The box on the canvas's colour, and the bars. */
 static bool shows_box(const fixture *f, SDL_Rect canvas, SDL_Rect box, ludo_color inside,
                       ludo_color canvas_color) {
@@ -203,8 +214,43 @@ static ludo_sprite_desc sprite_of(ludo_image_id image, float x, float y, float w
                               .paint = textured(image)};
 }
 
+/* In a half-clear white. */
+static ludo_sprite_desc silhouette_of(ludo_image_id image, float x, float y, float w, float h) {
+    ludo_sprite_desc desc = sprite_of(image, x, y, w, h);
+    desc.paint = solid((ludo_color){255, 255, 255, 128});
+    return desc;
+}
+
 static void sprite(fixture *f, ludo_sprite_desc desc) {
     f->host.fill_sprite(f->host.context, f->constants.screen, &desc);
+}
+
+static void outline(fixture *f, ludo_sprite_desc of, float thickness) {
+    const ludo_sprite_stroke_desc desc = {.sprite = of, .thickness = thickness};
+    f->host.stroke_sprite(f->host.context, f->constants.screen, &desc);
+}
+
+static void ring(fixture *f, SDL_FRect box, float thickness, ludo_color color) {
+    const ludo_ellipse_stroke_desc desc = {.position = {box.x, box.y},
+                                           .size = {box.w, box.h},
+                                           .thickness = thickness,
+                                           .paint = solid(color)};
+    f->host.stroke_ellipse(f->host.context, f->constants.screen, &desc);
+}
+
+static void triangle(fixture *f, const ludo_vec2 at[3], ludo_color color) {
+    const ludo_triangle_desc desc = {
+        .point_a = at[0], .point_b = at[1], .point_c = at[2], .paint = solid(color)};
+    f->host.fill_triangle(f->host.context, f->constants.screen, &desc);
+}
+
+static void triangle_stroke(fixture *f, const ludo_vec2 at[3], float thickness, ludo_color color) {
+    const ludo_triangle_stroke_desc desc = {.point_a = at[0],
+                                            .point_b = at[1],
+                                            .point_c = at[2],
+                                            .thickness = thickness,
+                                            .paint = solid(color)};
+    f->host.stroke_triangle(f->host.context, f->constants.screen, &desc);
 }
 
 /* 2x2: red, green, blue, and a half-transparent white. */
@@ -1332,15 +1378,95 @@ static float inside_line(ludo_vec2 at, ludo_vec2 a, ludo_vec2 b, float half) {
     return half - hypotf(from.x - on * along.x, from.y - on * along.y);
 }
 
-enum { CAMERA_RECT, CAMERA_ELLIPSE, CAMERA_STROKE, CAMERA_LINE, CAMERA_SPRITE, CAMERA_TEXT };
-enum { CAMERA_SHAPES = CAMERA_TEXT + 1 };
+/* The least a point is inside the three sides, whichever way they go round. */
+static float inside_triangle(ludo_vec2 at, const ludo_vec2 corners[3]) {
+    float least = INFINITY;
+    for (int i = 0; i < 3; i++) {
+        const ludo_vec2 a = corners[i];
+        const ludo_vec2 b = corners[(i + 1) % 3];
+        const ludo_vec2 other = corners[(i + 2) % 3];
+        const float x = (b.x - a.x) / hypotf(b.x - a.x, b.y - a.y);
+        const float y = (b.y - a.y) / hypotf(b.x - a.x, b.y - a.y);
+        const float away = (at.x - a.x) * y - (at.y - a.y) * x;
+        const float inside = (other.x - a.x) * y - (other.y - a.y) * x;
+        least = SDL_min(least, inside > 0 ? away : -away);
+    }
+    return least;
+}
+
+/* What has an outline: a part of a larger image, with a hole, a gap, pixels that touch at a corner,
+   and solid ones at its edges. Beside it, the image is solid. */
+enum { MASK_WIDTH = 8, MASK_HEIGHT = 5 };
+static const char *const mask[MASK_HEIGHT] = {"##..####", "#..#...#", "####.#.#", ".#.#.###",
+                                              "..###..#"};
+
+static bool is_masked(int x, int y) {
+    return x >= 0 && y >= 0 && x < MASK_WIDTH && y < MASK_HEIGHT && mask[y][x] == '#';
+}
+
+/* A solid pixel is red with an alpha of 128, and one that is not has 127 (ch6 4.7.8). */
+static ludo_image_id load_mask(fixture *f) {
+    char path[512];
+    (void)snprintf(path, sizeof path, "%s/mask.png", files);
+    SDL_Surface *s = SDL_CreateSurface(MASK_WIDTH + 2, MASK_HEIGHT + 2, SDL_PIXELFORMAT_RGBA32);
+    LUDO_CHECK(s != NULL && SDL_FillSurfaceRect(s, NULL, SDL_MapSurfaceRGBA(s, 0, 0, 255, 255)));
+    for (int i = 0; i < MASK_WIDTH * MASK_HEIGHT; i++) {
+        const int x = i % MASK_WIDTH;
+        const int y = i / MASK_WIDTH;
+        LUDO_CHECK(SDL_WriteSurfacePixel(s, x + 1, y + 1, 255, 0, 0, is_masked(x, y) ? 128 : 127));
+    }
+    LUDO_CHECK(SDL_SavePNG(s, path));
+    SDL_DestroySurface(s);
+    const ludo_image_id whole = ludo_platform_load_image(f->platform, path);
+    LUDO_CHECK(whole != LUDO_HANDLE_NONE);
+    return slice(f, whole, 1, 1, MASK_WIDTH, MASK_HEIGHT);
+}
+
+/* How far inside the outline of the mask a point is, drawn over a box from its left. */
+static float inside_outline(ludo_vec2 at, SDL_FRect box, float half) {
+    const float w = box.w / (float)MASK_WIDTH;
+    const float h = box.h / (float)MASK_HEIGHT;
+    float most = -INFINITY;
+    if (inside_box(at, box) < -half) {
+        return inside_box(at, box) + half;
+    }
+    for (int y = 0; y <= MASK_HEIGHT; y++) {
+        for (int x = 0; x <= MASK_WIDTH; x++) {
+            const ludo_vec2 corner = {box.x + (float)x * w, box.y + (float)y * h};
+            if (is_masked(x, y) != is_masked(x, y - 1)) {
+                const ludo_vec2 end = {corner.x + w, corner.y};
+                most = SDL_max(most, inside_line(at, corner, end, half));
+            }
+            if (is_masked(x, y) != is_masked(x - 1, y)) {
+                const ludo_vec2 end = {corner.x, corner.y + h};
+                most = SDL_max(most, inside_line(at, corner, end, half));
+            }
+        }
+    }
+    return most;
+}
+
+enum {
+    CAMERA_RECT,
+    CAMERA_ELLIPSE,
+    CAMERA_STROKE,
+    CAMERA_LINE,
+    CAMERA_RING,
+    CAMERA_TRIANGLE,
+    CAMERA_TRIANGLE_STROKE,
+    CAMERA_OUTLINE,
+    CAMERA_SPRITE,
+    CAMERA_TEXT,
+    CAMERA_SHAPES
+};
+static const ludo_vec2 camera_triangle[3] = {{230, 170}, {390, 205}, {270, 260}};
 static const SDL_FRect camera_box = {220, 150, 160, 100};
 static const ludo_vec2 camera_line[2] = {{220, 150}, {400, 260}};
 static const SDL_Rect camera_part = {16, 8, 8, 5};
 #define CAMERA_THICKNESS 12.0f
 #define CAMERA_SPRITE_ANGLE 0.4f
 
-static void draw_under_camera(fixture *f, int which, ludo_image_id part) {
+static void draw_under_camera(fixture *f, int which, ludo_image_id part, ludo_image_id holed) {
     const ludo_paint half = solid((ludo_color){255, 255, 255, 128}); /* once each */
     const ludo_vec2 position = {camera_box.x, camera_box.y};
     const ludo_vec2 size = {camera_box.w, camera_box.h};
@@ -1356,6 +1482,18 @@ static void draw_under_camera(fixture *f, int which, ludo_image_id part) {
         f->host.stroke_rect(f->host.context, f->constants.screen, &it);
     } else if (which == CAMERA_LINE) {
         line(f, camera_line[0], camera_line[1], CAMERA_THICKNESS, half.color);
+    } else if (which == CAMERA_RING) {
+        ring(f, camera_box, CAMERA_THICKNESS, half.color);
+    } else if (which == CAMERA_TRIANGLE) {
+        triangle(f, camera_triangle, half.color);
+    } else if (which == CAMERA_TRIANGLE_STROKE) {
+        triangle_stroke(f, camera_triangle, CAMERA_THICKNESS, half.color);
+    } else if (which == CAMERA_OUTLINE) {
+        ludo_sprite_desc it = sprite_of(holed, 300, 200, camera_box.w, camera_box.h);
+        it.angle = CAMERA_SPRITE_ANGLE;
+        it.flip_horizontal = true;
+        it.paint = half;
+        outline(f, it, CAMERA_THICKNESS);
     } else if (which == CAMERA_SPRITE) {
         ludo_sprite_desc it = sprite_of(part, 300, 200, camera_box.w, camera_box.h);
         it.angle = CAMERA_SPRITE_ANGLE;
@@ -1366,6 +1504,14 @@ static void draw_under_camera(fixture *f, int which, ludo_image_id part) {
         it.anchor = (ludo_vec2){0.5f, 0.5f};
         f->host.fill_text(f->host.context, f->constants.screen, &it);
     }
+}
+
+/* A point of the world as the sprite has it before it is turned about (300, 200). */
+static ludo_vec2 in_the_sprite(ludo_vec2 at) {
+    const float c = cosf(CAMERA_SPRITE_ANGLE);
+    const float s = sinf(CAMERA_SPRITE_ANGLE);
+    const ludo_vec2 off = {at.x - 300, at.y - 200};
+    return (ludo_vec2){300 + off.x * c + off.y * s, 200 - off.x * s + off.y * c};
 }
 
 /* The colour of a point of the world, or false within `slack` of an edge, where either side is
@@ -1393,11 +1539,28 @@ static bool colour_under_camera(int which, ludo_vec2 at, float pixel, float slac
         inside = SDL_min(inside_box(at, outer), -inside_box(at, inner));
     } else if (which == CAMERA_LINE) {
         inside = inside_line(at, camera_line[0], camera_line[1], half);
+    } else if (which == CAMERA_RING) {
+        SDL_FRect outer = camera_box;
+        outer.x -= half;
+        outer.y -= half;
+        outer.w += 2 * half;
+        outer.h += 2 * half;
+        SDL_FRect inner = camera_box;
+        inner.x += half;
+        inner.y += half;
+        inner.w -= 2 * half;
+        inner.h -= 2 * half;
+        inside = SDL_min(inside_ellipse(at, outer), -inside_ellipse(at, inner));
+    } else if (which == CAMERA_TRIANGLE) {
+        inside = inside_triangle(at, camera_triangle);
+    } else if (which == CAMERA_TRIANGLE_STROKE) {
+        inside = half - fabsf(inside_triangle(at, camera_triangle)); /* the mitres too */
+    } else if (which == CAMERA_OUTLINE) {
+        ludo_vec2 own = in_the_sprite(at);
+        own.x = 600 - own.x; /* flipped */
+        inside = inside_outline(own, camera_box, half);
     } else if (which == CAMERA_SPRITE) {
-        const float c = cosf(CAMERA_SPRITE_ANGLE);
-        const float s = sinf(CAMERA_SPRITE_ANGLE);
-        const ludo_vec2 off = {at.x - 300, at.y - 200};
-        const ludo_vec2 own = {300 + off.x * c + off.y * s, 200 - off.x * s + off.y * c};
+        const ludo_vec2 own = in_the_sprite(at);
         const float texel_w = camera_box.w / (float)camera_part.w;
         const float texel_h = camera_box.h / (float)camera_part.h;
         const float across = (camera_box.x + camera_box.w - own.x) / texel_w; /* flipped */
@@ -1483,6 +1646,7 @@ static void every_call_goes_through_the_camera(void) {
         const ludo_image_id part =
             slice(&f, load_numbered(&f, 64, 32), (float)camera_part.x, (float)camera_part.y,
                   (float)camera_part.w, (float)camera_part.h);
+        const ludo_image_id holed = load_mask(&f);
         for (int i = 0; i < (int)SDL_arraysize(cameras) * CAMERA_SHAPES; i++) {
             const int which = i % CAMERA_SHAPES;
             const seen_through by = {.origin = windows[w].origin,
@@ -1495,7 +1659,7 @@ static void every_call_goes_through_the_camera(void) {
             }
             begin(&f);
             look(&f, by.camera);
-            draw_under_camera(&f, which, part);
+            draw_under_camera(&f, which, part, holed);
             read_frame(&f);
             const bool as = shows_through(&f, which, &by);
             if (!as) {
@@ -1507,6 +1671,399 @@ static void every_call_goes_through_the_camera(void) {
         }
         close_host(&f);
     }
+}
+
+/* ---- Triangles and outlines ------------------------------------------------------ */
+
+static const ludo_color HALF_WHITE = {255, 255, 255, 128};
+static const ludo_color ONCE = {128, 128, 128, 255}; /* that, over black */
+
+static bool same_frame(const SDL_Surface *one, const SDL_Surface *other) {
+    if (one == NULL || other == NULL || one->w != other->w || one->h != other->h) {
+        return false;
+    }
+    for (int y = 0; y < one->h; y++) {
+        if (memcmp((const uint8_t *)one->pixels + y * one->pitch,
+                   (const uint8_t *)other->pixels + y * other->pitch,
+                   (size_t)one->w * SDL_BYTESPERPIXEL(one->format)) != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* Each order of its points, filled and stroked, under a turned camera too, to the pixel. */
+static void a_triangle_is_the_same_both_ways_round(void) {
+    static const int orders[][3] = {{0, 1, 2}, {1, 2, 0}, {2, 0, 1},
+                                    {2, 1, 0}, {1, 0, 2}, {0, 2, 1}};
+    static const ludo_vec2 shapes[][3] = {
+        {{100, 100}, {400, 180}, {220, 420}},
+        {{100, 100}, {400, 100}, {100, 300}}, /* level, and upright */
+        {{100, 300}, {250, 100}, {400, 300}},
+        {{100.3f, 100.7f}, {900.1f, 104.2f}, {500.5f, 110.9f}}, /* nearly flat */
+    };
+    static const ludo_camera cameras[] = {{{640, 360}, 1, 0}, {{300, 200}, 1.7f, 0.6f}};
+    fixture f;
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    for (size_t i = 0; i < SDL_arraysize(shapes) * SDL_arraysize(cameras) * 2; i++) {
+        const ludo_vec2 *of = shapes[i / 2 / SDL_arraysize(cameras)];
+        SDL_Surface *first = NULL;
+        for (size_t k = 0; k < SDL_arraysize(orders); k++) {
+            const ludo_vec2 at[3] = {of[orders[k][0]], of[orders[k][1]], of[orders[k][2]]};
+            begin(&f);
+            look(&f, cameras[i / 2 % SDL_arraysize(cameras)]);
+            if (i % 2 == 0) {
+                triangle(&f, at, HALF_WHITE);
+            } else {
+                triangle_stroke(&f, at, 9, HALF_WHITE);
+            }
+            read_frame(&f);
+            present(&f);
+            if (k == 0) {
+                LUDO_CHECK(!shows_nothing(&f));
+                first = f.frame;
+                f.frame = NULL;
+            } else {
+                LUDO_CHECK(same_frame(first, f.frame));
+            }
+        }
+        SDL_DestroySurface(first);
+    }
+    close_host(&f);
+}
+
+/* A fan round a point, whose sides go every way, some of them through pixel centres. In a
+   half-clear paint each pixel of it is drawn once: none is left out along a side, and none is drawn
+   twice. */
+static void triangles_share_a_side_without_a_seam(void) {
+    static const ludo_vec2 rim[] = {{100, 100}, {300.5f, 100}, {500.5f, 100.5f}, {620, 100},
+                                    {620, 300}, {620, 500},    {411.7f, 500},    {200, 500},
+                                    {100, 500}, {100, 260.5f}};
+    static const ludo_vec2 hubs[] = {{300.5f, 260.5f}, {333.3f, 271.9f}, {360, 300}};
+    static const struct {
+        int width;
+        int height;
+        ludo_camera camera;
+    } views[] = {{1280, 720, {{640, 360}, 1, 0}},
+                 {1280, 720, {{360, 300}, 1.3f, 0.7f}},
+                 {500, 300, {{360, 300}, 1, -0.4f}}};
+    for (size_t v = 0; v < SDL_arraysize(views); v++) {
+        fixture f;
+        if (!open_host(&f, views[v].width, views[v].height)) {
+            return;
+        }
+        for (size_t i = 0; i < SDL_arraysize(hubs); i++) {
+            begin(&f);
+            look(&f, views[v].camera);
+            for (size_t k = 0; k < SDL_arraysize(rim); k++) {
+                const ludo_vec2 next = rim[(k + 1) % SDL_arraysize(rim)];
+                const ludo_vec2 at[3] = {hubs[i], k % 2 == 0 ? rim[k] : next,
+                                         k % 2 == 0 ? next : rim[k]};
+                triangle(&f, at, HALF_WHITE);
+            }
+            read_frame(&f);
+            present(&f);
+            int drawn = 0;
+            int wrong = 0;
+            for (int y = 0; f.frame != NULL && y < f.frame->h; y++) {
+                int first = -1; /* it is convex, but for less than a pixel at the top */
+                int last = -1;
+                int count = 0;
+                for (int x = 0; x < f.frame->w; x++) {
+                    const ludo_color got = pixel_at(&f, x, y);
+                    if (near_to(got, BLACK, 1)) {
+                        continue;
+                    }
+                    wrong += near_to(got, ONCE, 1) ? 0 : 1;
+                    first = first < 0 ? x : first;
+                    last = x;
+                    count++;
+                }
+                wrong += count == 0 || count == last - first + 1 ? 0 : 1;
+                drawn += count;
+            }
+            LUDO_CHECK(wrong == 0 && drawn > 5000);
+            if (wrong != 0) {
+                (void)fprintf(stderr, "view %zu, hub %zu: %d wrong\n", v, i, wrong);
+            }
+        }
+        close_host(&f);
+    }
+}
+
+/* ch6 4.6.2. A little less thick, and there is a hole. */
+static void a_stroke_as_thick_as_its_shape_fills_it(void) {
+    /* The circle in this triangle is 50 across at (150, 125), and its corners grow by as much. */
+    static const ludo_vec2 corners[3] = {{125, 100}, {200, 100}, {125, 200}};
+    static const ludo_vec2 grown[3] = {{100, 75}, {250, 75}, {100, 275}};
+    fixture f;
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    begin(&f);
+    triangle_stroke(&f, corners, 50, HALF_WHITE);
+    read_frame(&f);
+    present(&f);
+    SDL_Surface *thick = f.frame;
+    f.frame = NULL;
+    begin(&f);
+    triangle(&f, grown, HALF_WHITE);
+    read_frame(&f);
+    LUDO_CHECK(same_frame(thick, f.frame));
+    LUDO_CHECK(shows(&f, 150, 125, ONCE) && shows(&f, 101, 76, ONCE));
+    SDL_DestroySurface(thick);
+    present(&f);
+
+    begin(&f);
+    triangle_stroke(&f, corners, 40, HALF_WHITE);
+    ring(&f, (SDL_FRect){400, 100, 80, 40}, 40, HALF_WHITE);
+    ring(&f, (SDL_FRect){600, 100, 80, 40}, 30, HALF_WHITE);
+    ring(&f, (SDL_FRect){840, 120, 0, 0}, 40, HALF_WHITE); /* no size: a dot */
+    outline(&f, silhouette_of(f.constants.debug_image, 1060, 120, 64, 64), 200);
+    read_frame(&f);
+    LUDO_CHECK(shows(&f, 150, 125, BLACK) && shows(&f, 140, 125, ONCE));
+    LUDO_CHECK(shows(&f, 440, 120, ONCE) && shows(&f, 382, 120, ONCE) && shows(&f, 498, 120, ONCE));
+    LUDO_CHECK(shows(&f, 640, 120, BLACK) && shows(&f, 586, 120, ONCE));
+    LUDO_CHECK(shows(&f, 840, 120, ONCE) && shows(&f, 822, 120, ONCE) &&
+               shows(&f, 818, 120, BLACK));
+    LUDO_CHECK(shows(&f, 1060, 120, ONCE) && shows(&f, 1045, 105, ONCE));
+    LUDO_CHECK(shows(&f, 1190, 120, ONCE) && shows(&f, 1194, 120, BLACK));
+    present(&f);
+    close_host(&f);
+}
+
+/* ch6 4.6.1.1: each row and column that the shape is in crosses its outline. */
+static void thin_outlines_have_no_gap(void) {
+    static const ludo_vec2 corners[3] = {{100, 100}, {400, 130}, {180, 400}};
+    fixture f;
+    if (!open_host(&f, 500, 300)) {
+        return;
+    }
+    for (int which = 0; which < 3; which++) {
+        begin(&f);
+        if (which == 0) {
+            triangle_stroke(&f, corners, 0.1f, RED);
+        } else if (which == 1) {
+            ring(&f, (SDL_FRect){100, 100, 300, 300}, 0.1f, RED);
+        } else {
+            ludo_sprite_desc it = silhouette_of(f.constants.debug_image, 250, 250, 300, 300);
+            it.paint = solid(RED);
+            it.angle = 0.3f;
+            outline(&f, it, 0.1f);
+        }
+        read_frame(&f);
+        present(&f);
+        int first = -1;
+        int last = -1;
+        int rows = 0;
+        for (int y = 0; f.frame != NULL && y < f.frame->h; y++) {
+            bool any = false;
+            for (int x = 0; x < f.frame->w; x++) {
+                any = any || near_to(pixel_at(&f, x, y), RED, 1);
+            }
+            first = any && first < 0 ? y : first;
+            last = any ? y : last;
+            rows += any ? 1 : 0;
+        }
+        LUDO_CHECK(rows > 100 && rows == last - first + 1);
+    }
+    close_host(&f);
+}
+
+/* How many pixels are reached from the first one that is lit, by a side or a corner, and how many
+   are lit in all. */
+static bool is_in_one_piece(const fixture *f, ludo_color color, int least) {
+    const int width = f->frame != NULL ? f->frame->w : 0;
+    const int height = f->frame != NULL ? f->frame->h : 0;
+    const size_t area = (size_t)width * (size_t)height;
+    int *waiting = SDL_malloc((area + 1) * sizeof *waiting);
+    bool *lit = SDL_calloc(area + 1, sizeof *lit);
+    int count = 0;
+    int reached = 0;
+    int ends = 0;
+    LUDO_CHECK(waiting != NULL && lit != NULL);
+    for (int i = 0; waiting != NULL && lit != NULL && i < (int)area; i++) {
+        const ludo_color got = pixel_at(f, i % width, i / width);
+        lit[i] = near_to(got, color, 1);
+        count += lit[i] ? 1 : 0;
+        LUDO_CHECK(lit[i] || near_to(got, BLACK, 1)); /* once each */
+        if (lit[i] && ends == 0) {
+            waiting[ends++] = i;
+        }
+    }
+    for (int i = 0; i < ends; i++) {
+        for (int k = 0; k < 9; k++) {
+            const int x = waiting[i] % width + k % 3 - 1;
+            const int y = waiting[i] / width + k / 3 - 1;
+            if (x >= 0 && y >= 0 && x < width && y < height && lit[y * width + x]) {
+                lit[y * width + x] = false;
+                waiting[ends++] = y * width + x;
+                reached++;
+            }
+        }
+    }
+    SDL_free(waiting);
+    SDL_free(lit);
+    return reached == count && count >= least;
+}
+
+/* A flat one's band is under a pixel thick for a part of the way (ch6 4.6.4), and whole. */
+static void a_thin_flat_ring_is_in_one_piece(void) {
+    static const struct {
+        SDL_FRect box;
+        float thickness;
+        float angle;
+    } rings[] = {{{400, 300, 480, 48}, 1, 0},     {{600, 100, 48, 480}, 1, 0},
+                 {{400, 300, 480, 5}, 1, 0},      {{600, 100, 5, 480}, 1, 0},
+                 {{400, 300, 480, 48}, 0.2f, 1},  {{400, 300, 480, 20}, 1, 0.4f},
+                 {{400, 300, 480, 20}, 1, -1.2f}, {{400.3f, 300.7f, 301.1f, 77.7f}, 1.2f, 0}};
+    fixture f;
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    for (size_t i = 0; i < SDL_arraysize(rings); i++) {
+        const SDL_FRect box = rings[i].box;
+        begin(&f);
+        look(&f, (ludo_camera){
+                     {box.x + box.w / 2 + 3.3f, box.y + box.h / 2 + 1.9f}, 1, rings[i].angle});
+        ring(&f, box, rings[i].thickness, HALF_WHITE);
+        read_frame(&f);
+        present(&f);
+        const bool as = is_in_one_piece(&f, ONCE, 400);
+        LUDO_CHECK(as);
+        if (!as) {
+            (void)fprintf(stderr, "ring %zu\n", i);
+        }
+    }
+    /* Beside the canvas, over its corner, and all round it. */
+    begin(&f);
+    ring(&f, (SDL_FRect){-300, 200, 200, 30}, 1, HALF_WHITE);
+    ring(&f, (SDL_FRect){1400, 200, 200, 30}, 1, HALF_WHITE);
+    ring(&f, (SDL_FRect){-600, -600, 2480, 1920}, 1, HALF_WHITE);
+    read_frame(&f);
+    LUDO_CHECK(shows_nothing(&f));
+    ring(&f, (SDL_FRect){-100, -10, 200, 20}, 1, HALF_WHITE);
+    read_frame(&f);
+    LUDO_CHECK(is_in_one_piece(&f, ONCE, 90) && shows(&f, 0, 8, BLACK));
+    present(&f);
+    close_host(&f);
+}
+
+static void what_has_no_shape_draws_nothing(void) {
+    static const ludo_vec2 none[][3] = {
+        {{100, 100}, {200, 200}, {300, 300}},      {{100, 100}, {100, 100}, {300, 200}},
+        {{100, 100}, {100, 100}, {100, 100}},      {{100, 100}, {NAN, 200}, {300, 100}},
+        {{100, 100}, {200, INFINITY}, {300, 100}}, {{100, -100}, {200, -200}, {300, -100}}};
+    static const ludo_vec2 good[3] = {{100, 100}, {400, 130}, {180, 400}};
+    static const float no_thickness[] = {0, -9, NAN};
+    fixture f;
+    if (!open_host(&f, 160, 90)) {
+        return;
+    }
+    const ludo_sprite_desc shape = silhouette_of(f.constants.debug_image, 300, 300, 200, 200);
+    begin(&f);
+    for (size_t i = 0; i < SDL_arraysize(none); i++) {
+        triangle(&f, none[i], RED);
+        triangle_stroke(&f, none[i], 20, RED);
+    }
+    for (size_t i = 0; i < SDL_arraysize(no_thickness); i++) {
+        triangle_stroke(&f, good, no_thickness[i], RED);
+        ring(&f, (SDL_FRect){100, 100, 200, 200}, no_thickness[i], RED);
+        outline(&f, shape, no_thickness[i]);
+    }
+    ring(&f, (SDL_FRect){100, 100, -5, 200}, 9, RED);
+    ring(&f, (SDL_FRect){100, 100, NAN, 200}, 9, RED);
+    ring(&f, (SDL_FRect){100, 100, INFINITY, 200}, 9, RED);
+    ludo_sprite_desc bad = shape;
+    bad.size.x = -200; /* no flip (ch6 4.7.2) */
+    outline(&f, bad, 9);
+    bad = shape;
+    bad.position.x = NAN;
+    outline(&f, bad, 9);
+    bad.position.x = -3000;
+    outline(&f, bad, 9);
+    read_frame(&f);
+    LUDO_CHECK(shows_nothing(&f));
+    /* Far larger than the canvas, which is inside it. */
+    const ludo_vec2 huge[3] = {{-3e38f, 3e38f}, {3e38f, 3e38f}, {0, -3e38f}};
+    triangle(&f, huge, RED);
+    read_frame(&f);
+    LUDO_CHECK(shows_rect(&f, (SDL_Rect){0, 0, 160, 90}, RED, BLACK));
+    triangle_stroke(&f, huge, 3e38f, GREEN);
+    read_frame(&f);
+    LUDO_CHECK(shows_rect(&f, (SDL_Rect){0, 0, 160, 90}, GREEN, BLACK));
+    ludo_sprite_desc plain = shape;
+    plain.paint = solid(BLUE);
+    outline(&f, plain, 3e38f);
+    read_frame(&f);
+    LUDO_CHECK(shows_rect(&f, (SDL_Rect){0, 0, 160, 90}, BLUE, BLACK));
+    present(&f);
+    close_host(&f);
+}
+
+/* ch6 4.7.3, 4.7.9.2: its default paint is its own image, over the box that the outline fills. */
+static void a_sprites_own_image_paints_its_outline(void) {
+    fixture f;
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    const ludo_image_id sheet = load_numbered(&f, 64, 32);
+    const ludo_image_id part = slice(&f, sheet, 16, 8, 8, 4);
+    for (int flipped = 0; flipped < 2; flipped++) {
+        /* 160 by 80, and 40 thick: the image is over 200 by 120, so a pixel is 25 by 30. */
+        ludo_sprite_desc it = sprite_of(part, 300, 200, 160, 80);
+        it.flip_horizontal = flipped != 0;
+        begin(&f);
+        outline(&f, it, 40);
+        read_frame(&f);
+        int wrong = 0;
+        for (int y = 145; y < 255; y++) {
+            for (int x = 205; x < 395; x++) {
+                const int across = (flipped != 0 ? 399 - x : x - 200) / 25;
+                const bool hole = x >= 240 && x < 360 && y >= 180 && y < 220;
+                const ludo_color want = hole ? BLACK : numbered(16 + across, 8 + (y - 140) / 30);
+                const bool corner = (x < 220 || x >= 380) && (y < 160 || y >= 240); /* round */
+                wrong += !corner && !near_to(pixel_at(&f, x, y), want, 1) ? 1 : 0;
+            }
+        }
+        LUDO_CHECK(wrong == 0);
+        LUDO_CHECK(shows(&f, 201, 141, BLACK) && shows(&f, 199, 200, BLACK));
+        present(&f);
+    }
+    close_host(&f);
+}
+
+/* ch5 8.6: its shape is read again with it. */
+static void an_outline_follows_an_edited_image(void) {
+    fixture f;
+    char path[512];
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    (void)snprintf(path, sizeof path, "%s/edited_shape.png", files);
+    SDL_Surface *s = SDL_CreateSurface(2, 1, SDL_PIXELFORMAT_RGBA32);
+    LUDO_CHECK(s != NULL && SDL_WriteSurfacePixel(s, 0, 0, 0, 0, 0, 255) &&
+               SDL_WriteSurfacePixel(s, 1, 0, 0, 0, 0, 0) && SDL_SavePNG(s, path));
+    const ludo_image_id image = ludo_platform_load_image(f.platform, path);
+    const ludo_sprite_desc it = silhouette_of(image, 200, 200, 200, 100);
+    begin(&f);
+    outline(&f, it, 10);
+    read_frame(&f);
+    LUDO_CHECK(shows(&f, 100, 200, ONCE) && shows(&f, 200, 200, ONCE) &&
+               shows(&f, 300, 200, BLACK));
+    present(&f);
+    LUDO_CHECK(s != NULL && SDL_WriteSurfacePixel(s, 1, 0, 0, 0, 0, 255) && SDL_SavePNG(s, path));
+    LUDO_CHECK(ludo_platform_reload_image(f.platform, image, path));
+    begin(&f);
+    outline(&f, it, 10);
+    read_frame(&f);
+    LUDO_CHECK(shows(&f, 100, 200, ONCE) && shows(&f, 200, 200, BLACK) &&
+               shows(&f, 300, 200, ONCE));
+    present(&f);
+    SDL_DestroySurface(s);
+    close_host(&f);
 }
 
 /* ch6 4.2.9.2, ch5 3.8. */
@@ -1594,7 +2151,7 @@ static void a_camera_keeps_to_the_canvas(void) {
         fill(&f, NAN, 0, 10, INFINITY, RED);
         fill(&f, -whole, -whole, INFINITY, whole, RED);
         for (int call = 0; call < CAMERA_SHAPES; call++) {
-            draw_under_camera(&f, call, f.constants.debug_image);
+            draw_under_camera(&f, call, f.constants.debug_image, f.constants.debug_image);
         }
         line(&f, (ludo_vec2){-whole, 0}, (ludo_vec2){whole, 0}, whole, RED);
         read_frame(&f);
@@ -1973,6 +2530,8 @@ static void the_render_scale_changes_the_pixels_and_not_the_world(void) {
 
 /* ---- What is not supported yet --------------------------------------------------- */
 
+enum { FIRST_SPRITE_CALL = 8, DRAWING_CALLS = 10 };
+
 static void refuse_shapes(fixture *f, ludo_paint paint, ludo_blend blend, int call) {
     if (call == 0) {
         ludo_rect_desc desc = {.size = {100, 100}, .paint = paint, .blend = blend};
@@ -1993,11 +2552,30 @@ static void refuse_shapes(fixture *f, ludo_paint paint, ludo_blend blend, int ca
         ludo_line_desc desc = {
             .point_b = {100, 100}, .thickness = 9, .paint = paint, .blend = blend};
         f->host.stroke_line(f->host.context, f->constants.screen, &desc);
+    } else if (call == 5) {
+        ludo_ellipse_stroke_desc desc = {
+            .size = {100, 100}, .thickness = 9, .paint = paint, .blend = blend};
+        f->host.stroke_ellipse(f->host.context, f->constants.screen, &desc);
+    } else if (call == 6) {
+        ludo_triangle_desc desc = {
+            .point_b = {100, 100}, .point_c = {0, 100}, .paint = paint, .blend = blend};
+        f->host.fill_triangle(f->host.context, f->constants.screen, &desc);
+    } else if (call == 7) {
+        ludo_triangle_stroke_desc desc = {.point_b = {100, 100},
+                                          .point_c = {0, 100},
+                                          .thickness = 9,
+                                          .paint = paint,
+                                          .blend = blend};
+        f->host.stroke_triangle(f->host.context, f->constants.screen, &desc);
     } else {
         ludo_sprite_desc desc = sprite_of(f->constants.debug_image, 0, 0, 100, 100);
         desc.paint = paint;
         desc.blend = blend;
-        sprite(f, desc);
+        if (call == FIRST_SPRITE_CALL) {
+            sprite(f, desc);
+        } else {
+            outline(f, desc, 9);
+        }
     }
 }
 
@@ -2028,12 +2606,13 @@ static void each_frame_has_a_first_unsupported_request(void) {
 }
 
 static void the_first_unsupported_request_is_remembered(void) {
-    static const char *const names[] = {"fill_rect", "fill_ellipse", "stroke_rect",
-                                        "fill_text", "stroke_line",  "fill_sprite"};
+    static const char *const names[DRAWING_CALLS] = {
+        "fill_rect",      "fill_ellipse",  "stroke_rect",     "fill_text",   "stroke_line",
+        "stroke_ellipse", "fill_triangle", "stroke_triangle", "fill_sprite", "stroke_sprite"};
     static const char *const reasons[] = {"a textured paint", "a textured paint",
                                           "the multiply blend"};
     for (int why = 0; why < 3; why++) {
-        for (int call = 0; call < 6; call++) {
+        for (int call = 0; call < DRAWING_CALLS; call++) {
             fixture f;
             char want[96];
             if (!open_host(&f, 160, 90)) {
@@ -2045,10 +2624,11 @@ static void the_first_unsupported_request_is_remembered(void) {
                 paint = textured(f.constants.debug_image);
                 paint.texture.mapping = why == 0 ? LUDO_MAPPING_STRETCH : LUDO_MAPPING_TILE;
             }
-            if (call == 5 && why == 0) { /* a sprite's own image is its default paint */
+            if (call >= FIRST_SPRITE_CALL &&
+                why == 0) { /* a sprite's own image is its default paint */
                 paint.texture.image++;
                 reason = "another image as its paint";
-            } else if (call == 5 && why == 1) {
+            } else if (call >= FIRST_SPRITE_CALL && why == 1) {
                 reason = "a tiled or shifted paint";
             }
             (void)snprintf(want, sizeof want, "%s with %s", names[call], reason);
@@ -2658,6 +3238,13 @@ static void the_last_source_is_what_was_used_last(void) {
     close_host(&f);
 }
 
+/* In the first two slots, and none in the other two. */
+static bool gamepads_are(const fixture *f, bool first, bool second) {
+    const ludo_player_input *players = f->input.players;
+    return players[0].gamepad == first && players[1].gamepad == second && !players[2].gamepad &&
+           !players[3].gamepad;
+}
+
 static void gamepads_take_slots_and_reach_the_latch(void) {
     fixture f;
     if (!open_host(&f, 160, 90)) {
@@ -2669,6 +3256,7 @@ static void gamepads_take_slots_and_reach_the_latch(void) {
     turn(&f);
     const ludo_player_input *players = f.input.players;
     LUDO_CHECK(!players[0].connected && !players[1].connected); /* no input yet (ch6 6.4.8) */
+    LUDO_CHECK(gamepads_are(&f, true, true));
     SDL_Joystick *a = SDL_OpenJoystick(first);
     SDL_Joystick *b = SDL_OpenJoystick(second);
     LUDO_CHECK(a != NULL && b != NULL);
@@ -2706,14 +3294,28 @@ static void gamepads_take_slots_and_reach_the_latch(void) {
     LUDO_CHECK(players[0].down == 0 && points(players[0].direction_left, 0, 0));
     LUDO_CHECK(players[0].connected);
     LUDO_CHECK(players[1].down == 1u << LUDO_BUTTON_ONE);
+    LUDO_CHECK(gamepads_are(&f, false, true)); /* ch6 6.4.6.1 */
+    press(SDL_SCANCODE_Z, true);               /* the keyboard is no gamepad */
+    turn(&f);
+    LUDO_CHECK(players[0].down == 1u << LUDO_BUTTON_ONE && gamepads_are(&f, false, true));
+    press(SDL_SCANCODE_Z, false);
 
     /* The next pad gets the slot that is free. */
     SDL_JoystickID third = plug_in(2);
     turn(&f);
+    LUDO_CHECK(gamepads_are(&f, true, true));
     SDL_Joystick *c = SDL_OpenJoystick(third);
     LUDO_CHECK(c != NULL && SDL_SetJoystickVirtualButton(c, SDL_GAMEPAD_BUTTON_EAST, true));
     turn(&f);
     LUDO_CHECK(players[0].down == 1u << LUDO_BUTTON_TWO);
+
+    /* A program that starts anew has had no input, and has the same gamepads. */
+    LUDO_CHECK(SDL_SetJoystickVirtualButton(b, SDL_GAMEPAD_BUTTON_SOUTH, false));
+    LUDO_CHECK(SDL_SetJoystickVirtualButton(c, SDL_GAMEPAD_BUTTON_EAST, false));
+    turn(&f);
+    ludo_platform_restart(f.platform);
+    turn(&f);
+    LUDO_CHECK(!players[0].connected && !players[1].connected && gamepads_are(&f, true, true));
     SDL_CloseJoystick(b);
     SDL_CloseJoystick(c);
     close_host(&f);
@@ -3233,6 +3835,14 @@ int main(int argc, char **argv) {
     text_is_drawn_where_it_is_measured();
     small_text_and_thin_strokes_are_whole();
     every_call_goes_through_the_camera();
+    a_triangle_is_the_same_both_ways_round();
+    triangles_share_a_side_without_a_seam();
+    a_stroke_as_thick_as_its_shape_fills_it();
+    thin_outlines_have_no_gap();
+    a_thin_flat_ring_is_in_one_piece();
+    what_has_no_shape_draws_nothing();
+    a_sprites_own_image_paints_its_outline();
+    an_outline_follows_an_edited_image();
     a_camera_is_replaced_and_ends_with_its_frame();
     small_text_turns_with_the_camera();
     a_camera_keeps_to_the_canvas();
