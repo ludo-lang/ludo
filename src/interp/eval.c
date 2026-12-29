@@ -406,7 +406,7 @@ static flow eval_literal(ludo_interp *in, ludo_node_id id, ludo_value *out) {
         double value;
         uint64_t whole = 0;
         if (token == LUDO_TOK_FLOAT) {
-            value = ludo_literal_float(text, length);
+            value = ludo_literal_float(text, length, tkind(in, base) == LUDO_TYPE_F32);
         } else {
             (void)ludo_literal_integer(text, length, &whole);
             value = (double)whole;
