@@ -16,6 +16,7 @@
 library nekomata
 
 use "./picture.ludo"
+use "./sheets.ludo"
 
 pub type Settings = struct
   size: $.vec2 -- the screen in the game's own pixels, 16 by 9 as the canvas is
@@ -77,4 +78,20 @@ end
 -- One frame of `dt` seconds. A game that stands still does not call it, and the shake stands too.
 pub fn age_shake(s: !Shake, zoom: f32, dt: f64)
   picture.age_shake(s!, zoom, dt)
+end
+
+-- ---- Sprites by number ----------------------------------------------------------------------
+
+-- An image that holds many sprites, all as large as each other. ludo cannot say how large an image
+-- is, so the game does: with a wrong size, a number means another part of it.
+pub type Sheet = struct
+  image: $.graphics.Image
+  size:  $.vec2 -- the whole image's, in its own pixels
+  cell:  $.vec2 -- one sprite's
+end
+
+-- One of its sprites, for ludo's own `fill_sprite`. The first is 1, at the top left, and they count
+-- to the right and then down. A number that the sheet does not have stops the game.
+pub fn sprite(sheet: Sheet, number: usize) -> $.graphics.Image
+  sheets.sprite(sheet, number)
 end

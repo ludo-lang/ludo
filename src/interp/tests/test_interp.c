@@ -3810,6 +3810,14 @@ static void close_library(library *it) {
     }
 }
 
+/* What the last of these programs printed last. */
+static char last_line[128];
+
+static void keep_line(void *context, const uint8_t *bytes, size_t len) {
+    (void)context;
+    (void)snprintf(last_line, sizeof last_line, "%.*s", (int)len, (const char *)bytes);
+}
+
 /* Runs an entry file beside a copy of the library, and one frame if it `draws`. It ends in an
    assert fault with the message `want`, or does not fault where that is NULL. */
 static void run_with_library(library *with, const char *entry, size_t length, bool draws,
@@ -3825,6 +3833,10 @@ static void run_with_library(library *with, const char *entry, size_t length, bo
     ludo_diagnostic report = {0};
     ludo_stub_host(&state, &host, &ludo_stub_answers_quiet);
     ludo_stub_constants(&constants);
+    host.print = keep_line;
+    ludo_arena memory = {0}; /* the host's, for the parts of an image */
+    state.memory = &memory;
+    last_line[0] = '\0';
     ludo_interp_status status =
         start(&session, with->program, with->count, &host, &constants, &checked, &in);
     if (status == LUDO_INTERP_OK && draws) {
@@ -3845,6 +3857,7 @@ static void run_with_library(library *with, const char *entry, size_t length, bo
     }
     ludo_interp_destroy(in);
     ludo_session_destroy(session);
+    ludo_arena_destroy(&memory);
 }
 
 /* The entry file does not check: one diagnostic, with this code. */
@@ -3944,6 +3957,19 @@ static void check_random_library(void) {
 
 #define WITH_ENGINE "use \"nekomata\"\n"
 
+/* A sheet of 16 by 16 has 8 cells of 8 by 4. The line before the stop names the number. */
+#define WITH_SHEET                                                                                 \
+    WITH_ENGINE "sheet: nekomata.Sheet = { image = $.graphics.debug_image, "                       \
+                "size = $.vec2(16.0, 16.0), cell = $.vec2(8.0, 4.0) }\n"
+
+static void check_the_sprites_a_sheet_has_not(library *with) {
+    static const char want[] = "nekomata.sprite: the sheet has no sprite of this number";
+    run_with_library(with, WITH_SHEET "_ = nekomata.sprite(sheet, 9)\n", 0, false, want);
+    LUDO_CHECK(strcmp(last_line, "nekomata.sprite: there is no sprite 9, only 1 to 8") == 0);
+    run_with_library(with, WITH_SHEET "_ = nekomata.sprite(sheet, 0)\n", 0, false, want);
+    LUDO_CHECK(strcmp(last_line, "nekomata.sprite: there is no sprite 0, only 1 to 8") == 0);
+}
+
 static void check_nekomata_library(void) {
     static const library_mistake mistakes[] = {
         {WITH_ENGINE "_ = nekomata.start({ size = $.vec2(320.0, 200.0) })\n",
@@ -3956,13 +3982,17 @@ static void check_nekomata_library(void) {
          "nekomata.screen_shake: it lasts no time"},
         {WITH_ENGINE "s: !nekomata.Shake = {}\ns!.screen_shake(0.5, -4.0)\n",
          "nekomata.screen_shake: the pixels are below zero"},
+        {WITH_ENGINE "_ = nekomata.sprite({ image = $.graphics.debug_image, "
+                     "size = $.vec2(16.0, 16.0), cell = $.vec2(8.0, 0.0) }, 1)\n",
+         "nekomata.sprite: a cell has no size"},
     };
-    static const char *const files[] = {"libs/nekomata/nekomata.ludo",
-                                        "libs/nekomata/picture.ludo"};
+    static const char *const files[] = {"libs/nekomata/nekomata.ludo", "libs/nekomata/picture.ludo",
+                                        "libs/nekomata/sheets.ludo"};
     library with = open_library(files, sizeof files / sizeof files[0]);
     with.draws = true;
     check_library(&with, "src/interp/tests/libraries/nekomata.ludo", mistakes,
                   sizeof mistakes / sizeof mistakes[0]);
+    check_the_sprites_a_sheet_has_not(&with);
     close_library(&with);
 }
 

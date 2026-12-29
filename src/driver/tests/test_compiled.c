@@ -1271,17 +1271,22 @@ static void check_the_looks_of_mypong(void) {
 static void check_the_project_libraries(const char *folder) {
     static const struct {
         const char *name;
-        const char *files[2]; /* all it has: without one, the `use` of it does not check */
+        const char *files[3]; /* all it has: without one, the `use` of it does not check */
         uint64_t frames;
-        const char *shows;
+        const char *shows[3];
     } libraries[] = {
         {.name = "math", .files = {"math.ludo"}},
         {.name = "precise", .files = {"precise.ludo"}},
         {.name = "random", .files = {"random.ludo"}},
         {.name = "nekomata",
-         .files = {"nekomata.ludo", "picture.ludo"},
+         .files = {"nekomata.ludo", "picture.ludo", "sheets.ludo"},
          .frames = 1,
-         .shows = "frame 1, print\tline='the library keeps its promises'"},
+         .shows = {"frame 1, print\tline='the library keeps its promises'",
+                   /* The first and the last sprite of a sheet of 16 by 16, in cells of 8 by 4. */
+                   "position.x=0 (0x00000000)\tposition.y=0 (0x00000000)\tsize.x=8 (0x41000000)\t"
+                   "size.y=4 (0x40800000)",
+                   "position.x=8 (0x41000000)\tposition.y=12 (0x41400000)\tsize.x=8 (0x41000000)\t"
+                   "size.y=4 (0x40800000)"}},
     };
     make_folders(folder, (const char *const[]){"", "/libs"}, 2);
     for (size_t i = 0; i < sizeof libraries / sizeof libraries[0]; i++) {
@@ -1299,9 +1304,11 @@ static void check_the_project_libraries(const char *folder) {
         (void)snprintf(from, sizeof from, "src/interp/tests/libraries/%s.ludo", name);
         (void)snprintf(to, sizeof to, "%s/plays_%s.ludo", folder, name);
         LUDO_CHECK(copy_file(from, to, NULL, NULL));
-        const play how = {.frames = libraries[i].frames,
-                          .shows = &libraries[i].shows,
-                          .show_count = libraries[i].shows != NULL ? 1 : 0};
+        const size_t shown = libraries[i].shows[0] != NULL
+                                 ? sizeof libraries[i].shows / sizeof libraries[i].shows[0]
+                                 : 0;
+        const play how = {
+            .frames = libraries[i].frames, .shows = libraries[i].shows, .show_count = shown};
         check_plays(to, &how);
     }
 }
