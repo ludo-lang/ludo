@@ -32,6 +32,7 @@ int ludo_font_glyph(uint32_t codepoint);
 typedef struct platform_image {
     SDL_Texture *pixels;
     SDL_Texture *silhouette; /* white, with the image's alpha (ch6 4.7.4) */
+    SDL_Surface *shape;      /* the same, for this side to read (4.7.8) */
 } platform_image;
 
 typedef struct platform_slot {
@@ -105,6 +106,8 @@ struct ludo_platform {
     size_t image_count;
     size_t image_capacity;
     ludo_slices slices; /* of those */
+    int32_t *counters;  /* stroke_sprite's, kept for the next one */
+    size_t counter_capacity;
 
     platform_slot *slots;
     size_t slot_count;
@@ -205,6 +208,7 @@ void ludo_audio_wire(ludo_host *host);
 void ludo_input_event(ludo_platform *p, const SDL_Event *event);
 void ludo_input_latch(ludo_platform *p, ludo_frame_input *input);
 void ludo_input_close(ludo_platform *p);
+void ludo_input_forget_players(ludo_platform *p);
 void ludo_input_wire(ludo_host *host);
 /* A lock began or ended. */
 void ludo_input_locked(ludo_platform *p, bool locked);
