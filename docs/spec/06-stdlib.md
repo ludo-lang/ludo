@@ -1416,7 +1416,7 @@ repair — [#200](https://github.com/ludo-lang/ludo/issues/200).)
 
 `plus` is the key that prints `+` with no modifier held, as on a German or an Italian
 board. A US board has none: there `+` is Shift and `equals`. The number pad's is
-`keypad_add`. (ADR-0087 §1.)
+`keypad_add`. (ADR-0090 §1.)
 
 **6.5.2.2** The letters, the number row and the symbols are the keys that §6.5.1
 identifies by what they print. **Every other member is identified by its position**,
@@ -1450,14 +1450,14 @@ is **runner-owned memory valid until the frame entry returns**. (ADR-0011,
 auto-repeat applied. **What was typed since the frame before is in this frame and in no
 other**, however often it is read, and it is empty when nothing was. A program cannot write
 to the view (ch3 §6.8), and keeps the text by copying it. (ADR-0011, *`text()` is not an escape
-hatch*; ADR-0087.)
+hatch*; ADR-0090.)
 
 **6.5.6.2** **It holds no control characters**: none below U+0020, and not U+007F. Enter, Tab
-and Backspace are therefore never in it, on any host. A program reads them as `Key`s. (ADR-0087 §2.)
+and Backspace are therefore never in it, on any host. A program reads them as `Key`s. (ADR-0090 §2.)
 
 **6.5.6.3** **Text is composed only for a program that calls `text()` somewhere in its source.**
 In such a program an input method or a dead key MAY keep a key for itself, and that press is
-then no `Key`'s and no `Button`'s. Any other program is told of every key. (ADR-0087 §3.)
+then no `Key`'s and no `Button`'s. Any other program is told of every key. (ADR-0090 §3.)
 
 **6.5.7** **There is no general event queue.** Polling is the whole input model,
 and `text()` is the one sequence, scoped to one frame. (ADR-0011, *`text()` is

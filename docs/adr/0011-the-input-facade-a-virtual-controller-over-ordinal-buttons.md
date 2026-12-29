@@ -37,7 +37,7 @@ status: accepted
 > **Amended by [ADR-0085](0085-any-pressed-counts-presses-and-not-movement.md):** the mandated set
 > gains `any_pressed`.
 >
-> **Amended by [ADR-0087](0087-typed-text-is-taken-for-a-program-that-reads-it.md):** `Key` gains
+> **Amended by [ADR-0090](0090-typed-text-is-taken-for-a-program-that-reads-it.md):** `Key` gains
 > `plus`. `text()` holds no control characters, and text is composed only for a program that calls it.
 
 # The input facade: a virtual controller over ordinal buttons, with the raw devices beneath
