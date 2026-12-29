@@ -3,7 +3,6 @@
 use "./letters.ludo"
 use "./nekomata.ludo"
 use "./pause.ludo"
-use "./picture.ludo"
 use "./prompts.ludo"
 
 const W:       f32 = 252.0
@@ -24,19 +23,6 @@ fn height(m: nekomata.PauseMenu) -> f32
   head: f32 = HEAD_H
   head = ASKED_H if m.asks
   head + pause.rows_of(m).count as f32 * ROW_H + FOOT_H
-end
-
--- How many times the game's screen has to be as large for the menu and its question to fit: 1 but for
--- a very small one, or one with many rows.
-fn times_as_large(size: $.vec2, m: nekomata.PauseMenu) -> f32
-  h: f32 = height({ setup = m.setup })
-  asked := height({ asks = true })
-  h = asked if m.setup.clear and asked > h
-  times: f32 = 1.0
-  while W > size.x * times or h > size.y * times do
-    times += 1.0
-  end
-  times
 end
 
 -- Text around the point `x`, `y`.
@@ -124,22 +110,17 @@ fn draw_foot(screen: !Target, n: nekomata.Engine, x: f32, y: f32)
   back:   nekomata.Control = { keyboard = nekomata.key("Esc"), gamepad = nekomata.key("B") }
   items: [6]nekomata.Item = {
     nekomata.Item.keys(nekomata.two_keys(nekomata.Cap.up, nekomata.Cap.down)), nekomata.Item.words("move  "),
-    nekomata.Item.keys(n.players.or_key(choose)), nekomata.Item.words("choose  "),
-    nekomata.Item.keys(n.players.or_key(back)), nekomata.Item.words("back"),
+    nekomata.Item.keys(nekomata.or_key(n.players.in_use, choose)), nekomata.Item.words("choose  "),
+    nekomata.Item.keys(nekomata.or_key(n.players.in_use, back)), nekomata.Item.words("back"),
   }
   prompts.draw(screen!, items, $.vec2(x - prompts.width(items) / 2.0, y), n.settings.look.hints, n.settings.look.caps)
 end
 
--- Leaves the camera at the game's pixels, with no scroll and no shake.
+-- The camera is at the game's pixels already, with no scroll and no shake (picture.ludo).
 pub fn draw(n: nekomata.Engine, screen: !Target)
   m    := n.menu
   look := n.settings.look
-  still: !nekomata.Engine = n
-  still!.shake = {}
-  still!.settings.size = n.settings.size * times_as_large(n.settings.size, m)
-  size := still.settings.size
-  picture.set_up(still, screen!, $.vec2(0.0, 0.0))
-
+  size := n.settings.size
   rows := pause.rows_of(m)
   h    := height(m)
   x    := size.x / 2.0
@@ -162,7 +143,4 @@ pub fn draw(n: nekomata.Engine, screen: !Target)
     draw_row(screen!, n, rows.rows[i], left, first + i as f32 * ROW_H, i == m.at)
   end
   draw_foot(screen!, n, x, top + h - 19.0)
-
-  still!.settings.size = n.settings.size
-  picture.set_up(still, screen!, $.vec2(0.0, 0.0))
 end

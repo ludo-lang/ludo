@@ -1281,12 +1281,17 @@ static void check_the_looks_of_mypong(void) {
 /* The fall's colour, which fades. */
 #define RED_OVER_THE_CANVAS OVER_THE_CANVAS "255\tpaint.g=0\tpaint.b=77\tpaint.a="
 
+/* A text of 6 pixels on a canvas four times as large, by its place there. */
+#define WRITE(text, x, y)                                                                          \
+    "text='" text "'\tfont=1\tfont_size=24 (0x41c00000)\tposition.x=" x "\tposition.y=" y
+
 /* Rooftops (#320) plays itself until J is pressed. Then four jumps are taken where they are
    planned, one with each device, and the fifth is not. A gamepad starts the next run, which falls
    off the first roof. Then the pause menu, by the gamepad: the Sound effects a step down, the sound
    off, and the saved data cleared, after which a jump is as loud as at first and the best score is
-   still there. Ten frames into a jump the cat is 27.28 of its pixels up, and each is four
-   units. */
+   still there. The fall shakes the picture: four frames on, by 7 units across and 11 down of the 16
+   at most, as the shake's own random numbers have it. Ten frames into a jump the cat is 27.28 of
+   its pixels up, and each is four units. */
 static void check_a_play_of_rooftops(void) {
     enum {
         LEFT = 1u << LUDO_POINTER_LEFT,
@@ -1335,7 +1340,10 @@ static void check_a_play_of_rooftops(void) {
         "frame 196, fill_text\ttarget=3\ttext='1'",
         "frame 445, fill_text\ttarget=3\ttext='9'",
         "frame 446, fill_text\ttarget=3\ttext='9 lanterns, best 9'",
-        "frame 479, fill_text\ttarget=3\ttext='jump to try again'",
+        "frame 450, fill_text\ttarget=3\t" WRITE("jump to try again", "443 (0x43dd8000)",
+                                                 "405 (0x43ca8000)"),
+        "frame 479, fill_text\ttarget=3\t" WRITE("jump to try again", "436 (0x43da0000)",
+                                                 "394 (0x43c50000)"),
         "frame 480, fill_text\ttarget=3\ttext='0'",
         "fill_text\ttarget=3\ttext='0 lanterns, best 9'",
         /* A jump, the two notes of a lantern, four frames apart, and the fall, which flashes. */
@@ -1374,6 +1382,30 @@ static void check_a_play_of_rooftops(void) {
     }
     free(executed); /* ludo-allow-malloc */
     subject_close(&program);
+}
+
+/* A click makes the prompts name the keys again (#314), though a gamepad was used last: a stick on
+   the opening screen, then Start for the pause, in whose menu a click does nothing else. */
+static void check_the_prompts_of_rooftops(void) {
+    enum { LEFT = 1u << LUDO_POINTER_LEFT, START = 1u << LUDO_BUTTON_NINE };
+    static const held moves[] = {
+        {.frames = 1},
+        {.frames = 1, .direction = {0, 1}, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 1, .buttons = START, .source = LUDO_SOURCE_GAMEPAD}, /* 3 */
+        {.frames = 1, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 1, .pointer = {.down = LEFT}, .source = LUDO_SOURCE_MOUSE}, /* 5 */
+        {.frames = 1, .source = LUDO_SOURCE_MOUSE}};
+    static const char *const shows[] = {
+        "frame 1, fill_text\ttarget=3\ttext='J'",      "frame 2, fill_text\ttarget=3\ttext='A'",
+        "frame 4, fill_text\ttarget=3\ttext='B'",      "frame 5, fill_text\ttarget=3\ttext='Esc'",
+        "frame 6, fill_text\ttarget=3\ttext='PAUSED'", "frame 6, fill_text\ttarget=3\ttext='Space'",
+    };
+    const play how = {.frames = 6,
+                      .script = moves,
+                      .script_count = sizeof moves / sizeof moves[0],
+                      .shows = shows,
+                      .show_count = sizeof shows / sizeof shows[0]};
+    check_plays(ROOFTOPS "rooftops.ludo", &how);
 }
 
 /* Rooftops paused twice in the air (#322), by the keys. A tap of J jumps from the first roof, and
@@ -1457,9 +1489,6 @@ static void check_the_rules_of_rooftops(void) {
 
 /* A rectangle by its place and size on the canvas. */
 #define PUT(x, y, w, h) "position.x=" x "\tposition.y=" y "\tsize.x=" w "\tsize.y=" h
-/* A text of 6 pixels on a canvas four times as large, by its place there. */
-#define WRITE(text, x, y)                                                                          \
-    "text='" text "'\tfont=1\tfont_size=24 (0x41c00000)\tposition.x=" x "\tposition.y=" y
 
 /* Each project library's own test program asserts what it promises: the numbers of a seed are
    Python's. A game's own copies are the same files, which tools/check-play.py checks. */
@@ -1525,7 +1554,7 @@ static void check_the_project_libraries(const char *folder) {
                    "(0x43680000)\tposition.y=152 (0x43180000)",
                    WRITE("The best run is lost.", "388 (0x43c20000)", "238 (0x436e0000)"),
                    WRITE("No, keep it", "224 (0x43600000)", "438 (0x43db0000)"),
-                   /* On a smaller screen, as large: the last of its own rows, and a button. */
+                   /* With seven rows: the last of its own, and a button. */
                    WRITE("Quit", "224 (0x43600000)", "498 (0x43f90000)"),
                    WRITE("B", "850 (0x44548000)", "662 (0x44258000)")}},
     };
@@ -2286,6 +2315,7 @@ static void check_what_plays(const char *folder) {
     check_mypong_from_start_to_end();
     check_the_looks_of_mypong();
     check_the_rules_of_rooftops();
+    check_the_prompts_of_rooftops();
     check_a_play_of_rooftops();
     check_the_pause_of_rooftops();
     check_the_project_libraries(folder);

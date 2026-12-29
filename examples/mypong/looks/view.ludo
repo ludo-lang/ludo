@@ -20,6 +20,11 @@ pub fn settings() -> nekomata.Settings
   return { size = $.vec2(WIDTH, HEIGHT) }
 end
 
+-- For a program that only draws, and keeps no engine: first thing before it does.
+pub fn begin(screen: !Target)
+  nekomata.begin(nekomata.start(settings()), screen!, $.vec2(0.0, 0.0))
+end
+
 -- How many canvas units a pixel takes.
 pub fn zoom() -> f32
   nekomata.zoom_of($.vec2(WIDTH, HEIGHT))

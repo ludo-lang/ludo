@@ -1,0 +1,7 @@
+-- The presses that the tests play with, frame by frame, in place of a device.
+
+use "./run.ludo"
+
+pub const LET_GO:  run.Jump = {}
+pub const PRESSED: run.Jump = { pressed = true, held = true }
+pub const HELD:    run.Jump = { held = true } -- since an earlier frame

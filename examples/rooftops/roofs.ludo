@@ -153,6 +153,28 @@ pub fn under(r: Roofs, cat: f64) -> ?usize
   none
 end
 
+pub type Place = struct -- as far along as the cat has run, and down the screen
+  x: f64
+  y: f64
+end
+
+-- Takes one lantern whose middle is less than `reach` from here, and says where it was.
+pub fn take_near(r: !Roofs, x: f64, y: f64, reach: f64) -> ?Place
+  for i in 0..<r.count do
+    roof := r.all[i]
+    for k in 0..<LANTERNS do
+      if lantern := roof.lanterns[k] then
+        at: Place = { x = roof.x + lantern.x, y = roof.y + lantern.y }
+        if precise.hypot(at.x - x, at.y - y) < reach then
+          r!.all[i].lanterns[k] = none
+          return at
+        end
+      end
+    end
+  end
+  none
+end
+
 -- Whether the cat, at this place, has come to the next planned jump, which is then past.
 pub fn reaches_a_jump(r: !Roofs, x: f64) -> bool
   return false if r.jump_count == 0 or x < r.jumps[0]

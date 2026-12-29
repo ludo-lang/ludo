@@ -1,9 +1,15 @@
--- Turns the devices into a jump. Nothing else reads a device, so a script can play instead.
+-- Turns the devices into a jump, and into what is asked of the pause menu. Nothing else reads a device,
+-- so a script can play instead.
 
 use "nekomata"
 use "./run.ludo"
 
-const GAMEPADS: i32 = 4
+-- Once a frame, before the rest: who plays with what. A click makes the prompts name the keyboard and
+-- the mouse again, as a key does, though the library counts only keys and gamepads.
+pub fn read_players(players: !nekomata.Players)
+  players!.read_players({ 0, 1 })
+  players!.in_use = none if $.input.pointer_pressed($.input.PointerButton.left)
+end
 
 -- J, Space, the left mouse button or A on any gamepad.
 pub fn read() -> run.Jump
@@ -14,9 +20,9 @@ pub fn read() -> run.Jump
     held = $.input.key_down($.input.Key.j) or $.input.key_down($.input.Key.space)
       or $.input.pointer_down(left),
   }
-  for slot in 0..<GAMEPADS do
-    jump!.pressed = jump.pressed or $.input.button_pressed($.input.Button.one, slot)
-    jump!.held = jump.held or $.input.button_down($.input.Button.one, slot)
+  for slot in 0..<nekomata.SLOTS do
+    jump!.pressed = jump.pressed or $.input.button_pressed($.input.Button.one, slot as i32)
+    jump!.held = jump.held or $.input.button_down($.input.Button.one, slot as i32)
   end
   jump
 end
@@ -31,5 +37,5 @@ end
 
 -- What a prompt calls the jump on the device in use. A click jumps as well, wherever there is a J.
 pub fn jump_keys(players: nekomata.Players) -> nekomata.Keys
-  players.or_key({ keyboard = nekomata.key("J"), gamepad = nekomata.key("A") })
+  nekomata.or_key(players.in_use, { keyboard = nekomata.key("J"), gamepad = nekomata.key("A") })
 end

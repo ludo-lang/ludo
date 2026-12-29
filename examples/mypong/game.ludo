@@ -138,6 +138,7 @@ fn forget(g: !Game)
   fresh!.time = g.time
   fresh!.frames = g.frames
   fresh!.engine.players = g.engine.players
+  fresh!.engine.spent = g.engine.spent -- the press that said yes is still down
   fresh!.mouse = g.mouse
   mouse.begin(fresh!.mouse, none)
   g! = fresh

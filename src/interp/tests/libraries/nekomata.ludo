@@ -474,29 +474,29 @@ end
 
 fn a_prompt_names_the_device_in_use()
   p: !nekomata.Players = {}
-  $.assert(is_key(p.or_key(jump()), "Space"), "a key before any press")
+  $.assert(is_key(nekomata.or_key(p.in_use, jump()), "Space"), "a key before any press")
   press(p!, { 1 }, FIRST_IS_0)
-  $.assert(is_key(p.or_key(jump()), "A"), "a button after a gamepad")
-  $.assert(is_left_and_right(p.or_key(walk())), "and both of two")
+  $.assert(is_key(nekomata.or_key(p.in_use, jump()), "A"), "a button after a gamepad")
+  $.assert(is_left_and_right(nekomata.or_key(p.in_use, walk())), "and both of two")
   p!.hand_out(p.pads, true, FIRST_IS_0)
-  $.assert(is_key(p.or_key(jump()), "Space"), "a key after a key")
-  walking := p.or_key(walk())
+  $.assert(is_key(nekomata.or_key(p.in_use, jump()), "Space"), "a key after a key")
+  walking := nekomata.or_key(p.in_use, walk())
   $.assert(walking.count == 2 and is_named(walking.caps[0], "A") and is_named(walking.caps[1], "D"), "both keys")
 end
 a_prompt_names_the_device_in_use()
 
 fn a_control_with_no_button_shows_its_key()
   p: !nekomata.Players = {}
-  if keys := p.shown(cheat()) then
+  if keys := nekomata.shown(p.in_use, cheat()) then
     $.assert(is_key(keys, "C"), "its key, on the keyboard")
   else
     $.panic("the keyboard has it")
   end
   press(p!, { 0 }, FIRST_IS_0)
-  if _keys := p.shown(cheat()) then
+  if _keys := nekomata.shown(p.in_use, cheat()) then
     $.panic("a gamepad has nothing for it")
   end
-  $.assert(is_key(p.or_key(cheat()), "C"), "so its key")
+  $.assert(is_key(nekomata.or_key(p.in_use, cheat()), "C"), "so its key")
 end
 a_control_with_no_button_shows_its_key()
 
@@ -505,10 +505,8 @@ fn a_prompt_for_one_player_names_their_own_device()
   p: !nekomata.Players = {}
   press(p!, { 2 }, FIRST_IS_0)
   p!.hand_out(at_rest(p), true, FIRST_IS_0)
-  first:  nekomata.Players = { in_use = p.owners[0] }
-  second: nekomata.Players = { in_use = p.owners[1] }
-  $.assert(is_key(first.or_key(jump()), "A"), "the one with a gamepad")
-  $.assert(is_key(second.or_key(jump()), "Space"), "and the one with keys")
+  $.assert(is_key(nekomata.or_key(p.owners[0], jump()), "A"), "the one with a gamepad")
+  $.assert(is_key(nekomata.or_key(p.owners[1], jump()), "Space"), "and the one with keys")
 end
 a_prompt_for_one_player_names_their_own_device()
 
@@ -547,10 +545,13 @@ fn the_prompts_are_drawn(screen: !Target)
   up_and_down := nekomata.two_keys(nekomata.Cap.up, nekomata.Cap.down)
   nekomata.begin(nekomata.start({ size = $.vec2(320.0, 180.0) }), screen!, $.vec2(0.0, 0.0))
   nekomata.draw_prompt(screen!, { nekomata.Item.words("words") }, $.vec2(10.0, 20.0), white, look)
-  nekomata.draw_prompt(screen!, { nekomata.Item.keys(p.or_key(jump())) }, $.vec2(10.0, 40.0), white, look)
+  jumping := nekomata.or_key(p.in_use, jump())
+  nekomata.draw_prompt(screen!, { nekomata.Item.keys(jumping) }, $.vec2(10.0, 40.0), white, look)
   nekomata.draw_prompt(screen!, { nekomata.Item.keys(up_and_down) }, $.vec2(10.0, 60.0), white, look)
-  nekomata.draw_prompt(screen!, { nekomata.Item.keys(p.or_key(walk())) }, $.vec2(10.0, 80.0), white, look)
-  line: [2]nekomata.Item = { nekomata.Item.keys(p.or_key(cheat())), nekomata.Item.words("cheat") }
+  walking := nekomata.or_key(p.in_use, walk())
+  nekomata.draw_prompt(screen!, { nekomata.Item.keys(walking) }, $.vec2(10.0, 80.0), white, look)
+  cheating := nekomata.or_key(p.in_use, cheat())
+  line: [2]nekomata.Item = { nekomata.Item.keys(cheating), nekomata.Item.words("cheat") }
   nekomata.draw_prompt(screen!, line, $.vec2(10.0, 100.0), white, look)
 end
 
@@ -755,6 +756,19 @@ fn what_was_held_before_the_pause_goes_on()
 end
 what_was_held_before_the_pause_goes_on()
 
+-- Held, let go in the pause, and pressed again to choose the way on: that press is the menu's.
+fn a_press_made_in_the_pause_is_the_menus()
+  n: !nekomata.Engine = with_menu(QUIET)
+  $.assert(jumps(n!, 0, true) and jumps(n!, 1, true), "both held")
+  _ = n!.update({ opens = true, held = { true, true } })
+  _ = n!.update({ held = { false, true } })
+  _ = n!.update({ confirms = true, held = { true, true } })
+  $.assert(not n.paused and not jumps(n!, 0, true), "it was let go in between")
+  $.assert(n!.let_through(1, true), "the other player's was not")
+  $.assert(not jumps(n!, 0, false) and jumps(n!, 0, true), "and it counts again once it was let go")
+end
+a_press_made_in_the_pause_is_the_menus()
+
 -- The key that made the browser take the pointer back may be told a little later: 0.3 seconds.
 fn a_pointer_taken_back_pauses()
   n: !nekomata.Engine = with_menu(QUIET)
@@ -790,8 +804,7 @@ end
 a_shake_and_a_flash_stand_still_in_a_pause()
 
 -- test_compiled.c looks at where it lands and in which colours: on the second row, with a volume of 3,
--- then in the question. A shake and scrolling do not move it. On a screen half as large its own
--- pixels are half as large, or it would not fit.
+-- then in the question, and with all the rows there is room for. A shake and scrolling do not move it.
 fn the_menu_is_drawn(screen: !Target)
   n: !nekomata.Engine = paused(QUIET)
   n!.settings.look.box = $.rgb8(0, 51, 51)
@@ -809,11 +822,9 @@ fn the_menu_is_drawn(screen: !Target)
   _ = n!.update({ confirms = true })
   n.finish(screen!)
 
-  small: !nekomata.Engine = nekomata.start({ size = $.vec2(160.0, 90.0), menu = WHOLE })
-  _ = small!.update({ opens = true })
-  small!.players.in_use = 0
-  small.finish(screen!)
-  expect_at(screen!, 72.0, 45.0, 576.0, 360.0)
+  whole: !nekomata.Engine = paused(WHOLE)
+  whole!.players.in_use = 0
+  whole.finish(screen!)
 end
 
 -- ---------------------------------------------------------------------------
