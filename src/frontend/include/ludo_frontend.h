@@ -426,10 +426,11 @@ ludo_node_id ludo_program_declaration(const ludo_checked_program *program, ludo_
 const ludo_token *ludo_program_token(const ludo_checked_program *program, ludo_node_id id);
 
 /* A literal's value as written, from its token's text: an integer's magnitude
-   (false if it does not fit 64 bits; the checker already rejected it), and a
-   float's nearest double, which the caller narrows to the literal's type. */
+   (false if it does not fit 64 bits; the checker already rejected it), and the
+   nearest f64 to a float, or with single the nearest f32. A float may have any
+   number of digits, and one too large for its type is infinity. */
 bool ludo_literal_integer(const char *text, size_t length, uint64_t *value);
-double ludo_literal_float(const char *text, size_t length);
+double ludo_literal_float(const char *text, size_t length, bool single);
 
 /* The bytes a string literal denotes (ch1 3.4, 3.5), its escapes read. text is
    the token's, quotes included; out has room for length bytes, which is more
