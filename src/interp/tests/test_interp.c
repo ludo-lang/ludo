@@ -3991,9 +3991,12 @@ static void check_nekomata_library(void) {
         {WITH_ENGINE "_ = nekomata.sprite({ image = $.graphics.debug_image, "
                      "size = $.vec2(16.0, 16.0), cell = $.vec2(8.0, 0.0) }, 1)\n",
          "nekomata.sprite: a cell has no size"},
+        {WITH_ENGINE "bytes: ![26]u8 = { [_] = 0 }\nnekomata.put_entry(bytes!, 2, 7, 3)\n",
+         "nekomata.put_entry: the save has no room for this entry"},
     };
     static const char *const files[] = {"libs/nekomata/nekomata.ludo", "libs/nekomata/picture.ludo",
-                                        "libs/nekomata/players.ludo", "libs/nekomata/sheets.ludo"};
+                                        "libs/nekomata/players.ludo", "libs/nekomata/saves.ludo",
+                                        "libs/nekomata/sheets.ludo"};
     library with = open_library(files, sizeof files / sizeof files[0]);
     with.draws = true;
     check_library(&with, "src/interp/tests/libraries/nekomata.ludo", mistakes,

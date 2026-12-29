@@ -1354,7 +1354,7 @@ static void check_the_project_libraries(const char *folder) {
         {.name = "precise", .files = {"precise.ludo"}},
         {.name = "random", .files = {"random.ludo"}},
         {.name = "nekomata",
-         .files = {"nekomata.ludo", "picture.ludo", "players.ludo", "sheets.ludo"},
+         .files = {"nekomata.ludo", "picture.ludo", "players.ludo", "saves.ludo", "sheets.ludo"},
          .frames = 1,
          .shows = {"frame 1, print\tline='the library keeps its promises'",
                    /* The first and the last sprite of a sheet of 16 by 16, in cells of 8 by 4. */
@@ -1386,6 +1386,33 @@ static void check_the_project_libraries(const char *folder) {
             .frames = libraries[i].frames, .shows = libraries[i].shows, .show_count = shown};
         check_plays(to, &how);
     }
+}
+
+/* The number that an entry of a save may not have is printed, as no assert can say it. The library
+   is where the check above put it. */
+static void check_a_full_save_names_the_entry(const char *folder) {
+    static const char *const shows[] = {
+        "line='nekomata.put_entry: entry 13 is not one of the 13 from 0'"};
+    static const play how = {.shows = shows, .show_count = 1, .fault = "assert"};
+    char to[512];
+    (void)snprintf(to, sizeof to, "%s/full_save.ludo", folder);
+    LUDO_CHECK(copy_file("src/interp/tests/libraries/nekomata_full_save.ludo", to, NULL, NULL));
+    check_plays(to, &how);
+}
+
+/* A save that mypong itself wrote before nekomata had its entries (#316): a player's must be found
+   again, so the file is never made anew. */
+static void check_a_save_from_before_nekomata(void) {
+    static const char *const shows[] = {"line='the old save is found again'"};
+    ludo_arena arena = {0};
+    ludo_stub_answers answers = ludo_stub_answers_quiet;
+    const char *kept = read_file(&arena, "src/driver/tests/saves/mypong_before_nekomata.slot",
+                                 &answers.storage_length);
+    LUDO_CHECK(kept != NULL && answers.storage_length == 117);
+    answers.storage_bytes = (const uint8_t *)kept;
+    const play how = {.answers = &answers, .shows = shows, .show_count = 1};
+    check_plays(MYPONG "old_save.ludo", &how);
+    ludo_arena_destroy(&arena);
 }
 
 /* ch5 8.4: whether or not anything draws it, and before top level says a word. */
@@ -2093,6 +2120,8 @@ static void check_what_plays(const char *folder) {
     check_the_rules_of_rooftops();
     check_a_play_of_rooftops();
     check_the_project_libraries(folder);
+    check_a_full_save_names_the_entry(folder);
+    check_a_save_from_before_nekomata();
     check_a_missing_image();
     check_no_memory_is_open_to_both();
     check_endless_recursion(&compiled, "fn on(xs: [10000000]u64) -> u64\n  on(xs) + 1\nend\n" FRAME(

@@ -17,6 +17,7 @@ library nekomata
 
 use "./picture.ludo"
 use "./players.ludo"
+use "./saves.ludo"
 use "./sheets.ludo"
 
 pub type Settings = struct
@@ -168,4 +169,37 @@ end
 -- to the right and then down. A number that the sheet does not have stops the game.
 pub fn sprite(sheet: Sheet, number: usize) -> $.graphics.Image
   sheets.sprite(sheet, number)
+end
+
+-- ---- Saves ----------------------------------------------------------------------------------
+
+-- A save is entries of two whole numbers, by number from 0, in bytes that the game writes to a
+-- storage slot of its own and reads from it. What an entry means is the game's: never change what
+-- a number stands for, because players have it in their slots.
+--
+--     bytes: ![3 * nekomata.ENTRY_SIZE]u8 = { [_] = 0 }
+--     nekomata.put_entry(bytes!, 0, highscore, 0)
+--
+--     if kept := nekomata.entry($.storage.read(slot), 0) then
+--       highscore = kept[0]
+--     end
+
+-- The bytes that one entry takes.
+pub const ENTRY_SIZE: usize = saves.SIZE
+
+pub fn put_entry(bytes: ![]u8, number: usize, first: u32, second: u32)
+  room := saves.room(bytes)
+  if number >= room then
+    told: ![100]u8 = { [_] = 0 }
+    $.print(format(told!, "nekomata.put_entry: entry {} is not one of the {} from 0", number, room))
+  end
+  $.assert(number < room, "nekomata.put_entry: the save has no room for this entry")
+  saves.put(bytes!, number, first, second)
+end
+
+-- Its two numbers, or none if it is missing or damaged, or if there is no save. The other entries
+-- can still be read, so a game gives each a default of its own.
+pub fn entry(bytes: ?[]u8, number: usize) -> ?[2]u32
+  return none unless kept := bytes
+  saves.read(kept, number)
 end
