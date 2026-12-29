@@ -298,6 +298,12 @@ static void stub_release_pointer_lock(void *context) {
     }
 }
 
+/* A table says what each player holds, whatever holds it, so there is no keyboard to move. */
+static void stub_set_keyboard_player(void *context, int player) {
+    (void)context;
+    (void)player;
+}
+
 struct ludo_stub_slot {
     ludo_stub_slot *next;
     ludo_storage_id id;
@@ -419,6 +425,7 @@ void ludo_stub_host(ludo_stub_state *state, ludo_host *host, const ludo_stub_ans
     host->set_cursor_visible = stub_set_cursor_visible;
     host->request_pointer_lock = stub_request_pointer_lock;
     host->release_pointer_lock = stub_release_pointer_lock;
+    host->set_keyboard_player = stub_set_keyboard_player;
     host->storage_write = stub_storage_write;
     host->storage_read = stub_storage_read;
     host->print = stub_print;

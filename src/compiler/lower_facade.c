@@ -59,6 +59,7 @@ static const host_call host_calls[] = {
     [LUDO_FACADE_KEY_PRESSED] = {SUPPORT_KEY_PRESSED, 1, true},
     [LUDO_FACADE_KEY_RELEASED] = {SUPPORT_KEY_RELEASED, 1, true},
     [LUDO_FACADE_LAST_SOURCE] = {SUPPORT_LAST_SOURCE, 0, true},
+    [LUDO_FACADE_ANY_PRESSED] = {SUPPORT_ANY_PRESSED, 0, true},
     [LUDO_FACADE_POINTER_POSITION] = {SUPPORT_POINTER_POSITION, 0, true},
     [LUDO_FACADE_POINTER_OVER] = {SUPPORT_POINTER_OVER, 0, true},
     [LUDO_FACADE_POINTER_DOWN] = {SUPPORT_POINTER_DOWN, 1, true},
@@ -99,6 +100,24 @@ static ir_temp call_host(lowering *l, ludo_node_id id, const host_call *call, ir
     return ludo_lower_support(l, call->does, result.scalar, args, count);
 }
 
+/* ch6 6.4.7.2. The argument is a `?i32`, or an i32 that goes where one is wanted. */
+static ir_temp set_keyboard_player(lowering *l, ludo_node_id id, ludo_node_id player) {
+    const ludo_type_id type = ludo_lower_type_of(l, player);
+    ir_temp args[3];
+    if (ludo_lower_base(l, type)->kind == LUDO_TYPE_OPTIONAL) {
+        const ir_address at = ludo_lower_slot(l, ludo_lower_layout(l, type, player));
+        ludo_lower_into(l, player, type, at);
+        args[0] = ludo_lower_load(l, IR_BOOL, at);
+        args[1] =
+            ludo_lower_load(l, IR_I32, ludo_ir_offset(at, ludo_lower_held_offset(l, type, player)));
+    } else {
+        args[0] = ludo_lower_const(l, IR_BOOL, 1);
+        args[1] = ludo_lower_scalar(l, player);
+    }
+    args[2] = ludo_lower_const(l, IR_U32, id);
+    return ludo_lower_support(l, SUPPORT_SET_KEYBOARD_PLAYER, IR_NONE, args, 3);
+}
+
 /* A Color is its four channels, r lowest: written as bytes, and read as one u32. */
 static ir_temp color_of(lowering *l, const ir_temp *channels) {
     const ir_address at = ludo_lower_slot(l, (layout){.size = 4, .align = 4});
@@ -127,6 +146,9 @@ ir_temp ludo_lower_facade_call(lowering *l, ludo_node_id id, ir_address to) {
             channels[3] = ludo_lower_const(l, IR_U8, 255);
         }
         return color_of(l, channels);
+    }
+    if (which == LUDO_FACADE_SET_KEYBOARD_PLAYER) {
+        return set_keyboard_player(l, id, first);
     }
     if (which < HOST_CALLS && host_calls[which].does != SUPPORT_FAULT) {
         return call_host(l, id, &host_calls[which], to);

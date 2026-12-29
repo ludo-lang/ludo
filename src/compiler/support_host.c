@@ -416,6 +416,14 @@ bool ludo_support_last_source(ludo_compiled *run, uint64_t *cells) {
     return true;
 }
 
+bool ludo_support_any_pressed(ludo_compiled *run, uint64_t *cells) {
+    if (!has_latch(run, cells[0])) {
+        return false;
+    }
+    cells[0] = ludo_input_any_pressed(run->input);
+    return true;
+}
+
 bool ludo_support_pointer_position(ludo_compiled *run, uint64_t *cells) {
     if (!has_latch(run, cells[1])) {
         return false;
@@ -478,6 +486,19 @@ bool ludo_support_request_pointer_lock(ludo_compiled *run, uint64_t *cells) {
 bool ludo_support_release_pointer_lock(ludo_compiled *run, uint64_t *cells) {
     (void)cells;
     run->host->release_pointer_lock(run->host->context);
+    return true;
+}
+
+bool ludo_support_set_keyboard_player(ludo_compiled *run, uint64_t *cells) {
+    int player = LUDO_NO_PLAYER;
+    if ((cells[0] & 1u) != 0) {
+        player = player_of(cells[1]);
+        const char *problem = ludo_keyboard_player_problem(player);
+        if (problem != NULL) {
+            return is_a_bug(run, cells[2], problem);
+        }
+    }
+    run->host->set_keyboard_player(run->host->context, player);
     return true;
 }
 

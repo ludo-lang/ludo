@@ -38,14 +38,7 @@ pub fn page() -> lines.Page
       }),
       lines.heading("Two players"),
       lines.words("The first gamepad pressed is orange, the second cyan."),
-      -- The spare keys, which the original has no need of (looks/spare_keys.ludo).
-      lines.Line.control({
-        keys = {
-          lines.key_of(prompts.Control.spare_move), lines.key_of(prompts.Control.spare_fire),
-          [_] = lines.blank(),
-        },
-        does = lines.says("Also play a side with no gamepad"),
-      }),
+      lines.words("A side with no gamepad keeps its keys."),
     },
   }
 end

@@ -1307,15 +1307,32 @@ one is in the slot (§6.4.7.1). The keyboard never counts, and a number that is 
 A browser shows a page no gamepad before its first press, so there it is false until then.
 ([ADR-0084](../adr/0084-a-program-can-ask-whether-a-slot-has-a-gamepad.md) §1.)
 
-**6.4.7** **The keyboard is player 0** and is never auto-assigned elsewhere. Two
-players on one keyboard is not covered by the default table. (ADR-0011, *players
-are slots*.)
+**6.4.7** **The keyboard is player 0 until the program says otherwise** (§6.4.7.2). The
+runner never moves it by itself. Two players on one keyboard is not covered by the
+default table. (ADR-0011, *players are slots*, as amended by ADR-0080 §1.)
 
 **6.4.7.1** **A pad that is connected takes the lowest slot with no pad in it.** The first
-is therefore player 0, which it shares with the keyboard, and a program that never names
-a player works with either. Unplugging a pad frees its slot and no other, so the pad that
-is plugged back in gets it again. (Authored by repair —
+is therefore player 0, which it shares with the keyboard until the program says otherwise,
+and a program that never names a player works with either. Unplugging a pad frees its slot
+and no other, so the pad that is plugged back in gets it again. (Authored by repair —
 [#172](https://github.com/ludo-lang/ludo/issues/172).)
+
+**6.4.7.2** **`set_keyboard_player(player)` says whose controller the keyboard is.** The
+keyboard's column of §6.7.1 counts for that player alone, beside a pad in the same slot,
+and with `none` for no player: every query that takes a player then reads pads only. A slot
+outside 0 to 3 is a **bug**, as a failed `$.assert` is. The change counts **from the next
+frame on**. `key_down`, `key_pressed`, `key_released` and `last_source()` do not depend on
+it, and a slot that the keyboard leaves stays `connected` if it was (§6.4.8).
+([ADR-0080](../adr/0080-a-program-says-which-player-the-keyboard-is.md) §1.)
+
+**6.4.7.3** **A key that is held as the keyboard moves is no press and no release, for
+either player.** `_pressed` and `_released` of the first frame after the change are found as
+if the keyboard had been its new player's in the frame before as well. The button is down
+for the new player at once, and letting go of the key is that player's release. (ADR-0080 §2.)
+
+**6.4.7.4** **A reload keeps the keyboard's player**, and runs top level again (ch5 §5.5), so
+a call there counts again. **A program that starts again from its beginning finds the
+keyboard at player 0**, before its top level runs. (ADR-0080 §2.)
 
 **6.4.8** `connected(player)` means **"has produced input"**, not "is physically
 attached". It is false until the player does, and then true, also once their gamepad is
@@ -1452,8 +1469,12 @@ $.input.button_down(b: Button, player: int = 0) -> bool
 $.input.button_pressed(b: Button, player: int = 0) -> bool
 $.input.button_released(b: Button, player: int = 0) -> bool
 $.input.connected(player: int = 0) -> bool
+$.input.set_keyboard_player(player: ?int)
 $.input.gamepad_present(player: int = 0) -> bool
 $.input.last_source() -> Source
+
+# Any device
+$.input.any_pressed() -> bool
 
 # Pointer
 $.input.pointer_position() -> Vec2
@@ -1502,6 +1523,16 @@ is not using it. Before any of these it is `keyboard`. (Authored by repair —
 **6.6.4** **`to_world` is not in `$.input`** — see §4.2.8. (ADR-0011, *the
 mandated set*.)
 
+**6.6.5** **`any_pressed()` is true in a frame where any of these goes down**: a key that has a `Key`
+member (§6.5.2), a pointer button, or, on a gamepad in any slot, one of the twelve `Button`s, the
+triggers included, or a way of the d-pad. It is an edge as §6.4.1 has it: holding does not keep it
+true, a second press while something else is held is one more, and §6.4.1.1 holds for it. (ADR-0085
+§1, §2.)
+
+**6.6.5.1** **Movement is no press**: not the pointer's, the wheel's or a stick's. This is therefore
+narrower than what §6.6.3.1 counts as used. A key that has no `Key` member does not count even where
+§6.7.1 makes it a `Button`, nor does a gamepad's button that is none of the twelve. (ADR-0085 §1, §2.)
+
 ### 6.7 The normative default binding table
 
 **6.7.1** The table names keyboard keys by **physical position** (US legend),
@@ -1509,7 +1540,7 @@ while the `Key` enum is layout-mapped (§6.5.1). This is deliberate: a binding i
 fact about where a control sits, and the physical addressing never surfaces as a
 `Key` value.
 
-| Control | Pad | Keyboard (player 0) |
+| Control | Pad | Keyboard (its player's, §6.4.7) |
 |---|---|---|
 | `direction(.left)` | D-pad + left stick | `WASD` + arrow keys |
 | `direction(.right)` | Right stick | Face-button keys, per §6.3.6 |
@@ -1529,8 +1560,9 @@ fact about where a control sits, and the physical addressing never surfaces as a
 button that is down is no press, and letting go of one while another is held is no
 release. (ADR-0070 §1.)
 
-**6.7.2** **Players 1–3 have no keyboard bindings.** (ADR-0011, *the normative
-default binding table*.)
+**6.7.2** **The keyboard's bindings are one player's**: player 0's until the program
+names another, or none (§6.4.7.2). The other players have no keyboard bindings.
+(ADR-0011, *the normative default binding table*, as amended by ADR-0080 §1.)
 
 ### 6.8 How input reaches the frame
 

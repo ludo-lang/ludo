@@ -1577,6 +1577,21 @@ static int player_of(const ludo_value *args, size_t count, size_t index) {
     return index < count ? (int)(int64_t)args[index].as.bits : 0;
 }
 
+/* ch6 6.4.7.2. The argument is a `?i32`, or an i32 that goes where one is wanted. */
+static flow set_keyboard_player(ludo_interp *in, const ludo_value *arg) {
+    const bool optional = arg->kind == LUDO_VALUE_AGGREGATE;
+    int player = LUDO_NO_PLAYER;
+    if (!optional || arg->tag == 1) {
+        player = (int)(int64_t)(optional ? arg->items[0].as.bits : arg->as.bits);
+        const char *problem = ludo_keyboard_player_problem(player);
+        if (problem != NULL) {
+            return refuse(in, problem);
+        }
+    }
+    in->host->set_keyboard_player(in->host->context, player);
+    return FLOW_NORMAL;
+}
+
 /* A call that reaches the host or the latch, its arguments evaluated and of
    the types the checker's row gives. A new call is a new case. */
 static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_value *args,
@@ -1756,6 +1771,8 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
     case LUDO_FACADE_RELEASE_POINTER_LOCK:
         host->release_pointer_lock(host->context);
         return FLOW_NORMAL;
+    case LUDO_FACADE_SET_KEYBOARD_PLAYER:
+        return set_keyboard_player(in, &args[0]);
     case LUDO_FACADE_POINTER_DOWN:
     case LUDO_FACADE_POINTER_PRESSED:
     case LUDO_FACADE_POINTER_RELEASED: {
@@ -1770,6 +1787,12 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
                         : ludo_input_pointer_released(in->input, button));
         return FLOW_NORMAL;
     }
+    case LUDO_FACADE_ANY_PRESSED:
+        if (in->input == NULL) {
+            break;
+        }
+        *out = boolean(ludo_input_any_pressed(in->input));
+        return FLOW_NORMAL;
     case LUDO_FACADE_LAST_SOURCE:
         if (in->input == NULL) {
             break;

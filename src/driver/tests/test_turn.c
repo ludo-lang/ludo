@@ -87,6 +87,65 @@ static void check_edges(void) {
     }
 }
 
+/* The keyboard goes to another player as its keys hold ONE, and TWELVE goes up on player 2's pad
+   (ch6 6.4.7.3). */
+static void check_edges_as_the_keyboard_moves(void) {
+    enum { ONE = 1u << LUDO_BUTTON_ONE, TWELVE = 1u << LUDO_BUTTON_TWELVE };
+    levels down = {0};
+    ludo_frame_input input = {0};
+    input.players[2].down = ONE | TWELVE;
+    find_edges(&down, &input);
+    input = (ludo_frame_input){0};
+    input.players[2].moved = ONE;
+    input.players[1].moved = ONE;
+    input.players[1].down = ONE;
+    find_edges(&down, &input);
+    LUDO_CHECK(input.players[2].pressed == 0 && input.players[2].released == TWELVE);
+    LUDO_CHECK(input.players[1].pressed == 0 && input.players[1].released == 0);
+    input = (ludo_frame_input){0};
+    find_edges(&down, &input);
+    LUDO_CHECK(input.players[2].pressed == 0 && input.players[2].released == 0);
+    LUDO_CHECK(input.players[1].pressed == 0 && input.players[1].released == ONE);
+}
+
+/* ch6 6.6.5: each by itself, then held, and then with what counts for nothing. */
+static void check_any_pressed(void) {
+    static const struct {
+        ludo_frame_input holds;
+        bool any;
+    } turns[] = {
+        {{0}, false},
+        {{.keys.down = {[LUDO_KEY_INTL_YEN] = true}}, true},
+        {{.keys.down = {[LUDO_KEY_INTL_YEN] = true}}, false},
+        {{.keys.down = {[LUDO_KEY_INTL_YEN] = true, [LUDO_KEY_A] = true}}, true}, /* one more */
+        {{.keys.down = {[LUDO_KEY_A] = true}}, false},                            /* letting go */
+        {{.pointer.down = 1u << LUDO_POINTER_LEFT}, true},
+        {{.pointer.down = 1u << LUDO_POINTER_LEFT}, false},
+        {{.pointer.down = 1u << LUDO_POINTER_MIDDLE}, true},
+        {{.pointer.down = 1u << LUDO_POINTER_RIGHT}, true},
+        {{.players[3].pad_down = 1u << LUDO_BUTTON_ONE}, true},
+        {{.players[3].pad_down = 1u << LUDO_BUTTON_ONE}, false},
+        {{.players[2].pad_down = 1u << LUDO_BUTTON_EIGHT}, true},
+        {{.players[1].pad_down = LUDO_PAD_DOWN}, true},
+        {{.players[1].pad_down = LUDO_PAD_DOWN}, false},
+        {{.players[1].pad_down = LUDO_PAD_DOWN | LUDO_PAD_LEFT}, true},
+        {{.pointer = {.motion = {3, 1}, .scroll = {0, 1}, .over = true},
+          .players[0].direction_left = {1, 0},
+          .players[1].direction_right = {0, 1},
+          .source = LUDO_SOURCE_GAMEPAD},
+         false},
+        /* a key at a Button's place that has no Key (ch6 6.6.5.1) */
+        {{.players[0].down = 1u << LUDO_BUTTON_ONE}, false},
+    };
+    levels down = {0};
+    for (size_t i = 0; i < sizeof turns / sizeof turns[0]; i++) {
+        ludo_frame_input input = turns[i].holds;
+        find_edges(&down, &input);
+        LUDO_CHECK(ludo_input_any_pressed(&input) == turns[i].any);
+    }
+    LUDO_CHECK(!ludo_input_any_pressed(NULL));
+}
+
 /* ---- The native runner ---------------------------------------------------------------- */
 
 static void check_a_native_run(void) {
@@ -348,6 +407,8 @@ static void check_a_compiled_run(void) {
 
 LUDO_TEST_MAIN({
     check_edges();
+    check_edges_as_the_keyboard_moves();
+    check_any_pressed();
     check_a_native_run();
     check_the_player_closes_the_window();
     check_late_turns();
