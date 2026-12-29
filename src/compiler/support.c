@@ -27,6 +27,7 @@ const support_row ludo_support[SUPPORT_COUNT] = {
     [SUPPORT_PLAY] = {"play", ludo_support_play},
     [SUPPORT_SET_VOICE] = {"set_voice", ludo_support_set_voice},
     [SUPPORT_STOP] = {"stop", ludo_support_stop},
+    [SUPPORT_STOP_ALL] = {"stop_all", ludo_support_stop_all},
     [SUPPORT_CURSOR] = {"cursor", ludo_support_cursor},
     [SUPPORT_SAMPLE_RATE] = {"sample_rate", ludo_support_sample_rate},
     [SUPPORT_SECONDS] = {"seconds", ludo_support_seconds},

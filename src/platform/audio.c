@@ -114,7 +114,7 @@ void ludo_audio_clear(ludo_platform *p) {
     if (SDL_GetAudioStreamQueued(a->stream) <= 0) {
         a->mixer.count = 0; /* nothing is heard, and a fade would be */
     }
-    ludo_mixer_fade_all(&a->mixer);
+    ludo_mixer_stop_all(&a->mixer);
 }
 
 static ludo_voice_id host_play(void *context, const ludo_voice_desc *desc) {
@@ -125,6 +125,11 @@ static ludo_voice_id host_play(void *context, const ludo_voice_desc *desc) {
 static void host_stop(void *context, ludo_voice_id voice) {
     ludo_platform *p = context;
     ludo_mixer_stop(&p->audio.mixer, voice);
+}
+
+static void host_stop_all(void *context) {
+    ludo_platform *p = context;
+    ludo_mixer_stop_all(&p->audio.mixer);
 }
 
 static void host_set_voice(void *context, ludo_voice_id voice, const ludo_voice_patch *patch) {
@@ -141,6 +146,7 @@ static uint64_t host_audio_cursor(void *context) {
 void ludo_audio_wire(ludo_host *host) {
     host->play = host_play;
     host->stop = host_stop;
+    host->stop_all = host_stop_all;
     host->set_voice = host_set_voice;
     host->audio_cursor = host_audio_cursor;
 }

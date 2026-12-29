@@ -198,6 +198,8 @@ static void stub_stop(void *context, ludo_voice_id voice) {
     (void)voice;
 }
 
+static void stub_stop_all(void *context) { (void)context; }
+
 static void stub_set_voice(void *context, ludo_voice_id voice, const ludo_voice_patch *patch) {
     (void)context;
     (void)voice;
@@ -421,6 +423,7 @@ void ludo_stub_host(ludo_stub_state *state, ludo_host *host, const ludo_stub_ans
     host->slice_image = stub_slice_image;
     host->play = stub_play;
     host->stop = stub_stop;
+    host->stop_all = stub_stop_all;
     host->set_voice = stub_set_voice;
     host->audio_cursor = stub_audio_cursor;
     host->set_render_scale = stub_set_render_scale;

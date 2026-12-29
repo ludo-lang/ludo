@@ -265,6 +265,13 @@ bool ludo_support_slice_image(ludo_compiled *run, uint64_t *cells) {
 
 /* ---- Sound (ch6 5) ---------------------------------------------------------------------- */
 
+/* What is not there has no value to read. */
+static ludo_filter_type host_filter(support_maybe_filter of) {
+    return of.is_there ? (ludo_filter_type)of.value : LUDO_FILTER_LOWPASS;
+}
+
+static float host_number(support_maybe_f32 of) { return of.is_there ? of.value : 0.0f; }
+
 bool ludo_support_play(ludo_compiled *run, uint64_t *cells) {
     const support_voice_desc *of = ludo_cell_address(cells[0]);
     const ludo_voice_desc desc = {
@@ -274,8 +281,12 @@ bool ludo_support_play(ludo_compiled *run, uint64_t *cells) {
         .pan = of->pan,
         .amplitude_envelope = {of->attack, of->decay, of->sustain, of->release},
         .pitch_envelope = {of->pitch_offset, of->pitch_time},
-        .looping = of->looping};
-    const char *problem = ludo_voice_problem(&desc);
+        .looping = of->looping,
+        .has_filter = of->filter.is_there,
+        .filter = host_filter(of->filter),
+        .cutoff = of->cutoff,
+        .resonance = of->resonance};
+    const char *problem = ludo_voice_problem(&desc, run->constants->sample_rate);
     if (problem != NULL) {
         return is_a_bug(run, cells[1], problem);
     }
@@ -285,14 +296,19 @@ bool ludo_support_play(ludo_compiled *run, uint64_t *cells) {
 
 bool ludo_support_set_voice(ludo_compiled *run, uint64_t *cells) {
     const support_voice_patch *of = ludo_cell_address(cells[1]);
-    const ludo_voice_patch patch = {
-        .has_frequency = of->frequency.is_there,
-        .frequency = of->frequency.is_there ? of->frequency.value : 0.0f,
-        .has_amplitude = of->amplitude.is_there,
-        .amplitude = of->amplitude.is_there ? of->amplitude.value : 0.0f,
-        .has_pan = of->pan.is_there,
-        .pan = of->pan.is_there ? of->pan.value : 0.0f};
-    const char *problem = ludo_patch_problem(&patch);
+    const ludo_voice_patch patch = {.has_frequency = of->frequency.is_there,
+                                    .frequency = host_number(of->frequency),
+                                    .has_amplitude = of->amplitude.is_there,
+                                    .amplitude = host_number(of->amplitude),
+                                    .has_pan = of->pan.is_there,
+                                    .pan = host_number(of->pan),
+                                    .has_filter = of->filter.is_there,
+                                    .filter = host_filter(of->filter),
+                                    .has_cutoff = of->cutoff.is_there,
+                                    .cutoff = host_number(of->cutoff),
+                                    .has_resonance = of->resonance.is_there,
+                                    .resonance = host_number(of->resonance)};
+    const char *problem = ludo_patch_problem(&patch, run->constants->sample_rate);
     if (problem != NULL) {
         return is_a_bug(run, cells[2], problem);
     }
@@ -302,6 +318,12 @@ bool ludo_support_set_voice(ludo_compiled *run, uint64_t *cells) {
 
 bool ludo_support_stop(ludo_compiled *run, uint64_t *cells) {
     run->host->stop(run->host->context, (ludo_voice_id)cells[0]);
+    return true;
+}
+
+bool ludo_support_stop_all(ludo_compiled *run, uint64_t *cells) {
+    (void)cells;
+    run->host->stop_all(run->host->context);
     return true;
 }
 

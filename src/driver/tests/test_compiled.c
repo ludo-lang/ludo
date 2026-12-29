@@ -894,7 +894,7 @@ static void check_the_pause_of_mypong(void) {
                                  {.frames = 1, .keys = up, .key_count = 1},
                                  {.frames = 1, .keys = enter, .key_count = 1}};
     static const char *const shows[] = {
-        "frame 102, stop\tvoice=", /* what sounds */
+        "frame 102, stop_all", /* what sounds */
         "frame 102, fill_text\ttarget=3\ttext='PAUSED'",
         "frame 102, fill_text\ttarget=3\ttext='Esc'",
         "frame 103, play\twaveform=1\tfrequency=587.", /* the menu moves */
@@ -1411,8 +1411,8 @@ static const refusal refusals[] = {
      "`pairs()` anywhere but straight after a loop's `in`", "xs.pairs", "frame"},
     {FRAME("  xs: [2]i32 = { 1, 2 }\n  xs.sort()\n"), "the method `sort`", "xs.sort", "frame"},
     {FRAME("  v: $.audio.VoiceDesc = { waveform = $.audio.Waveform.sine, frequency = 1.0, "
-           "amplitude = 1.0, pan = 0.0, filter = 1.0 }\n"),
-     "the field `filter`", "filter", "frame"},
+           "amplitude = 1.0, pan = 0.0, seed = 1.0 }\n"),
+     "the field `seed`", "seed", "frame"},
     {FRAME("  word := \"abc\"\n  b := word[0]\n"), "an index into a string", "word[0]", "frame"},
     {FRAME("  n: i32 = 1\n  p := &n\n"), "an address taken with `&`", "&n", "frame"},
     {FRAME("  n: i32 = 1\n  m := n^\n"), "a dereference with `^`", "n^", "frame"},

@@ -20,15 +20,14 @@ typedef struct ludo_mixer {
 /* What a ramp and stop's fade last: the fixed 1/60 s step (ch6 5.3.1). */
 size_t ludo_mixer_step(const ludo_mixer *mixer);
 
-/* The three calls take effect at the next frame rendered. A voice there is no
+/* These calls take effect at the next frame rendered. A voice there is no
    memory for is silent, and its handle is as good as a finished voice's: ch6 5.1.3
    leaves play nothing to report. A handle that is gone is ignored. */
 ludo_voice_id ludo_mixer_play(ludo_mixer *mixer, const ludo_voice_desc *desc);
 void ludo_mixer_stop(ludo_mixer *mixer, ludo_voice_id voice);
 void ludo_mixer_set(ludo_mixer *mixer, ludo_voice_id voice, const ludo_voice_patch *patch);
-
-/* Ends every voice over one step, a long release too, for a program that starts again. */
-void ludo_mixer_fade_all(ludo_mixer *mixer);
+/* Ends every voice over one step, one in its release too (ch6 5.3.5.1). */
+void ludo_mixer_stop_all(ludo_mixer *mixer);
 
 /* The next frames of sound, two channels interleaved, within -1 and 1. */
 void ludo_mixer_render(ludo_mixer *mixer, float *out, size_t frames);

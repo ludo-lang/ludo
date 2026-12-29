@@ -1,5 +1,6 @@
 /* What is under `$.` (ch6): its calls, its constants and its struct literals. The host is
    reached through the support code. */
+#include "interp/voice.h"
 #include "lower.h"
 
 /* An argument as the support code takes it: text as a view's address, any other value that is no
@@ -45,6 +46,7 @@ static const host_call host_calls[] = {
     [LUDO_FACADE_TO_LOGICAL] = {SUPPORT_TO_LOGICAL, 2, false},
     [LUDO_FACADE_PLAY] = {SUPPORT_PLAY, 1, true},
     [LUDO_FACADE_STOP] = {SUPPORT_STOP, 1, false},
+    [LUDO_FACADE_STOP_ALL] = {SUPPORT_STOP_ALL, 0, false},
     [LUDO_FACADE_SET_VOICE] = {SUPPORT_SET_VOICE, 2, true},
     [LUDO_FACADE_CURSOR] = {SUPPORT_CURSOR, 0, false},
     [LUDO_FACADE_SAMPLE_RATE] = {SUPPORT_SAMPLE_RATE, 0, false},
@@ -197,11 +199,15 @@ static void store_default(lowering *l, ludo_facade_type type, ludo_facade_field 
     if (field == LUDO_FIELD_BLEND) {
         of = IR_U8;
         bits = LUDO_BLEND_ALPHA;
-    } else if (type == LUDO_FACADE_VOICE_PATCH || field == LUDO_FIELD_LOOPING ||
+    } else if (ludo_facade_field_is_optional(type, field) || field == LUDO_FIELD_LOOPING ||
                field == LUDO_FIELD_FLIP_HORIZONTAL || field == LUDO_FIELD_FLIP_VERTICAL) {
         of = IR_BOOL; /* false; and `none`, which is its tag */
     } else if (field == LUDO_FIELD_SUSTAIN || field == LUDO_FIELD_ZOOM) {
         bits = ludo_f32_cell(1.0f);
+    } else if (field == LUDO_FIELD_CUTOFF) {
+        bits = ludo_f32_cell(LUDO_DEFAULT_CUTOFF);
+    } else if (field == LUDO_FIELD_RESONANCE) {
+        bits = ludo_f32_cell(LUDO_DEFAULT_RESONANCE);
     } else if (field == LUDO_FIELD_ANCHOR || field == LUDO_FIELD_ROTATION_ANCHOR) {
         bits = ludo_f32_cell(0.5f);
     }
@@ -216,7 +222,7 @@ static void store_default(lowering *l, ludo_facade_type type, ludo_facade_field 
 ir_temp ludo_lower_facade_struct(lowering *l, ludo_node_id id, ir_address to) {
     const ludo_facade_type type = ludo_lower_base(l, ludo_lower_type_of(l, id))->facade;
     ludo_node_id item = ludo_lower_first(l, id);
-    uint32_t written = 0;
+    uint64_t written = 0;
     if ((l->nodes[id].flags & LUDO_AST_PREFIXED) != 0) {
         item = ludo_lower_next(l, item);
     }
@@ -225,11 +231,11 @@ ir_temp ludo_lower_facade_struct(lowering *l, ludo_node_id id, ir_address to) {
         const uint32_t at = ludo_lower_facade_offset(type, field);
         ludo_lower_into(l, ludo_lower_first(l, item), ludo_lower_type_of(l, item),
                         ludo_ir_offset(to, at));
-        written |= 1u << (uint32_t)field;
+        written |= ludo_facade_field_bit(field);
     }
-    const uint32_t missing = ludo_facade_types[type].defaulted & ~written;
+    const uint64_t missing = ludo_facade_types[type].defaulted & ~written;
     for (uint32_t i = 0; i < LUDO_FIELD_COUNT; i++) {
-        if ((missing >> i & 1u) != 0) {
+        if ((missing & ludo_facade_field_bit(i)) != 0) {
             store_default(l, type, (ludo_facade_field)i, to);
         }
     }

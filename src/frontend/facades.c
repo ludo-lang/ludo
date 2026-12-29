@@ -1,8 +1,9 @@
 #include "facades.h"
 
-#define FIELD_BIT(name) ((uint32_t)1 << (LUDO_FIELD_##name))
+#define FIELD_BIT(name) ((uint64_t)1 << (LUDO_FIELD_##name))
 #define BOX_BITS (FIELD_BIT(POSITION) | FIELD_BIT(SIZE))
 #define TRIANGLE_BITS (FIELD_BIT(POINT_A) | FIELD_BIT(POINT_B) | FIELD_BIT(POINT_C))
+#define FILTER_BITS (FIELD_BIT(FILTER) | FIELD_BIT(CUTOFF) | FIELD_BIT(RESONANCE))
 /* What either sprite descriptor may leave out (ch6 4.5.8). */
 #define SPRITE_DEFAULTS                                                                            \
     (FIELD_BIT(ANCHOR) | FIELD_BIT(ROTATION_ANCHOR) | FIELD_BIT(ANGLE) |                           \
@@ -154,6 +155,11 @@ const ludo_facade_type_row ludo_facade_types[LUDO_FACADE_TYPE_COUNT] = {
                               .name = "Waveform",
                               .variants = (const char *const[]){"sine", "square", "triangle", "saw",
                                                                 "noise", NULL}},
+    /* ch6 5.10.1 */
+    [LUDO_FACADE_FILTER_TYPE] = {.module = "audio",
+                                 .name = "FilterType",
+                                 .variants = (const char *const[]){"lowpass", "highpass",
+                                                                   "bandpass", NULL}},
     /* ch6 8.4.1, ch3 9.6.1; a refused write is variant 0 (interp/) */
     [LUDO_FACADE_WRITE_ERROR] = {.module = "storage",
                                  .name = "WriteError",
@@ -229,12 +235,12 @@ const ludo_facade_type_row ludo_facade_types[LUDO_FACADE_TYPE_COUNT] = {
                                 .defaulted = FIELD_BIT(ATTACK) | FIELD_BIT(DECAY) |
                                              FIELD_BIT(SUSTAIN) | FIELD_BIT(RELEASE) |
                                              FIELD_BIT(PITCH_OFFSET) | FIELD_BIT(PITCH_TIME) |
-                                             FIELD_BIT(LOOPING),
+                                             FIELD_BIT(LOOPING) | FILTER_BITS,
                                 .open = true},
     [LUDO_FACADE_VOICE_PATCH] = {.module = "audio",
                                  .name = "VoicePatch",
-                                 .defaulted =
-                                     FIELD_BIT(FREQUENCY) | FIELD_BIT(AMPLITUDE) | FIELD_BIT(PAN),
+                                 .defaulted = FIELD_BIT(FREQUENCY) | FIELD_BIT(AMPLITUDE) |
+                                              FIELD_BIT(PAN) | FILTER_BITS,
                                  .open = true},
     [LUDO_FACADE_PAINT] = {.module = "graphics", .name = "Paint"}, /* ch6 4.3.1 */
     [LUDO_FACADE_COLOR] = {.module = "", .name = "Color"},         /* ch6 12.4.1 */
@@ -278,6 +284,9 @@ const ludo_facade_field_row ludo_facade_fields[LUDO_FIELD_COUNT] = {
     [LUDO_FIELD_PITCH_OFFSET] = {"pitch_offset", {LUDO_TYPE_F32, 0}},
     [LUDO_FIELD_PITCH_TIME] = {"pitch_time", {LUDO_TYPE_F32, 0}},
     [LUDO_FIELD_LOOPING] = {"looping", {LUDO_TYPE_BOOL, 0}},
+    [LUDO_FIELD_FILTER] = {"filter", {LUDO_TYPE_FACADE, LUDO_FACADE_FILTER_TYPE}},
+    [LUDO_FIELD_CUTOFF] = {"cutoff", {LUDO_TYPE_F32, 0}},
+    [LUDO_FIELD_RESONANCE] = {"resonance", {LUDO_TYPE_F32, 0}},
 };
 
 const facade_value_row ludo_facade_values[] = {
@@ -482,6 +491,12 @@ const facade_call_row ludo_facade_calls[] = {
      .result = {LUDO_TYPE_UNIT, 0},
      .params = {{LUDO_TYPE_FACADE, LUDO_FACADE_VOICE}},
      .count = 1},
+    {.module = "audio",
+     .name = "stop_all",
+     .ref = LUDO_REF_FACADE,
+     .index = LUDO_FACADE_STOP_ALL,
+     .result = {LUDO_TYPE_UNIT, 0},
+     .count = 0},
     {.module = "audio",
      .name = "set",
      .ref = LUDO_REF_FACADE,

@@ -3007,6 +3007,20 @@ static const struct {
     {"pending", FRAME("  v := $.audio.play({ waveform = $.audio.Waveform.saw, frequency = 1.0,"
                       " amplitude = 1.0, pan = 0.0 })\n  $.audio.set(v, { decay = 0.5 })\n")},
     {"bootstrap:check-arity", FRAME("  $.audio.stop()\n")},
+    {"", FRAME("  $.audio.stop_all()\n")},
+    {"bootstrap:check-arity", FRAME("  $.audio.stop_all($.audio.cursor())\n")},
+    /* ch6 5.2.8.1, 5.10.1: the filter, which a patch changes too. */
+    {"", FRAME("  low: ?$.audio.FilterType = $.audio.FilterType.lowpass\n"
+               "  desc: $.audio.VoiceDesc = { waveform = $.audio.Waveform.saw, frequency = 1.0,"
+               " amplitude = 1.0, pan = 0.0, filter = low, cutoff = 9.0, resonance = 1.0 }\n"
+               "  hertz: f32 = desc.cutoff * desc.resonance\n"
+               "  same := desc.filter\n  v := $.audio.play(desc)\n"
+               "  v.set({ filter = $.audio.FilterType.highpass, cutoff = hertz })\n"
+               "  v.set({ filter = same, resonance = 2.0 })\n")},
+    {"bootstrap:check-unknown-variant", FRAME("  _ = $.audio.FilterType.notch\n")},
+    {"bootstrap:check-mismatch",
+     FRAME("  v := $.audio.play({ waveform = $.audio.Waveform.saw, frequency = 1.0,"
+           " amplitude = 1.0, pan = 0.0 })\n  v.set({ filter = $.audio.Waveform.saw })\n")},
     {"bootstrap:check-mismatch", FRAME("  $.audio.stop($.audio.cursor())\n")},
     {"bootstrap:check-missing-field",
      FRAME("  _ = $.audio.play({ waveform = $.audio.Waveform.saw, frequency = 1.0,"
@@ -3129,9 +3143,8 @@ static const struct {
     {"bootstrap:check-mismatch",
      "extern image rock = \"rock.png\"\n" FRAME("  s: $.storage.Slot = rock\n  _ = s\n")},
     /* Still later: the calls the program does not make. */
-    {"pending", FRAME("  $.audio.stop_all()\n")},
     {"pending", FRAME("  _ = $.audio.play({ waveform = $.audio.Waveform.saw, frequency = 1.0,"
-                      " amplitude = 1.0, pan = 0.0, cutoff = 1.0 })\n")},
+                      " amplitude = 1.0, pan = 0.0, seed = 1 })\n")},
 };
 
 static void check_band6(void) {

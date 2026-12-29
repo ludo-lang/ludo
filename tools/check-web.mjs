@@ -938,6 +938,7 @@ async function aMissingFileSaysSo(site) {
 function listen() {
   const connect = AudioNode.prototype.connect;
   window.chunks = []; // each the number of its frames that are not silence
+  window.peaks = []; // and how loud it gets
   AudioNode.prototype.connect = function (to, ...rest) {
     if (to instanceof AudioDestinationNode) {
       const ear = this.context.createScriptProcessor(1024, 2, 1);
@@ -945,6 +946,7 @@ function listen() {
         const [left, right] = [inputBuffer.getChannelData(0), inputBuffer.getChannelData(1)];
         window.rate = inputBuffer.sampleRate;
         window.chunks.push(left.filter((value, i) => value !== 0 || right[i] !== 0).length);
+        window.peaks.push(left.reduce((most, value) => Math.max(most, Math.abs(value)), 0));
       };
       connect.call(this, ear);
       connect.call(ear, to);
@@ -1029,6 +1031,30 @@ async function aFaultIsSilentOnceTheQueueIsOut(site) {
   check(!silent(all), "there was no sound before the fault");
   // Chunks that still come are what says the sound was not cut off with the device.
   check(heard.length > 10 && silent(heard), "it is not silent after a fault", heard.join(" "));
+  await visit.close();
+}
+
+// The square alone is 0.07 at the left. A lowpass two octaves under it leaves a tenth of that, and
+// `stop_all` ends it in the release that `stop` began, which would last a minute.
+async function aFilterIsHeardAndStopAllCutsARelease(site) {
+  const address = site.build(await site.program("filtered",
+    "persist turns: !u32 = 0\n" +
+    `voice := ${TONE}, release = 60.0, filter = $.audio.FilterType.lowpass, cutoff = 100.0 })\n` +
+    "frame(screen: !Target, scratch: !Scratch)\n  turns! += 1\n" +
+    "  $.audio.stop(voice) if turns == 60\n" +
+    '  $.audio.stop_all() if $.input.key_pressed($.input.Key.space)\nend\n'));
+  const visit = await site.play(address, {}, listen);
+  await sleep(1500); // it is in its release by now
+  check(await humming(visit), "a filtered voice in its release is not heard");
+  const peak = await visit.page.evaluate(() => Math.max(...window.peaks));
+  check(peak > 0.002 && peak < 0.02, `a filtered square gets as loud as ${peak}`);
+  await visit.page.keyboard.press(" ");
+  await sleep(500);
+  const from = (await chunksOf(visit)).length;
+  await sleep(500);
+  const heard = await chunksOf(visit, from);
+  check(heard.length > 5 && silent(heard), "it is not silent after stop_all", heard.join(" "));
+  visit.noError("a filter");
   await visit.close();
 }
 
@@ -1442,6 +1468,7 @@ const CASES = [
   aFaultIsShownOverTheGame,
   callsWithoutAnEndAreAFault,
   aFaultIsSilentOnceTheQueueIsOut,
+  aFilterIsHeardAndStopAllCutsARelease,
   whatCannotStartSaysWhy,
   aMissingFileSaysSo,
   theBestScoreIsThereAfterAReload,

@@ -23,7 +23,7 @@
  *
  * What is deliberately absent, named so that an omission is never mistaken for
  * an oversight: any target other than the screen; ch6 5.2.1's
- * stop_all, get and underruns, and ch6 5.4.4's Clip with its loop region and
+ * get and underruns, and ch6 5.4.4's Clip with its loop region and
  * direction; push and free_space (ch6 5.5); text (ch6 6.5.6); and
  * fullscreen (ch6 7). Each is an additive change to this header; none of them is
  * on the way to running reference.ludo, which is what this map is for.
@@ -222,6 +222,9 @@ typedef enum {
     LUDO_WAVEFORM_NOISE
 } ludo_waveform;
 
+/* ch6 5.10.1. */
+typedef enum { LUDO_FILTER_LOWPASS, LUDO_FILTER_HIGHPASS, LUDO_FILTER_BANDPASS } ludo_filter_type;
+
 /* ch6 5.4.1: the amplitude envelope is ADSR -- attack time, decay time, sustain
    level, release time. ch6 5.3.7 makes the release the note-off, which is why a
    voice with one runs it rather than stop's ramp. */
@@ -252,6 +255,10 @@ typedef struct {
     ludo_adsr amplitude_envelope;
     ludo_pitch_envelope pitch_envelope;
     bool looping;
+    bool has_filter;
+    ludo_filter_type filter;
+    float cutoff;    /* Hz */
+    float resonance; /* Q */
 } ludo_voice_desc;
 
 /* ch6 5.2.5: one call with a patch whose absent fields mean unchanged, which is
@@ -263,6 +270,12 @@ typedef struct {
     float amplitude;
     bool has_pan;
     float pan;
+    bool has_filter;
+    ludo_filter_type filter;
+    bool has_cutoff;
+    float cutoff;
+    bool has_resonance;
+    float resonance;
 } ludo_voice_patch;
 
 /* ---------------------------------------------------------------------- */
@@ -624,6 +637,7 @@ typedef struct ludo_host {
        voice cap, no stealing policy and no exhaustion to report. */
     ludo_voice_id (*play)(void *context, const ludo_voice_desc *desc);
     void (*stop)(void *context, ludo_voice_id voice);
+    void (*stop_all)(void *context); /* ch6 5.3.5.1: a voice in its release too */
     void (*set_voice)(void *context, ludo_voice_id voice, const ludo_voice_patch *patch);
 
     /* ch6 5.2.6: SampleFrames, and converting it takes the device rate as an
@@ -667,7 +681,7 @@ ludo_host_status ludo_host_check(const ludo_host *host);
    cannot demand. This assertion is that demand: the struct is one context
    pointer plus this many function pointers, so a new member breaks the build
    here and the author is sent to the places that mirror the list. */
-#define LUDO_HOST_ENTRY_POINT_COUNT 26
+#define LUDO_HOST_ENTRY_POINT_COUNT 27
 _Static_assert(sizeof(ludo_host) ==
                    sizeof(void *) + LUDO_HOST_ENTRY_POINT_COUNT * sizeof(void (*)(void)),
                "a ludo_host member was added or removed: update "
