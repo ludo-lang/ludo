@@ -575,8 +575,7 @@ what may hold a `Scratch` list (ch3 §9.7.1). The reference program changed twic
 
 Still pending, because the program has none: comparing text, voices or colours, `match` on a
 facade's enum, the pairwise loop, a descriptor literal in an `#explicit` module, and the
-facade calls the program does not make. `$.graphics.stroke_line` is one it does not make and
-is built, drawn as ch6 §4.6.1 has it: round ends, and a line with no length is a dot.
+facade calls the program does not make. All ten drawing calls are built, though it makes five.
 
 **The play loop** ([#182](https://github.com/ludo-lang/ludo/issues/182)) makes the program
 one a person can play, and adds `$.audio.stop`. The stub tables hold a constant input, so
@@ -660,6 +659,12 @@ the declared images and slots, and turn the loop.
   middle of it, which then asks the engine for the call's place
   ([#171](https://github.com/ludo-lang/ludo/issues/171)). Where a save can be taken in, the window
   pauses with the message as it does at a fault. Anywhere else the run ends.
+- **Shapes are rows of whole pixels** ([#297](https://github.com/ludo-lang/ludo/issues/297)). Two
+  triangles with a side in common work that side out from the same two points in the same order, so
+  each pixel along it is in one of them, also in a half-clear paint. `stroke_sprite` draws a capsule
+  round each side of the silhouette's edge and counts them for each pixel, so its cost grows with
+  the length of the edge and the area of the sprite's box. For it the host keeps each image's pixels
+  in memory beside the textures.
 - **A slice is an id of the host's** ([#268](https://github.com/ludo-lang/ludo/issues/268), ch6
   §4.9.8). `interp/slice.c` keeps the image and the region behind it, each once, so a program may ask
   for its slices again in every frame; they are never forgotten, and take 28 bytes or so each. The

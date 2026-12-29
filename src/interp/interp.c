@@ -16,9 +16,11 @@ ludo_host_status ludo_host_check(const ludo_host *host) {
     }
     if (host->set_camera == NULL || host->fill_rect == NULL || host->fill_ellipse == NULL ||
         host->stroke_rect == NULL || host->stroke_line == NULL || host->fill_text == NULL ||
-        host->fill_sprite == NULL || host->measure_text == NULL || host->image_size == NULL ||
-        host->slice_image == NULL || host->play == NULL || host->stop == NULL ||
-        host->set_voice == NULL || host->audio_cursor == NULL || host->set_render_scale == NULL ||
+        host->stroke_ellipse == NULL || host->fill_triangle == NULL ||
+        host->stroke_triangle == NULL || host->stroke_sprite == NULL || host->fill_sprite == NULL ||
+        host->measure_text == NULL || host->image_size == NULL || host->slice_image == NULL ||
+        host->play == NULL || host->stop == NULL || host->set_voice == NULL ||
+        host->audio_cursor == NULL || host->set_render_scale == NULL ||
         host->set_cursor_visible == NULL || host->request_pointer_lock == NULL ||
         host->release_pointer_lock == NULL || host->storage_write == NULL ||
         host->storage_read == NULL || host->print == NULL) {
@@ -165,6 +167,14 @@ bool ludo_input_button_pressed(const ludo_frame_input *input, ludo_button button
 
 bool ludo_input_button_released(const ludo_frame_input *input, ludo_button button, int player) {
     return held(slot(input, player)->released, button);
+}
+
+bool ludo_input_connected(const ludo_frame_input *input, int player) {
+    return slot(input, player)->connected;
+}
+
+bool ludo_input_gamepad_present(const ludo_frame_input *input, int player) {
+    return slot(input, player)->gamepad;
 }
 
 static bool key_in(const bool *keys, ludo_key key) {

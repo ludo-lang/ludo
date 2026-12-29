@@ -2458,7 +2458,7 @@ static const struct {
                                      "$.graphics.set_canvas(pick())\n"},
     /* the rest of the facades */
     {"pending", "fn f()\n"
-                "  $.graphics.stroke_ellipse(1, 2)\n"
+                "  $.graphics.create_pixel_image(1)\n"
                 "end\n"},
     /* persist */
     {"", "persist tick: !u64 = 0\n"
@@ -2887,6 +2887,35 @@ static const struct {
     {"bootstrap:check-unknown-field",
      FRAME("  screen!.stroke_line({ point_a = $.vec2(0.0, 0.0), point_b = $.vec2(9.0, 9.0),"
            " size = $.vec2(1.0, 1.0), thickness = 2.0, paint = $.rgb8(1, 2, 3) })\n")},
+    /* ch6 4.5.3, 4.5.8: the triangles, and the outlines of an ellipse and of a sprite. */
+    {"", FRAME("  white := $.rgb8(255, 255, 255)\n"
+               "  d: $.graphics.TriangleDesc = { point_a = $.vec2(0.0, 0.0),"
+               " point_b = $.vec2(9.0, 9.0), point_c = $.vec2(0.0, 9.0), paint = white }\n"
+               "  screen!.fill_triangle(d)\n"
+               "  s: $.graphics.TriangleStrokeDesc = { point_a = d.point_a, point_b = d.point_b,"
+               " point_c = d.point_c, thickness = 2.0, paint = d.paint, blend = d.blend }\n"
+               "  screen!.stroke_triangle(s)\n"
+               "  e: $.graphics.EllipseStrokeDesc = { position = $.vec2(0.0, 0.0),"
+               " size = $.vec2(9.0, 9.0), thickness = 2.0, paint = white }\n"
+               "  $.graphics.stroke_ellipse(screen!, e)\n"
+               "  o: $.graphics.SpriteStrokeDesc = { image = $.graphics.debug_image,"
+               " position = $.vec2(0.0, 0.0), size = $.vec2(9.0, 9.0), thickness = 2.0 }\n"
+               "  $.graphics.stroke_sprite(screen!, o)\n")},
+    {"bootstrap:check-missing-field",
+     FRAME("  screen!.fill_triangle({ point_a = $.vec2(0.0, 0.0), point_b = $.vec2(9.0, 9.0),"
+           " paint = $.rgb8(1, 2, 3) })\n")},
+    {"bootstrap:check-unknown-field",
+     FRAME("  screen!.fill_triangle({ point_a = $.vec2(0.0, 0.0), point_b = $.vec2(9.0, 9.0),"
+           " point_c = $.vec2(0.0, 9.0), thickness = 2.0, paint = $.rgb8(1, 2, 3) })\n")},
+    {"bootstrap:check-missing-field",
+     FRAME("  screen!.stroke_ellipse({ position = $.vec2(0.0, 0.0), size = $.vec2(9.0, 9.0),"
+           " thickness = 2.0 })\n")},
+    {"bootstrap:check-missing-field",
+     FRAME("  screen!.stroke_sprite({ image = $.graphics.debug_image,"
+           " position = $.vec2(0.0, 0.0), size = $.vec2(9.0, 9.0) })\n")},
+    {"bootstrap:check-unmarked-mutation",
+     FRAME("  screen.stroke_sprite({ image = $.graphics.debug_image, thickness = 1.0,"
+           " position = $.vec2(0.0, 0.0), size = $.vec2(9.0, 9.0) })\n")},
     /* ch3 6.3.2: a descriptor with text in it is under the view rule. */
     {"bootstrap:check-dead-view",
      FRAME("  b: ![8]u8 = { [_] = 0 }\n  line := format(b!, \"a\")\n"
@@ -2972,7 +3001,12 @@ static const struct {
                "  _ = $.input.button_pressed($.input.Button.twelve)\n"
                "  _ = $.input.button_pressed($.input.Button.one, 3)\n"
                "  _ = $.input.button_down($.input.Button.one) or"
-               " $.input.button_released($.input.Button.two, 1)\n")},
+               " $.input.button_released($.input.Button.two, 1)\n"
+               "  _ = $.input.connected() or $.input.connected(1)\n"
+               "  _ = $.input.gamepad_present() or $.input.gamepad_present(3)\n")},
+    {"bootstrap:check-mismatch", FRAME("  _ = $.input.gamepad_present($.input.Button.one)\n")},
+    {"bootstrap:check-arity", FRAME("  _ = $.input.gamepad_present(0, 1)\n")},
+    {"bootstrap:check-arity", FRAME("  _ = $.input.connected(0, 1)\n")},
     {"", FRAME("  k := $.input.Key.end_key\n"
                "  _ = $.input.key_down(k) or $.input.key_pressed($.input.Key.a)"
                " or $.input.key_released($.input.Key.intl_yen)\n")},
@@ -3315,6 +3349,8 @@ static void check_reads_before_the_first_frame(void) {
                                         "$.input.button_down($.input.Button.one)",
                                         "$.input.button_pressed($.input.Button.one)",
                                         "$.input.button_released($.input.Button.one)",
+                                        "$.input.connected()",
+                                        "$.input.gamepad_present()",
                                         "$.input.key_down($.input.Key.a)",
                                         "$.input.key_pressed($.input.Key.a)",
                                         "$.input.key_released($.input.Key.a)",
