@@ -120,6 +120,9 @@ struct ludo_platform {
     ludo_key named_keys[SDL_SCANCODE_COUNT]; /* as each last went down; COUNT: no Key */
     SDL_Gamepad *pads[LUDO_PLAYER_COUNT];
     bool tapped_buttons[LUDO_PLAYER_COUNT][SDL_GAMEPAD_BUTTON_COUNT];
+    /* A trigger is an axis, and SDL tells of no press: left, right. */
+    bool held_triggers[LUDO_PLAYER_COUNT][2]; /* as of the last event */
+    bool tapped_triggers[LUDO_PLAYER_COUNT][2];
     bool connected[LUDO_PLAYER_COUNT]; /* has produced input (ch6 6.4.8) */
     /* The buttons are 1u << LUDO_POINTER_LEFT and so on, and tapped is as for a key. */
     SDL_FPoint pointer_at; /* in the window's units, as SDL has it; stays while it is locked */

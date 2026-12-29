@@ -2648,7 +2648,8 @@ static void check_frames(void) {
          "  $.assert(not $.input.pointer_released(left), \"left is held\")\n"
          "  $.assert($.input.pointer_released(right) and not $.input.pointer_down(right), \"r\")\n"
          "  $.assert(not $.input.pointer_down($.input.PointerButton.middle), \"middle\")\n"
-         "  $.assert($.input.last_source() == $.input.Source.mouse, \"the source\")\n",
+         "  $.assert($.input.last_source() == $.input.Source.mouse, \"the source\")\n"
+         "  $.assert($.input.any_pressed(), \"a key and a button\")\n",
          "", LUDO_FAULT_NONE},
         /* ch6 6.4.11 to 6.4.11.2, and to a host that refuses the lock. */
         {&ludo_stub_answers_active, 2, "persist n: !i32 = 0\n",
@@ -2670,7 +2671,8 @@ static void check_frames(void) {
          "  at := $.input.pointer_position() + $.input.scroll()\n"
          "  $.assert(at.x == 0.0 and at.y == 0.0 and not $.input.pointer_over(), \"idle\")\n"
          "  $.assert(not $.input.pointer_down($.input.PointerButton.left), \"up\")\n"
-         "  $.assert($.input.last_source() == $.input.Source.keyboard, \"at first\")\n",
+         "  $.assert($.input.last_source() == $.input.Source.keyboard, \"at first\")\n"
+         "  $.assert(not $.input.any_pressed(), \"nothing\")\n",
          "", LUDO_FAULT_NONE},
         /* ch6 8.6, 8.13: absent until it is written, and then the last write. ch6
            8.6.1: a view read before a write keeps what it read. */

@@ -176,6 +176,8 @@ static void remove_pad(ludo_platform *p, SDL_JoystickID id) {
         SDL_CloseGamepad(p->pads[slot]);
         p->pads[slot] = NULL;
         SDL_memset(p->tapped_buttons[slot], 0, sizeof p->tapped_buttons[slot]);
+        SDL_memset(p->held_triggers[slot], 0, sizeof p->held_triggers[slot]);
+        SDL_memset(p->tapped_triggers[slot], 0, sizeof p->tapped_triggers[slot]);
     }
 }
 
@@ -242,6 +244,21 @@ static void pointer_event(ludo_platform *p, const SDL_Event *event) {
 
 static bool stick_or_trigger_in_use(const ludo_platform *p, size_t slot);
 
+static float axis_travel(Sint16 value) { return (float)value / (float)SDL_JOYSTICK_AXIS_MAX; }
+
+static void trigger_moved(ludo_platform *p, int slot, const SDL_GamepadAxisEvent *motion) {
+    if (motion->axis != SDL_GAMEPAD_AXIS_LEFT_TRIGGER &&
+        motion->axis != SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) {
+        return;
+    }
+    const size_t side = motion->axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER ? 1 : 0;
+    const bool down = axis_travel(motion->value) >= TRIGGER_DOWN;
+    if (down && !p->held_triggers[slot][side]) {
+        p->tapped_triggers[slot][side] = true;
+    }
+    p->held_triggers[slot][side] = down;
+}
+
 void ludo_input_event(ludo_platform *p, const SDL_Event *event) {
     pointer_event(p, event);
     if (event->type == SDL_EVENT_KEY_DOWN || event->type == SDL_EVENT_KEY_UP) {
@@ -266,6 +283,9 @@ void ludo_input_event(ludo_platform *p, const SDL_Event *event) {
         }
     } else if (event->type == SDL_EVENT_GAMEPAD_AXIS_MOTION) {
         int slot = slot_of(p, event->gaxis.which);
+        if (slot >= 0) {
+            trigger_moved(p, slot, &event->gaxis);
+        }
         if (slot >= 0 && stick_or_trigger_in_use(p, (size_t)slot)) {
             p->last_source = LUDO_SOURCE_GAMEPAD;
         }
@@ -338,9 +358,7 @@ static bool pad_button(const ludo_platform *p, size_t slot, SDL_GamepadButton bu
 
 /* -1 to 1, and 0 where there is no pad. */
 static float pad_axis(const ludo_platform *p, size_t slot, SDL_GamepadAxis axis) {
-    return p->pads[slot] != NULL
-               ? (float)SDL_GetGamepadAxis(p->pads[slot], axis) / (float)SDL_JOYSTICK_AXIS_MAX
-               : 0.0f;
+    return p->pads[slot] != NULL ? axis_travel(SDL_GetGamepadAxis(p->pads[slot], axis)) : 0.0f;
 }
 
 /* Unit length on a diagonal too (ch6 6.3.2). */
@@ -384,18 +402,42 @@ static bool bound_key(const ludo_platform *p, const binding *it) {
     return false;
 }
 
-static uint16_t buttons(const ludo_platform *p, size_t slot) {
+static uint16_t key_buttons(const ludo_platform *p) {
     unsigned down = 0;
     for (size_t i = 0; i < SDL_arraysize(bindings); i++) {
-        const binding *it = &bindings[i];
-        if ((slot == 0 && bound_key(p, it)) || pad_button(p, slot, it->pad)) {
-            down |= 1u << (unsigned)it->button;
+        if (bound_key(p, &bindings[i])) {
+            down |= 1u << (unsigned)bindings[i].button;
         }
     }
-    if (pad_axis(p, slot, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) >= TRIGGER_DOWN) {
+    return (uint16_t)down;
+}
+
+/* Its Buttons, and the d-pad's four. */
+static uint16_t pad_buttons(const ludo_platform *p, size_t slot) {
+    static const struct {
+        SDL_GamepadButton button;
+        unsigned bit;
+    } ways[] = {{SDL_GAMEPAD_BUTTON_DPAD_LEFT, LUDO_PAD_LEFT},
+                {SDL_GAMEPAD_BUTTON_DPAD_RIGHT, LUDO_PAD_RIGHT},
+                {SDL_GAMEPAD_BUTTON_DPAD_UP, LUDO_PAD_UP},
+                {SDL_GAMEPAD_BUTTON_DPAD_DOWN, LUDO_PAD_DOWN}};
+    unsigned down = 0;
+    for (size_t i = 0; i < SDL_arraysize(bindings); i++) {
+        if (pad_button(p, slot, bindings[i].pad)) {
+            down |= 1u << (unsigned)bindings[i].button;
+        }
+    }
+    for (size_t i = 0; i < SDL_arraysize(ways); i++) {
+        if (pad_button(p, slot, ways[i].button)) {
+            down |= ways[i].bit;
+        }
+    }
+    if (pad_axis(p, slot, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) >= TRIGGER_DOWN ||
+        p->tapped_triggers[slot][0]) {
         down |= 1u << LUDO_BUTTON_SEVEN;
     }
-    if (pad_axis(p, slot, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) >= TRIGGER_DOWN) {
+    if (pad_axis(p, slot, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) >= TRIGGER_DOWN ||
+        p->tapped_triggers[slot][1]) {
         down |= 1u << LUDO_BUTTON_EIGHT;
     }
     return (uint16_t)down;
@@ -471,7 +513,10 @@ void ludo_input_latch(ludo_platform *p, ludo_frame_input *input) {
         ludo_player_input *player = &input->players[i];
         player->direction_left = left_direction(p, i);
         player->direction_right = right_direction(p, i);
-        player->down = buttons(p, i);
+        player->pad_down = pad_buttons(p, i);
+        /* The keyboard is player 0's (ch6 6.4.7), and the d-pad is no Button. */
+        player->down =
+            (uint16_t)((player->pad_down & (LUDO_PAD_LEFT - 1u)) | (i == 0 ? key_buttons(p) : 0u));
         p->connected[i] = p->connected[i] || player->down != 0 || !still(player->direction_left) ||
                           !still(player->direction_right);
         player->connected = p->connected[i];
@@ -484,4 +529,5 @@ void ludo_input_latch(ludo_platform *p, ludo_frame_input *input) {
     }
     SDL_memset(p->tapped_keys, 0, sizeof p->tapped_keys);
     SDL_memset(p->tapped_buttons, 0, sizeof p->tapped_buttons);
+    SDL_memset(p->tapped_triggers, 0, sizeof p->tapped_triggers);
 }

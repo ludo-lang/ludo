@@ -516,6 +516,15 @@ typedef enum { LUDO_SOURCE_KEYBOARD, LUDO_SOURCE_MOUSE, LUDO_SOURCE_GAMEPAD } lu
 #define LUDO_RENDER_SCALE_MIN 0.25f
 #define LUDO_RENDER_SCALE_MAX 1.0f
 
+/* The four ways of a d-pad, which is a direction and no Button, in the bits that a mask of
+   buttons leaves free. */
+enum {
+    LUDO_PAD_LEFT = 1u << LUDO_BUTTON_COUNT,
+    LUDO_PAD_RIGHT = LUDO_PAD_LEFT << 1,
+    LUDO_PAD_UP = LUDO_PAD_LEFT << 2,
+    LUDO_PAD_DOWN = LUDO_PAD_LEFT << 3
+};
+
 /* ch6 6.4.5, 6.4.6: an absent device is present and idle, so every slot is
    always readable and unplugging does not renumber. */
 typedef struct {
@@ -524,8 +533,12 @@ typedef struct {
     uint16_t down;     /* level */
     uint16_t pressed;  /* edge, exactly this frame */
     uint16_t released; /* edge, exactly this frame */
-    bool connected;    /* 6.4.8: has produced input */
-    bool gamepad;      /* 6.4.6.1: there is one in this slot */
+    /* The same of its gamepad alone, with the d-pad: a key of the keyboard's hides none of
+       these (ch6 6.6.5). */
+    uint16_t pad_down;
+    uint16_t pad_pressed;
+    bool connected; /* 6.4.8: has produced input */
+    bool gamepad;   /* 6.4.6.1: there is one in this slot */
 } ludo_player_input;
 
 /* ch6 6.8.1: latched once by driver/ before the frame entry, so two reads in
@@ -890,6 +903,8 @@ bool ludo_input_key_released(const ludo_frame_input *input, ludo_key key);
 bool ludo_input_pointer_down(const ludo_frame_input *input, ludo_pointer_button button);
 bool ludo_input_pointer_pressed(const ludo_frame_input *input, ludo_pointer_button button);
 bool ludo_input_pointer_released(const ludo_frame_input *input, ludo_pointer_button button);
+/* ch6 6.6.5: on any device. */
+bool ludo_input_any_pressed(const ludo_frame_input *input);
 
 /* ---------------------------------------------------------------------- */
 /* The evaluator (#143)                                                    */

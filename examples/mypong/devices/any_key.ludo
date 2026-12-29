@@ -1,7 +1,8 @@
 -- Was any key pressed in this frame?
 
--- ludo tells which device was used last and not that one was just used, nor can a program go over an
--- enum's variants: so these are all the keys that there are (ch6 6.5.2.1).
+-- `$.input.any_pressed` is true for a gamepad's button and the mouse's too, and gamepads.ludo has to
+-- tell a key from those. A program can't go over an enum's variants: so these are all the keys that
+-- there are (ch6 6.5.2.1).
 const KEYS: [107]$.input.Key = {
   $.input.Key.a, $.input.Key.b, $.input.Key.c, $.input.Key.d, $.input.Key.e, $.input.Key.f, $.input.Key.g,
   $.input.Key.h, $.input.Key.i, $.input.Key.j, $.input.Key.k, $.input.Key.l, $.input.Key.m, $.input.Key.n,

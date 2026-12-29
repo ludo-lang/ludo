@@ -445,6 +445,10 @@ static ludo_frame_input input_for(const recorder *out, const play *how, levels *
         if (before < hands->frames) {
             for (const held *one = hands; one != NULL; one = one->beside) {
                 input.players[one->player].down = one->buttons;
+                /* Player one has the keyboard too. */
+                if (one->player != 0 || hands->source == LUDO_SOURCE_GAMEPAD) {
+                    input.players[one->player].pad_down = one->buttons;
+                }
                 input.players[one->player].direction_left = one->direction;
                 input.players[one->player].direction_right = one->right;
             }
