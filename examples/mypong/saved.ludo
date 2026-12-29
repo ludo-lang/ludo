@@ -2,9 +2,11 @@
 -- default, and the rest is kept. The slot is the entry file's to declare (mypong.ludo), and `load`
 -- and `save` read and write it.
 --
--- To keep something more, give it a field with its default, the next number below, a `put` and a
--- `read`. Never change what a number stands for: players have it in their slots.
+-- To keep something more, give it a field with its default, the next number below, a
+-- `nekomata.put_entry` and a `nekomata.entry`. Never change what a number stands for: players have it
+-- in their slots.
 
+use "nekomata"
 use "./ring.ludo"
 use "./rules/adaptive.ludo"
 use "./rules/cpu_levels.ludo"
@@ -24,9 +26,7 @@ const EFFECTS:   usize = 11
 const SOUND:     usize = 12
 const ENTRIES:   usize = 13 -- how many there are
 
--- An entry is two numbers of four bytes, the lowest first, then a byte that checks them.
-pub const ENTRY: usize = 9
-pub const SIZE:  usize = ENTRIES * ENTRY
+pub const SIZE: usize = ENTRIES * nekomata.ENTRY_SIZE
 
 const EIGHTHS: f64 = 8.0 -- a skill moves by eighths, so as a number of them it is whole
 const SKILLS:  u32 = 24 -- the highest
@@ -45,41 +45,6 @@ pub type Saved = struct
   slot:           ?$.storage.Slot = none -- where it is kept, or nowhere
 end
 
--- Any one byte that changes gives another check, and so does an entry in another's place.
-fn check_of(bytes: []u8, entry: usize) -> u8
-  sum := entry as u32 + 1
-  for byte in bytes do
-    sum = (sum * 31 + byte as u32) % 256
-  end
-  sum as u8
-end
-
-fn put(bytes: ![SIZE]u8, entry: usize, first: u32, second: u32)
-  from := entry * ENTRY
-  numbers: [2]u32 = { first, second }
-  for i in 0..<numbers.len do
-    left := numbers[i]
-    for place in 0 as usize..<4 do
-      bytes![from + i * 4 + place] = (left % 256) as u8
-      left = left / 256
-    end
-  end
-  bytes![from + ENTRY - 1] = check_of(bytes[from..<from + ENTRY - 1], entry)
-end
-
--- Its two numbers, or none if it is missing or damaged.
-fn read(bytes: []u8, entry: usize) -> ?[2]u32
-  from := entry * ENTRY
-  return none if bytes.len < from + ENTRY
-  body := bytes[from..<from + ENTRY - 1]
-  return none if bytes[from + ENTRY - 1] != check_of(body, entry)
-  numbers: ![2]u32 = { [_] = 0 }
-  for at in body.len>..0 do
-    numbers![at / 4] = numbers[at / 4] * 256 + body[at] as u32
-  end
-  numbers
-end
-
 -- A player as a number: 0 for no one, then 1 and 2.
 pub fn number_of(player: ?usize) -> u32
   return 0 unless who := player
@@ -92,36 +57,36 @@ fn player_of(number: u32) -> ?usize
 end
 
 fn put_count(bytes: ![SIZE]u8, entry: usize, count: adaptive.Count)
-  put(bytes!, entry, count.tries, count.misses)
+  nekomata.put_entry(bytes!, entry, count.tries, count.misses)
 end
 
 fn read_count(bytes: []u8, entry: usize) -> adaptive.Count
-  return {} unless numbers := read(bytes, entry)
+  return {} unless numbers := nekomata.entry(bytes, entry)
   return { tries = numbers[0], misses = numbers[1] }
 end
 
 pub fn to_bytes(s: Saved) -> [SIZE]u8
   bytes: ![SIZE]u8 = { [_] = 0 }
-  put(bytes!, HIGHSCORE, s.highscore, 0)
-  put(bytes!, CPU_LEVEL, s.cpu_level as u32, 0)
-  put(bytes!, SKILL, (s.learnt.skill * EIGHTHS) as u32, 0)
+  nekomata.put_entry(bytes!, HIGHSCORE, s.highscore, 0)
+  nekomata.put_entry(bytes!, CPU_LEVEL, s.cpu_level as u32, 0)
+  nekomata.put_entry(bytes!, SKILL, (s.learnt.skill * EIGHTHS) as u32, 0)
   put_count(bytes!, PLAIN, s.learnt.plain)
   put_count(bytes!, SMASH, s.learnt.smash)
   put_count(bytes!, PLACE, s.learnt.place)
   put_count(bytes!, RICOCHET, s.learnt.ricochet)
   put_count(bytes!, UP, s.learnt.up)
   put_count(bytes!, DOWN, s.learnt.down)
-  put(bytes!, MOUSE, number_of(s.mouse_player), 0)
-  put(bytes!, MUSIC, s.music_volume, 0)
-  put(bytes!, EFFECTS, s.effects_volume, 0)
+  nekomata.put_entry(bytes!, MOUSE, number_of(s.mouse_player), 0)
+  nekomata.put_entry(bytes!, MUSIC, s.music_volume, 0)
+  nekomata.put_entry(bytes!, EFFECTS, s.effects_volume, 0)
   on: u32 = 0
   on = 1 if s.sound_on
-  put(bytes!, SOUND, on, 0)
+  nekomata.put_entry(bytes!, SOUND, on, 0)
   bytes
 end
 
 fn read_volume(bytes: []u8, entry: usize) -> u32
-  return FULL_VOLUME unless volume := read(bytes, entry)
+  return FULL_VOLUME unless volume := nekomata.entry(bytes, entry)
   return FULL_VOLUME if volume[0] > FULL_VOLUME
   volume[0]
 end
@@ -132,7 +97,7 @@ fn read_learnt(bytes: []u8) -> adaptive.Learnt
     place = read_count(bytes, PLACE), ricochet = read_count(bytes, RICOCHET),
     up = read_count(bytes, UP), down = read_count(bytes, DOWN),
   }
-  if skill := read(bytes, SKILL) then
+  if skill := nekomata.entry(bytes, SKILL) then
     learnt!.skill = skill[0] as f64 / EIGHTHS if skill[0] <= SKILLS
   end
   adaptive.sound(learnt)
@@ -142,18 +107,18 @@ end
 pub fn from_bytes(kept: ?[]u8) -> Saved
   return {} unless bytes := kept
   s: !Saved = { learnt = read_learnt(bytes) }
-  if highscore := read(bytes, HIGHSCORE) then
+  if highscore := nekomata.entry(bytes, HIGHSCORE) then
     s!.highscore = highscore[0]
   end
-  if level := read(bytes, CPU_LEVEL) then
+  if level := nekomata.entry(bytes, CPU_LEVEL) then
     s!.cpu_level = level[0] as usize if level[0] as usize <= cpu_levels.ADAPTIVE
   end
-  if number := read(bytes, MOUSE) then
+  if number := nekomata.entry(bytes, MOUSE) then
     s!.mouse_player = player_of(number[0])
   end
   s!.music_volume = read_volume(bytes, MUSIC)
   s!.effects_volume = read_volume(bytes, EFFECTS)
-  if on := read(bytes, SOUND) then
+  if on := nekomata.entry(bytes, SOUND) then
     s!.sound_on = on[0] != 0
   end
   s

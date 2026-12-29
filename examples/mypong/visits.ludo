@@ -134,7 +134,7 @@ fn what_is_missing_costs_no_other_entry()
     $.assert(n + 1 >= last, "a longer one never has less")
     last = n
   end
-  first := saved.from_bytes(whole[0..<saved.ENTRY])
+  first := saved.from_bytes(whole[0..<nekomata.ENTRY_SIZE])
   $.assert(first.highscore == 70235 and first.cpu_level == cpu_levels.CLUB, "the first entry alone")
 end
 
