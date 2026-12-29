@@ -503,7 +503,10 @@ def a_fault_reports_the_same_compiled(r):
     source = ("persist left: !i32 = 2\nfn share(n: i32) -> i32\n  12 / n\nend\n" + FRAME
               + "  left! -= 1\n  _ = share(left)\nend\n")
     top = "fn check(n: u8)\n  $.assert(n + 1 < 9, \"too many\")\nend\n$.print(\"up\")\ncheck(8)\n"
-    for name, text, kind in (("divides", source, "divide-by-zero"),
+    says = ("fn check(n: i32)\n  room: ![40]u8 = { [_] = 0 }\n"
+            '  $.assert(n > 9, format(room!, "expected {}, got {}", 9 as i32, n))\nend\n'
+            + FRAME + "  check(7)\nend\n")
+    for name, text, kind in (("divides", source, "divide-by-zero"), ("says", says, "assert"),
                              ("asserts", top + FRAME + "end\n", "assert")):
         path = r.program(name, text)
         interpreted = r.run(path, "--interpreted")
@@ -511,6 +514,8 @@ def a_fault_reports_the_same_compiled(r):
         got = messages(compiled)
         check(interpreted.returncode == 1 and len(got) == 1 and got[0]["fault"]["kind"] == kind,
               f"the program that {name} did not fault so", interpreted.stderr + compiled.stderr)
+        check(name != "says" or got[0]["fault"]["text"] == "expected 9, got 7",
+              "the built message is not in the report", compiled.stderr)
         check((compiled.returncode, compiled.stdout, compiled.stderr)
               == (interpreted.returncode, interpreted.stdout, interpreted.stderr),
               f"the program that {name} ends otherwise compiled",

@@ -3773,6 +3773,69 @@ static void check_fault_reports(void) {
     }
 }
 
+static void expect_fault_text(const char *source, const char *want) {
+    const test_file program[] = {{.path = "test.ludo", .source = source}};
+    ludo_stub_state state;
+    ludo_host host;
+    ludo_host_constants constants;
+    ludo_session *session = NULL;
+    const ludo_checked_program *checked = NULL;
+    ludo_interp *in = NULL;
+    ludo_diagnostic report = {0};
+    ludo_stub_host(&state, &host, &ludo_stub_answers_quiet);
+    ludo_stub_constants(&constants);
+    LUDO_CHECK(start(&session, program, 1, &host, &constants, &checked, &in) == LUDO_INTERP_FAULT);
+    LUDO_CHECK(in != NULL && ludo_interp_fault_report(in, &report));
+    const char *text = report.fault != NULL ? report.fault->text : NULL;
+    if (text == NULL || strcmp(text, want) != 0) {
+        (void)fprintf(stderr, "want %s\ngot  %s\nof   %s\n", want, text != NULL ? text : "none",
+                      source);
+    }
+    LUDO_CHECK(text != NULL && strcmp(text, want) == 0);
+    ludo_interp_destroy(in);
+    ludo_session_destroy(session);
+}
+
+/* ch6 12.2.9: the text that the report of a message has. Each is worked out, or a literal. */
+static void check_fault_texts(void) {
+    char long_a[600];
+    memset(long_a, 'a', sizeof long_a);
+    static const struct {
+        const char *message; /* bytes of which there are `count` before it, all `a` */
+        size_t count;
+        size_t kept; /* how many `a` the text begins with */
+        const char *rest;
+    } cases[] = {
+        {"", 512, 512, ""},
+        {"b", 511, 511, "b"},
+        {"b", 512, 512, ""},
+        {"\\u{e9}b", 510, 510, "\u00E9"},
+        /* The cut falls inside a character, and what would fit after it goes too. */
+        {"\\u{e9}b", 511, 511, ""},
+        {"\\u{1f600}b", 509, 509, ""},
+        {"\\u{0}b", 3, 3, ""},
+    };
+    for (size_t i = 0; i < 2 * (sizeof cases / sizeof cases[0]); i++) {
+        const size_t at = i / 2;
+        const bool literal = i % 2 == 0;
+        char source[1024];
+        char want[600];
+        (void)snprintf(source, sizeof source,
+                       literal ? "$.panic(\"%.*s%s\")\n"
+                               : "fn stop()\n  room: ![700]u8 = { [_] = 0 }\n"
+                                 "  $.panic(format(room!, \"{}{}\", \"%.*s\", \"%s\"))\n"
+                                 "end\nstop()\n",
+                       (int)cases[at].count, long_a, cases[at].message);
+        (void)snprintf(want, sizeof want, "%.*s%s", (int)cases[at].kept, long_a, cases[at].rest);
+        expect_fault_text(source, want);
+    }
+    expect_fault_text("bad: [6]u8 = { 97, 255, 226, 130, 98, 195 }\n$.assert(bad.len == 5, bad)\n",
+                      "a\uFFFD\uFFFDb\uFFFD");
+    expect_fault_text("n: i32 = 7\nroom: ![40]u8 = { [_] = 0 }\n"
+                      "$.assert(n == 8, format(room!, \"expected {}, got {}\", 8 as i32, n))\n",
+                      "expected 8, got 7");
+}
+
 /* ---- A project library (ADR-0066): libs/, called as a game calls it ---------- */
 
 /* The report's message, and the line's own call where the assert is in a function. */
@@ -3989,6 +4052,7 @@ LUDO_TEST_MAIN({
     check_top_level_run();
     check_top_level_fault();
     check_fault_reports();
+    check_fault_texts();
     check_calls_without_an_end();
     check_module_assets();
     check_can_start();

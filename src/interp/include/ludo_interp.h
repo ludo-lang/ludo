@@ -1071,7 +1071,7 @@ ludo_fault ludo_interp_fault(const ludo_interp *interp);
    persist (ch5 6.5.1). 0 when it did not fault. */
 ludo_node_id ludo_interp_fault_node(const ludo_interp *interp);
 
-/* The literal an assert's or a panic's message came from, or 0. */
+/* The literal an assert's or a panic's message came from, or 0 where it was worked out. */
 ludo_node_id ludo_interp_fault_message(const ludo_interp *interp);
 
 /* The whole report of that fault, as the ch7 message ludo_diagnostic_json writes:

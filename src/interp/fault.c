@@ -50,15 +50,48 @@ static const char *source_of(const ludo_checked_program *program, ludo_arena *ar
                            span.length);
 }
 
+/* What `format` writes for a `{}` in a room of FAULT_TEXT_MAX bytes (ch6 12.2.9), and then a zero.
+ */
+static void write_text(char *to, const uint8_t *bytes, size_t count) {
+    size_t length = 0;
+    for (size_t at = 0; at < count;) {
+        uint8_t encoded[4];
+        const size_t size = ludo_encode_scalar(ludo_utf8_decode(bytes, count, &at), encoded);
+        if (size > FAULT_TEXT_MAX - length) {
+            break;
+        }
+        memcpy(to + length, encoded, size);
+        length += size;
+    }
+    to[length] = '\0';
+}
+
+void ludo_fault_keep_text(fault_state *fault, const uint8_t *bytes, size_t count) {
+    fault->has_text = true;
+    write_text(fault->text, bytes, count);
+}
+
 static const char *literal_of(const ludo_checked_program *program, ludo_arena *arena,
                               ludo_node_id literal) {
     size_t length = 0;
     const char *text = ludo_program_text(program, literal, &length);
     uint8_t *bytes = ludo_arena_alloc(arena, length + 1);
-    if (bytes != NULL) {
-        bytes[ludo_literal_string(text, length, bytes)] = '\0';
+    char *made = ludo_arena_alloc(arena, FAULT_TEXT_MAX + 1);
+    if (bytes == NULL || made == NULL) {
+        return NULL;
     }
-    return (const char *)bytes;
+    write_text(made, bytes, ludo_literal_string(text, length, bytes));
+    return made;
+}
+
+/* What an assert or a panic says, or NULL. */
+static const char *text_of(const ludo_checked_program *program, ludo_arena *arena,
+                           const fault_state *fault) {
+    if (fault->message != 0) {
+        return literal_of(program, arena, fault->message);
+    }
+    return fault->has_text ? ludo_arena_text(arena, fault->text, strlen(fault->text))
+                           : fault->reason;
 }
 
 /* Where too many calls are the fault, the ones in the middle are left out (ch5 6.5.1.1): there are
@@ -171,15 +204,14 @@ static bool explain(const ludo_checked_program *program, const ludo_host_constan
         bool assert_failed = fault->kind == LUDO_FAULT_ASSERT;
         report->kind = assert_failed ? "assert" : "panic";
         out->code = assert_failed ? "bootstrap:fault-assert" : "bootstrap:fault-panic";
-        report->text =
-            fault->message != 0 ? literal_of(program, arena, fault->message) : fault->reason;
+        report->text = text_of(program, arena, fault);
         report->expression = assert_failed ? source_of(program, arena, fault->node) : NULL;
         say(message, assert_failed ? "assert failed" : "panic");
         if (report->text != NULL) {
             say(message, ": ");
             say(message, report->text);
         }
-        return (report->text != NULL || fault->message == 0) &&
+        return (report->text != NULL || (fault->message == 0 && !fault->has_text)) &&
                (report->expression != NULL || !assert_failed);
     }
     case LUDO_FAULT_MISSING_ASSET: {

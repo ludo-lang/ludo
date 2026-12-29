@@ -823,6 +823,19 @@ async function aFaultIsShownOverTheGame(site) {
   await visit.close();
 }
 
+// Longer than a message's room in the report, so the page shows the text that is whole.
+async function aBuiltMessageIsShownWhole(site) {
+  const address = site.build(await site.program("built",
+    "fn check(n: i32)\n  room: ![400]u8 = { [_] = 0 }\n" +
+    `  $.assert(n > 9, format(room!, "expected {}, got {}, ${"m".repeat(300)}", 9 as i32, n))\nend\n` +
+    "frame(screen: !Target, scratch: !Scratch)\n  check(7)\nend\n"));
+  const visit = await site.play(address);
+  const shown = await visit.stopped();
+  check(shown.includes(`built.ludo:3:12: assert failed: expected 9, got 7, ${"m".repeat(300)}`),
+        "the built message is not whole on the page", shown);
+  await visit.close();
+}
+
 // The browser's own stack is small, and is what must not run out first (#259).
 async function callsWithoutAnEndAreAFault(site) {
   const address = site.build(await site.program("recurses",
@@ -1384,6 +1397,7 @@ const CASES = [
   theFirstFrameIsHeard,
   aHiddenTabStopsTheGame,
   aFaultIsShownOverTheGame,
+  aBuiltMessageIsShownWhole,
   callsWithoutAnEndAreAFault,
   aFaultIsSilentOnceTheQueueIsOut,
   whatCannotStartSaysWhy,

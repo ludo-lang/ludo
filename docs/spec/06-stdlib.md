@@ -2086,11 +2086,13 @@ Nothing else is in the root. A future addition is a #24 delta against chapter 8
 them **always on**. Their spellings are:
 
 ```
-$.assert(condition: bool, message: string)
-$.panic(message: string)
+$.assert(condition: bool, message: []u8)
+$.panic(message: []u8)
 ```
 
-(ch2 §8.5; [#119](https://github.com/ludo-lang/ludo/issues/119).)
+A literal is a `message` as it stands, because a `string` widens there (ch2 §17.2).
+(ch2 §8.5; [#119](https://github.com/ludo-lang/ludo/issues/119);
+[ADR-0087](../adr/0087-a-bug-is-declared-with-any-bytes-as-its-message.md) §1.)
 
 **12.2.2** A `$.assert` whose `condition` is `false` **is a bug** — a member of
 chapter 2 §8.3's closed class — and raises the fault kind **assert** (ch5 §6.5.1
@@ -2132,7 +2134,26 @@ accordingly: the root also carries the two calls chapter 2 §8.5 put there.
 **12.2.8** No variant of either name ships: no `$.assert_equal`, no
 `$.assert_near`, no `$.panic_with`. §1.1.6 makes a variant a second name and
 §2.8 forbids a second spelling for an entity the root already names; a
-comparison an author wants to see is written into `message`.
+comparison an author wants to see is written into `message`, with `format`:
+
+```ludo
+room: ![80]u8 = { [_] = 0 }
+$.assert(got == wanted, format(room!, "expected {}, got {}", wanted, got))
+```
+
+**12.2.9 The bytes of `message` are copied into the fault report when the fault is
+raised**, so the report is right after their buffer is gone or written over. The
+report's text is what `format` writes for a `{}` that holds `message`, into a buffer
+of **512 bytes**: a longer one is cut at a whole character, and each invalid sequence
+becomes U+FFFD (ch2 §17.5, §17.5.1). A zero byte ends the text, so what follows one is
+not in it. The copy allocates nothing and cannot fail.
+([ADR-0087](../adr/0087-a-bug-is-declared-with-any-bytes-as-its-message.md) §2.)
+
+**12.2.10 `message` is an ordinary argument**: it is evaluated before the condition
+is looked at, also when that is `true`. **Named cost: an assert that holds still
+builds its message**, each time it is reached. Where that is too much, the condition
+goes in an `if` around a `$.panic`.
+([ADR-0087](../adr/0087-a-bug-is-declared-with-any-bytes-as-its-message.md) §3.)
 
 ### 12.3 The integer vector constructors
 
