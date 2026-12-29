@@ -35,6 +35,12 @@ pub fn finish(n: nekomata.Engine, screen: !Target)
   pause_look.draw(still, screen!) if n.paused
 end
 
+-- One frame of `dt` seconds.
+pub fn age_flash(f: !nekomata.Flash, dt: f64)
+  f!.left = f.left - dt
+  f!.left = 0.0 if f.left < 0.0
+end
+
 -- How far a shake goes by now, in the game's pixels.
 pub fn strength(s: nekomata.Shake) -> f64
   s.most * s.left / s.duration

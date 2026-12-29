@@ -1,10 +1,11 @@
 -- Rooftops: a nekomata runs from roof to roof and collects lanterns. It plays itself until you jump.
 --
 -- Play it with `make play && build/play/ludo examples/rooftops/rooftops.ludo`.
--- J, Space, a click or a gamepad's A jumps. Hold it for a higher jump.
+-- J, Space, a click or a gamepad's A jumps. Hold it for a higher jump. Enter, Esc, P or Start pauses,
+-- for the volume.
 --
 -- tuning.ludo has the numbers to play with, run.ludo and roofs.ludo the rules, sky.ludo and
--- street.ludo draw, and sounds.ludo is what you hear. It is a port of
+-- street.ludo draw, sounds.ludo is what you hear, and saved.ludo what it keeps. It is a port of
 -- github.com/nekomata-engine/rooftops on the `nekomata` library, and its sprites are the original's
 -- (art/LICENSE-MIT or art/LICENSE-APACHE, as you prefer).
 
@@ -14,17 +15,27 @@ use "./colours.ludo"
 use "./controls.ludo"
 use "./pen.ludo"
 use "./run.ludo"
+use "./saved.ludo"
 use "./sky.ludo"
 use "./sounds.ludo"
 use "./street.ludo"
 use "./tuning.ludo"
 
 extern image sprites = "art/sprites.png"
+extern storage settings
 
 const CAT: usize = 1 -- its number in the sheet
 
-fn settings() -> nekomata.Settings
-  { size = $.vec2(tuning.WIDTH as f32, tuning.HEIGHT as f32) }
+fn start() -> nekomata.Engine
+  n: !nekomata.Engine = nekomata.start({
+    size = $.vec2(tuning.WIDTH as f32, tuning.HEIGHT as f32),
+    menu = {
+      effects = true, sound = true, clear = true,
+      question = { "The volume is full again", "and the sound is on.", "" },
+    },
+  })
+  n!.volumes = saved.load(settings)
+  n
 end
 
 fn sheet() -> nekomata.Sheet
@@ -50,10 +61,24 @@ fn draw_cat(screen: !Target, r: run.Run)
   })
 end
 
-fn draw_words(screen: !Target, r: run.Run)
+-- What makes the cat jump, by the device in use.
+fn draw_prompt(screen: !Target, n: nekomata.Engine)
+  how: string = "press"
+  match n.players.in_use do
+    some(_) then end
+    none then how = "click or press" end
+  end
+  items: [2]nekomata.Item = {
+    nekomata.Item.words(how), nekomata.Item.keys(controls.jump_keys(n.players)),
+  }
+  x := (tuning.WIDTH as f32 - nekomata.prompt_width(items)) / 2.0
+  nekomata.draw_prompt(screen!, items, $.vec2(x, 10.0), colours.white(), n.settings.look.caps)
+end
+
+fn draw_words(screen: !Target, n: nekomata.Engine, r: run.Run)
   room: ![64]u8 = { [_] = 0 }
   if r.phase == run.Phase.itself then
-    pen.centred(screen!, "click or press J", 10.0, colours.white())
+    draw_prompt(screen!, n)
   else
     pen.write(screen!, format(room!, "{}", r.score), 8.0, 6.0, colours.yellow())
   end
@@ -67,19 +92,25 @@ end
 $.graphics.set_canvas($.graphics.Style.crisp)
 $.input.set_keyboard_player(none) -- its keys are read by name, beside the gamepads
 
-persist engine: !nekomata.Engine = nekomata.start(settings())
+persist engine: !nekomata.Engine = start()
 persist game:   !run.Run = run.start(7)
 persist heard:  !sounds.Sounds = {}
-persist frames: !u64 = 0 -- the stars and lanterns go by it, after a fall too
+persist frames: !u64 = 0 -- those played: the stars and lanterns go by it, after a fall too
 
 frame(screen: !Target, scratch: !Scratch)
-  frames! += 1
-  _ = engine!.update({}) -- no one can pause it yet, so every frame is played
-  game!.update(controls.read())
-  heard!.update(game.happened)
-  if game.happened.fell then
-    engine!.shake.screen_shake(0.3, 4.0)
-    engine!.flash(0.1, 255, 0, 77) -- red, as in colours.ludo
+  engine!.players.read_players({ 0, 1 })
+  jump := controls.read()
+  told := engine!.update(controls.ask_menu(engine.players, jump))
+  saved.save(settings, engine.volumes) if told.kept or told.menu == nekomata.MenuEvent.forgot
+  if told.plays then
+    frames! += 1
+    game!.update({ pressed = jump.pressed, held = engine!.let_through(0, jump.held) })
+    heard!.volume = engine.volumes.loudness(engine.volumes.effects)
+    heard!.update(game.happened)
+    if game.happened.fell then
+      engine!.shake.screen_shake(0.3, 4.0)
+      engine!.flash(0.1, 255, 0, 77) -- red, as in colours.ludo
+    end
   end
 
   time := frames as f64 * tuning.DT
@@ -91,6 +122,6 @@ frame(screen: !Target, scratch: !Scratch)
   street.draw(screen!, game, from, time)
   nekomata.begin(engine, screen!, still)
   draw_cat(screen!, game)
-  draw_words(screen!, game)
+  draw_words(screen!, engine, game)
   nekomata.finish(engine, screen!)
 end

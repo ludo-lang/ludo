@@ -1283,22 +1283,49 @@ static void check_the_looks_of_mypong(void) {
 
 /* Rooftops (#320) plays itself until J is pressed. Then four jumps are taken where they are
    planned, one with each device, and the fifth is not. A gamepad starts the next run, which falls
-   off the first roof. Ten frames into a jump the cat is 27.28 of its pixels up, and each is four
+   off the first roof. Then the pause menu, by the gamepad: the Sound effects a step down, the sound
+   off, and the saved data cleared, after which a jump is as loud as at first and the best score is
+   still there. Ten frames into a jump the cat is 27.28 of its pixels up, and each is four
    units. */
 static void check_a_play_of_rooftops(void) {
-    enum { LEFT = 1u << LUDO_POINTER_LEFT, A = 1u << LUDO_BUTTON_ONE };
+    enum {
+        LEFT = 1u << LUDO_POINTER_LEFT,
+        A = 1u << LUDO_BUTTON_ONE,
+        START = 1u << LUDO_BUTTON_NINE
+    };
     static const ludo_key j[] = {LUDO_KEY_J};
     static const ludo_key space[] = {LUDO_KEY_SPACE};
     static const held moves[] = {
-        {.frames = 59},  {.frames = 1, .keys = j, .key_count = 1},
-        {.frames = 68},  {.frames = 45, .keys = space, .key_count = 1},
-        {.frames = 13},  {.frames = 45, .pointer = {.down = LEFT}, .source = LUDO_SOURCE_MOUSE},
-        {.frames = 13},  {.frames = 45, .player = 2, .buttons = A, .source = LUDO_SOURCE_GAMEPAD},
-        {.frames = 24},  {.frames = 45, .keys = j, .key_count = 1},
-        {.frames = 121}, {.frames = 1, .buttons = A, .source = LUDO_SOURCE_GAMEPAD}};
+        {.frames = 59},
+        {.frames = 1, .keys = j, .key_count = 1},
+        {.frames = 68},
+        {.frames = 45, .keys = space, .key_count = 1},
+        {.frames = 13},
+        {.frames = 45, .pointer = {.down = LEFT}, .source = LUDO_SOURCE_MOUSE},
+        {.frames = 13},
+        {.frames = 45, .player = 2, .buttons = A, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 24},
+        {.frames = 45, .keys = j, .key_count = 1},
+        {.frames = 121},
+        {.frames = 1, .buttons = A, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 160, .source = LUDO_SOURCE_GAMEPAD}, /* up to 640, and then the pause */
+        {.frames = 1, .buttons = START, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 1, .direction = {0, 1}, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 1, .direction = {-1, 0}, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 1, .direction = {0, 1}, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 1, .buttons = A, .source = LUDO_SOURCE_GAMEPAD}, /* 645: the sound off */
+        {.frames = 1, .direction = {0, 1}, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 1, .buttons = A, .source = LUDO_SOURCE_GAMEPAD}, /* 647: it asks */
+        {.frames = 1, .direction = {0, 1}, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 1, .buttons = A, .source = LUDO_SOURCE_GAMEPAD}, /* 649: yes */
+        {.frames = 1, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 1, .buttons = A, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 9, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 1, .buttons = A, .source = LUDO_SOURCE_GAMEPAD}}; /* 661: a jump */
     static const char *const shows[] = {
         "frame 1, slice_image",
-        "frame 59, fill_text\ttarget=3\ttext='click or press J'",
+        "frame 59, fill_text\ttarget=3\ttext='click or press'",
+        "frame 59, fill_text\ttarget=3\ttext='J'",
         "frame 60, fill_text\ttarget=3\ttext='0'",
         "frame 60, " THE_CAT_AT "488 ",
         "frame 138, " THE_CAT_AT "378.88",
@@ -1318,6 +1345,15 @@ static void check_a_play_of_rooftops(void) {
         "frame 446, play\twaveform=1\tfrequency=75 ",
         "frame 446, " RED_OVER_THE_CANVAS "255",
         "frame 451, " RED_OVER_THE_CANVAS "43",
+        "frame 641, fill_text\ttarget=3\ttext='PAUSED'",
+        "frame 641, fill_text\ttarget=3\ttext='A'",
+        "frame 643, storage_write",
+        "frame 645, fill_text\ttarget=3\ttext='Off'",
+        "frame 647, fill_text\ttarget=3\ttext='The volume is full again'",
+        "frame 649, storage_write",
+        "frame 650, fill_text\ttarget=3\ttext='0 lanterns, best 9'",
+        "frame 651, fill_text\ttarget=3\ttext='0'",
+        "frame 661, play\twaveform=1\tfrequency=660 (0x44250000)\tamplitude=0.2",
     };
     subject program;
     LUDO_CHECK(subject_open(&program, ROOFTOPS "rooftops.ludo"));
@@ -1326,7 +1362,7 @@ static void check_a_play_of_rooftops(void) {
         ast != NULL ? calloc(ast->count, sizeof *executed) : NULL; /* ludo-allow-malloc */
     LUDO_CHECK(executed != NULL);
     if (executed != NULL) {
-        const play how = {.frames = 640,
+        const play how = {.frames = 661,
                           .script = moves,
                           .script_count = sizeof moves / sizeof moves[0],
                           .shows = shows,
@@ -1340,6 +1376,68 @@ static void check_a_play_of_rooftops(void) {
     subject_close(&program);
 }
 
+/* Rooftops paused twice in the air (#322), by the keys. A tap of J jumps from the first roof, and
+   three frames up Esc pauses; Space goes on and stays down, which does not lift a jump that was let
+   go. The next one is held, also through a pause in which the Sound effects go three steps down.
+   The cat is where a jump without a pause has it: 215 pixels a second up and 560 back in each,
+   or 2.2 times that while it rises and nothing is held. The run before this one was the first
+   visit, so this one begins at 7 steps of 10, which is 0.49 of a jump's 0.2, and leaves 4. */
+static void check_the_pause_of_rooftops(void) {
+    static const ludo_key j[] = {LUDO_KEY_J};
+    static const ludo_key space[] = {LUDO_KEY_SPACE};
+    static const ludo_key escape[] = {LUDO_KEY_ESCAPE};
+    static const ludo_key pauses[] = {LUDO_KEY_J, LUDO_KEY_ESCAPE};
+    static const ludo_key down[] = {LUDO_KEY_J, LUDO_KEY_DOWN};
+    static const ludo_key left[] = {LUDO_KEY_J, LUDO_KEY_LEFT};
+    static const held moves[] = {
+        {.frames = 1, .keys = j, .key_count = 1},
+        {.frames = 9},
+        {.frames = 1, .keys = j, .key_count = 1}, /* 11: it jumps */
+        {.frames = 2},
+        {.frames = 1, .keys = escape, .key_count = 1}, /* 14: a pause */
+        {.frames = 20},
+        {.frames = 1, .keys = space, .key_count = 1}, /* 35: goes on, but plays no frame */
+        {.frames = 10, .keys = space, .key_count = 1},
+        {.frames = 14},
+        {.frames = 10, .keys = j, .key_count = 1}, /* 60: it jumps again */
+        {.frames = 1, .keys = pauses, .key_count = 2},
+        {.frames = 1, .keys = down, .key_count = 2},
+        {.frames = 1, .keys = left, .key_count = 2}, /* 72 */
+        {.frames = 1, .keys = j, .key_count = 1},
+        {.frames = 1, .keys = left, .key_count = 2},
+        {.frames = 1, .keys = j, .key_count = 1},
+        {.frames = 1, .keys = left, .key_count = 2}, /* 76 */
+        {.frames = 1, .keys = pauses, .key_count = 2},
+        {.frames = 12, .keys = j, .key_count = 1}};
+    static const char *const shows[] = {
+        "frame 11, play\twaveform=1\tfrequency=660 (0x44250000)\tamplitude=0.0979999",
+        "frame 13, " THE_CAT_AT "450.97",
+        "frame 14, " THE_CAT_AT "450.97",
+        "frame 14, fill_text\ttarget=3\ttext='PAUSED'",
+        "frame 14, fill_text\ttarget=3\ttext='Esc'",
+        "frame 35, " THE_CAT_AT "450.97",
+        "frame 36, " THE_CAT_AT "441.36",
+        "frame 45, " THE_CAT_AT "415.78",
+        "frame 60, play\twaveform=1\tfrequency=660 (0x44250000)\tamplitude=0.0979999",
+        "frame 69, " THE_CAT_AT "378.88",
+        "frame 72, storage_write",
+        "frame 76, storage_write",
+        "frame 77, " THE_CAT_AT "378.88",
+        "frame 78, " THE_CAT_AT "371.39",
+        "frame 89, " THE_CAT_AT "330.08",
+    };
+    static const engine *const engines[] = {&interpreter, &compiled};
+    for (size_t i = 0; i < 2; i++) {
+        const play how = {.frames = 89,
+                          .script = moves,
+                          .script_count = sizeof moves / sizeof moves[0],
+                          .stored_by = engines[i],
+                          .shows = shows,
+                          .show_count = sizeof shows / sizeof shows[0]};
+        check_plays(ROOFTOPS "rooftops.ludo", &how);
+    }
+}
+
 /* The rules of Rooftops, by the assertions of programs of its own: no device, no picture. */
 static void check_the_rules_of_rooftops(void) {
     static const struct {
@@ -1349,6 +1447,7 @@ static void check_the_rules_of_rooftops(void) {
         {ROOFTOPS "jumps.ludo", "line='the jumps keep their promises'"},
         {ROOFTOPS "runs.ludo", "line='the runs keep their promises'"},
         {ROOFTOPS "itself.ludo", "line='it plays itself and takes every lantern'"},
+        {ROOFTOPS "visits.ludo", "line='the settings keep their promises'"},
     };
     for (size_t i = 0; i < sizeof programs / sizeof programs[0]; i++) {
         const play how = {.shows = &programs[i].shows, .show_count = 1};
@@ -2188,6 +2287,7 @@ static void check_what_plays(const char *folder) {
     check_the_looks_of_mypong();
     check_the_rules_of_rooftops();
     check_a_play_of_rooftops();
+    check_the_pause_of_rooftops();
     check_the_project_libraries(folder);
     check_a_full_save_names_the_entry(folder);
     check_a_save_from_before_nekomata();
