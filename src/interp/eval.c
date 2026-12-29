@@ -1316,6 +1316,13 @@ static flow eval_text_method(ludo_interp *in, frame *f, ludo_node_id id, ludo_va
         return result;
     }
     ludo_value *len = &buffer->items[1];
+    if (in->facts[callee].index == LUDO_TEXT_VIEW) {
+        *out = (ludo_value){.kind = LUDO_VALUE_VIEW,
+                            .type = in->facts[id].type,
+                            .count = (size_t)len->as.bits,
+                            .items = buffer->items[0].items};
+        return FLOW_NORMAL;
+    }
     if (in->facts[callee].index == LUDO_TEXT_CLEAR) {
         len->as.bits = 0;
         return FLOW_NORMAL;
@@ -2230,7 +2237,8 @@ static bool matches(ludo_interp *in, frame *f, ludo_node_id pattern, const ludo_
         }
         return true;
     }
-    if (fact->ref != LUDO_REF_VARIANT || value->tag != fact->index) {
+    if ((fact->ref != LUDO_REF_VARIANT && fact->ref != LUDO_REF_FACADE_VARIANT) ||
+        value->tag != fact->index) {
         return false;
     }
     if (kind == LUDO_AST_PATTERN_QUALIFIED) {
@@ -2286,8 +2294,17 @@ static flow exec_for(ludo_interp *in, frame *f, ludo_node_id id) {
     ludo_node_id bindings = first(in, id);
     ludo_node_id subject = next(in, bindings);
     ludo_node_id block = next(in, subject);
+    ludo_node_id name = first(in, bindings);
+    ludo_node_id index = 0; /* what `xs.pairs()` binds first (ch3 12.4) */
     ludo_value *found = NULL;
     in->executed[bindings] = true;
+    if (in->facts[first(in, subject)].ref == LUDO_REF_PAIRS) {
+        in->executed[subject] = true;
+        in->executed[first(in, subject)] = true;
+        subject = first(in, first(in, subject));
+        index = name;
+        name = next(in, name);
+    }
     flow result = locate(in, f, subject, &found);
     if (result != FLOW_NORMAL) {
         return result;
@@ -2306,7 +2323,9 @@ static flow exec_for(ludo_interp *in, frame *f, ludo_node_id id) {
             element = ludo_value_ref(&over.items[i]);
         }
         if ((!range && !places && !copy(in, &over.items[i], &element)) ||
-            !bind(in, f, first(in, bindings), element)) {
+            (index != 0 &&
+             !bind(in, f, index, integer(LUDO_TYPE_ID_OF(LUDO_TYPE_USIZE), (uint64_t)i))) ||
+            !bind(in, f, name, element)) {
             return stop(in, LUDO_INTERP_OUT_OF_MEMORY);
         }
         result = exec_block(in, f, block);

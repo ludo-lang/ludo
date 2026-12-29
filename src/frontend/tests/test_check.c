@@ -61,7 +61,7 @@ static const char *verdict(const char *body, wanted want, char *buffer, size_t c
 }
 
 static void expect_verdict(const char *body, wanted want, const char *code) {
-    char buffer[2048];
+    char buffer[4096];
     const char *got = verdict(body, want, buffer, sizeof buffer);
     if (strcmp(got, code) != 0) {
         (void)fprintf(stderr, "expected '%s', got '%s' for:\n%s\n", code, got, body);
@@ -906,11 +906,11 @@ static const band3_case band3_cases[] = {
          "    xs![0] = x\n"
          "  end\n"
          "end\n"},
-    /* pairwise loop pending */
-    {"pending", "fn f(xs: List[i32])\n"
-                "  for i, x in xs do\n"
-                "  end\n"
-                "end\n"},
+    /* one value, two names */
+    {"bootstrap:check-loop-names", "fn f(xs: List[i32])\n"
+                                   "  for i, x in xs do\n"
+                                   "  end\n"
+                                   "end\n"},
     /* structural mutation in writable loop */
     {"bootstrap:check-structural-iteration", "fn f(xs: !List[i32])\n"
                                              "  for x in xs! do\n"
@@ -3391,12 +3391,131 @@ static void expect_linear(const char *what, const char *declaration) {
     LUDO_CHECK(large <= small * 4);
 }
 
+/* #296: `match` on an enum under `$.` is `match` on any other (ch2 4). */
+#define MATCH_SOURCE(arms) FRAME("  match $.input.last_source() do\n" arms "  end\n")
+#define MATCH_MAYBE(arms)                                                                          \
+    FRAME("  s: ?$.input.Source = $.input.last_source()\n  match s do\n" arms "  end\n")
+
+static void check_facade_matches(void) {
+    expect_whole(MATCH_SOURCE("    keyboard then end\n    mouse then end\n    gamepad then end\n"),
+                 "");
+    expect_whole(MATCH_SOURCE("    keyboard then end\n    _ then end\n"), "");
+    expect_whole(MATCH_SOURCE("    keyboard then end\n    gamepad then end\n"),
+                 "bootstrap:check-non-exhaustive");
+    expect_whole(MATCH_SOURCE("    keyboard then end\n    muose then end\n    _ then end\n"),
+                 "bootstrap:check-unknown-variant");
+    expect_whole(MATCH_SOURCE("    keyboard then end\n    mouse then end\n    gamepad then end\n"
+                              "    _ then end\n"),
+                 "bootstrap:check-unreachable-arm");
+    expect_whole(MATCH_SOURCE("    mouse then end\n    mouse then end\n    _ then end\n"),
+                 "bootstrap:check-unreachable-arm");
+    expect_whole(MATCH_SOURCE("    $.input.Source.mouse then end\n    _ then end\n"),
+                 "bootstrap:check-pattern-spelling");
+    expect_whole(MATCH_SOURCE("    mouse(x) then end\n    _ then end\n"), "bootstrap:check-arity");
+    expect_whole(MATCH_MAYBE("    some($.input.Source.mouse) then end\n    _ then end\n"), "");
+    expect_whole(MATCH_MAYBE("    some(mouse) then end\n    _ then end\n"),
+                 "bootstrap:check-pattern-spelling");
+    expect_whole(MATCH_MAYBE("    some($.input.Source.muose) then end\n    _ then end\n"),
+                 "bootstrap:check-unknown-variant");
+    expect_whole(MATCH_MAYBE("    some($.input.Key.a) then end\n    _ then end\n"),
+                 "bootstrap:check-mismatch");
+    /* ch6 8.4.1: a match over the set names both. */
+    expect_whole("fn f(e: $.storage.WriteError)\n  match e do\n    oversize then end\n"
+                 "    OutOfMemory then end\n  end\nend\n",
+                 "");
+    /* ch3 9.6.3: the prelude's own has a value and no name for it. */
+    expect_whole("fn f(e: OutOfMemory)\n  match e do\n    _ then end\n  end\nend\n", "pending");
+}
+
+/* The arms of a match on an enum of `count` variants, all but the one at `without`. */
+static void check_many_variants(size_t count, size_t without, const char *code) {
+    char source[3072];
+    size_t used = 0;
+    used += (size_t)snprintf(source + used, sizeof source - used, "type Many = enum\n");
+    for (size_t i = 0; i < count; i++) {
+        used += (size_t)snprintf(source + used, sizeof source - used, "  v%zu\n", i);
+    }
+    used +=
+        (size_t)snprintf(source + used, sizeof source - used, "end\nfn f(m: Many)\n  match m do\n");
+    for (size_t i = 0; i < count; i++) {
+        if (i != without) {
+            used += (size_t)snprintf(source + used, sizeof source - used, "    v%zu then end\n", i);
+        }
+    }
+    (void)snprintf(source + used, sizeof source - used, "  end\nend\n");
+    expect_whole(source, code);
+}
+
+/* ch3 12.4: `for i, x in xs.pairs()` is a loop over xs, with the index too. */
+#define PAIRS(body) "fn f(xs: ![4]i32)\n" body "end\n"
+
+static void check_pairs(void) {
+    static const char *const good[] = {
+        PAIRS("  for i, x in xs.pairs() do\n    xs![i] = x\n  end\n"),
+        PAIRS("  for i, x in xs!.pairs() do\n    x! += i as i32\n  end\n"),
+        PAIRS("  for _, _ in xs[1..<3].pairs() do\n  end\n"),
+        "fn f(xs: []i32) -> usize\n  for i, x in xs.pairs() do\n    return i if x == 1\n  end\n"
+        "  0\nend\n",
+        "fn f(xs: !List[i32])\n  for i, x in xs.pairs() do\n    xs![i] = x\n  end\nend\n",
+        /* a type's own `pairs` is its own */
+        "fn pairs(r: Rock) -> [2]f32\n  { r.radius, 1.0 }\nend\n"
+        "fn f(r: Rock)\n  for x in r.pairs() do\n    _ = x\n  end\nend\n",
+    };
+    for (size_t i = 0; i < sizeof good / sizeof good[0]; i++) {
+        expect_whole(good[i], "");
+    }
+    expect_whole(PAIRS("  for i, x in xs.pairs() do\n    x! += 1\n  end\n"),
+                 "bootstrap:check-immutable");
+    expect_whole(PAIRS("  for i, x in xs!.pairs() do\n    i! += 1\n  end\n"),
+                 "bootstrap:check-immutable");
+    expect_whole(PAIRS("  for i, x in xs.pairs() do\n    n: i32 = i\n  end\n"),
+                 "bootstrap:check-mismatch");
+    expect_whole(PAIRS("  for x in xs.pairs() do\n  end\n"), "bootstrap:check-loop-names");
+    expect_whole(PAIRS("  for a, b, c in xs.pairs() do\n  end\n"), "bootstrap:check-loop-names");
+    expect_whole(PAIRS("  for i, x in xs.pairs(1) do\n  end\n"), "bootstrap:check-arity");
+    expect_whole(PAIRS("  ps := xs.pairs()\n"), "pending");
+    expect_whole(PAIRS("  v := xs[1..<3]\n  for i, x in v.pairs() do\n    xs![i] = x\n  end\n"),
+                 "bootstrap:check-dead-view");
+    expect_whole(
+        "fn f(xs: !List[i32])\n  for i, x in xs.pairs() do\n    xs!.truncate(i)\n  end\nend\n",
+        "bootstrap:check-structural-iteration");
+}
+
+/* ch2 17.6, under ch3 6 and 7: what `view()` lends derives from the buffer. */
+#define BUFFER(body) "persist t: !TextBuf[8] = {}\n" FRAME(body)
+
+static void check_text_views(void) {
+    expect_whole(BUFFER("  $.print(t.view())\n  t!.append(\"a\")\n  v := t.view()\n  $.print(v)\n"),
+                 "");
+    expect_whole("type Entry = struct\n  name: TextBuf[8] = {}\nend\nfn f(e: Entry) -> []u8\n"
+                 "  return \"none\" if e.name.len == 0\n  e.name.view()\nend\n",
+                 "");
+    expect_whole(BUFFER("  v := t.view()\n  t!.append(\"a\")\n  $.print(v)\n"),
+                 "bootstrap:check-dead-view");
+    expect_whole(BUFFER("  v := t.view()\n  t!.clear()\n  $.print(v)\n"),
+                 "bootstrap:check-dead-view");
+    expect_whole(BUFFER("  v := t.view()\n  t! = {}\n  $.print(v)\n"), "bootstrap:check-dead-view");
+    expect_whole(BUFFER("  for b in t.view() do\n    t!.clear() if b == 1\n  end\n"),
+                 "bootstrap:check-dead-view");
+    expect_whole(BUFFER("  v := t.view()\n  v![0] = 1\n"), "bootstrap:check-immutable");
+    expect_whole(BUFFER("  $.print(t.view(1))\n"), "bootstrap:check-arity");
+    expect_whole("fn f() -> []u8\n  t: TextBuf[8] = {}\n  t.view()\nend\n",
+                 "bootstrap:check-view-return");
+    expect_whole("fn g() -> TextBuf[8]\n  {}\nend\nfn f()\n  v := g().view()\n  $.print(v)\nend\n",
+                 "bootstrap:check-temporary-view");
+}
+
 static void check_growth(void) {
     expect_linear("names", "fn f_%d() -> i32\n  f_%d()\nend\n");
     expect_linear("types", "type T_%d = struct\n  next: List[?T_%d]\nend\n");
 }
 
 LUDO_TEST_MAIN({
+    check_facade_matches();
+    check_many_variants(70, 70, "");
+    check_many_variants(70, 69, "bootstrap:check-non-exhaustive");
+    check_pairs();
+    check_text_views();
     /* ch1 5.6.1: an unannotated const takes its initialiser's type, and a
        bare literal has none. */
     expect("const MAX = 64\n", "bootstrap:check-ambiguous-literal");

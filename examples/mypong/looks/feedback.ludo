@@ -34,8 +34,8 @@ end
 
 fn play_points(f: Feedback, v: !voices.Voices, earned: [2]u32)
   after: f64 = POINTS_DELAY
-  for player in 0..<earned.len do
-    if earned[player] > 0 then
+  for player, points in earned.pairs() do
+    if points > 0 then
       play(f, v!, effects.Effect.points, { pan = POINTS_PANS[player], after = after })
       after += POINTS_GAP
     end
