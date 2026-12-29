@@ -474,9 +474,9 @@ mark functions (chapter 1 §12.2). The asymmetry is deliberate. (ADR-0029 §2.)
 **12.1** **Const evaluation folds an expression. It never runs a program.**
 (ADR-0021 §1.)
 
-**12.2 The floor.** The evaluable subset is **literals, other constants,
-reads of their elements and fields, arithmetic, comparison and bitwise operators,
-and casts**. Nothing else. In particular there are **no calls** — not even to a function the compiler could
+**12.2 The floor.** The evaluable subset is **literals, variants without a
+payload, `none`, other constants, reads of their elements and fields, arithmetic,
+comparison and bitwise operators, and casts**. Nothing else. In particular there are **no calls** — not even to a function the compiler could
 prove pure — **no loops, no recursion, no `if` or `match` selection**, no
 allocation, no I/O, and no access to anything the running program would have.
 (ADR-0021 §1.)
@@ -497,6 +497,17 @@ depth, and so is a constant array's `len`: `LEVELS[1].lives`, `[SIZES[0]]u8`. Th
 index MUST be const-evaluable, and one past the end is a compile error under
 §12.9. A view is not const-evaluable, whether it is a slice or a whole array lent
 as one. (ADR-0065 §2.)
+
+**12.2.3 A variant without a payload is const-evaluable, and so is `none`**, at any
+depth and as a default: `Shot.smash`, `$.input.Key.w`. That holds for the program's
+own enums and for the standard library's, and a const-evaluable value stays one
+where a `?T` is expected. A variant that carries a payload is built by a call, so
+no constant holds one.
+([ADR-0082](../adr/0082-a-constant-may-hold-a-variant-none-and-a-rounded-float.md) §1.)
+
+```ludo
+const PICKED: [2]Shot = { Shot.smash, Shot.place }
+```
 
 **12.3** With no calls there is no recursion, so **non-termination is impossible
 by construction**. An implementation MUST NOT require a step limit, a fuel
@@ -542,6 +553,11 @@ past the end of a constant array, a negative or over-wide array length, and a lo
 a `compile`-producer diagnostic with a source location. None is a fault — there
 is no running program to fault — and none wraps or saturates silently.
 (ADR-0021 §5; ADR-0018.)
+
+**12.9.1 A cast between two float types is never lossy.** It rounds as chapter 2
+§2.9.4 says, to the bits that the same cast gives at run time, and an `f64` too
+large for `f32` is the infinity of its sign. Chapter 2 §2.9.8 says which casts are
+lossy. (ADR-0082 §2.)
 
 **12.10 The rule that generalises §12.9:** **const evaluation never produces a
 value the same expression would not produce at run time, and never produces one

@@ -18,13 +18,8 @@ use "./rules/rally.ludo"
 use "./rules/session.ludo"
 use "./rules/stroke.ludo"
 
-fn down() -> paddle.Input
-  return { dir = 1.0 }
-end
-
-fn twist_down() -> paddle.Input
-  return { dir = 1.0, fire = true }
-end
+const DOWN:       paddle.Input = { dir = 1.0 }
+const TWIST_DOWN: paddle.Input = { dir = 1.0, fire = true }
 
 -- Past the Opening and in a Rally.
 fn in_rally(kind: session.Kind, cyan: session.Side, orange: session.Side,
@@ -49,10 +44,10 @@ end
 fn a_paddle_that_changes_hands_is_let_go(happened: !List[events.Event])
   s: !session.Session = playground(session.Side.player, session.Side.player, happened!)
   for _ in 0..<20 as u32 do
-    session.step(s!, { down(), {} }, measures.DT, happened!)
+    session.step(s!, { DOWN, {} }, measures.DT, happened!)
   end
   for _ in 0..<10 as u32 do
-    session.step(s!, { twist_down(), {} }, measures.DT, happened!)
+    session.step(s!, { TWIST_DOWN, {} }, measures.DT, happened!)
   end
   $.assert(stroke.is_twisting(s.paddles[measures.CYAN].stroke), "a Twist to cut short")
   z := s.paddles[measures.CYAN].z
@@ -61,7 +56,7 @@ fn a_paddle_that_changes_hands_is_let_go(happened: !List[events.Event])
   $.assert(p.z == z and p.vz == 0.0, "it stops where it is")
   $.assert(stroke.is_upright(p.stroke) and p.rot == 0.0 and p.prev_rot == 0.0, "it is upright")
   $.assert(p.stroke.face == 1.0, "its face stays turned to the same side")
-  session.step(s!, { twist_down(), {} }, measures.DT, happened!)
+  session.step(s!, { TWIST_DOWN, {} }, measures.DT, happened!)
   $.assert(stroke.is_upright(s.paddles[measures.CYAN].stroke), "Fire held from before is no fresh press")
 end
 
@@ -76,13 +71,13 @@ end
 
 fn an_empty_side_is_out_of_play(happened: !List[events.Event])
   s: !session.Session = playground(session.Side.player, session.Side.empty, happened!)
-  fly_at_orange(s!, down(), happened!)
+  fly_at_orange(s!, DOWN, happened!)
   $.assert(s.paddles[measures.ORANGE].z == 0.0, "an empty side's Paddle doesn't move")
   $.assert(happened.len == 0 and s.ball.vx > 0.0, "the Ball goes through it")
   session.change_hands(s!, measures.ORANGE, session.Side.player)
   fly_at_orange(s!, {}, happened!)
   $.assert(s.ball.vx < 0.0, "back in play, it returns the Ball")
-  session.step(s!, { {}, down() }, measures.DT, happened!)
+  session.step(s!, { {}, DOWN }, measures.DT, happened!)
   $.assert(s.paddles[measures.ORANGE].z > 0.0, "back in play, it moves")
 end
 
@@ -125,7 +120,7 @@ end
 fn fire_held_from_before_a_match_is_no_press(happened: !List[events.Event])
   s: !session.Session = session.start(session.Kind.a_match, { [_] = session.Side.player }, mulberry.seeded(1))
   while s.phase != session.Phase.rally do
-    session.step(s!, { [_] = twist_down() }, measures.DT, happened!)
+    session.step(s!, { [_] = TWIST_DOWN }, measures.DT, happened!)
   end
   $.assert(stroke.is_upright(s.paddles[measures.CYAN].stroke), "Fire was held from before the Match")
 end
@@ -185,7 +180,7 @@ end
 fn a_players_side_keeps_their_input(happened: !List[events.Event])
   s: !session.Session = in_rally(session.Kind.a_match, session.Side.player, session.Side.cpu, happened!)
   cpus: !cpu_sides.CpuSides = cpu_sides.at_level(cpu_levels.ROOKIE, {})
-  all := cpu_sides.inputs(cpus!, s!, { [_] = twist_down() }, measures.DT)
+  all := cpu_sides.inputs(cpus!, s!, { [_] = TWIST_DOWN }, measures.DT)
   $.assert(all[measures.CYAN].fire, "cyan is a player's")
   $.assert(not all[measures.ORANGE].fire, "orange's comes from the CPU opponent")
 end
@@ -493,13 +488,11 @@ end
 -- The mouse: the canvas is 720 down, and a Court unit is 32 of it
 -- ---------------------------------------------------------------------------
 
-fn two_players() -> [2]session.Side
-  { session.Side.player, session.Side.player }
-end
+const TWO_PLAYERS: [2]session.Side = { [_] = session.Side.player }
 
 -- What cyan, who has the mouse, does in a frame with `keys` held and `hand` moving it.
 fn steered(m: !mouse.Mouse, keys: paddle.Input, hand: mouse.Hand) -> paddle.Input
-  mouse.add_to(m!, { keys, {} }, two_players(), hand, none)[measures.CYAN]
+  mouse.add_to(m!, { keys, {} }, TWO_PLAYERS, hand, none)[measures.CYAN]
 end
 
 fn is_at(input: paddle.Input, z: f64) -> bool
@@ -716,12 +709,12 @@ fn whose(player: ?usize, sides: [2]session.Side) -> u32
 end
 
 fn the_mouse_is_only_its_players()
-  $.assert(whose(measures.CYAN, two_players()) == 1, "cyan's")
-  $.assert(whose(measures.ORANGE, two_players()) == 2, "orange's")
-  $.assert(whose(none, two_players()) == 0, "no one has it")
+  $.assert(whose(measures.CYAN, TWO_PLAYERS) == 1, "cyan's")
+  $.assert(whose(measures.ORANGE, TWO_PLAYERS) == 2, "orange's")
+  $.assert(whose(none, TWO_PLAYERS) == 0, "no one has it")
   $.assert(whose(measures.ORANGE, { session.Side.player, session.Side.cpu }) == 0, "the CPU plays there")
-  $.assert(mouse.has_side({ player = measures.CYAN }, two_players()), "it plays")
-  $.assert(not mouse.has_side({ player = none }, two_players()), "it does not")
+  $.assert(mouse.has_side({ player = measures.CYAN }, TWO_PLAYERS), "it plays")
+  $.assert(not mouse.has_side({ player = none }, TWO_PLAYERS), "it does not")
 end
 
 fn fire_on_a_key_stays_fire()

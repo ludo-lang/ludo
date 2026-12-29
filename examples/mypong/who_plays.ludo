@@ -19,13 +19,7 @@ type Keys = enum
   whole
 end
 
-fn sides(cyan: session.Side, orange: session.Side) -> [2]session.Side
-  return { cyan, orange }
-end
-
-fn two_players() -> [2]session.Side
-  sides(session.Side.player, session.Side.player)
-end
+const TWO_PLAYERS: [2]session.Side = { [_] = session.Side.player }
 
 -- One frame of `dt` in which A went down on the gamepads in these slots, and nothing is held on others.
 fn a_frame(d: !devices.Devices, pressed: []usize, keyboard: devices.Keyboard, dt: f64)
@@ -60,8 +54,8 @@ end
 
 -- Both sides are players'.
 fn expect_two(d: devices.Devices, cyan: Keys, cyan_slots: []usize, orange: Keys, orange_slots: []usize)
-  expect(d, two_players(), measures.CYAN, cyan, cyan_slots)
-  expect(d, two_players(), measures.ORANGE, orange, orange_slots)
+  expect(d, TWO_PLAYERS, measures.CYAN, cyan, cyan_slots)
+  expect(d, TWO_PLAYERS, measures.ORANGE, orange, orange_slots)
 end
 
 fn with_no_gamepad_they_share_the_keyboard()
@@ -109,10 +103,10 @@ end
 fn a_lone_player_has_everything()
   d: !devices.Devices = {}
   press(d!, { 0, 2 })
-  alone := sides(session.Side.player, session.Side.cpu)
+  alone: [2]session.Side = { session.Side.player, session.Side.cpu }
   expect(d, alone, measures.CYAN, Keys.whole, { 0, 2 })
   expect(d, alone, measures.ORANGE, Keys.nothing, {})
-  other := sides(session.Side.empty, session.Side.player)
+  other: [2]session.Side = { session.Side.empty, session.Side.player }
   expect(d, other, measures.CYAN, Keys.nothing, {})
   expect(d, other, measures.ORANGE, Keys.whole, { 0, 2 })
 end
@@ -156,7 +150,7 @@ persist here:    !devices.Devices = {}
 persist touches: !u32 = 0
 
 frame(screen: !Target, scratch: !Scratch)
-  asked := controls.read(here!, two_players())
+  asked := controls.read(here!, TWO_PLAYERS)
   if chosen := asked.menu.choice then
     $.print("back to the title") if chosen == controls.Choice.title
   end

@@ -22,6 +22,38 @@ static const compiled_program items[] = {
                "fn scaled(x: f32) -> f32\n  x * A\nend\n" FRAME(SHOW("scaled(2.0)", "C") SAY(
                    "LIMIT == 4 and not OFF", "limit") SAY("WIDE * 3.0 != 0.3", "inexact")),
      .frames = 2},
+    {.name = "constants of variants, none and rounded casts",
+     .source =
+         "type Shot = enum\n  smash\n  place\n  plain(f32)\nend\n"
+         "type Input = struct\n  dir: f64\n  aim: ?f64 = none\n  shot: Shot = Shot.place\nend\n"
+         "const PICKED: [2]Shot = { Shot.smash, Shot.place }\nconst DOWN: Input = { dir = 1.0 }\n"
+         "const AIMS: [2]?Input = { none, { dir = 2.0, aim = 3.0, shot = Shot.smash } }\n"
+         "const KEYS: [2]$.input.Source = { $.input.Source.mouse, $.input.Source.gamepad }\n"
+         "fn number(s: Shot) -> f32\n  match s do\n    smash then return 1.0 end\n"
+         "    place then return 2.0 end\n    plain(x) then return x end\n  end\nend\n"
+         "fn aimed(it: ?Input) -> f64\n  return -1.0 unless input := it\n"
+         "  input.dir + (input.aim or 0.5)\nend\n" FRAME(
+             "  for s in PICKED do\n" SHOW(
+                 "number(s)",
+                 "number(DOWN.shot)") "  end\n"
+                                      "  for it in AIMS do\n" SHOW(
+                                          "aimed(it) as f32",
+                                          "aimed(DOWN) as f32") "  end\n" SAY("KEYS[1] == "
+                                                                              "$.input.Source."
+                                                                              "gamepad",
+                                                                              "gamepad")
+                                          SAY("KEYS[0] == $.input.Source.gamepad", "mouse")),
+     .frames = 1},
+    /* ch4 12.10. The other side of each is cast while the program runs. */
+    {.name = "a constant cast rounds as the same cast does",
+     .source = "const TENTH: f64 = 0.1\nconst HUGE: f64 = 1.0e300\nconst TINY: f64 = 1.0e-300\n"
+               "const HALFWAY: f64 = 16777217.0\nconst R: [5]f32 = { TENTH as f32, HUGE as f32,\n"
+               "  -HUGE as f32, TINY as f32, HALFWAY as f32 }\n"
+               "persist from: ![5]f64 = { 0.1, 1.0e300, -1.0e300, 1.0e-300, 16777217.0 }\n" FRAME(
+                   "  for i in 0..<R.len do\n" SHOW("R[i]", "from[i] as f32")
+                       SAY("R[i] == from[i] as f32", "the same") "  end\n" SAY("R[1] == 1.0 / 0.0",
+                                                                               "an infinity")),
+     .frames = 1},
     /* The bool decides whether the constant is read, and not whether it has a value. */
     {.name = "a constant first named where it may not be read",
      .source = "const LATER: f32 = 7.0\npersist n: !u32 = 0\n" FRAME(

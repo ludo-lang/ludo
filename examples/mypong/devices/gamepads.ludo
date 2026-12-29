@@ -42,19 +42,13 @@ end
 
 -- The keys of each button and of the directions (ch6 6.7.1) go by their place, and a program reads
 -- what they print. So these are all that print there on an English, French or German keyboard.
-fn steering_key_down() -> bool
-  keys: [10]$.input.Key = {
-    $.input.Key.w, $.input.Key.a, $.input.Key.s, $.input.Key.d, $.input.Key.z, $.input.Key.q,
-    $.input.Key.up, $.input.Key.down, $.input.Key.left, $.input.Key.right,
-  }
-  any_down(keys)
-end
+const STEERING_KEYS: [10]$.input.Key = {
+  $.input.Key.w, $.input.Key.a, $.input.Key.s, $.input.Key.d, $.input.Key.z, $.input.Key.q,
+  $.input.Key.up, $.input.Key.down, $.input.Key.left, $.input.Key.right,
+}
 
 -- Not W, which is there on a French keyboard: elsewhere it steers, and would hide the gamepad's A.
-fn a_key_down() -> bool
-  keys: [4]$.input.Key = { $.input.Key.space, $.input.Key.k, $.input.Key.z, $.input.Key.y }
-  any_down(keys)
-end
+const A_KEYS: [4]$.input.Key = { $.input.Key.space, $.input.Key.k, $.input.Key.z, $.input.Key.y }
 
 fn b_key_down() -> bool
   $.input.key_down($.input.Key.l) or $.input.key_down($.input.Key.x)
@@ -64,14 +58,11 @@ fn start_key_down() -> bool
   $.input.key_down($.input.Key.enter)
 end
 
-fn other_key_down() -> bool
-  keys: [11]$.input.Key = {
-    $.input.Key.j, $.input.Key.c, $.input.Key.i, $.input.Key.v, $.input.Key.q, $.input.Key.a,
-    $.input.Key.e, $.input.Key.digit_1, $.input.Key.tab, $.input.Key.left_shift,
-    $.input.Key.right_shift,
-  }
-  any_down(keys)
-end
+const OTHER_KEYS: [11]$.input.Key = {
+  $.input.Key.j, $.input.Key.c, $.input.Key.i, $.input.Key.v, $.input.Key.q, $.input.Key.a,
+  $.input.Key.e, $.input.Key.digit_1, $.input.Key.tab, $.input.Key.left_shift,
+  $.input.Key.right_shift,
+}
 
 fn other_down(slot: i32) -> bool
   buttons: [8]$.input.Button = {
@@ -103,17 +94,17 @@ end
 -- must not look like that.
 fn without_keys(both: Held, before: Held) -> Held
   own: !Held = both
-  if steering_key_down() then
+  if any_down(STEERING_KEYS) then
     own!.up = false
     own!.down = false
     own!.left = false
     own!.right = false
   end
-  own!.a = both.a and before.a if a_key_down()
+  own!.a = both.a and before.a if any_down(A_KEYS)
   own!.b = both.b and before.b if b_key_down()
   own!.trigger = both.trigger and before.trigger if $.input.key_down($.input.Key.digit_3)
   own!.start = both.start and before.start if start_key_down()
-  own!.other = both.other and before.other if other_key_down()
+  own!.other = both.other and before.other if any_down(OTHER_KEYS)
   own
 end
 

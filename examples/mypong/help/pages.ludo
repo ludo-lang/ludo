@@ -1,5 +1,5 @@
 -- The help's pages, in order. Only controls that exist belong there. A new device or kind of play
--- gets a page of its own: a file here with a `page`, a `Topic`, and its place in `all`.
+-- gets a page of its own: a file here with a `page`, a `Topic`, and its place in `ALL`.
 
 use "./during_play.ludo"
 use "./gamepad.ludo"
@@ -24,12 +24,10 @@ end
 
 pub const COUNT: usize = 8
 
-pub fn all() -> [COUNT]Topic
-  return {
-    Topic.players, Topic.mouse, Topic.gamepad, Topic.strokes, Topic.points, Topic.playground,
-    Topic.title, Topic.during_play,
-  }
-end
+pub const ALL: [COUNT]Topic = {
+  Topic.players, Topic.mouse, Topic.gamepad, Topic.strokes, Topic.points, Topic.playground,
+  Topic.title, Topic.during_play,
+}
 
 pub fn of(topic: Topic) -> lines.Page
   match topic do
