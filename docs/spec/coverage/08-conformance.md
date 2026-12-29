@@ -234,7 +234,7 @@ itself.
 | Source clause | Where it landed |
 |---|---|
 | Call 6's implementation-facing half — no vendor syntax extensions | §5.9 (P9), §5.9.2 |
-| Call 5's second consequence — the stdlib root-name companion count, no target, published by this chapter | §9.3, §9.3.1, §9.3.2, §9.3.3. **31 since [#119](https://github.com/ludo-lang/ludo/issues/119)**; §9.3.1.1 records the `+18` and the zero grammar delta. **32 since [#147](https://github.com/ludo-lang/ludo/issues/147)**, which lists `$.print`; §9.3.1.2 |
+| Call 5's second consequence — the stdlib root-name companion count, no target, published by this chapter | §9.3, §9.3.1, §9.3.2, §9.3.3. **31 since [#119](https://github.com/ludo-lang/ludo/issues/119)**; §9.3.1.1 records the `+18` and the zero grammar delta. **32 since [#147](https://github.com/ludo-lang/ludo/issues/147)**, which lists `$.print`; §9.3.1.2. **33 since ADR-0081**, which adds `$.rgba8`; §9.3.1.3 |
 | Call 4's comparison target and the Odin/Go gap | §9.2, §9.2.3 — both by pointer to ch1 §13.7, which owns the table |
 | Call 1, 2, 3, 5 tier rule, 7 home | **Ch1 §13's**, cited at §9.1 and §9.4. This chapter runs the count; it does not restate the process. |
 | The three consequences — labelled break rejected, the stdlib escape route, recorded overrules | **Ch1 §13.8–§13.9.1's.** §9.2 reports the register's outcome and names the register as authoritative. |
@@ -375,7 +375,7 @@ form; only the numbering was missing, exactly as with P13.
 
 | Gap | Where | Ticket |
 |---|---|---|
-| ~~The `$.` root is enumerated nowhere, so ch8 §9.3's mandated count is a floor rather than a total~~ **Closed.** The root is enumerated at ch6 §12; §9.3.1 published a total of 31 (`+18`; 32 since [#147](https://github.com/ludo-lang/ludo/issues/147)), §9.3.2 re-cuts the LÖVE2D comparison on facade areas (5 v 21), §9.3.4 and §11.1 are restated, and ch6 §0.7.1, §3.2, §3.7, §11.3 and §12 carry the repair | ch8 §11.1, §9.3.1, §9.3.2, §9.3.4; ch6 §12 | [#119](https://github.com/ludo-lang/ludo/issues/119) — **closed** |
+| ~~The `$.` root is enumerated nowhere, so ch8 §9.3's mandated count is a floor rather than a total~~ **Closed.** The root is enumerated at ch6 §12; §9.3.1 published a total of 31 (`+18`; 32 since [#147](https://github.com/ludo-lang/ludo/issues/147), 33 since ADR-0081), §9.3.2 re-cuts the LÖVE2D comparison on facade areas (5 v 21), §9.3.4 and §11.1 are restated, and ch6 §0.7.1, §3.2, §3.7, §11.3 and §12 carry the repair | ch8 §11.1, §9.3.1, §9.3.2, §9.3.4; ch6 §12 | [#119](https://github.com/ludo-lang/ludo/issues/119) — **closed** |
 | ~~Chapter 5 §6.2.5 voids the fault guarantees *for a program using `unsafe`*, while ch3 §9.4 and §16.4 let a library encapsulate `unsafe` and keep its callers' guarantees. The scope of *using* is unstated~~ **Closed.** Only `unsafe` in the program's own modules voids them; a library's is a trusted component | ch8 §11.2, §13.3 (double-free row), §13.4 entry 4, §13.5; ch5 §6.2.5–§6.2.5.2 | [#163](https://github.com/ludo-lang/ludo/issues/163) — **closed** |
 
 **This is the second *inherited* marked gap, and the two differ in an

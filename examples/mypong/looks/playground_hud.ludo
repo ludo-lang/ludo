@@ -105,7 +105,7 @@ pub fn draw_on_floor(screen: !Target, h: PlaygroundHud, now: rally.Rally)
   colour := colours.CYAN
   colour = colours.ORANGE if h.change > 0.0
   letters.centred(screen!, mark_of(room!, h), x, y - ((1.0 - left) * MARK_RISE) as f32, 2.0,
-                  colours.over(colours.FLOOR, colour, precise.min(1.0, left * 3.0) as f32))
+                  colours.faint(colour, precise.min(1.0, left * 3.0) as f32))
 end
 
 fn draw_side(screen: !Target, d: devices.Devices, player: usize, who: session.Side)

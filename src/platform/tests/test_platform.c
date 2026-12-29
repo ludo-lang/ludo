@@ -605,6 +605,75 @@ static void alpha_mixes_and_additive_adds(void) {
     close_host(&f);
 }
 
+/* ch6 4.3.7.2: a see-through paint shows once on each pixel of a call, under both blends. */
+static void every_paint_can_be_see_through(void) {
+    static const ludo_color HALF = {200, 0, 0, 128};
+    static const struct {
+        ludo_blend blend;
+        ludo_color shown;
+    } cases[] = {{LUDO_BLEND_ALPHA, {150, 50, 50, 255}},
+                 {LUDO_BLEND_ADDITIVE, {200, 100, 100, 255}}};
+    static const ludo_color UNDER = {100, 100, 100, 255};
+    fixture f;
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        const ludo_blend blend = cases[i].blend;
+        const ludo_color shown = cases[i].shown;
+        const ludo_target_id screen = f.constants.screen;
+        begin(&f);
+        fill(&f, 0, 0, 1280, 720, UNDER);
+        const ludo_rect_desc rect = {
+            .position = {0, 0}, .size = {50, 50}, .paint = solid(HALF), .blend = blend};
+        f.host.fill_rect(f.host.context, screen, &rect);
+        const ludo_rect_stroke_desc frame = {.position = {110, 10},
+                                             .size = {80, 80},
+                                             .thickness = 20,
+                                             .paint = solid(HALF),
+                                             .blend = blend};
+        f.host.stroke_rect(f.host.context, screen, &frame);
+        const ludo_ellipse_desc ellipse = {
+            .position = {200, 0}, .size = {100, 100}, .paint = solid(HALF), .blend = blend};
+        f.host.fill_ellipse(f.host.context, screen, &ellipse);
+        const ludo_line_desc capsule = {.point_a = {350, 50},
+                                        .point_b = {450, 50},
+                                        .thickness = 60,
+                                        .paint = solid(HALF),
+                                        .blend = blend};
+        f.host.stroke_line(f.host.context, screen, &capsule);
+        ludo_text_desc text = text_of("E", 80, 500, 0);
+        text.paint = solid(HALF);
+        text.blend = blend;
+        f.host.fill_text(f.host.context, screen, &text);
+        ludo_sprite_desc tinted = sprite_of(f.constants.debug_image, 650, 50, 80, 80);
+        tinted.paint = solid(HALF);
+        tinted.blend = blend;
+        sprite(&f, tinted);
+        fill(&f, 700, 0, 50, 50, (ludo_color){200, 0, 0, 0});
+        read_frame(&f);
+        LUDO_CHECK(shows(&f, 25, 25, shown));
+        LUDO_CHECK(shows(&f, 105, 5, shown) && shows(&f, 195, 95, shown)); /* its corners */
+        LUDO_CHECK(shows(&f, 150, 5, shown) && shows(&f, 150, 50, UNDER));
+        LUDO_CHECK(shows(&f, 250, 50, shown) && shows(&f, 250, 2, shown));
+        for (int x = 325; x < 480; x += 5) { /* from cap to cap */
+            LUDO_CHECK(shows(&f, x, 50, shown));
+        }
+        int letter = 0;
+        for (int y = 0; y < 80; y++) {
+            for (int x = 500; x < 580; x++) {
+                letter += shows(&f, x, y, shown);
+                LUDO_CHECK(shows(&f, x, y, shown) || shows(&f, x, y, UNDER));
+            }
+        }
+        LUDO_CHECK(letter >= 2000);
+        LUDO_CHECK(shows(&f, 615, 15, shown) && shows(&f, 685, 15, shown)); /* both its checks */
+        LUDO_CHECK(shows(&f, 725, 25, UNDER));
+        present(&f);
+    }
+    close_host(&f);
+}
+
 /* ---- Sprites --------------------------------------------------------------------- */
 
 static void sprites_draw_both_ways(void) {
@@ -3153,6 +3222,7 @@ int main(int argc, char **argv) {
     a_line_adds_when_it_is_asked_to();
     a_line_that_is_not_one_draws_nothing();
     alpha_mixes_and_additive_adds();
+    every_paint_can_be_see_through();
     sprites_draw_both_ways();
     a_slice_draws_its_region_and_no_more();
     a_slice_never_shows_what_is_beside_it();

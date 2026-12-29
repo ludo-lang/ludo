@@ -1096,6 +1096,43 @@ async function theCameraTurnsWhatIsDrawn(site) {
   await visit.close();
 }
 
+// ch6 4.3.7.2: what is see-through is mixed with what is under it, and an alpha of 255 is $.rgb8.
+async function aColourCanBeSeeThrough(site) {
+  const [under, mixed, solid] = [[100, 100, 100], [150, 50, 50], [200, 0, 0]];
+  const drawn = (colour, y) =>
+    `  screen!.fill_rect({ position = $.vec2(0.0, ${y}.0), size = $.vec2(80.0, 80.0), paint = ${colour} })\n` +
+    `  screen!.fill_sprite({ image = $.graphics.debug_image, position = $.vec2(140.0, ${y + 40}.0),\n` +
+    `    size = $.vec2(80.0, 80.0), paint = ${colour} })\n` +
+    '  screen!.fill_text({ text = "E", font = $.graphics.default_font, font_size = 80.0,\n' +
+    `    position = $.vec2(200.0, ${y}.0), anchor = $.vec2(0.0, 0.0), paint = ${colour} })\n`;
+  const visit = await site.play(site.build(await site.program("faint",
+    "frame(screen: !Target, scratch: !Scratch)\n" +
+    "  screen!.fill_rect({ position = $.vec2(0.0, 0.0), size = $.graphics.canvas_size, paint = $.rgb8(100, 100, 100) })\n" +
+    drawn("$.rgba8(200, 0, 0, 128)", 0) + drawn("$.rgba8(200, 0, 0, 255)", 100) + drawn("$.rgb8(200, 0, 0)", 200) +
+    drawn("$.rgba8(200, 0, 0, 0)", 300) + "end\n")));
+  const near = (a, b) => a.every((value, i) => Math.abs(value - b[i]) <= 1);
+  const seen = await visit.until((picture) => near(picture.at(40, 40), mixed));
+  for (const [x, what] of [[40, "rect"], [120, "sprite's one check"], [160, "sprite's other check"]]) {
+    check(near(seen.at(x, 20), mixed), `a see-through ${what} is wrong`, `${seen.at(x, 20)}, not ${mixed}`);
+    check(same(seen.at(x, 220), solid), `an opaque ${what} is wrong`, `${seen.at(x, 220)}, not ${solid}`);
+  }
+  let letter = 0;
+  const wrong = [];
+  for (let y = 0; y < 80; y++) {
+    for (let x = 0; x < 280; x++) {
+      const inLetter = same(seen.at(x, y + 200), solid);
+      if (x >= 200 && inLetter) letter++;
+      if (!near(seen.at(x, y), inLetter ? mixed : under)) wrong.push([x, y, seen.at(x, y)]);
+      if (!same(seen.at(x, y + 100), seen.at(x, y + 200))) wrong.push([x, y + 100, seen.at(x, y + 100)]);
+      if (!same(seen.at(x, y + 300), under)) wrong.push([x, y + 300, seen.at(x, y + 300)]);
+    }
+  }
+  check(letter > 2000, "the text is not there", String(letter));
+  check(wrong.length === 0, "see-through colours show wrong pixels", `${wrong.length}: ${JSON.stringify(wrong.slice(0, 5))}`);
+  visit.noError("see-through colours");
+  await visit.close();
+}
+
 // An image that does not load is a fault before the first frame (ch5 8.4).
 async function aPathMayLeaveAFolderAndComeBack(site) {
   const entry = await site.program("mygame",
@@ -1273,6 +1310,7 @@ const CASES = [
   aPathMayLeaveAFolderAndComeBack,
   aSliceShowsNothingOfItsNeighbours,
   theCameraTurnsWhatIsDrawn,
+  aColourCanBeSeeThrough,
   theFirstFrameIsHeard,
   aHiddenTabStopsTheGame,
   aFaultIsShownOverTheGame,

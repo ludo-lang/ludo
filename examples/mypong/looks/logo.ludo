@@ -132,7 +132,7 @@ fn draw_letter(screen: !Target, letter: Letter, player: usize, x: f32, y: f32, s
   draw_lines(screen!, letter, x + SHADOW_X, y + SHADOW_Y, R * size, size, colours.SHADOW)
   draw_lines(screen!, letter, x, y, R * size, size, colours.PADDLES_DARK[player])
   draw_lines(screen!, letter, x, y - 1.0, (R - 1.0) * size, size, colour)
-  draw_lines(screen!, letter, x - 1.0, y - 4.0, size, size, colours.over(colour, colours.WHITE, SHINE))
+  draw_lines(screen!, letter, x - 1.0, y - 4.0, size, size, colours.faint(colours.WHITE, SHINE))
 end
 
 -- The tongues of fire round the top of the Ball, each at its own pace.

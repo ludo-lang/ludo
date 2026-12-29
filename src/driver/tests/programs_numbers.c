@@ -114,6 +114,21 @@ static const compiled_program items[] = {
          "  screen!.fill_rect({ paint = dark, blend = $.graphics.Blend.additive,\n"
          "                      size = $.vec2(1.0, 2.0), position = $.vec2(3.0, 4.0) })\n"),
      .frames = 5},
+    {.name = "colours that are see-through",
+     .source = "type Look = struct\n  colour: $.Color\n  size: f32\nend\n"
+               "fn faint(r: u8, alpha: u8) -> $.Color\n  $.rgba8(r, 7, 250, alpha)\nend\n"
+               "persist a: !u8 = 252\npersist kept: !$.Color = $.rgba8(1, 2, 3, 4)\n" FRAME(
+                   "  look: Look = { colour = faint(9, a), size = 8.0 }\n"
+                   "  screen!.fill_rect({ position = $.vec2(3.0, 4.0), size = $.vec2(1.0, 2.0),\n"
+                   "    paint = look.colour })\n"
+                   "  screen!.fill_text({ text = \"see\", font = $.graphics.default_font,\n"
+                   "    font_size = look.size, position = $.vec2(3.0, 4.0),\n"
+                   "    anchor = $.vec2(0.0, 0.0), paint = kept })\n"
+                   "  screen!.fill_sprite({ image = $.graphics.debug_image,\n"
+                   "    position = $.vec2(3.0, 4.0), size = $.vec2(1.0, 2.0),\n"
+                   "    paint = $.rgba8(a, 0, 1, 0), blend = $.graphics.Blend.additive })\n"
+                   "  kept! = look.colour\n  a! += 1\n"),
+     .frames = 3},
 };
 
 const compiled_programs programs_numbers = {items, sizeof items / sizeof items[0]};

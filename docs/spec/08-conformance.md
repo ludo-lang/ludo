@@ -812,7 +812,7 @@ target**, because relocating a feature into the standard library satisfies a
 grammar budget by pure relocation and must therefore show up. It is a stdlib
 figure, not a grammar figure. (#24 call 5's second consequence; ch1 §13.11.)
 
-**9.3.1 The root names are 32**, of which 5 are facade modules:
+**9.3.1 The root names are 33**, of which 5 are facade modules:
 
 | Root name | Kind | Contents |
 |---|---|---:|
@@ -824,7 +824,7 @@ figure, not a grammar figure. (#24 call 5's second consequence; ch1 §13.11.)
 | `$.vec2` `$.vec3` `$.vec4` | constructors | the `f32` vector set |
 | `$.mat2` `$.mat3` `$.mat4` | constructors | the square `f32` matrix set |
 | `$.ivec2` `$.ivec3` `$.ivec4` | constructors | the `i32` vector set (ch6 §12.3) |
-| `$.rgb8` `$.rgbf` | constructors | both returning `Color` |
+| `$.rgb8` `$.rgba8` `$.rgbf` | constructors | all returning `Color` |
 | `$.assert` `$.panic` | calls | the two bug-declaring calls (ch6 §12.2) |
 | `$.print` | call | one line of the program's output (ch6 §12.6) |
 | `Vec2` `Vec3` `Vec4` `Mat2` `Mat3` `Mat4` | types | the `f32` blessed set |
@@ -849,6 +849,9 @@ ADR-0033 §9 both write and §12 of chapter 6 had not listed. No grammar delta
 accompanies it. (Authored by repair, Band 5 —
 [#147](https://github.com/ludo-lang/ludo/issues/147).)
 
+**9.3.1.3 It moved from 32 to 33 with `$.rgba8`**, a colour with an alpha (ch6
+§4.3.7.2). No grammar delta accompanies it. (ADR-0081 §5.)
+
 **9.3.2 LÖVE2D is the comparator for this count, and not for §9.2's.** It adds
 **21 stdlib roots** to LuaJIT for **zero grammar tokens**, which is #24 call 5's
 escape route in its purest observed form. A grammar comparison against LÖVE2D is
@@ -858,21 +861,21 @@ two are actually comparable. (ch1 §13.11.1; [research/06](../research/06-love-d
 | | Grammar tokens over its host | Stdlib roots | of which facade areas |
 |---|---:|---:|---:|
 | LÖVE2D over LuaJIT 2.1 | 0 | 21 | 21 |
-| ludo over Lua 5.4 | +19 | 32 | 5 |
+| ludo over Lua 5.4 | +19 | 33 | 5 |
 
 **9.3.2.1 The two totals are not like for like, and the fourth column is why.**
 Every one of LÖVE2D's 21 roots is a **module** — an area of platform surface.
-Only 5 of ludo's 32 are; the other 27 are types, constructors and three calls,
+Only 5 of ludo's 33 are; the other 28 are types, constructors and three calls,
 which LÖVE2D's host language does not put at a root because it has no types to
 put there. The comparison a reader should run is **5 against 21**, and the
-32 is published beside it so that no later chapter has to reconstruct what the
+33 is published beside it so that no later chapter has to reconstruct what the
 5 excludes. (#24 call 5; ch6 §12.1.)
 
 **9.3.3** The reading the two rows support, and the only one: **ludo bought its
 robustness in grammar and not in facade area**, where the closest peer this
 language has did the reverse — 21 areas for zero grammar, against 5 areas for
 +19 tokens. Neither figure has a target, and this clause states no judgement
-beyond what the rows show. The 32-name column supports no such reading in either
+beyond what the rows show. The 33-name column supports no such reading in either
 direction, because its bulk is the type set a statically typed language must
 name somewhere. (#24 call 5; #4.)
 

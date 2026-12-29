@@ -105,8 +105,8 @@ fn draw_copies(t: !Trail, screen: !Target)
       left := 1.0 - at as f32 / (LENGTH + 1) as f32
       colour := colours.WHITE
       colour = colours.GREY if place.look == Look.dull
-      pen.faint_disc(screen!, place.x, place.y, view.ball_r() * (0.4 + 0.5 * left), colour,
-                     COPY_ALPHA * left * place.clear)
+      pen.disc(screen!, place.x, place.y, view.ball_r() * (0.4 + 0.5 * left),
+               colours.faint(colour, COPY_ALPHA * left * place.clear))
     end
   end
 end

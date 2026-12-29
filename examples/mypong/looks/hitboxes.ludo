@@ -58,7 +58,7 @@ end
 fn draw_line(screen: !Target, from: measures.Spot, to: measures.Spot, alpha: f32)
   ax, ay := view.to_screen(from.x, from.z)
   bx, by := view.to_screen(to.x, to.z)
-  pen.line(screen!, ax, ay, bx, by, colours.RED, alpha)
+  pen.line(screen!, ax, ay, bx, by, colours.faint(colours.RED, alpha))
 end
 
 fn draw_ball(screen: !Target, ball: court.Ball)

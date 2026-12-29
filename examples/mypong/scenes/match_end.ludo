@@ -67,8 +67,8 @@ end
 pub fn draw(screen: !Target, p: play.Play, d: devices.Devices)
   return unless result := p.result
   winner := colours.PADDLES[result.winner]
-  pen.rect(screen!, LEFT, TOP, W, H, winner)
-  pen.rect(screen!, LEFT + 1.0, TOP + 1.0, W - 2.0, H - 2.0, colours.over(colours.FLOOR, colours.BLACK, 0.9))
+  pen.rect(screen!, LEFT, TOP, W, H, colours.faint(colours.BLACK, 0.9))
+  pen.outline(screen!, LEFT, TOP, W, H, winner)
   letters.centred(screen!, winner_text(p.session.sides, result), X, TOP + 28.0, 3.0, winner)
   letters.centred(screen!, "New Highscore!", X, TOP + 52.0, 1.0, colours.YELLOW) if p.new_highscore
   letters.centred(screen!, "POINTS", X, TOP + 78.0, 1.0, colours.GREY)

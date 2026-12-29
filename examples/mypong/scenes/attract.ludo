@@ -82,6 +82,6 @@ pub fn draw(screen: !Target, d: devices.Devices)
   x, y := view.to_screen(0.0, PROMPT_Z)
   left := precise.floor((x - w / 2.0 + 0.5) as f64) as f32 -- for sharp letters
   top := y - PROMPT_H / 2.0
-  pen.faint_rect(screen!, left - PROMPT_PAD, top, w + PROMPT_PAD * 2.0, PROMPT_H, colours.BLACK, 0.5)
+  pen.rect(screen!, left - PROMPT_PAD, top, w + PROMPT_PAD * 2.0, PROMPT_H, colours.faint(colours.BLACK, 0.5))
   prompt.draw(screen!, line, left, top + 2.0, colours.WHITE)
 end

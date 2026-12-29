@@ -2871,6 +2871,13 @@ static const struct {
      FRAME("  screen!.fill_rect({ position = $.vec2(0.0, 0.0), size = $.vec2(1.0, 1.0),"
            " paint = 3.0 })\n")},
     {"bootstrap:check-literal-range", FRAME("  _ = $.rgb8(256, 0, 0)\n")},
+    /* ch6 4.3.7.2: the alpha is a u8 too, and is not left out. */
+    {"", FRAME("  faint: $.Color = $.rgba8(1, 2, 3, 128)\n"
+               "  screen!.fill_rect({ position = $.vec2(0.0, 0.0), size = $.vec2(1.0, 1.0),"
+               " paint = faint })\n")},
+    {"bootstrap:check-literal-range", FRAME("  _ = $.rgba8(1, 2, 3, 256)\n")},
+    {"bootstrap:check-mismatch", FRAME("  _ = $.rgba8(1, 2, 3, 0.5)\n")},
+    {"bootstrap:check-arity", FRAME("  _ = $.rgba8(1, 2, 3)\n")},
     {"bootstrap:check-unknown-variant", FRAME("  _ = $.graphics.Blend.none\n")},
     /* ch6 4.5.3, 4.5.8: a line is its two ends, and only its blend has a default. */
     {"", FRAME("  screen!.stroke_line({ point_a = $.vec2(0.0, 0.0), point_b = $.vec2(9.0, 9.0),"

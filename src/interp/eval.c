@@ -1557,6 +1557,9 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
     case LUDO_FACADE_RGB8:
         *out = make_color(type, args[0].as.bits, args[1].as.bits, args[2].as.bits, 255);
         return FLOW_NORMAL;
+    case LUDO_FACADE_RGBA8:
+        *out = make_color(type, args[0].as.bits, args[1].as.bits, args[2].as.bits, args[3].as.bits);
+        return FLOW_NORMAL;
     case LUDO_FACADE_SET_CAMERA:
         return set_camera(in, args[0].as.handle, args[1].items);
     case LUDO_FACADE_TO_WORLD:
