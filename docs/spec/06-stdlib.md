@@ -914,7 +914,7 @@ absent field means **unchanged**. Per-parameter setters MUST NOT be added.
 
 **5.2.5.1 So `filter = none` in a patch leaves the filter as it is.** A `FilterType` there gives the
 voice that filter in place of its own, or its first one. **No patch takes a filter off**: play
-another voice without one. (ADR-0087 §2.)
+another voice without one. (ADR-0088 §2.)
 
 **5.2.6 `$.audio.cursor()` returns `SampleFrames`, not `int`.** (ADR-0016 §5,
 superseding ADR-0007's signature.)
@@ -950,7 +950,7 @@ structs inside it:
 The two envelopes are fixed at note-on: `VoicePatch` has none of their fields. The
 names of a clip's fields, and of the other discrete fields of `VoicePatch`, are not fixed
 here. (Authored by repair —
-[#200](https://github.com/ludo-lang/ludo/issues/200); the filter's three are ADR-0087 §1.)
+[#200](https://github.com/ludo-lang/ludo/issues/200); the filter's three are ADR-0088 §1.)
 
 ### 5.3 Ramping and stopping
 
@@ -978,7 +978,7 @@ the slot. (ADR-0007, *`stop` is the interrupt*.)
 **5.3.5.1 `stop_all` reaches every voice that sounds**, and brings each to silence over that one
 frame: also one that is already in its release after a `stop`, whose handle is gone, and one that has
 a release segment, which it does not run. A voice played after the call, in the same frame too, is
-not reached. (ADR-0087 §3.)
+not reached. (ADR-0088 §3.)
 
 **5.3.6** The **handle goes gone immediately**; the slot frees a frame later.
 (ADR-0007, *`stop` is the interrupt*.)
@@ -1130,7 +1130,7 @@ backwards. (Authored by repair —
 
 **5.7.8.3** **So is a NaN `cutoff`, one of zero or less, and one at or past half the sample rate
 (§5.10.6), and a `resonance` that is NaN, infinite, or zero or less**, whether or not the voice has a
-filter. (ADR-0087 §1.)
+filter. (ADR-0088 §1.)
 
 **5.7.9** **Amplitude above 1.0 is legal and is clamped at the output**, never a
 bug. (ADR-0007, *the error affordance*.)
@@ -1183,7 +1183,7 @@ coefficient formulas*.)
 
 **5.10.2.1** The cookbook prints two bandpasses. **This one is its *constant 0 dB peak gain***: what
 is at the cutoff comes out as loud as it went in, and a higher `Q` narrows the band without raising
-it. (ADR-0087 §4.)
+it. (ADR-0088 §4.)
 
 **5.10.3** The realisation is **direct form I**. (ADR-0007, *the filter's
 coefficient formulas*.)
@@ -1195,7 +1195,7 @@ frame), and applied per-sample. (ADR-0007, *the filter's coefficient formulas*.)
 coefficients of the new values are computed once, each divided by its own `a0`, and each of the five
 goes in a straight line from what it is to what it will be, over the one frame. A new filter type is
 there at once (§5.3.3), at the cutoff and the resonance that the voice had, and what else the same
-patch changes ramps from there. (ADR-0087 §4.)
+patch changes ramps from there. (ADR-0088 §4.)
 
 **5.10.5** Coefficients follow the cookbook's `alpha = sin(w0) / (2 * Q)` form,
 with `w0 = 2 * PI * cutoff / sample_rate`. (ADR-0007, *the filter's coefficient
@@ -1209,12 +1209,12 @@ formulas*.) With `c = cos(w0)`, `a0 = 1 + alpha`, `a1 = -2c` and `a2 = 1 - alpha
 
 **5.10.6** **Cutoff lies in the open interval `(0, sample_rate / 2)`**, and one outside it
 is a **`$.assert` bug, not a clamp**, at either end. (ADR-0007,
-*the filter's coefficient formulas*; the lower end is ADR-0087 §4.)
+*the filter's coefficient formulas*; the lower end is ADR-0088 §4.)
 
 **5.10.7** **The filter comes before the amplitude**: it is given the waveform's samples, and the
 envelope and `amplitude` are applied to what comes out. So a voice is silent when its level is, with no
 tail of the filter's own. Its two samples of history, in and out, are zero at note-on. A filter given to
-a voice that sounds without one starts from the last two samples of the waveform, for both. (ADR-0087 §4.)
+a voice that sounds without one starts from the last two samples of the waveform, for both. (ADR-0088 §4.)
 
 ---
 

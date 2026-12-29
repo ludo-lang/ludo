@@ -22,7 +22,7 @@ status: accepted
 > "a clip adds no root name" is **superseded** — `Clip` is a root type, and the type count is
 > six rather than five.
 >
-> **Amended by [ADR-0087](0087-a-voices-filter-is-three-fields-and-stop-all-cuts-a-release.md):** a
+> **Amended by [ADR-0088](0088-a-voices-filter-is-three-fields-and-stop-all-cuts-a-release.md):** a
 > release segment runs on `stop` and not on `stop_all`; and the filter's bandpass, its ramp, its
 > place before the amplitude and the lower end of its cutoff are settled.
 

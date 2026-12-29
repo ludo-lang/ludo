@@ -20,7 +20,7 @@ types: `$.vec2` is a `$.`-rooted stdlib type, not a facade.
 
 ---
 
-**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079, ADR-0080, ADR-0081, ADR-0084, ADR-0085, ADR-0086, ADR-0087.
+**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079, ADR-0080, ADR-0081, ADR-0084, ADR-0085, ADR-0086, ADR-0088.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -874,7 +874,7 @@ The repair opens no new hole.
 `stop_all`. Building the filter found four more places where two implementations could differ: which
 of the cookbook's bandpasses it is, what ramps, where it stands beside the amplitude, and a cutoff of 0.
 
-| ADR-0087 clause | Landed |
+| ADR-0088 clause | Landed |
 |---|---|
 | §1 The three fields, their defaults, and the numbers that are bugs | §5.2.8, §5.2.8.1, §5.7.8.3 |
 | §2 What a patch does to the filter | §5.2.5.1, §5.2.8 |
