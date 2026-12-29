@@ -86,4 +86,44 @@ fn a_lantern_bursts_once()
 end
 a_lantern_bursts_once()
 
+fn a_run_tells_what_happens()
+  r: !run.Run = run.start(7)
+  r!.update(PRESSED)
+  $.assert(not r.happened.jumped, "the start is no jump")
+  jumps:    u32 = 0
+  lanterns: u32 = 0
+  for i in 0 as u32..<1200 do
+    flew := not r.grounded
+    r!.update(as_planned(r))
+    if r.happened.jumped then
+      jumps += 1
+      $.assert(not flew and not r.grounded, "a jump, in the frame it begins")
+    end
+    lanterns += 1 if r.happened.lantern
+    $.assert(lanterns == r.score, "each lantern, in the frame it is taken")
+    $.assert(not r.happened.fell, "and no fall")
+  end
+  $.assert(jumps > 5 and lanterns > 10, "it goes well")
+  falls: u32 = 0
+  for i in 0 as u32..<600 do
+    r!.update(LET_GO)
+    falls += 1 if r.happened.fell
+  end
+  $.assert(falls == 1 and r.phase == run.Phase.over, "the fall, once, though it lies there")
+end
+a_run_tells_what_happens()
+
+fn it_plays_itself_in_silence()
+  r: !run.Run = run.start(7)
+  for i in 0 as u32..<600 do
+    r!.update(LET_GO)
+    $.assert(not r.happened.jumped and not r.happened.lantern, "neither a jump nor a lantern")
+  end
+  r!.y = 1000.0
+  r!.grounded = false
+  r!.update(LET_GO)
+  $.assert(r.scroll == 0.0 and not r.happened.fell, "and it starts again without a word")
+end
+it_plays_itself_in_silence()
+
 $.print("the runs keep their promises")

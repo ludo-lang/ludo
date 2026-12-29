@@ -1,4 +1,5 @@
--- The one camera: the game's own pixels, its scrolling and the shake.
+-- The one camera: the game's own pixels, its scrolling and the shake. And the flash, which it does not
+-- move.
 
 use "./nekomata.ludo"
 
@@ -16,6 +17,18 @@ pub fn set_up(n: nekomata.Engine, screen: !Target, scroll: $.vec2)
   screen!.set_camera({
     position = n.settings.size * 0.5 + scroll - $.vec2(n.shake.x / zoom, n.shake.y / zoom),
     zoom     = zoom,
+  })
+end
+
+pub fn finish(n: nekomata.Engine, screen: !Target)
+  still: !nekomata.Engine = n
+  still!.shake = {}
+  set_up(still, screen!, $.vec2(0.0, 0.0))
+  alpha := (255.0 * n.flash.left / n.flash.duration + 0.5) as u8
+  return if alpha == 0
+  screen!.fill_rect({
+    position = $.vec2(0.0, 0.0), size = n.settings.size,
+    paint = $.rgba8(n.flash.r, n.flash.g, n.flash.b, alpha),
   })
 end
 
