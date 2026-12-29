@@ -231,10 +231,11 @@ typedef struct checker {
     /* The entry file's top level (ch5 2). top_level: it is being checked, and
        its bindings and persists are the locals in scope. */
     bool top_level;
-    ludo_node_id persist;     /* the persist whose initialiser is being checked, or 0 */
-    ludo_node_id statement;   /* the top-level statement being checked, or 0 */
-    ludo_node_id canvas_call; /* the program's one set_canvas, once it is read */
-    ludo_node_id frame;       /* the program's one frame entry, once it is read */
+    ludo_node_id persist;      /* the persist whose initialiser is being checked, or 0 */
+    ludo_node_id statement;    /* the top-level statement being checked, or 0 */
+    ludo_node_id loop_subject; /* of the `for` read last: the one place for `pairs()` */
+    ludo_node_id canvas_call;  /* the program's one set_canvas, once it is read */
+    ludo_node_id frame;        /* the program's one frame entry, once it is read */
     size_t searches;
 
     ludo_node_id let;    /* the `:=` or typed binding whose initialiser is being checked, or 0 */

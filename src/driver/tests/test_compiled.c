@@ -1343,8 +1343,8 @@ static const refusal refusals[] = {
     {FRAME("  fs: [1]fn(i32) -> i32 = { [_] = twice }\n  _ = fs[0](1)\n") "fn twice(n: i32) -> "
                                                                           "i32\n  n\nend\n",
      "a call of a function that an expression gives", "fs[0](1)", "frame"},
-    {FRAME("  xs: [2]i32 = { 1, 2 }\n  for i, x in xs do\n    _ = x\n  end\n"),
-     "a `for` that binds several names", "for i", "frame"},
+    {FRAME("  xs: [2]i32 = { 1, 2 }\n  ps := xs.pairs()\n"),
+     "`pairs()` anywhere but straight after a loop's `in`", "xs.pairs", "frame"},
     {FRAME("  xs: [2]i32 = { 1, 2 }\n  xs.sort()\n"), "the method `sort`", "xs.sort", "frame"},
     {FRAME("  v: $.audio.VoiceDesc = { waveform = $.audio.Waveform.sine, frequency = 1.0, "
            "amplitude = 1.0, pan = 0.0, filter = 1.0 }\n"),

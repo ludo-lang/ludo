@@ -80,12 +80,17 @@ void ludo_lower_empty_text(lowering *l, ludo_node_id id, ir_address to) {
     (void)ludo_lower_support(l, SUPPORT_ZERO_BYTES, IR_NONE, args, 2);
 }
 
-ir_temp ludo_lower_text_method(lowering *l, ludo_node_id id) {
+ir_temp ludo_lower_text_method(lowering *l, ludo_node_id id, ir_address to) {
     const ludo_node_id callee = ludo_lower_first(l, id);
     const typed_place buffer = ludo_lower_typed_place(l, ludo_lower_first(l, callee));
     const ir_address length = ludo_lower_text_length(l, buffer);
     if (l->facts[callee].index == LUDO_TEXT_CLEAR) {
         ludo_lower_store(l, IR_U64, length, count_const(l, 0));
+        return 0;
+    }
+    if (l->facts[callee].index == LUDO_TEXT_VIEW) {
+        const ir_temp count = ludo_lower_load(l, IR_U64, length);
+        ludo_lower_store_view(l, to, (lowered_items){.first = buffer.at, .count = count});
         return 0;
     }
     ir_temp args[4];

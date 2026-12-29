@@ -73,8 +73,7 @@ pub fn add(h: !Happening, name: usize, value: Value)
 end
 
 pub type Recording = struct
-  name:    [32]u8 = { [_] = 0 } -- the first name_length of them
-  name_length: usize = 0
+  name:    TextBuf[32] = {}
   at:      u32 = 0 -- the step it has been read up to
   values:  [MAX_NAMES]Value = { [_] = { word = names.NONE } } -- by name, after that step
   events:  [MAX_EVENTS]Happening = { [_] = {} } -- what happened in it
@@ -91,11 +90,8 @@ end
 -- What it was recorded with, and how things stand before the first step.
 pub fn open(bytes: []u8) -> Recording
   r: !Recording = {}
-  r!.name_length = bytes[0] as usize
-  for i in 0..<r.name_length do
-    r!.name[i] = bytes[1 + i]
-  end
-  r!.next = 1 + r.name_length
+  r!.next = 1 + bytes[0] as usize
+  r!.name.append(bytes[1..<r.next])
   read_fields(r!, bytes)
   $.assert(r.pending == 0, "a recording begins with step 0")
   read_fields(r!, bytes)

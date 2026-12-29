@@ -80,9 +80,16 @@ static void lower_range(lowering *l, ludo_node_id name, ludo_node_id subject, lu
     ludo_lower_place_label(l, loop.done);
 }
 
+typedef struct loop_names {
+    ludo_node_id index; /* what `xs.pairs()` gives first (ch3 12.4), or 0 */
+    ludo_node_id item;
+} loop_names;
+
 /* ch3 12.2. The items are found once, and each turn has its own: a copy, or where the subject is
    marked the item itself. */
-static void lower_items(lowering *l, ludo_node_id id, ludo_node_id name, ludo_node_id subject) {
+static void lower_items(lowering *l, ludo_node_id id, loop_names names, ludo_node_id subject,
+                        ludo_node_id block) {
+    const ludo_node_id name = names.item;
     const typed_place whole = ludo_lower_typed_place(l, subject);
     const lowered_items items = ludo_lower_items(l, whole, id);
     if (l->refused != NULL) {
@@ -102,13 +109,16 @@ static void lower_items(lowering *l, ludo_node_id id, ludo_node_id name, ludo_no
                                                                 .a = cursor,
                                                                 .b = items.count});
     ludo_lower_jump(l, IR_JUMP_UNLESS, goes_on, loop.done);
+    if (names.index != 0) {
+        bind_scalar(l, names.index, IR_U64, cursor);
+    }
     const ir_address item = ludo_lower_item(l, items, size, cursor);
     if (l->facts[id].index != 0) {
         l->places[name] = item;
     } else if (ludo_lower_kind(l, name) != LUDO_AST_DISCARD) {
         ludo_lower_copy(l, element, ludo_lower_bind(l, name, element), item, name);
     }
-    lower_turn(l, ludo_lower_next(l, subject), loop);
+    lower_turn(l, block, loop);
     ludo_lower_place_label(l, loop.again);
     (void)stepped(l, IR_ADD, IR_U64, cursor, cursor);
     ludo_lower_jump(l, IR_JUMP, 0, top);
@@ -145,11 +155,15 @@ void ludo_lower_for(lowering *l, ludo_node_id id) {
     const ludo_node_id block = ludo_lower_next(l, subject);
     const ludo_node_id name = ludo_lower_first(l, bindings);
     const ludo_type_kind kind = ludo_lower_shape(l, ludo_lower_type_of(l, subject))->kind;
-    if (kind == LUDO_TYPE_RANGE || kind == LUDO_TYPE_REV_RANGE) {
+    const ludo_node_id callee = ludo_lower_first(l, subject);
+    if (l->facts[callee].ref == LUDO_REF_PAIRS) {
+        const loop_names pair = {.index = name, .item = ludo_lower_next(l, name)};
+        lower_items(l, id, pair, ludo_lower_first(l, callee), block);
+    } else if (kind == LUDO_TYPE_RANGE || kind == LUDO_TYPE_REV_RANGE) {
         lower_range(l, name, subject, block);
     } else if (kind == LUDO_TYPE_CHARS) {
         lower_chars(l, name, subject, block);
     } else {
-        lower_items(l, id, name, subject);
+        lower_items(l, id, (loop_names){.item = name}, subject, block);
     }
 }

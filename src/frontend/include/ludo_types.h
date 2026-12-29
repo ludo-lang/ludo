@@ -233,7 +233,8 @@ typedef enum ludo_ref_kind {
     LUDO_REF_LEN,            /* .len of a view, an array or a List (ch3 6.10) */
     LUDO_REF_LIST_METHOD,    /* index: a ludo_list_method (ch3 11.13) */
     LUDO_REF_FACADE,         /* the callee of a `$.` call; index: a ludo_facade_call */
-    LUDO_REF_FACADE_VARIANT, /* a variant of a FACADE enum; index: its tag */
+    LUDO_REF_FACADE_VARIANT, /* a variant of a FACADE enum, or a pattern that names one; index: its
+                                tag */
     LUDO_REF_FACADE_VALUE,   /* a constant under `$.`; index: a ludo_facade_value */
     /* List.from (ch3 11.6). Its call's type is the List in a persist
        initialiser (ch3 11.10), and fallible anywhere else. */
@@ -242,6 +243,9 @@ typedef enum ludo_ref_kind {
     LUDO_REF_FORMAT,      /* format (ch2 17.5) */
     LUDO_REF_CHARS,       /* text.chars() (ch2 17.7) */
     LUDO_REF_TEXT_METHOD, /* index: a ludo_text_method (ch2 17.6) */
+    /* xs.pairs() (ch3 12.4), which is only ever a loop's subject. The loop goes over xs, and
+       the call's type is the type of xs. */
+    LUDO_REF_PAIRS,
     /* On a call `a.f(b)` that means f(a, b) (ch2 13.1): its first argument is
        its callee's receiver. */
     LUDO_REF_UFCS
@@ -313,7 +317,11 @@ typedef enum ludo_list_method {
     LUDO_LIST_RESERVE
 } ludo_list_method;
 
-typedef enum ludo_text_method { LUDO_TEXT_APPEND, LUDO_TEXT_CLEAR } ludo_text_method;
+typedef enum ludo_text_method {
+    LUDO_TEXT_APPEND,
+    LUDO_TEXT_CLEAR,
+    LUDO_TEXT_VIEW
+} ludo_text_method;
 
 /* One record per node. Absent fields are 0. A `for` whose binding is the
    element itself, because its subject is marked (ch3 12.2), has index 1. A type declaration's

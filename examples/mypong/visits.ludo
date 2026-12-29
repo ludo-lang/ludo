@@ -728,7 +728,7 @@ fn a_match_of_attract_mode_is_silent_and_keeps_nothing(happened: !List[events.Ev
     frames(g!, 1, {}, happened!)
     $.assert(g.scene == scenes.Scene.attract and g.voices.count == 0, "it plays on without a sound")
     $.assert(g.frames < 60 * 1200, "and comes to an end")
-    n := g.play.feedback.notice.len
+    n := g.play.feedback.notice.text.len
     $.assert(n == 0 or g.play.session.finished or news_is(g, "EXTRA SERVE"), "it does not tell who learns")
     last = g.play.session.points.serves_left
   end
@@ -778,7 +778,7 @@ fn miss(g: !game.Game, side: f64, happened: !List[events.Event])
 end
 
 fn news_is(g: game.Game, words: []u8) -> bool
-  checks.is_text(g.play.feedback.notice.text[0..<g.play.feedback.notice.len], words)
+  checks.is_text(g.play.feedback.notice.text.view(), words)
 end
 
 fn label_is(g: game.Game, words: []u8) -> bool
@@ -805,7 +805,7 @@ fn a_fixed_level_keeps_what_adaptive_had_learnt(happened: !List[events.Event])
     in_a_match({ cpu_level = cpu_levels.PRO, learnt = { skill = 2.25 } }, controls.Choice.one_player, happened!)
   $.assert(label_is(g, "CPU PRO"), "its label")
   miss(g!, measures.RIGHT, happened!)
-  $.assert(g.play.feedback.notice.len == 0 and g.saved.saves == 0, "nothing to tell or to save")
+  $.assert(g.play.feedback.notice.text.len == 0 and g.saved.saves == 0, "nothing to tell or to save")
   $.assert(g.saved.learnt.skill == 2.25, "it is still there for Adaptive")
 end
 

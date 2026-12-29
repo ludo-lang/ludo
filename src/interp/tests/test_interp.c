@@ -1,11 +1,27 @@
 #include "interp/slice.h"
+#include "interp/text.h"
 #include "ludo_interp.h"
 #include "test.h"
 #include "test_program.h"
 
+#include <float.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+/* ch2 17.5.1: what `format` writes for a float is a literal of the same value (#307). */
+static void check_float_text(void) {
+    static const double values[] = {DBL_TRUE_MIN, DBL_MIN, DBL_MAX,      0.1,
+                                    1e130,        1e-131,  FLT_TRUE_MIN, (double)FLT_MAX};
+    for (size_t i = 0; i < sizeof values / sizeof values[0]; i++) {
+        uint8_t text[LUDO_TEXT_NUMBER_MAX];
+        size_t length = ludo_text_float(values[i], false, text);
+        LUDO_CHECK(ludo_literal_float((const char *)text, length, false) == values[i]);
+        const double narrow = (double)(float)(values[i] > (double)FLT_MAX ? 1.0 : values[i]);
+        length = ludo_text_float(narrow, true, text);
+        LUDO_CHECK(ludo_literal_float((const char *)text, length, true) == narrow);
+    }
+}
 
 static void check_constants(void) {
     static const ludo_image_binding images[] = {{.name = "rock", .id = 7u}};
@@ -977,8 +993,7 @@ static void check_behaviours(void) {
                                       "  true\n"
                                       "end\n"
                                       "fn later(xs: List[i32])\n"
-                                      "  for i, x in xs do\n"
-                                      "  end\n"
+                                      "  ps := xs.pairs()\n"
                                       "end\n"
                                       "fn t(xs: List[i32]) -> bool\n"
                                       "  ys := xs\n"
@@ -3852,6 +3867,7 @@ LUDO_TEST_MAIN({
     LUDO_CHECK(host.play(host.context, NULL) != LUDO_HANDLE_NONE);
 
     check_constants();
+    check_float_text();
     check_latch();
     check_render_scale_grid();
     check_stub_tables();

@@ -295,7 +295,7 @@ ir_temp ludo_lower_list_method(lowering *l, ludo_node_id id, ir_address to);
 void ludo_lower_list_from(lowering *l, ludo_node_id id, ir_address to);
 /* lower_text.c */
 void ludo_lower_format(lowering *l, ludo_node_id id, ir_address to);
-ir_temp ludo_lower_text_method(lowering *l, ludo_node_id id);
+ir_temp ludo_lower_text_method(lowering *l, ludo_node_id id, ir_address to);
 void ludo_lower_empty_text(lowering *l, ludo_node_id id, ir_address to);
 void ludo_lower_chars(lowering *l, ludo_node_id id, ir_address to);
 ir_address ludo_lower_text_length(lowering *l, typed_place of);
