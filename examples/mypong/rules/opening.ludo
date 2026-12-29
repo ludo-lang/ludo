@@ -29,9 +29,7 @@ pub type Opening = struct
 end
 
 -- Without the Serves left (the Playground) it begins just before the Paddles arrive.
-pub fn without_serves() -> Opening
-  return { time = PADDLES_ONLY_FROM, serves = false }
-end
+pub const WITHOUT_SERVES: Opening = { time = PADDLES_ONLY_FROM, serves = false }
 
 pub fn step(o: !Opening, dt: f64, happened: !List[events.Event])
   before := o.time

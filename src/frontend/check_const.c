@@ -26,12 +26,23 @@ static bool receives(const checker *c, ludo_node_id receiver, ludo_type_kind kin
     return type == 0 || soft(c, type) || tkind(c, type) == kind;
 }
 
-/* ch4 12.2's floor, checked structurally: literals, constants, arithmetic,
-   comparison, bitwise operators, casts, and reads of an element, a field or an
-   array's length, and nothing else. An array or struct literal is unfolded's:
+/* ch4 12.2.3: a variant, of the program's own enums or of a facade's. One that
+   is unknown or that carries a payload is reported as itself. */
+static bool names_variant(checker *c, ludo_node_id id) {
+    ludo_node_id receiver = first(c, id);
+    return child_of_kind(c, ludo_check_type_receiver(c, receiver), LUDO_AST_ENUM) != 0 ||
+           ludo_check_facade_enum(c, receiver) != 0;
+}
+
+/* ch4 12.2's floor, checked structurally: literals, constants, variants, `none`,
+   arithmetic, comparison, bitwise operators, casts, and reads of an element, a
+   field or an array's length, and nothing else. An array or struct literal is unfolded's:
    it is no operand, and no length or alignment. */
 bool ludo_check_foldable(checker *c, ludo_node_id id) {
     ludo_ast_kind kind = kind_of(c, id);
+    if (kind == LUDO_AST_MEMBER && names_variant(c, id)) {
+        return true;
+    }
     if (kind == LUDO_AST_MEMBER) {
         /* ch4 13.3: another module's constant. A use or a name that was
            reported is not reported again as no constant. */
@@ -57,7 +68,7 @@ bool ludo_check_foldable(checker *c, ludo_node_id id) {
         const ludo_binding *bound = ludo_check_module_receiver(c, id);
         return (ludo_check_lookup_local(c, id) == NULL &&
                 kind_of(c, ludo_check_lookup_decl(c, id)) == LUDO_AST_CONST) ||
-               (bound != NULL && bound->module == 0);
+               (bound != NULL && bound->module == 0) || ludo_check_names_none(c, id);
     }
     if (kind == LUDO_AST_CAST) {
         return ludo_check_foldable(c, first(c, id));
@@ -177,7 +188,8 @@ static ludo_type_id number_of(const checker *c, ludo_type_id type) {
 }
 
 /* ch2 2.9.8: a cast that loses information fails the build. It is lossy when
-   casting back does not return the value. */
+   casting back does not return the value, but between floats it rounds, as any
+   float arithmetic does. */
 static folded fold_cast(checker *c, ludo_node_id id, ludo_node_id decl) {
     static const folded unknown = {0};
     ludo_type_id from = number_of(c, c->facts[first(c, id)].type);
@@ -188,7 +200,8 @@ static folded fold_cast(checker *c, ludo_node_id id, ludo_node_id decl) {
     }
     folded cast = {.known = true};
     if (ludo_number_cast(tkind(c, from), tkind(c, to), value.bits, value.number, &cast.bits,
-                         &cast.number)) {
+                         &cast.number) ||
+        (!is_integer(c, from) && !is_integer(c, to))) {
         return cast;
     }
     ludo_check_report(c, id, "bootstrap:check-constant-cast",

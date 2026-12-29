@@ -34,15 +34,15 @@ pub fn rows() -> [MOST]?Row
   return {
     {
       choice = controls.Choice.one_player, control = prompts.Control.one_player, words = "One player",
-      does = Does.start(play.one_player()),
+      does = Does.start(play.ONE_PLAYER),
     },
     {
       choice = controls.Choice.two_players, control = prompts.Control.two_players, words = "Two players",
-      does = Does.start(play.two_players()),
+      does = Does.start(play.TWO_PLAYERS),
     },
     {
       choice = controls.Choice.playground, control = prompts.Control.playground, words = "Playground",
-      does = Does.start(play.playground()),
+      does = Does.start(play.PLAYGROUND),
     },
     {
       choice = controls.Choice.cpu_level, control = prompts.Control.cpu_level, words = "CPU level",

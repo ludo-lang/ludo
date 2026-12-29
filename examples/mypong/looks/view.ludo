@@ -19,6 +19,11 @@ pub const WALL_H: f32 = 10.0 -- how thick a Wall is
 
 pub const SCALE: f32 = 12.0 -- pixels to a Court unit
 
+-- The pieces' sizes in pixels.
+pub const BALL_R:   f32 = measures.BALL_R as f32 * SCALE
+const CAPSULE_HALF: f32 = measures.CAPSULE_HALF as f32 * SCALE
+const CAPSULE_R:    f32 = measures.CAPSULE_R as f32 * SCALE
+
 const CENTRE_X: f32 = WIDTH / 2.0
 const CENTRE_Y: f32 = HEIGHT / 2.0
 
@@ -76,11 +81,6 @@ end
 -- And back again.
 pub fn from_court_z(z: f64) -> f32
   (z * SCALE as f64) as f32 + CENTRE_Y
-end
-
--- The Ball's radius, in pixels.
-pub fn ball_r() -> f32
-  measures.BALL_R as f32 * SCALE
 end
 
 pub fn is_on_court(x: f32, y: f32) -> bool
@@ -183,8 +183,7 @@ end
 
 -- A Paddle in a Stroke at a pixel, for a picture of one: `rot` as on the Court, `face` as its Stroke's.
 pub fn draw_turned_paddle(screen: !Target, player: usize, face: f32, x: f32, y: f32, rot: f64)
-  along := measures.CAPSULE_HALF as f32 * SCALE
-  draw_turned(screen!, body_of(player, x, y, along, measures.CAPSULE_R as f32 * SCALE, rot), face)
+  draw_turned(screen!, body_of(player, x, y, CAPSULE_HALF, CAPSULE_R, rot), face)
 end
 
 -- In the Opening a Paddle pops up as a ball, then grows to its length.
@@ -195,8 +194,8 @@ fn draw_paddle(screen: !Target, p: paddle.Paddle, recoil: Recoil, since: f64, bl
   x, y := to_screen(p.side * measures.PADDLE_X, between(p.prev_z, p.z, blend))
   x += (p.side * (recoil.squash * SQUASH_BACK + recoil.give * GIVE_BACK)) as f32
   x += (precise.sin(time * TREMBLE_RATE) * TREMBLE) as f32 if staggered
-  along := measures.CAPSULE_HALF as f32 * SCALE * pop(since - opening.PADDLE_POP, opening.PADDLE_GROW)
-  r := measures.CAPSULE_R as f32 * SCALE * pop(since, opening.PADDLE_POP)
+  along := CAPSULE_HALF * pop(since - opening.PADDLE_POP, opening.PADDLE_GROW)
+  r := CAPSULE_R * pop(since, opening.PADDLE_POP)
   along = along * (1.0 + recoil.squash * SQUASH_LONG) as f32
   r = r * (1.0 - recoil.squash * SQUASH_THIN) as f32
   body := body_of(p.player, x, y, along, r, between(p.prev_rot, p.rot, blend))
@@ -237,7 +236,7 @@ end
 fn draw_ball(screen: !Target, ball: court.Ball, now: rally.Rally, since: f64, blend: f64, time: f64)
   return if since <= 0.0
   x, y := to_screen(between(ball.prev_x, ball.x, blend), between(ball.prev_z, ball.z, blend))
-  r := ball_r() * pop(since, opening.BALL_POP)
+  r := BALL_R * pop(since, opening.BALL_POP)
   draw_ball_at(screen!, x, y, r, now, time)
 end
 

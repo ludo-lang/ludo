@@ -313,6 +313,11 @@ ludo_type_id ludo_check_call(checker *c, ludo_node_id id, ludo_type_id expected)
                 if (count == sizeof payload / sizeof payload[0]) {
                     return ludo_check_pending(c, id, "a variant that holds more than 16 values");
                 }
+                if (c->facts[it].type == 0) {
+                    /* As in check_fn_call: a constant folds before this enum is
+                       resolved, and no call folds: its caller reports it. */
+                    return simple(LUDO_TYPE_INVALID);
+                }
                 payload[count++] = c->facts[it].type;
             }
             if (count == 0 && ludo_check_report_joined(c, id)) {

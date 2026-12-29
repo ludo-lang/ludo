@@ -82,7 +82,7 @@ fn draw_flame(t: !Trail, screen: !Target, flame: Flame, time: f64)
     place := t.places[at - 1]
     return if place.look != Look.fire
     along := at as f32 / length
-    r     := view.ball_r() * flame.width * (1.0 - along)
+    r     := view.BALL_R * flame.width * (1.0 - along)
     lick  := precise.sin(time * LICK_RATE + at as f64 * 1.3) as f32 * LICK * along * 2.0
     y     := precise.clamp((place.y + lick) as f64, (view.TOP + r) as f64, (view.BOTTOM - r) as f64) as f32
     if at == 2 then
@@ -105,7 +105,7 @@ fn draw_copies(t: !Trail, screen: !Target)
       left := 1.0 - at as f32 / (LENGTH + 1) as f32
       colour := colours.WHITE
       colour = colours.GREY if place.look == Look.dull
-      pen.disc(screen!, place.x, place.y, view.ball_r() * (0.4 + 0.5 * left),
+      pen.disc(screen!, place.x, place.y, view.BALL_R * (0.4 + 0.5 * left),
                colours.faint(colour, COPY_ALPHA * left * place.clear))
     end
   end
