@@ -163,6 +163,79 @@ static const compiled_program items[] = {
      .fault = "panic",
      .allocations = 3,
      .persist_allocations = 1},
+    {.name = "the length, the items and the slices of a string",
+     .source =
+         "type Row = struct\n"
+         "  bar: string = \"x..é\"\n"
+         "  bars: [2]string = { \"\", \"ab\" }\n"
+         "end\n"
+         "const TEXT: string = \"h\\u{e9}llo\\n\"\n"
+         "const N: usize = TEXT.len\n"
+         "const FIRST: u8 = TEXT[0]\n"
+         "const TWO: usize = \"é\".len\n"
+         "const ROW: Row = {}\n"
+         "const LAST: u8 = ROW.bars[1][ROW.bars[1].len - 1]\n"
+         "persist word: !string = \"kept\"\n"
+         "persist row: !Row = { bar = \"in a persist\" }\n"
+         "persist turn: !usize = 0\n"
+         "fn sum(bytes: []u8) -> u32\n"
+         "  n: u32 = 0\n"
+         "  for b in bytes do\n"
+         "    n += b as u32\n"
+         "  end\n"
+         "  n\n"
+         "end\n"
+         "fn tail(text: string) -> []u8\n"
+         "  text[1..<text.len]\n"
+         "end\n"
+         "fn next(turn: !usize) -> usize\n"
+         "  turn! += 1\n"
+         "  turn\n"
+         "end\n"
+         "frame(screen: !Target, scratch: !Scratch)\n"
+         "  out: ![80]u8 = { [_] = 0 }\n"
+         "  r: Row = {}\n"
+         "  room: [N]u8 = { [_] = 1 }\n"
+         "  maybe: ?string = word\n"
+         "  absent: ?string = none\n"
+         "  i: usize = TEXT.len\n"
+         "  $.assert(N == 7 and FIRST == 104 and TWO == 2 and LAST == 98 and room.len == 7, "
+         "\"folded\")\n"
+         "  $.assert(i == N and TEXT[0] == FIRST and ROW.bars[1][1] == LAST, \"as it runs\")\n"
+         "  $.assert(\"é\".len == TWO and \"é\"[0] == 195 and \"é\"[1] == 169, \"bytes, not "
+         "characters\")\n"
+         "  $.assert(TEXT[i - 1] == 10 and \"a\\0b\".len == 3 and \"\".len == 0, \"escapes\")\n"
+         "  $.print(format(out!, \"{} {} {} {}\", r.bar.len, r.bar[0], r.bars[0].len, "
+         "sum(r.bars[1][0..<2])))\n"
+         "  $.print(format(out!, \"{} {} {}\", word.len, row.bar.len, row.bar[next(turn!)]))\n"
+         "  $.print(format(out!, \"{} {}\", maybe?.len or 9, absent?.len or 9))\n"
+         "  $.print(tail(word))\n"
+         "  $.print(tail(TEXT)[1..<3])\n"
+         "  part := word[1..<3]\n"
+         "  $.print(part)\n"
+         "  $.print(\"literal\"[0..<3])\n"
+         "  $.print(\"empty\") if word[4..<word.len].len == 0\n"
+         "  word! = \"other\"\n"
+         "  $.print(word[0..<word.len])\n"
+         "end\n",
+     .frames = 2},
+    {.name = "an index at the end of a string",
+     .source = FRAME("  text: string = \"ab\"\n"
+                     "  $.print(\"in\") if text[text.len - 1] == 98\n"
+                     "  b := text[text.len]\n"),
+     .frames = 1,
+     .fault = "out-of-bounds"},
+    {.name = "a slice past the end of a string",
+     .source = FRAME("  text: string = \"é\"\n"
+                     "  $.print(text[0..<2])\n"
+                     "  $.print(text[1..<3])\n"),
+     .frames = 1,
+     .fault = "out-of-bounds"},
+    {.name = "a slice of a string that ends before it starts",
+     .source = FRAME("  from: usize = 2\n"
+                     "  $.print(\"abc\"[from..<1])\n"),
+     .frames = 1,
+     .fault = "out-of-bounds"},
     {.name = "the text of a buffer, as a view",
      .source = "type Entry = struct\n"
                "  score: u8 = 3\n"

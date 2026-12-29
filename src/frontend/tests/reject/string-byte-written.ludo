@@ -1,0 +1,14 @@
+-- rejects: ch2 §17.2.2
+-- A mark lets another literal in, and reaches none of a string's bytes.
+-- expect: bootstrap:check-immutable 11:3-11:11 word
+-- expect: bootstrap:check-immutable 12:17-12:29 word
+-- expect: bootstrap:check-immutable 13:9-13:17 word
+
+fn raise(b: !u8)
+  b! += 1
+end
+fn f(word: !string)
+  word![0] = 65
+  part: ![]u8 = word![0..<1]
+  raise(word![0])
+end

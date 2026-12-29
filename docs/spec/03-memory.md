@@ -371,7 +371,7 @@ construction. (#15 Q4.)
 
 **6.11** **Slicing is `xs[a..<b]`**, using the half-open range operator, and
 there is no inclusive form (chapter 1 §7.7). A slice of a view, an array or a
-column is a view. **Slicing is free and allocates nothing.** (#15 Q10, Q24;
+column is a view, and so is one of a `string` (chapter 2 §17.2.2). **Slicing is free and allocates nothing.** (#15 Q10, Q24;
 ADR-0043 §4, whose *slicing is free* clause is #15's, inherited by `[]u8`
 through the widening.)
 
