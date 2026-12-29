@@ -20,7 +20,7 @@ types: `$.vec2` is a `$.`-rooted stdlib type, not a facade.
 
 ---
 
-**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079, ADR-0080, ADR-0081, ADR-0084, ADR-0085.
+**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079, ADR-0080, ADR-0081, ADR-0084, ADR-0085, ADR-0086.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -852,5 +852,19 @@ The repair opens no new hole.
 | §3 The rejected answers | Rationale. **Explicitly dropped** |
 | §4 The cost | §6.4.6.1, as the browser's rule |
 | §5 One function more | ch8 §9.3.1 |
+
+The repair opens no new hole.
+
+**A slot's type had no name** ([#303](https://github.com/ludo-lang/ludo/issues/303)). §8.2.1 told a
+library to take the slot as a parameter, and nothing said how to write one. The repair adds a name to
+the root's modules, so it has an ADR.
+
+| ADR-0086 clause | Landed |
+|---|---|
+| §1 `$.storage.Slot`, and the declaration as its one source | §8.2.1, §8.2.2, §8.2.3, §8.4 |
+| §2 Where one may be kept, and what a reload does to it | §8.2.4, §8.14.1 |
+| §3 No comparison | §8.2.5 |
+| §4 The rejected answers | Rationale. **Explicitly dropped** |
+| §5 The companion count | ch8 §9.3.1, §9.3.1.4 |
 
 The repair opens no new hole.

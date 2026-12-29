@@ -1,0 +1,5 @@
+-- rejects: ch6 §8.2.3
+-- Only an `extern storage` declaration makes a slot.
+-- expect: bootstrap:check-cast 5:11-5:30 $.storage.Slot
+
+second := 2 as $.storage.Slot

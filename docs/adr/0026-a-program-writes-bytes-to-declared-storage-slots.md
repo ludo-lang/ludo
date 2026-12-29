@@ -6,6 +6,9 @@ status: accepted
 > §5's flush bound is restated as the last moment the host guarantees it can run
 > code, since a discarded browser tab has no exit hook.
 
+> **Amended by [ADR-0086](0086-a-storage-slot-has-a-type-that-only-a-declaration-makes.md):**
+> a declared slot has a type, `$.storage.Slot`, so any module's function can take one.
+
 > **Absorbed by [spec ch6 §8](../spec/06-stdlib.md):** the chapter is normative; this ADR
 > keeps the argument.
 

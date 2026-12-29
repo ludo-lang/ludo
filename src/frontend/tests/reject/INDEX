@@ -385,6 +385,9 @@ ch6 7.10    none        a rule for implementations, not programs
 ch6 7.22    none        names the stdlib does not have; using one is the unknown name of ch1 §2.6
 ch6 8.2     case        storage-with-path.ludo
 ch6 8.2.1   case        storage-in-module
+ch6 8.2.3   case        slot-made-from-number.ludo
+ch6 8.2.4   case        slot-as-const.ludo
+ch6 8.2.5   case        slot-compared.ludo
 ch6 8.9     none        an over-long write is an error value at run time
 ch6 9.3     unscheduled a shader declaration built without the shader rung; shaders are in no band's region
 ch6 9.13    none        a rule for implementations, not programs

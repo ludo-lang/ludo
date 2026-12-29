@@ -820,7 +820,7 @@ figure, not a grammar figure. (#24 call 5's second consequence; ch1 §13.11.)
 | `$.audio` | module | 12 functions, 6 types |
 | `$.input` | module | 25 functions, 5 types |
 | `$.video` | module | 4 functions, 0 types |
-| `$.storage` | module | 2 functions, 0 types |
+| `$.storage` | module | 2 functions, 2 types |
 | `$.vec2` `$.vec3` `$.vec4` | constructors | the `f32` vector set |
 | `$.mat2` `$.mat3` `$.mat4` | constructors | the square `f32` matrix set |
 | `$.ivec2` `$.ivec3` `$.ivec4` | constructors | the `i32` vector set (ch6 §12.3) |
@@ -852,6 +852,11 @@ accompanies it. (Authored by repair, Band 5 —
 
 **9.3.1.3 It moved from 32 to 33 with `$.rgba8`**, a colour with an alpha (ch6
 §4.3.7.2). No grammar delta accompanies it. (ADR-0081 §5.)
+
+**9.3.1.4 `$.storage`'s types moved from 0 to 2.** `Slot` is new with ADR-0086.
+`WriteError` was not: chapter 6 §8.4.1 has had it since Band 6
+([#148](https://github.com/ludo-lang/ludo/issues/148)), and this table left it
+out. No root name and no grammar token accompanies either. (ADR-0086 §5.)
 
 **9.3.2 LÖVE2D is the comparator for this count, and not for §9.2's.** It adds
 **21 stdlib roots** to LuaJIT for **zero grammar tokens**, which is #24 call 5's

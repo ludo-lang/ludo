@@ -1676,6 +1676,31 @@ static void check_a_compiled_slot_after_a_reload(void) {
 #undef TELL
 }
 
+/* ch6 8.14.1: a slot that a `persist` holds is still the same one, wherever it is declared now, and
+   also when it no longer is. */
+static void check_a_kept_slot_after_a_reload(void) {
+#define KEPT "persist kept: !$.storage.Slot = save\n"
+#define TELL "if was := kept.read() then\n  $.print(was)\nend\n"
+    save("main.ludo", "extern storage best\nextern storage save\n" KEPT FRAME(
+                          "  $.storage.write(best, \"B\") rescue return\n"
+                          "  kept.write(\"S\") rescue return\n"));
+    runner *r = play(&compiled);
+    ludo_arena kept = {0};
+    host.stub.memory = &kept;
+    frames(r, 2);
+    save("main.ludo", "extern storage save\nextern storage best\n" KEPT TELL FRAME(""));
+    frames(r, NOTICED);
+    LUDO_CHECK(printed_is("S "));
+    save("main.ludo", "extern storage best\npersist kept: !$.storage.Slot = best\n"
+                      "_ = kept.write(\"T\")\n" TELL FRAME(""));
+    frames(r, NOTICED);
+    LUDO_CHECK(printed_is("S T "));
+    LUDO_CHECK(finish(r) == 0);
+    ludo_arena_destroy(&kept);
+#undef TELL
+#undef KEPT
+}
+
 /* ch5 6.2.6.2: a top level that faulted is undone in `persist`, and what it wrote to a slot is
    written. */
 static void check_a_slot_is_not_undone(void) {
@@ -2240,6 +2265,7 @@ int main(int argc, char **argv) {
     check_old_code_goes();
     check_slots_are_opened_once();
     check_a_compiled_slot_after_a_reload();
+    check_a_kept_slot_after_a_reload();
     check_a_slot_is_not_undone();
     check_f5_is_the_programs_key_too();
     check_an_edited_image_shows();

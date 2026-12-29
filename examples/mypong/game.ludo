@@ -140,7 +140,8 @@ end
 
 -- As on a first visit, but for what is no player's doing.
 fn forget(g: !Game)
-  fresh: !Game = start(g.chance, { saves = g.saved.saves + 1 })
+  fresh: !Game = start(g.chance, { slot = g.saved.slot })
+  saved.save(fresh.saved)
   fresh!.time = g.time
   fresh!.frames = g.frames
   fresh!.devices = g.devices
