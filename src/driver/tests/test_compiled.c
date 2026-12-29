@@ -1296,12 +1296,18 @@ static void check_a_play_of_rooftops(void) {
     static const ludo_key j[] = {LUDO_KEY_J};
     static const ludo_key space[] = {LUDO_KEY_SPACE};
     static const held moves[] = {
-        {.frames = 59},  {.frames = 1, .keys = j, .key_count = 1},
-        {.frames = 68},  {.frames = 45, .keys = space, .key_count = 1},
-        {.frames = 13},  {.frames = 45, .pointer = {.down = LEFT}, .source = LUDO_SOURCE_MOUSE},
-        {.frames = 13},  {.frames = 45, .player = 2, .buttons = A, .source = LUDO_SOURCE_GAMEPAD},
-        {.frames = 24},  {.frames = 45, .keys = j, .key_count = 1},
-        {.frames = 121}, {.frames = 1, .buttons = A, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 59},
+        {.frames = 1, .keys = j, .key_count = 1},
+        {.frames = 68},
+        {.frames = 45, .keys = space, .key_count = 1},
+        {.frames = 13},
+        {.frames = 45, .pointer = {.down = LEFT}, .source = LUDO_SOURCE_MOUSE},
+        {.frames = 13},
+        {.frames = 45, .player = 2, .buttons = A, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 24},
+        {.frames = 45, .keys = j, .key_count = 1},
+        {.frames = 121},
+        {.frames = 1, .buttons = A, .source = LUDO_SOURCE_GAMEPAD},
         {.frames = 160, .source = LUDO_SOURCE_GAMEPAD}, /* up to 640, and then the pause */
         {.frames = 1, .buttons = START, .source = LUDO_SOURCE_GAMEPAD},
         {.frames = 1, .direction = {0, 1}, .source = LUDO_SOURCE_GAMEPAD},
@@ -1370,12 +1376,12 @@ static void check_a_play_of_rooftops(void) {
     subject_close(&program);
 }
 
-/* Rooftops paused twice in the air (#322), by the keys. A tap of J jumps from the first roof, and three
-   frames up Esc pauses; Space goes on and stays down, which does not lift a jump that was let go. The
-   next one is held, also through a pause in which the Sound effects go three steps down. The cat is
-   where a jump without a pause has it: 215 pixels a second up and 560 back in each, or 2.2 times that
-   while it rises and nothing is held. The run before this one was the first visit, so this one begins
-   at 7 steps of 10, which is 0.49 of a jump's 0.2, and leaves 4. */
+/* Rooftops paused twice in the air (#322), by the keys. A tap of J jumps from the first roof, and
+   three frames up Esc pauses; Space goes on and stays down, which does not lift a jump that was let
+   go. The next one is held, also through a pause in which the Sound effects go three steps down.
+   The cat is where a jump without a pause has it: 215 pixels a second up and 560 back in each,
+   or 2.2 times that while it rises and nothing is held. The run before this one was the first
+   visit, so this one begins at 7 steps of 10, which is 0.49 of a jump's 0.2, and leaves 4. */
 static void check_the_pause_of_rooftops(void) {
     static const ludo_key j[] = {LUDO_KEY_J};
     static const ludo_key space[] = {LUDO_KEY_SPACE};
