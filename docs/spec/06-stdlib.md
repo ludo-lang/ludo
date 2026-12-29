@@ -548,9 +548,17 @@ inset — the result is the filled shape. (ADR-0009, *stroke for every shape*.)
 rather than selected**, and there is **no miter limit**. (ADR-0009, *stroke for
 every shape*.)
 
+**4.6.3.1** **A triangle whose three points are on one line has no inside, and draws nothing**,
+stroked too: its miters would have no end. (Authored by repair —
+[#297](https://github.com/ludo-lang/ludo/issues/297).)
+
 **4.6.4** **A stroked ellipse's band is not constant width.** It is thicker near
 the ends of the major axis and thinner at the flat parts, and the discrepancy
 grows with eccentricity. (ADR-0009, *stroke for every shape*.)
+
+**4.6.4.1** Where that band is thinner than one device pixel, it is drawn one pixel thick, as
+§4.6.1.1 has it for a whole stroke, so an outline has no gap. (Authored by repair —
+[#297](https://github.com/ludo-lang/ludo/issues/297).)
 
 **4.6.5** Two overlapping draws composite twice. An implementation that merged
 them is non-conforming. (ADR-0009, *stroke for every shape*.)
@@ -603,6 +611,17 @@ exposed as a field. (ADR-0010, *`stroke_sprite` is mandated*.)
 **4.7.9** `stroke_sprite`'s `thickness` is in **logical units**, like every other
 stroke, so an outlined sprite and an outlined box at the same `thickness` match.
 (ADR-0010, *`stroke_sprite` is mandated*.)
+
+**4.7.9.1** The outline is **every point within `thickness / 2` of the silhouette's edge**, and
+the edge is the sides that a pixel of `image` at or over the threshold shares with one under it or
+with the outside of the image. Holes are therefore outlined too, and a corner is **round** on its outer
+side, where a box's is a miter. The distance is in logical units also where the image is
+stretched. (Authored by repair — [#297](https://github.com/ludo-lang/ludo/issues/297).)
+
+**4.7.9.2** The bounding box of its `paint` (§4.3.3) is **the sprite's box grown by
+`thickness / 2` on each side**, turned and flipped with the sprite. The alpha of `image`
+decides where the outline is and does not modulate it. (Authored by repair —
+[#297](https://github.com/ludo-lang/ludo/issues/297).)
 
 **4.7.10** Artwork authored with premultiplied or feathered edges outlines
 slightly fat under §4.7.8. This is a stated consequence. (ADR-0010,
@@ -1274,14 +1293,20 @@ slots*.)
 **6.4.6** **Unplugging a pad leaves its slot present and idle**; higher-numbered
 players MUST NOT renumber downward. (ADR-0011, *players are slots*.)
 
+**6.4.6.1** **`gamepad_present(player)` is whether a gamepad is in that slot at this frame's
+latch** (§6.8.2). It is false from the frame after the gamepad is unplugged, and true again once
+one is in the slot (§6.4.7.1). The keyboard never counts, and a number that is no slot has none.
+A browser shows a page no gamepad before its first press, so there it is false until then.
+([ADR-0084](../adr/0084-a-program-can-ask-whether-a-slot-has-a-gamepad.md) §1.)
+
 **6.4.7** **The keyboard is player 0 until the program says otherwise** (§6.4.7.2). The
 runner never moves it by itself. Two players on one keyboard is not covered by the
 default table. (ADR-0011, *players are slots*, as amended by ADR-0080 §1.)
 
 **6.4.7.1** **A pad that is connected takes the lowest slot with no pad in it.** The first
 is therefore player 0, which it shares with the keyboard until the program says otherwise,
-and a program that never names a player works with either. Unplugging a pad frees its slot and no other, so the pad that
-is plugged back in gets it again. (Authored by repair —
+and a program that never names a player works with either. Unplugging a pad frees its slot
+and no other, so the pad that is plugged back in gets it again. (Authored by repair —
 [#172](https://github.com/ludo-lang/ludo/issues/172).)
 
 **6.4.7.2** **`set_keyboard_player(player)` says whose controller the keyboard is.** The
@@ -1302,7 +1327,8 @@ a call there counts again. **A program that starts again from its beginning find
 keyboard at player 0**, before its top level runs. (ADR-0080 §2.)
 
 **6.4.8** `connected(player)` means **"has produced input"**, not "is physically
-attached". (ADR-0011, *conformance*.)
+attached". It is false until the player does, and then true, also once their gamepad is
+unplugged, until the program starts anew. (ADR-0011, *conformance*; ADR-0084 §1.)
 
 **6.4.9 Pointer position is reported in logical-canvas space** — the fit removed,
 the `Target`'s camera transform **not** applied. (ADR-0011, *the pointer*;
@@ -1436,6 +1462,7 @@ $.input.button_pressed(b: Button, player: int = 0) -> bool
 $.input.button_released(b: Button, player: int = 0) -> bool
 $.input.connected(player: int = 0) -> bool
 $.input.set_keyboard_player(player: ?int)
+$.input.gamepad_present(player: int = 0) -> bool
 $.input.last_source() -> Source
 
 # Pointer
@@ -1467,7 +1494,8 @@ PointerButton  = left | middle | right
 Source         = keyboard | mouse | gamepad
 ```
 
-(ADR-0011, *the mandated set*; `text()`'s return type from ADR-0043 §11.)
+(ADR-0011, *the mandated set*; `text()`'s return type from ADR-0043 §11; `gamepad_present` from
+ADR-0084.)
 
 **6.6.2** **No `$.input` call takes a descriptor struct**: every call takes two
 parameters or fewer, so §1.1.5 does not fire. (ADR-0011, *the mandated set*.)

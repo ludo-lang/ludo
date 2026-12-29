@@ -113,16 +113,6 @@ fn read_side(d: devices.Devices, sides: [2]session.Side, player: usize) -> paddl
   read
 end
 
--- A side's keys take it back from a gamepad.
-fn read_keyboard() -> devices.Keyboard
-  cyan: [4]$.input.Key = { $.input.Key.w, $.input.Key.z, $.input.Key.s, $.input.Key.space }
-  orange: [3]$.input.Key = { $.input.Key.up, $.input.Key.down, $.input.Key.right_shift }
-  return {
-    used_last = $.input.last_source() == $.input.Source.keyboard,
-    sides     = { any_pressed(cyan), any_pressed(orange) },
-  }
-end
-
 -- On the keyboard or any gamepad.
 fn is_fire_pressed(d: devices.Devices, sides: [2]session.Side) -> bool
   for pad in d.pads do
@@ -200,7 +190,8 @@ end
 
 -- Once a frame, for the players of these sides. It brings `d` up to date first.
 pub fn read(d: !devices.Devices, sides: [2]session.Side) -> Asked
-  devices.update(d!, gamepads.read(d.pads), read_keyboard(), measures.FRAME)
+  on_keyboard := $.input.last_source() == $.input.Source.keyboard
+  devices.update(d!, gamepads.read(d.pads), on_keyboard, measures.FRAME)
   hand := mouse.look()
   asked: !Asked = {
     hand = hand, fire_pressed = is_fire_pressed(d, sides), menu = read_menu(d.pads),

@@ -818,7 +818,7 @@ figure, not a grammar figure. (#24 call 5's second consequence; ch1 §13.11.)
 |---|---|---:|
 | `$.graphics` | module | 20 functions, 3 values, 22 types |
 | `$.audio` | module | 12 functions, 6 types |
-| `$.input` | module | 23 functions, 5 types |
+| `$.input` | module | 24 functions, 5 types |
 | `$.video` | module | 4 functions, 0 types |
 | `$.storage` | module | 2 functions, 0 types |
 | `$.vec2` `$.vec3` `$.vec4` | constructors | the `f32` vector set |
@@ -832,9 +832,9 @@ figure, not a grammar figure. (#24 call 5's second consequence; ch1 §13.11.)
 | `Radians` `Seconds` `SampleFrames` | types | the shipped quantities |
 | `Color` | type | `distinct`, from #28 |
 
-**Functions under the five modules total 61.** (ADR-0033 §9's reconciled base of
-55 across four modules, plus ADR-0038's `$.video` at 4, ADR-0074's `set_camera` and ADR-0080's
-`set_keyboard_player`; ch6 §4–§8, §3.2, §1.4.)
+**Functions under the five modules total 62.** (ADR-0033 §9's reconciled base of
+55 across four modules, plus ADR-0038's `$.video` at 4, ADR-0074's `set_camera`, ADR-0080's
+`set_keyboard_player` and ADR-0084's `gamepad_present`; ch6 §4–§8, §3.2, §1.4.)
 
 **9.3.1.1 The figure moved from 13 to 31 when the root was first enumerated**
 ([#119](https://github.com/ludo-lang/ludo/issues/119); ch6 §12). `+18`: the two

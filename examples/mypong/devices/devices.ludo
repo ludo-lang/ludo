@@ -4,19 +4,15 @@
 -- Two players have a gamepad each, a gamepad and the keyboard, or one keyboard. The first gamepad
 -- pressed takes orange and the second cyan, and a side with none is played on its own keys.
 --
--- ludo does not tell when a gamepad is unplugged: it goes still. So a gamepad keeps its side until it
--- has been still for `LEFT_ALONE` seconds and a key of that side is pressed.
+-- A gamepad keeps its side until it is unplugged. Plugged in again, it takes one at its next press.
 
 use "../rules/measures.ludo"
 use "../rules/session.ludo"
 use "./gamepads.ludo"
 
-const LEFT_ALONE: f64 = 3.0
-
 pub type Devices = struct
   pads:   [gamepads.SLOTS]gamepads.Gamepad = { [_] = {} }
   owners: [2]?usize = { [_] = none } -- the gamepad that has each player's side
-  still:  [2]f64 = { [_] = 0.0 }     -- seconds since anything was held on it
   in_use: ?usize = none -- the gamepad used last, for prompts, or none: the keyboard
 end
 
@@ -25,11 +21,6 @@ pub type Playing = struct
   whole_keyboard: bool = false
   side_keys:      bool = false -- its own on a shared keyboard
   pads:           [gamepads.SLOTS]bool = { [_] = false }
-end
-
-pub type Keyboard = struct
-  used_last: bool = false                -- of all devices
-  sides:     [2]bool = { [_] = false }   -- was a key of this side just pressed?
 end
 
 fn is(a: ?usize, slot: usize) -> bool
@@ -47,13 +38,15 @@ fn is_free(d: Devices, player: usize) -> bool
   end
 end
 
-fn give_back(d: !Devices, keyboard: Keyboard, dt: f64)
+-- What an unplugged gamepad had: its side, and the prompts.
+fn give_back(d: !Devices)
   for player in 0..<d.owners.len do
     if slot := d.owners[player] then
-      d!.still[player] += dt
-      d!.still[player] = 0.0 if gamepads.anything(d.pads[slot].held)
-      d!.owners[player] = none if d.still[player] >= LEFT_ALONE and keyboard.sides[player]
+      d!.owners[player] = none if not d.pads[slot].joined
     end
+  end
+  if slot := d.in_use then
+    d!.in_use = none if not d.pads[slot].joined
   end
 end
 
@@ -62,20 +55,19 @@ fn take_a_side(d: !Devices, slot: usize)
   for player in order do
     if is_free(d, player) then
       d!.owners[player] = slot
-      d!.still[player] = 0.0
       return
     end
   end
 end
 
--- One frame.
-pub fn update(d: !Devices, pads: [gamepads.SLOTS]gamepads.Gamepad, keyboard: Keyboard, dt: f64)
+-- One frame. `on_keyboard` is whether that was used last, of all devices.
+pub fn update(d: !Devices, pads: [gamepads.SLOTS]gamepads.Gamepad, on_keyboard: bool, dt: f64)
   d!.pads = pads
-  give_back(d!, keyboard, dt)
-  d!.in_use = none if keyboard.used_last
+  give_back(d!)
+  d!.in_use = none if on_keyboard
   for slot in 0..<gamepads.SLOTS do
     if pads[slot].pressed then
-      d!.in_use = slot if not keyboard.used_last
+      d!.in_use = slot if not on_keyboard
       has_side := is(d.owners[0], slot) or is(d.owners[1], slot)
       take_a_side(d!, slot) if not has_side
     end

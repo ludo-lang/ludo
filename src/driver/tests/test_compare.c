@@ -213,16 +213,30 @@ static void ask_for_shapes(void) {
     host->stroke_line(host->context, whole(3), &line);
 }
 
-static void ask_for_text_and_sprites(void) {
+static void ask_for_more_shapes(void) {
     const ludo_host *host = &asks.host;
-    const ludo_text_desc drawn = words();
-    host->fill_text(host->context, whole(3), &drawn);
-    const ludo_text_desc measured = words();
-    (void)host->measure_text(host->context, &measured);
-    (void)host->image_size(host->context, whole(1));
-    ludo_rect region = {.position = vec2(1.0f, 2.0f)};
-    region.size = vec2(3.0f, 4.0f);
-    (void)host->slice_image(host->context, whole(1), &region);
+    ludo_ellipse_stroke_desc ring = {.position = vec2(1.0f, 2.0f)};
+    ring.size = vec2(3.0f, 4.0f);
+    ring.thickness = real(2.0f);
+    ring.paint = plain();
+    ring.blend = blend();
+    host->stroke_ellipse(host->context, whole(3), &ring);
+    ludo_triangle_desc triangle = {.point_a = vec2(1.0f, 2.0f)};
+    triangle.point_b = vec2(3.0f, 4.0f);
+    triangle.point_c = vec2(5.0f, 6.0f);
+    triangle.paint = plain();
+    triangle.blend = blend();
+    host->fill_triangle(host->context, whole(3), &triangle);
+    ludo_triangle_stroke_desc frame = {.point_a = vec2(1.0f, 2.0f)};
+    frame.point_b = vec2(3.0f, 4.0f);
+    frame.point_c = vec2(5.0f, 6.0f);
+    frame.thickness = real(2.0f);
+    frame.paint = plain();
+    frame.blend = blend();
+    host->stroke_triangle(host->context, whole(3), &frame);
+}
+
+static ludo_sprite_desc some_sprite(void) {
     ludo_sprite_desc sprite = {.image = whole(1)};
     sprite.position = vec2(1.0f, 2.0f);
     sprite.size = vec2(3.0f, 4.0f);
@@ -233,7 +247,24 @@ static void ask_for_text_and_sprites(void) {
     sprite.flip_vertical = flag(false);
     sprite.paint = plain();
     sprite.blend = blend();
+    return sprite;
+}
+
+static void ask_for_text_and_sprites(void) {
+    const ludo_host *host = &asks.host;
+    const ludo_text_desc drawn = words();
+    host->fill_text(host->context, whole(3), &drawn);
+    const ludo_text_desc measured = words();
+    (void)host->measure_text(host->context, &measured);
+    (void)host->image_size(host->context, whole(1));
+    ludo_rect region = {.position = vec2(1.0f, 2.0f)};
+    region.size = vec2(3.0f, 4.0f);
+    (void)host->slice_image(host->context, whole(1), &region);
+    const ludo_sprite_desc sprite = some_sprite();
     host->fill_sprite(host->context, whole(3), &sprite);
+    ludo_sprite_stroke_desc outlined = {.sprite = some_sprite()};
+    outlined.thickness = real(2.0f);
+    host->stroke_sprite(host->context, whole(3), &outlined);
 }
 
 static void ask_for_the_rest(void) {
@@ -290,6 +321,7 @@ static ludo_interp_status asks_start(void *run, const ludo_host *host,
     asks.host = *host;
     asks.values = 0;
     ask_for_shapes();
+    ask_for_more_shapes();
     ask_for_text_and_sprites();
     ask_for_the_rest();
     return LUDO_INTERP_OK;

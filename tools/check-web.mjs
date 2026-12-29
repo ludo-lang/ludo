@@ -406,7 +406,7 @@ function aMadeUpPad() {
     mapping: "standard", timestamp: 1, axes: [0, 0, 0, 0],
     buttons: Array.from({ length: 17 }, () => button(false)),
   };
-  let there = [window.pad];
+  let there = [];
   navigator.getGamepads = () => there;
   window.press = (down = true) => {
     window.pad.buttons[0] = button(down);
@@ -417,7 +417,10 @@ function aMadeUpPad() {
     window.pad.timestamp++;
   };
   const tell = (what) => window.dispatchEvent(Object.assign(new Event(what), { gamepad: window.pad }));
-  window.plugIn = () => tell("gamepadconnected");
+  window.plugIn = () => {
+    there = [window.pad];
+    tell("gamepadconnected");
+  };
   window.unplug = () => {
     there = [null];
     tell("gamepaddisconnected");
@@ -453,7 +456,35 @@ async function mypongPlaysWithAPadAndTheKeyboard(site) {
   const picture = await visit.picture();
   check(!orange(640)(picture), "the stick does not take orange's Paddle up");
   check(!orange(120)(picture), "an unplugged gamepad leaves its Paddle moving");
+  await page.keyboard.down("ArrowDown");
+  await expect(orange(600), "orange's own keys do not have the Paddle of a gamepad that is unplugged");
+  await page.keyboard.up("ArrowDown");
   visit.noError("mypong with a pad");
+  await visit.close();
+}
+
+// Whether there is one, for slot 0 (ch6 6.4.6.1). A page is shown none before its first press.
+async function theProgramKnowsWhenAPadIsUnplugged(site) {
+  const address = site.build(await site.program("pad-present",
+    "persist was: !i32 = -1\nframe(screen: !Target, scratch: !Scratch)\n  now: i32 = 0\n" +
+    "  now = 1 if $.input.gamepad_present()\n" +
+    "  if now != was then\n    text: ![48]u8 = { [_] = 0 }\n" +
+    '    $.print(format(text!, "gamepad {}, played {}", $.input.gamepad_present(), $.input.connected()))\n' +
+    "  end\n  was! = now\nend\n"));
+  const visit = await site.play(address, {}, aMadeUpPad);
+  const { page } = visit;
+  const hears = async (line, what) => check(await visit.heard(line), what, visit.lines.join("\n"));
+  await hears("gamepad false, played false", "there is a gamepad before its first press");
+  await page.evaluate(() => window.plugIn());
+  await hears("gamepad true, played false", "a gamepad that is plugged in is not there");
+  await page.evaluate(() => window.press());
+  await sleep(200);
+  await page.evaluate(() => { window.press(false); window.unplug(); });
+  await hears("gamepad false, played true", "an unplugged gamepad is still there, or took who played with it");
+  visit.lines.length = 0;
+  await page.evaluate(() => window.plugIn());
+  await hears("gamepad true, played true", "a gamepad that is back is not there");
+  visit.noError("an unplugged gamepad");
   await visit.close();
 }
 
@@ -1096,6 +1127,43 @@ async function theCameraTurnsWhatIsDrawn(site) {
   await visit.close();
 }
 
+// The triangles, and the outlines of an ellipse and of a sprite, under a camera that shows them twice as
+// large, so that a place on the canvas is twice the program's. The places are worked out by hand.
+async function trianglesAndOutlinesAreDrawn(site) {
+  const [red, magenta, black] = [[230, 40, 60], [255, 0, 255], [0, 0, 0]];
+  const visit = await site.play(site.build(await site.program("outlines",
+    "frame(screen: !Target, scratch: !Scratch)\n  red := $.rgb8(230, 40, 60)\n" +
+    "  screen!.set_camera({ position = $.vec2(320.0, 180.0), zoom = 2.0 })\n" +
+    "  screen!.fill_triangle({ point_a = $.vec2(50.0, 50.0), point_b = $.vec2(150.0, 50.0),\n" +
+    "    point_c = $.vec2(50.0, 150.0), paint = red })\n" +
+    "  screen!.stroke_triangle({ point_a = $.vec2(250.0, 150.0), point_b = $.vec2(350.0, 50.0),\n" +
+    "    point_c = $.vec2(250.0, 50.0), thickness = 8.0, paint = red })\n" +
+    "  screen!.stroke_ellipse({ position = $.vec2(400.0, 50.0), size = $.vec2(100.0, 60.0),\n" +
+    "    thickness = 8.0, paint = red })\n" +
+    "  screen!.stroke_sprite({ image = $.graphics.debug_image, position = $.vec2(100.0, 250.0),\n" +
+    "    size = $.vec2(64.0, 64.0), thickness = 6.0, paint = red })\n" +
+    "  screen!.stroke_sprite({ image = $.graphics.debug_image, position = $.vec2(300.0, 250.0),\n" +
+    "    size = $.vec2(64.0, 64.0), thickness = 6.0 })\nend\n")));
+  const seen = await visit.until((picture) => same(picture.at(120, 120), red));
+  const places = [
+    [120, 120, red, "a triangle"], [190, 190, red, "a triangle by its long side"],
+    [210, 210, black, "beside a triangle"], [97, 120, black, "left of a triangle"],
+    [494, 94, red, "the corner of a triangle's outline"], [490, 90, black, "beyond that corner"],
+    [600, 200, red, "the long side of a triangle's outline"], [558, 158, black, "inside a triangle's outline"],
+    [800, 160, red, "an ellipse's outline"], [900, 100, red, "the top of an ellipse's outline"],
+    [900, 160, black, "inside an ellipse's outline"], [788, 160, black, "beside an ellipse's outline"],
+    [136, 500, red, "a sprite's outline"], [133, 433, red, "the corner of a sprite's outline"],
+    [131, 431, black, "beyond that round corner"], [200, 500, black, "inside a sprite's outline"],
+    [538, 470, magenta, "an outline in the sprite's own image"], [662, 530, magenta, "its other side"],
+    [600, 500, black, "inside that outline"],
+  ];
+  for (const [x, y, colour, what] of places) {
+    check(same(seen.at(x, y), colour), `the page has ${what} wrong`, `${seen.at(x, y)}, not ${colour}`);
+  }
+  visit.noError("the outlines");
+  await visit.close();
+}
+
 // An image that does not load is a fault before the first frame (ch5 8.4).
 async function aPathMayLeaveAFolderAndComeBack(site) {
   const entry = await site.program("mygame",
@@ -1255,6 +1323,7 @@ const CASES = [
   nothingRunsBeforeTheClick,
   invadersPlays,
   aPadStartsTheGame,
+  theProgramKnowsWhenAPadIsUnplugged,
   mypongPlaysWithTwoPlayers,
   mypongKeepsWhatAVisitLeft,
   mypongPlaysWithAPadAndTheKeyboard,
@@ -1273,6 +1342,7 @@ const CASES = [
   aPathMayLeaveAFolderAndComeBack,
   aSliceShowsNothingOfItsNeighbours,
   theCameraTurnsWhatIsDrawn,
+  trianglesAndOutlinesAreDrawn,
   theFirstFrameIsHeard,
   aHiddenTabStopsTheGame,
   aFaultIsShownOverTheGame,

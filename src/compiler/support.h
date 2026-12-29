@@ -30,7 +30,11 @@ typedef enum support_which {
     SUPPORT_FILL_ELLIPSE,
     SUPPORT_STROKE_RECT,
     SUPPORT_STROKE_LINE,
+    SUPPORT_STROKE_ELLIPSE,
+    SUPPORT_FILL_TRIANGLE,
+    SUPPORT_STROKE_TRIANGLE,
     SUPPORT_FILL_SPRITE,
+    SUPPORT_STROKE_SPRITE,
     SUPPORT_FILL_TEXT,
     SUPPORT_MEASURE_TEXT, /* and where to write a support_text_metrics */
     SUPPORT_TO_WORLD,     /* the target, the address of a vec2, where to write the other */
@@ -50,6 +54,8 @@ typedef enum support_which {
     SUPPORT_BUTTON_DOWN,
     SUPPORT_BUTTON_PRESSED,
     SUPPORT_BUTTON_RELEASED,
+    SUPPORT_CONNECTED, /* a player */
+    SUPPORT_GAMEPAD_PRESENT,
     SUPPORT_KEY_DOWN,
     SUPPORT_KEY_PRESSED,
     SUPPORT_KEY_RELEASED,
@@ -118,6 +124,10 @@ bool ludo_support_fill_rect(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_fill_ellipse(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_stroke_rect(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_stroke_line(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_stroke_ellipse(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_fill_triangle(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_stroke_triangle(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_stroke_sprite(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_fill_sprite(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_fill_text(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_measure_text(ludo_compiled *run, uint64_t *cells);
@@ -135,6 +145,8 @@ bool ludo_support_direction(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_button_down(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_button_pressed(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_button_released(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_connected(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_gamepad_present(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_key_down(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_key_pressed(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_key_released(ludo_compiled *run, uint64_t *cells);
@@ -212,7 +224,7 @@ typedef struct support_rect_stroke_desc {
     float thickness;
     support_paint paint;
     uint8_t blend;
-} support_rect_stroke_desc;
+} support_rect_stroke_desc; /* an EllipseStrokeDesc's too */
 
 typedef struct support_line_desc {
     ludo_vec2 point_a;
@@ -221,6 +233,23 @@ typedef struct support_line_desc {
     support_paint paint;
     uint8_t blend;
 } support_line_desc;
+
+typedef struct support_triangle_desc {
+    ludo_vec2 point_a;
+    ludo_vec2 point_b;
+    ludo_vec2 point_c;
+    support_paint paint;
+    uint8_t blend;
+} support_triangle_desc;
+
+typedef struct support_triangle_stroke_desc {
+    ludo_vec2 point_a;
+    ludo_vec2 point_b;
+    ludo_vec2 point_c;
+    float thickness;
+    support_paint paint;
+    uint8_t blend;
+} support_triangle_stroke_desc;
 
 typedef struct support_sprite_desc {
     ludo_vec2 position;
@@ -234,6 +263,20 @@ typedef struct support_sprite_desc {
     bool flip_horizontal;
     bool flip_vertical;
 } support_sprite_desc;
+
+typedef struct support_sprite_stroke_desc {
+    ludo_vec2 position;
+    ludo_vec2 size;
+    float thickness;
+    support_paint paint;
+    uint8_t blend;
+    uint32_t image;
+    ludo_vec2 anchor;
+    ludo_vec2 rotation_anchor;
+    float angle;
+    bool flip_horizontal;
+    bool flip_vertical;
+} support_sprite_stroke_desc;
 
 typedef struct support_text_desc {
     ludo_vec2 position;

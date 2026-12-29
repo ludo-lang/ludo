@@ -22,8 +22,7 @@
  *   5. Handles are uint32_t, minted by the host, and 0 is never valid.
  *
  * What is deliberately absent, named so that an omission is never mistaken for
- * an oversight: any target other than the screen; four of the ten drawing calls
- * ch6 4.4.1 mandates (the triangles, stroke_ellipse and stroke_sprite); ch6 5.2.1's
+ * an oversight: any target other than the screen; ch6 5.2.1's
  * stop_all, get and underruns, and ch6 5.4.4's Clip with its loop region and
  * direction; push and free_space (ch6 5.5); text (ch6 6.5.6); and
  * fullscreen (ch6 7). Each is an additive change to this header; none of them is
@@ -136,6 +135,32 @@ typedef struct {
 } ludo_ellipse_desc;
 
 typedef struct {
+    ludo_vec2 position;
+    ludo_vec2 size;
+    float thickness;
+    ludo_paint paint;
+    ludo_blend blend;
+} ludo_ellipse_stroke_desc;
+
+/* Its points may go round either way. */
+typedef struct {
+    ludo_vec2 point_a;
+    ludo_vec2 point_b;
+    ludo_vec2 point_c;
+    ludo_paint paint;
+    ludo_blend blend;
+} ludo_triangle_desc;
+
+typedef struct {
+    ludo_vec2 point_a;
+    ludo_vec2 point_b;
+    ludo_vec2 point_c;
+    float thickness;
+    ludo_paint paint;
+    ludo_blend blend;
+} ludo_triangle_stroke_desc;
+
+typedef struct {
     ludo_image_id image;
     ludo_vec2 position;
     ludo_vec2 size;
@@ -147,6 +172,13 @@ typedef struct {
     ludo_paint paint;
     ludo_blend blend;
 } ludo_sprite_desc;
+
+/* Flat in the language (ch6 4.5.5), and one inside the other here, so that a host asks both calls'
+   sprites the same questions with the same code. */
+typedef struct {
+    ludo_sprite_desc sprite;
+    float thickness;
+} ludo_sprite_stroke_desc;
 
 /* ch6 4.2.9: what a target shows. */
 typedef struct {
@@ -498,6 +530,7 @@ typedef struct {
     uint16_t moved;    /* 6.4.7.3: buttons that keys held at the latch before, or did not, only
                           because the keyboard was another player's then */
     bool connected;    /* 6.4.8: has produced input */
+    bool gamepad;      /* 6.4.6.1: there is one in this slot */
 } ludo_player_input;
 
 /* ch6 6.8.1: latched once by driver/ before the frame entry, so two reads in
@@ -539,14 +572,21 @@ typedef struct ludo_host {
        sees it: what measure_text answers and where the pointer is do not change. */
     void (*set_camera)(void *context, ludo_target_id target, const ludo_camera *camera);
 
-    /* $.graphics -- the five calls reference.ludo makes, and stroke_line. ch6 4.2.6:
+    /* $.graphics -- the ten drawing calls (ch6 4.4.1). ch6 4.2.6:
        the target is a parameter and there is no $.graphics.screen() to fetch it. */
     void (*fill_rect)(void *context, ludo_target_id target, const ludo_rect_desc *desc);
     void (*fill_ellipse)(void *context, ludo_target_id target, const ludo_ellipse_desc *desc);
     void (*stroke_rect)(void *context, ludo_target_id target, const ludo_rect_stroke_desc *desc);
     void (*stroke_line)(void *context, ludo_target_id target, const ludo_line_desc *desc);
+    void (*stroke_ellipse)(void *context, ludo_target_id target,
+                           const ludo_ellipse_stroke_desc *desc);
+    void (*fill_triangle)(void *context, ludo_target_id target, const ludo_triangle_desc *desc);
+    void (*stroke_triangle)(void *context, ludo_target_id target,
+                            const ludo_triangle_stroke_desc *desc);
     void (*fill_text)(void *context, ludo_target_id target, const ludo_text_desc *desc);
     void (*fill_sprite)(void *context, ludo_target_id target, const ludo_sprite_desc *desc);
+    void (*stroke_sprite)(void *context, ludo_target_id target,
+                          const ludo_sprite_stroke_desc *desc);
 
     /* ch6 4.8.1: pure, takes no target, and takes the same descriptor fill_text
        does. It needs real font metrics, so it is a query answered synchronously
@@ -609,7 +649,7 @@ ludo_host_status ludo_host_check(const ludo_host *host);
    cannot demand. This assertion is that demand: the struct is one context
    pointer plus this many function pointers, so a new member breaks the build
    here and the author is sent to the places that mirror the list. */
-#define LUDO_HOST_ENTRY_POINT_COUNT 22
+#define LUDO_HOST_ENTRY_POINT_COUNT 26
 _Static_assert(sizeof(ludo_host) ==
                    sizeof(void *) + LUDO_HOST_ENTRY_POINT_COUNT * sizeof(void (*)(void)),
                "a ludo_host member was added or removed: update "
@@ -838,9 +878,9 @@ bool ludo_missing_image_report(const ludo_checked_program *program, const ludo_i
    gets subtly wrong. platform/'s SDL3 host and the stub call this one. */
 float ludo_quantise_render_scale(float scale);
 
-/* The latch, read. These are what $.input.direction and the three queries each of buttons,
-   keys and pointer buttons evaluate to; they take the snapshot rather than the host because
-   ch6 6.8.1 latched it before the frame entry ran.
+/* The latch, read. These are what $.input.direction, the two questions about a slot, and the
+   three queries each of buttons, keys and pointer buttons evaluate to; they take the snapshot
+   rather than the host because ch6 6.8.1 latched it before the frame entry ran.
 
    ch6 6.4.4 fixes four slots and 6.4.5 makes an absent device present and idle,
    so an out-of-range player reads as idle rather than faulting -- a slot that
@@ -850,6 +890,8 @@ ludo_vec2 ludo_input_direction_right(const ludo_frame_input *input, int player);
 bool ludo_input_button_down(const ludo_frame_input *input, ludo_button button, int player);
 bool ludo_input_button_pressed(const ludo_frame_input *input, ludo_button button, int player);
 bool ludo_input_button_released(const ludo_frame_input *input, ludo_button button, int player);
+bool ludo_input_connected(const ludo_frame_input *input, int player);
+bool ludo_input_gamepad_present(const ludo_frame_input *input, int player);
 bool ludo_input_key_down(const ludo_frame_input *input, ludo_key key);
 bool ludo_input_key_pressed(const ludo_frame_input *input, ludo_key key);
 bool ludo_input_key_released(const ludo_frame_input *input, ludo_key key);
