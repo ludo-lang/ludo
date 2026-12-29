@@ -91,7 +91,7 @@ end
 -- The pattern's tiles over the Court, laid out from its centre and cut off at its edges.
 fn draw_tiles(b: !Backdrop, screen: !Target)
   row   := b.pattern - 1
-  alpha := ALPHA * b.strength as f32
+  colour := colours.faint(COLOURS[row as usize], ALPHA * b.strength as f32)
   for down in 0..<ROWS do
     y := TILES_TOP + down as f32 * TILE_H
     top: f32 = y
@@ -103,8 +103,7 @@ fn draw_tiles(b: !Backdrop, screen: !Target)
       size     = $.vec2(TILE_W, bottom - top),
     })
     for across in 0..<COLUMNS do
-      pen.faint_image(screen!, part, view.LEFT + across as f32 * TILE_W, top, TILE_W, bottom - top,
-                      COLOURS[row as usize], alpha)
+      pen.image(screen!, part, view.LEFT + across as f32 * TILE_W, top, TILE_W, bottom - top, colour)
     end
   end
 end

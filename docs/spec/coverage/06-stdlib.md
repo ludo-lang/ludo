@@ -20,7 +20,7 @@ types: `$.vec2` is a `$.`-rooted stdlib type, not a facade.
 
 ---
 
-**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079, ADR-0084, ADR-0086.
+**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079, ADR-0080, ADR-0081, ADR-0084, ADR-0085, ADR-0086.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -438,7 +438,7 @@ chapter's commit, owed whether or not the chapter changed the rule. Their
 | Players are slots, max four, `player: int = 0`; no handle | §6.4.4 |
 | An absent device is present and idle | §6.4.5 |
 | Unplugging does not renumber | §6.4.6 |
-| The keyboard is player 0; two-on-one-keyboard is uncovered | §6.4.7 |
+| The keyboard is player 0; two-on-one-keyboard is uncovered | §6.4.7; **amended by ADR-0080**: until the program says otherwise |
 | `connected` exists for "press Start to join" | §6.6.1 (in the set); its purpose is rationale |
 | Pointer position in logical-canvas space, camera not applied | §6.4.9 |
 | A pointer in the bars reports outside the canvas rect; no clamping | §6.4.10 |
@@ -454,12 +454,12 @@ chapter's commit, owed whether or not the chapter changed the rule. Their
 | `key_label` rejected by name; the same-frame rebind idiom | §6.5.8 |
 | `mapping_for` not mandated | §6.5.9 |
 | No controller name | §6.5.10 |
-| The 22-function mandated set and five types | §6.6.1; **a 23rd added by ADR-0084** |
+| The 22-function mandated set and five types | §6.6.1; **a 23rd added by ADR-0080, a 24th by ADR-0084, a 25th by ADR-0085** |
 | No descriptor struct anywhere in `$.input` | §6.6.2 |
 | `last_source()` drives glyph switching | §6.6.3 |
 | `to_world` lives in `$.graphics` | §4.2.8, §6.6.4 |
 | The binding table | §6.7.1; **`one` … `four` amended by ADR-0070** |
-| Players 1–3 have no keyboard bindings | §6.7.2 |
+| Players 1–3 have no keyboard bindings | §6.7.2; **amended by ADR-0080** |
 | Input is read by ambient calls | §6.8.1 |
 | Latched once per frame; every query sees one snapshot | §6.8.2 |
 | The reasoning does not rescue `Target`; the conflict raised | §6.8.3 (resolved by ADR-0013) |
@@ -762,22 +762,24 @@ rather than by reading.
 | [#268](https://github.com/ludo-lang/ludo/issues/268) | §4.9.9 forbids a slice to outlive its parent, and does not say that a declared image has no end to outlive; what a compiler checks for an image of `create_pixel_image`, whose own lifetime no clause gives, stays open | §4.9.9.1 |
 | [#266](https://github.com/ludo-lang/ludo/issues/266) | §6.4 does not say when a press shorter than a frame is released, what `pointer_over` and the position are outside the window, or which way and how far `scroll` counts; and §6.6.3 does not say what uses a device | §6.4.1.1, §6.4.10.1, §6.4.12.1, §6.6.3.1 |
 | [#267](https://github.com/ludo-lang/ludo/issues/267) | §6.4.11 calls the lock a request that can fail, and does not say how a program learns of it, what ends a lock, or what the position is under one; nor what `pointer_motion` counts, or when `cursor_visible` answers | §6.4.11.1, §6.4.11.2, §6.4.11.3, §6.4.11.4 |
+| ADR-0085 | §6.6.1 has no query for *press any key*, and §6.6.3 tells which device was used and not that it was used in this frame | §6.6.5, §6.6.5.1 |
 | [#297](https://github.com/ludo-lang/ludo/issues/297) | §4.6.3 gives a stroked triangle miters without a limit, which have no end where its points are on one line; §4.6.4 lets an ellipse's band be thinner than §4.6.1.1's one pixel for a part of the way; and §4.7.8 and §4.7.9 give an outline its threshold and its unit, and say neither what its corners and holes are nor what box its paint is laid over | §4.6.3.1, §4.6.4.1, §4.7.9.1, §4.7.9.2 |
 
 `$.print` is a #24 delta of one root name, which §12.1 asks to be counted at
-chapter 8 §9.3 and is. Every row but #194's, #214's, ADR-0070's and ADR-0074's is repaired in the text without
+chapter 8 §9.3 and is. Every row but #194's, #214's, ADR-0070's, ADR-0074's and ADR-0085's is repaired in the text without
 an ADR (ADR-0044 §6). #194 changes a decision ADR-0009 and ADR-0010 made, so it has one,
 and it opens no new hole. #214 decides what a library this project publishes is, so it has
 one too, and it opens no new hole either. ADR-0070 changes a table ADR-0011 made, and opens
-none. ADR-0074 gives ADR-0005's transform its call, and opens none. ADR-0052 §5's snippet prints an element of a vector column, which
+none. ADR-0074 gives ADR-0005's transform its call, and opens none. ADR-0085 adds a query to ADR-0011's set, and opens none. ADR-0052 §5's snippet prints an element of a vector column, which
 §12.6.3 does not admit; the snippet illustrates a view's death and decides no
 signature.
 
 [#148](https://github.com/ludo-lang/ludo/issues/148) also corrected the reference program, which declared `elapsed: Seconds` in
 the bare spelling §12.4.3 refuses. It opened no new hole here and leaves these to
 a ticket: §12.4.2 writes the math types `$.Vec2` while ADR-0016 §1 and the
-reference program write `$.vec2`; no clause spells a `Color` with alpha. What
-the latch reads while top level runs was a third, and ADR-0078 closes it below. Two more it left, when a one-shot
+reference program write `$.vec2`; no clause spells a `Color` with alpha, which
+ADR-0081 closes below. What the latch reads while top level runs was a third, and
+ADR-0078 closes it below. Two more it left, when a one-shot
 oscillator voice ends and whether a NaN amplitude is §5.7.8's bug, are repaired by
 [#173](https://github.com/ludo-lang/ludo/issues/173).
 
@@ -813,6 +815,33 @@ The repair opens no new hole.
 
 The repair opens no new hole.
 
+**A `Color` has an alpha and no program could write one** ([#294](https://github.com/ludo-lang/ludo/issues/294)).
+§12.1 also left the colour constructors off its list of what the root holds, which the same repair mends.
+
+| ADR-0081 clause | Landed |
+|---|---|
+| §1 `$.rgba8` and its two ends | §4.3.7.2, §4.3.7, §1.4, §12.1 |
+| §2 Why | Rationale. **Explicitly dropped** |
+| §3 The rejected spellings | Rationale. **Explicitly dropped** |
+| §4 The cost | §4.3.7.2, that one call blends a pixel once |
+| §5 One root name | ch8 §9.3.1, §9.3.1.3, §9.3.2 |
+
+The repair opens no new hole. `$.rgbf` still has no signature.
+
+**A keyboard and a gamepad could not be two players** ([#291](https://github.com/ludo-lang/ludo/issues/291)).
+§6.4.7 pinned the keyboard to player 0, where §6.4.7.1 puts the first pad, so the repair changes a
+decision and has an ADR.
+
+| ADR-0080 clause | Landed |
+|---|---|
+| §1 The call, `none`, and a slot that is none | §6.4.7, §6.4.7.1, §6.4.7.2, §6.6.1, §6.7.1, §6.7.2 |
+| §2 From the next frame, no false edge, a reload and a new start | §6.4.7.2, §6.4.7.3, §6.4.7.4 |
+| §3 The rejected answers | Rationale. **Explicitly dropped** |
+| §4 The cost | §6.4.7; the count is ch8 §9.3.1's |
+| §5 No #24 delta | Nothing to transcribe; ch1 §13 does not move |
+
+The repair opens no new hole.
+
 **Nothing told a program that a gamepad was unplugged** ([#298](https://github.com/ludo-lang/ludo/issues/298)).
 §6.4.6 leaves its slot idle and §6.4.8 keeps `connected` true, so a new query was needed, and it has an ADR.
 
@@ -836,6 +865,6 @@ the root's modules, so it has an ADR.
 | §2 Where one may be kept, and what a reload does to it | §8.2.4, §8.14.1 |
 | §3 No comparison | §8.2.5 |
 | §4 The rejected answers | Rationale. **Explicitly dropped** |
-| §5 The companion count | ch8 §9.3.1, §9.3.1.3 |
+| §5 The companion count | ch8 §9.3.1, §9.3.1.4 |
 
 The repair opens no new hole.

@@ -355,6 +355,18 @@ static void on_release_pointer_lock(void *context) {
     out->stub.release_pointer_lock(out->stub.context);
 }
 
+static void on_set_keyboard_player(void *context, int player) {
+    recorder *out = context;
+    begin(out, "set_keyboard_player");
+    if (player == LUDO_NO_PLAYER) {
+        add_integer(out, "nobody", 1);
+    } else {
+        add_integer(out, "player", (uint64_t)player);
+    }
+    end(out);
+    out->stub.set_keyboard_player(out->stub.context, player);
+}
+
 static ludo_host_status on_storage_write(void *context, ludo_storage_id slot, const uint8_t *bytes,
                                          size_t length) {
     recorder *out = context;
@@ -445,6 +457,10 @@ static ludo_frame_input input_for(const recorder *out, const play *how, levels *
         if (before < hands->frames) {
             for (const held *one = hands; one != NULL; one = one->beside) {
                 input.players[one->player].down = one->buttons;
+                /* Player one has the keyboard too. */
+                if (one->player != 0 || hands->source == LUDO_SOURCE_GAMEPAD) {
+                    input.players[one->player].pad_down = one->buttons;
+                }
                 input.players[one->player].direction_left = one->direction;
                 input.players[one->player].direction_right = one->right;
             }
@@ -504,6 +520,7 @@ static void play_once(recorder *out, side on, const play *how) {
                             .set_cursor_visible = on_set_cursor_visible,
                             .request_pointer_lock = on_request_pointer_lock,
                             .release_pointer_lock = on_release_pointer_lock,
+                            .set_keyboard_player = on_set_keyboard_player,
                             .storage_write = on_storage_write,
                             .storage_read = on_storage_read,
                             .print = on_print};

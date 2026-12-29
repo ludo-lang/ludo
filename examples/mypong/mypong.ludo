@@ -25,6 +25,7 @@ use "./rules/events.ludo"
 use "./saved.ludo"
 
 $.graphics.set_canvas($.graphics.Style.crisp)
+$.input.set_keyboard_player(none) -- its keys are read by name, beside four gamepads
 
 extern storage last_seed
 extern storage saved_data -- read and written by saved.ludo

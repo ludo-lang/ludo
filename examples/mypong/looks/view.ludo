@@ -111,14 +111,14 @@ pub fn draw_net(screen: !Target, rally_length: u32)
     colour = colours.YELLOW if i < rally_length
     -- The original's first is half a gap down from the Court's exact top, on a whole pixel.
     y := TOP + 3.0 + i as f32 * NET_GAP
-    pen.faint_rect(screen!, x, y, NET_W, NET_DASH, colour, NET_ALPHA)
+    pen.rect(screen!, x, y, NET_W, NET_DASH, colours.faint(colour, NET_ALPHA))
   end
 end
 
 -- A Wall seen from above, `y` its top edge: its top, lit along the far edge, its side below that,
 -- and its shadow.
 fn draw_wall(screen: !Target, y: f32)
-  pen.faint_rect(screen!, LEFT, y + WALL_H, COURT_W, SHADOW_Y, colours.SHADOW, SHADOW_ALPHA)
+  pen.rect(screen!, LEFT, y + WALL_H, COURT_W, SHADOW_Y, colours.faint(colours.SHADOW, SHADOW_ALPHA))
   pen.rect(screen!, LEFT, y, COURT_W, WALL_H - WALL_EDGE, colours.WALL)
   pen.rect(screen!, LEFT, y, COURT_W, 1.0, colours.WHITE)
   pen.rect(screen!, LEFT, y + WALL_H - WALL_EDGE, COURT_W, WALL_EDGE, colours.WALL_DARK)
@@ -128,7 +128,7 @@ end
 fn draw_end_wall(screen: !Target, x: f32)
   top    := TOP - WALL_H
   bottom := BOTTOM + WALL_H
-  pen.faint_rect(screen!, x + WALL_H, TOP + SHADOW_Y, SHADOW_X, COURT_H - SHADOW_Y, colours.SHADOW, SHADOW_ALPHA)
+  pen.rect(screen!, x + WALL_H, TOP + SHADOW_Y, SHADOW_X, COURT_H - SHADOW_Y, colours.faint(colours.SHADOW, SHADOW_ALPHA))
   pen.rect(screen!, x, top, WALL_H, bottom - top - WALL_EDGE, colours.WALL)
   pen.rect(screen!, x, top, WALL_H, 1.0, colours.WHITE)
   pen.rect(screen!, x, bottom - WALL_EDGE, WALL_H, WALL_EDGE, colours.WALL_DARK)
@@ -169,9 +169,9 @@ fn draw_turned(screen: !Target, b: Body, face: f32)
   end_x := b.x + b.dx * face
   end_y := b.y + b.dy * face
   draw_base(screen!, b)
-  pen.bar(screen!, b.x, b.y, end_x, end_y, b.r * 2.0 - 2.0, colour, 1.0)
+  pen.bar(screen!, b.x, b.y, end_x, end_y, b.r * 2.0 - 2.0, colour)
   pen.disc(screen!, end_x, end_y, b.r - 1.0, colour)
-  pen.bar(screen!, b.x, b.y, end_x, end_y, STRIPE_W, colours.YELLOW, 1.0)
+  pen.bar(screen!, b.x, b.y, end_x, end_y, STRIPE_W, colours.YELLOW)
 end
 
 fn body_of(player: usize, x: f32, y: f32, along: f32, r: f32, rot: f64) -> Body

@@ -615,6 +615,34 @@ static void check_f5_starts_again(void) {
     LUDO_CHECK(finish(r) == 0);
 }
 
+/* ch6 6.4.7.4: a save keeps it, and F5 does not; both run top level again, so what is set there
+   counts again. */
+static void check_whose_the_keyboard_is(void) {
+    save("main.ludo",
+         "x := 0.0 as f32\n$.input.set_keyboard_player(none)\n" FRAME(DRAW("$.rgb8(1, 0, 0)")));
+    runner *r = play(&compiled);
+    turns(r, 2);
+    LUDO_CHECK(host.keyboard_player == LUDO_NO_PLAYER);
+    host.keyboard_player = 2; /* as a frame of the program may have left it */
+    press_f5(r);
+    host.f5 = false;
+    turns(r, 2);
+    LUDO_CHECK(host.restarted == 1 && host.keyboard_player == LUDO_NO_PLAYER);
+    host.keyboard_player = 2;
+    save("main.ludo",
+         "x := 1.0 as f32\n$.input.set_keyboard_player(none)\n" FRAME(DRAW("$.rgb8(1, 0, 0)")));
+    turns(r, NOTICED);
+    LUDO_CHECK(run_reloaded(r).count == 1 && host.keyboard_player == LUDO_NO_PLAYER);
+    save("main.ludo", "x := 0.0 as f32\n" FRAME(DRAW("$.rgb8(0, 1, 0)")));
+    turns(r, NOTICED);
+    LUDO_CHECK(run_reloaded(r).count == 2 && host.keyboard_player == LUDO_NO_PLAYER);
+    press_f5(r);
+    host.f5 = false;
+    turns(r, 2);
+    LUDO_CHECK(host.restarted == 2 && host.keyboard_player == 0);
+    LUDO_CHECK(finish(r) == 0);
+}
+
 static void check_f5_after_a_fault(void) {
     save("main.ludo", SHARE("12 / n"));
     runner *r = play(&compiled);
@@ -2206,6 +2234,7 @@ int main(int argc, char **argv) {
     check_a_save_that_is_no_fix();
     check_a_fault_before_the_first_frame();
     check_f5_starts_again();
+    check_whose_the_keyboard_is();
     check_f5_after_a_fault();
     check_the_report_is_whole();
     check_a_frame_limit_and_the_window();

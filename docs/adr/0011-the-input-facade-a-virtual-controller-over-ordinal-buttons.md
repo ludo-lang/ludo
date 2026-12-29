@@ -25,11 +25,17 @@ status: accepted
 > **Amended by [ADR-0070](0070-every-face-button-has-a-key-under-each-hand.md):** `one` … `four`
 > have a second set of keys, for the hand that `WASD` leaves free.
 >
+> **Amended by [ADR-0080](0080-a-program-says-which-player-the-keyboard-is.md):** the keyboard is
+> player 0 until the program names another player, or none.
+>
 > **Amended by [ADR-0084](0084-a-program-can-ask-whether-a-slot-has-a-gamepad.md):** the
 > mandated set gains `gamepad_present`, whether a slot has a gamepad now. `connected` keeps its meaning.
 >
 > **Absorbed by [spec ch6 §6](../spec/06-stdlib.md):** the chapter is normative; this ADR
 > keeps the argument.
+>
+> **Amended by [ADR-0085](0085-any-pressed-counts-presses-and-not-movement.md):** the mandated set
+> gains `any_pressed`.
 
 # The input facade: a virtual controller over ordinal buttons, with the raw devices beneath
 

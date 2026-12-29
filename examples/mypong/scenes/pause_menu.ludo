@@ -222,8 +222,8 @@ pub fn draw(screen: !Target, m: PauseMenu, kept: saved.Saved, d: devices.Devices
   head = ASKED_H if m.asks
   h   := head + rows.count as f32 * ROW_H + FOOT_H
   top := precise.floor(((view.HEIGHT - h) / 2.0) as f64) as f32 -- for sharp letters
-  pen.faint_rect(screen!, 0.0, 0.0, view.WIDTH, view.HEIGHT, colours.BLACK, 0.55)
-  pen.faint_rect(screen!, LEFT, top, W, h, colours.BLACK, 0.88)
+  pen.rect(screen!, 0.0, 0.0, view.WIDTH, view.HEIGHT, colours.faint(colours.BLACK, 0.55))
+  pen.rect(screen!, LEFT, top, W, h, colours.faint(colours.BLACK, 0.88))
   pen.outline(screen!, LEFT, top, W, h, colours.WALL_DARK)
   if m.asks then
     letters.centred(screen!, "CLEAR SAVED DATA?", X, top + 20.0, 2.0, colours.YELLOW)

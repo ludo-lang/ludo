@@ -74,8 +74,8 @@ fn draw_return(screen: !Target, x: f32, y: f32, it: Shown, time: f64)
   view.draw_turned_paddle(screen!, measures.CYAN, DOWN, at_x, at_y, rot)
   for i in 0 as u32..<6 do
     part := i as f32 / 6.0
-    pen.faint_disc(screen!, from_x + cos * it.reach * part, from_y - sin * it.reach * part,
-                   1.0 + part * 3.0, it.colour, 0.15 + part * 0.5)
+    pen.disc(screen!, from_x + cos * it.reach * part, from_y - sin * it.reach * part,
+             1.0 + part * 3.0, colours.faint(it.colour, 0.15 + part * 0.5))
   end
   view.draw_ball_at(screen!, from_x + cos * it.reach, from_y - sin * it.reach, BALL_R, it.rally, time)
 end

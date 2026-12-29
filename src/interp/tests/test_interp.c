@@ -1594,6 +1594,14 @@ static void record_release_pointer_lock(void *context) {
     out->stub.release_pointer_lock(out->stub.context);
 }
 
+static void record_set_keyboard_player(void *context, int player) {
+    recorder *out = context;
+    char line[64];
+    (void)snprintf(line, sizeof line, "the keyboard to %d", player);
+    record_line(out, line);
+    out->stub.set_keyboard_player(out->stub.context, player);
+}
+
 static ludo_host_status record_storage_write(void *context, ludo_storage_id slot,
                                              const uint8_t *bytes, size_t len) {
     recorder *out = context;
@@ -1645,6 +1653,7 @@ static void recording_host(recorder *out, ludo_stub_state *state, ludo_host *hos
                         .set_cursor_visible = record_set_cursor_visible,
                         .request_pointer_lock = record_request_pointer_lock,
                         .release_pointer_lock = record_release_pointer_lock,
+                        .set_keyboard_player = record_set_keyboard_player,
                         .storage_write = record_storage_write,
                         .storage_read = record_storage_read};
 }
@@ -2398,6 +2407,20 @@ static void check_frames(void) {
          "stroke_line 3 0.5 (1,2) (3,4) #010203ff alpha\n"
          "stroke_line 3 6 (3,4) (1,2) #010203ff additive\n",
          LUDO_FAULT_NONE},
+        /* ch6 4.3.7.2: every paint takes an alpha, and 255 is what $.rgb8 gives. */
+        {&ludo_stub_answers_quiet, 1, "",
+         "  at := $.vec2(1.0, 2.0)\n"
+         "  screen!.fill_rect({ position = at, size = at, paint = $.rgba8(1, 2, 3, 0) })\n"
+         "  screen!.fill_ellipse({ position = at, size = at, paint = $.rgba8(1, 2, 3, 255) })\n"
+         "  screen!.stroke_line({ point_a = at, point_b = at, thickness = 6.0,\n"
+         "    paint = $.rgba8(1, 2, 3, 128), blend = $.graphics.Blend.additive })\n"
+         "  screen!.fill_sprite({ image = $.graphics.debug_image, position = at, size = at,\n"
+         "    paint = $.rgba8(1, 2, 3, 127) })\n",
+         "fill_rect 3 (1,2) (1,2) #01020300 alpha\n"
+         "fill_ellipse 3 (1,2) (1,2) #010203ff alpha\n"
+         "stroke_line 3 6 (1,2) (1,2) #01020380 additive\n"
+         "fill_sprite 3 image 2 (1,2) (1,2) (0.5,0.5) (0.5,0.5) 0 #0102037f alpha\n",
+         LUDO_FAULT_NONE},
         /* An ellipse's outline and the triangles, each point where it was written. */
         {&ludo_stub_answers_quiet, 1, "",
          "  screen!.stroke_ellipse({ position = $.vec2(1.0, 2.0), size = $.vec2(3.0, 4.0),\n"
@@ -2648,7 +2671,8 @@ static void check_frames(void) {
          "  $.assert(not $.input.pointer_released(left), \"left is held\")\n"
          "  $.assert($.input.pointer_released(right) and not $.input.pointer_down(right), \"r\")\n"
          "  $.assert(not $.input.pointer_down($.input.PointerButton.middle), \"middle\")\n"
-         "  $.assert($.input.last_source() == $.input.Source.mouse, \"the source\")\n",
+         "  $.assert($.input.last_source() == $.input.Source.mouse, \"the source\")\n"
+         "  $.assert($.input.any_pressed(), \"a key and a button\")\n",
          "", LUDO_FAULT_NONE},
         /* ch6 6.4.11 to 6.4.11.2, and to a host that refuses the lock. */
         {&ludo_stub_answers_active, 2, "persist n: !i32 = 0\n",
@@ -2665,12 +2689,26 @@ static void check_frames(void) {
          "  $.assert($.input.cursor_visible(), \"as it is at first\")\n"
          "  $.input.request_pointer_lock()\n",
          "request the lock\nrequest the lock\n", LUDO_FAULT_NONE},
+        /* ch6 6.4.7.2: whose the keyboard is, or a bug, and then the host is not asked. */
+        {&ludo_stub_answers_quiet, 1,
+         "fn maybe(yes: bool) -> ?i32\n  return 3 if yes\n  none\nend\n",
+         "  $.input.set_keyboard_player(none)\n"
+         "  $.input.set_keyboard_player(0)\n"
+         "  $.input.set_keyboard_player(maybe(true))\n"
+         "  $.input.set_keyboard_player(maybe(false))\n",
+         "the keyboard to -1\nthe keyboard to 0\nthe keyboard to 3\nthe keyboard to -1\n",
+         LUDO_FAULT_NONE},
+        {&ludo_stub_answers_quiet, 1, "", "  $.input.set_keyboard_player(4)\n", "",
+         LUDO_FAULT_ASSERT},
+        {&ludo_stub_answers_quiet, 1, "", "  $.input.set_keyboard_player(-1)\n", "",
+         LUDO_FAULT_ASSERT},
         /* ch6 6.4.5: no mouse is one that does nothing. */
         {&ludo_stub_answers_quiet, 1, "",
          "  at := $.input.pointer_position() + $.input.scroll()\n"
          "  $.assert(at.x == 0.0 and at.y == 0.0 and not $.input.pointer_over(), \"idle\")\n"
          "  $.assert(not $.input.pointer_down($.input.PointerButton.left), \"up\")\n"
-         "  $.assert($.input.last_source() == $.input.Source.keyboard, \"at first\")\n",
+         "  $.assert($.input.last_source() == $.input.Source.keyboard, \"at first\")\n"
+         "  $.assert(not $.input.any_pressed(), \"nothing\")\n",
          "", LUDO_FAULT_NONE},
         /* ch6 8.6, 8.13: absent until it is written, and then the last write. ch6
            8.6.1: a view read before a write keeps what it read. */

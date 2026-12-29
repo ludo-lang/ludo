@@ -88,7 +88,7 @@ them. `SCREAMING_CASE` does not appear anywhere under `$.`. (ADR-0009, *case
 conventions*.)
 
 **1.4 Root names are constructors for blessed types; modules are facade areas.**
-`$.rgb8`, `$.rgbf` and `$.vec3` sit at the root and are not violations of
+`$.rgb8`, `$.rgba8`, `$.rgbf` and `$.vec3` sit at the root and are not violations of
 §1.1.1, because a `Color` or a `Vec3` is used by code that never draws.
 (ADR-0009, *the module is `$.graphics`*; ADR-0004; #15.)
 
@@ -393,12 +393,20 @@ mode and no UV set**. The mapping is a field of the paint and nothing more.
 
 **4.3.7** **Every descriptor carries `paint: Paint`** — fills, strokes and text
 alike. `Color` is **not a descriptor field type anywhere**, while remaining a
-`Paint` variant and the return type of `$.rgb8` and `$.rgbf`. (ADR-0010,
+`Paint` variant and the return type of `$.rgb8`, `$.rgba8` and `$.rgbf`. (ADR-0010,
 *`Paint` replaces `Color`*.)
 
 **4.3.7.1** The byte constructor is `$.rgb8(r: u8, g: u8, b: u8) -> Color`, and its
 alpha is opaque. (Authored by repair, Band 6 —
 [#148](https://github.com/ludo-lang/ludo/issues/148).)
+
+**4.3.7.2** The byte constructor with an alpha is
+`$.rgba8(r: u8, g: u8, b: u8, a: u8) -> Color`. The alpha is straight (§4.1.4): under
+every `Blend`, a colour whose `a` is 0 leaves what is under it as it was, and one whose
+`a` is 255 is `$.rgb8(r, g, b)`. Between them, `Blend.alpha` gives
+`(color * a + under * (255 - a)) / 255` for each channel, and `Blend.additive` gives
+`under + color * a / 255`, at most 255. **One call blends each pixel it covers once**, so a stroke has no
+darker corners. (ADR-0081 §1.)
 
 **4.3.8** There is **no implicit `Color`-to-`Paint` conversion**. (ADR-0010,
 *`Paint` replaces `Color`*.)
@@ -1299,15 +1307,32 @@ one is in the slot (§6.4.7.1). The keyboard never counts, and a number that is 
 A browser shows a page no gamepad before its first press, so there it is false until then.
 ([ADR-0084](../adr/0084-a-program-can-ask-whether-a-slot-has-a-gamepad.md) §1.)
 
-**6.4.7** **The keyboard is player 0** and is never auto-assigned elsewhere. Two
-players on one keyboard is not covered by the default table. (ADR-0011, *players
-are slots*.)
+**6.4.7** **The keyboard is player 0 until the program says otherwise** (§6.4.7.2). The
+runner never moves it by itself. Two players on one keyboard is not covered by the
+default table. (ADR-0011, *players are slots*, as amended by ADR-0080 §1.)
 
 **6.4.7.1** **A pad that is connected takes the lowest slot with no pad in it.** The first
-is therefore player 0, which it shares with the keyboard, and a program that never names
-a player works with either. Unplugging a pad frees its slot and no other, so the pad that
-is plugged back in gets it again. (Authored by repair —
+is therefore player 0, which it shares with the keyboard until the program says otherwise,
+and a program that never names a player works with either. Unplugging a pad frees its slot
+and no other, so the pad that is plugged back in gets it again. (Authored by repair —
 [#172](https://github.com/ludo-lang/ludo/issues/172).)
+
+**6.4.7.2** **`set_keyboard_player(player)` says whose controller the keyboard is.** The
+keyboard's column of §6.7.1 counts for that player alone, beside a pad in the same slot,
+and with `none` for no player: every query that takes a player then reads pads only. A slot
+outside 0 to 3 is a **bug**, as a failed `$.assert` is. The change counts **from the next
+frame on**. `key_down`, `key_pressed`, `key_released` and `last_source()` do not depend on
+it, and a slot that the keyboard leaves stays `connected` if it was (§6.4.8).
+([ADR-0080](../adr/0080-a-program-says-which-player-the-keyboard-is.md) §1.)
+
+**6.4.7.3** **A key that is held as the keyboard moves is no press and no release, for
+either player.** `_pressed` and `_released` of the first frame after the change are found as
+if the keyboard had been its new player's in the frame before as well. The button is down
+for the new player at once, and letting go of the key is that player's release. (ADR-0080 §2.)
+
+**6.4.7.4** **A reload keeps the keyboard's player**, and runs top level again (ch5 §5.5), so
+a call there counts again. **A program that starts again from its beginning finds the
+keyboard at player 0**, before its top level runs. (ADR-0080 §2.)
 
 **6.4.8** `connected(player)` means **"has produced input"**, not "is physically
 attached". It is false until the player does, and then true, also once their gamepad is
@@ -1444,8 +1469,12 @@ $.input.button_down(b: Button, player: int = 0) -> bool
 $.input.button_pressed(b: Button, player: int = 0) -> bool
 $.input.button_released(b: Button, player: int = 0) -> bool
 $.input.connected(player: int = 0) -> bool
+$.input.set_keyboard_player(player: ?int)
 $.input.gamepad_present(player: int = 0) -> bool
 $.input.last_source() -> Source
+
+# Any device
+$.input.any_pressed() -> bool
 
 # Pointer
 $.input.pointer_position() -> Vec2
@@ -1494,6 +1523,16 @@ is not using it. Before any of these it is `keyboard`. (Authored by repair —
 **6.6.4** **`to_world` is not in `$.input`** — see §4.2.8. (ADR-0011, *the
 mandated set*.)
 
+**6.6.5** **`any_pressed()` is true in a frame where any of these goes down**: a key that has a `Key`
+member (§6.5.2), a pointer button, or, on a gamepad in any slot, one of the twelve `Button`s, the
+triggers included, or a way of the d-pad. It is an edge as §6.4.1 has it: holding does not keep it
+true, a second press while something else is held is one more, and §6.4.1.1 holds for it. (ADR-0085
+§1, §2.)
+
+**6.6.5.1** **Movement is no press**: not the pointer's, the wheel's or a stick's. This is therefore
+narrower than what §6.6.3.1 counts as used. A key that has no `Key` member does not count even where
+§6.7.1 makes it a `Button`, nor does a gamepad's button that is none of the twelve. (ADR-0085 §1, §2.)
+
 ### 6.7 The normative default binding table
 
 **6.7.1** The table names keyboard keys by **physical position** (US legend),
@@ -1501,7 +1540,7 @@ while the `Key` enum is layout-mapped (§6.5.1). This is deliberate: a binding i
 fact about where a control sits, and the physical addressing never surfaces as a
 `Key` value.
 
-| Control | Pad | Keyboard (player 0) |
+| Control | Pad | Keyboard (its player's, §6.4.7) |
 |---|---|---|
 | `direction(.left)` | D-pad + left stick | `WASD` + arrow keys |
 | `direction(.right)` | Right stick | Face-button keys, per §6.3.6 |
@@ -1521,8 +1560,9 @@ fact about where a control sits, and the physical addressing never surfaces as a
 button that is down is no press, and letting go of one while another is held is no
 release. (ADR-0070 §1.)
 
-**6.7.2** **Players 1–3 have no keyboard bindings.** (ADR-0011, *the normative
-default binding table*.)
+**6.7.2** **The keyboard's bindings are one player's**: player 0's until the program
+names another, or none (§6.4.7.2). The other players have no keyboard bindings.
+(ADR-0011, *the normative default binding table*, as amended by ADR-0080 §1.)
 
 ### 6.8 How input reaches the frame
 
@@ -2029,8 +2069,9 @@ kinds**, and this section is the list:
 
 1. the **five facade modules** — `$.graphics`, `$.audio`, `$.input`, `$.video`,
    `$.storage` (§4–§8);
-2. the **blessed math constructors** — §3.5's positional constructors, including
-   §12.3's integer widths;
+2. the **blessed constructors** — §3.5's positional math constructors, including
+   §12.3's integer widths, and `Color`'s, which are `$.rgb8`, `$.rgba8` and `$.rgbf`
+   (§4.3.7);
 3. the **blessed types**, which are root names under §12.4;
 4. the **two bug-declaring calls**, `$.assert` and `$.panic` (§12.2);
 5. the **output call**, `$.print` (§12.6).

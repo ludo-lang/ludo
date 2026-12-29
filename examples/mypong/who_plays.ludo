@@ -15,7 +15,6 @@ use "./rules/session.ludo"
 type Keys = enum
   nothing
   side
-  spare -- and its side's
   whole
 end
 
@@ -40,8 +39,7 @@ end
 fn expect(d: devices.Devices, who: [2]session.Side, player: usize, keys: Keys, slots: []usize)
   with := devices.playing(d, who, player)
   $.assert(with.whole_keyboard == (keys == Keys.whole), "the whole keyboard")
-  $.assert(with.side_keys == (keys == Keys.side or keys == Keys.spare), "a side's keys")
-  $.assert(with.spare_keys == (keys == Keys.spare), "the spare keys")
+  $.assert(with.side_keys == (keys == Keys.side), "a side's keys")
   count: usize = 0
   for slot in 0..<gamepads.SLOTS do
     count += 1 if with.pads[slot]
@@ -79,10 +77,10 @@ fn two_pressed_together_take_a_side_each()
   expect_two(d, Keys.nothing, { 1 }, Keys.nothing, { 0 })
 end
 
-fn beside_slot_0_the_keyboard_has_spare_keys()
+fn beside_slot_0_a_side_keeps_its_keys()
   d: !devices.Devices = {}
   press(d!, { 0 })
-  expect_two(d, Keys.spare, {}, Keys.nothing, { 0 })
+  expect_two(d, Keys.side, {}, Keys.nothing, { 0 })
 end
 
 -- One frame in which nothing happens but that the gamepad in this slot is gone.
@@ -147,13 +145,15 @@ end
 with_no_gamepad_they_share_the_keyboard()
 the_first_gamepad_takes_orange_and_the_second_cyan()
 two_pressed_together_take_a_side_each()
-beside_slot_0_the_keyboard_has_spare_keys()
+beside_slot_0_a_side_keeps_its_keys()
 a_gamepad_keeps_its_side_until_it_is_unplugged()
 a_lone_player_has_everything()
 prompts_name_the_device_used_last()
 $.print("each side has its device")
 
 -- And, with the real devices, a prompt, who goes up, and whether anyone is there.
+$.input.set_keyboard_player(none)
+
 persist here:    !devices.Devices = {}
 persist touches: !u32 = 0
 

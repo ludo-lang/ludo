@@ -300,6 +300,7 @@ static void ask_for_the_rest(void) {
     if (flag(true)) {
         host->release_pointer_lock(host->context);
     }
+    host->set_keyboard_player(host->context, turn_of() ? 1 : LUDO_NO_PLAYER);
     const uint8_t *stored = (const uint8_t *)(turn_of() ? "\0a" : "\0b");
     (void)host->storage_write(host->context, whole(1), stored, whole(2) == 2 ? 2 : 1);
     size_t length = 0;
