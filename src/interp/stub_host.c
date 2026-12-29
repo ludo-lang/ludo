@@ -116,7 +116,7 @@ const ludo_stub_answers *const ludo_stub_tables[LUDO_STUB_TABLE_COUNT] = {
 /* The entry points                                                        */
 /* ---------------------------------------------------------------------- */
 
-/* The camera, the six drawing calls, and the two writes that report nothing. A real host
+/* The camera, the ten drawing calls, and the two writes that report nothing. A real host
    draws; this one has no window, and #134's coverage question is answered by
    #139's execution bits rather than by anything recorded here. */
 static void stub_set_camera(void *context, ludo_target_id target, const ludo_camera *camera) {
@@ -150,6 +150,27 @@ static void stub_stroke_line(void *context, ludo_target_id target, const ludo_li
     (void)desc;
 }
 
+static void stub_stroke_ellipse(void *context, ludo_target_id target,
+                                const ludo_ellipse_stroke_desc *desc) {
+    (void)context;
+    (void)target;
+    (void)desc;
+}
+
+static void stub_fill_triangle(void *context, ludo_target_id target,
+                               const ludo_triangle_desc *desc) {
+    (void)context;
+    (void)target;
+    (void)desc;
+}
+
+static void stub_stroke_triangle(void *context, ludo_target_id target,
+                                 const ludo_triangle_stroke_desc *desc) {
+    (void)context;
+    (void)target;
+    (void)desc;
+}
+
 static void stub_fill_text(void *context, ludo_target_id target, const ludo_text_desc *desc) {
     (void)context;
     (void)target;
@@ -157,6 +178,13 @@ static void stub_fill_text(void *context, ludo_target_id target, const ludo_text
 }
 
 static void stub_fill_sprite(void *context, ludo_target_id target, const ludo_sprite_desc *desc) {
+    (void)context;
+    (void)target;
+    (void)desc;
+}
+
+static void stub_stroke_sprite(void *context, ludo_target_id target,
+                               const ludo_sprite_stroke_desc *desc) {
     (void)context;
     (void)target;
     (void)desc;
@@ -373,6 +401,10 @@ void ludo_stub_host(ludo_stub_state *state, ludo_host *host, const ludo_stub_ans
     host->fill_ellipse = stub_fill_ellipse;
     host->stroke_rect = stub_stroke_rect;
     host->stroke_line = stub_stroke_line;
+    host->stroke_ellipse = stub_stroke_ellipse;
+    host->fill_triangle = stub_fill_triangle;
+    host->stroke_triangle = stub_stroke_triangle;
+    host->stroke_sprite = stub_stroke_sprite;
     host->fill_text = stub_fill_text;
     host->fill_sprite = stub_fill_sprite;
     host->measure_text = stub_measure_text;

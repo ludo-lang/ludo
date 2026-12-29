@@ -1613,6 +1613,14 @@ static void check_layouts(void) {
         "  paint = $.rgb8(0, 0, 0) }\n"
         "sprite: $.graphics.SpriteDesc = { position = zero, size = zero,\n"
         "  image = $.graphics.debug_image }\n"
+        "ring: $.graphics.EllipseStrokeDesc = { position = zero, size = zero, thickness = 1.0,\n"
+        "  paint = $.rgb8(0, 0, 0) }\n"
+        "corners: $.graphics.TriangleDesc = { point_a = zero, point_b = zero, point_c = zero,\n"
+        "  paint = $.rgb8(0, 0, 0) }\n"
+        "sides: $.graphics.TriangleStrokeDesc = { point_a = zero, point_b = zero,\n"
+        "  point_c = zero, thickness = 1.0, paint = $.rgb8(0, 0, 0) }\n"
+        "edge: $.graphics.SpriteStrokeDesc = { position = zero, size = zero, thickness = 1.0,\n"
+        "  image = $.graphics.debug_image }\n"
         "words: $.graphics.TextDesc = { text = \"\", font = $.graphics.default_font,\n"
         "  font_size = 1.0, position = zero, anchor = zero, paint = $.rgb8(0, 0, 0) }\n"
         "metrics := $.graphics.measure_text(words)\n"
@@ -1646,6 +1654,14 @@ static void check_layouts(void) {
         {"line: $.graphics.LineDesc", sizeof(support_line_desc), _Alignof(support_line_desc)},
         {"sprite: $.graphics.SpriteDesc", sizeof(support_sprite_desc),
          _Alignof(support_sprite_desc)},
+        {"ring: $.graphics.EllipseStrokeDesc", sizeof(support_rect_stroke_desc),
+         _Alignof(support_rect_stroke_desc)},
+        {"corners: $.graphics.TriangleDesc", sizeof(support_triangle_desc),
+         _Alignof(support_triangle_desc)},
+        {"sides: $.graphics.TriangleStrokeDesc", sizeof(support_triangle_stroke_desc),
+         _Alignof(support_triangle_stroke_desc)},
+        {"edge: $.graphics.SpriteStrokeDesc", sizeof(support_sprite_stroke_desc),
+         _Alignof(support_sprite_stroke_desc)},
         {"words: $.graphics.TextDesc", sizeof(support_text_desc), _Alignof(support_text_desc)},
         {"metrics: $.graphics.TextMetrics", sizeof(support_text_metrics),
          _Alignof(support_text_metrics)},

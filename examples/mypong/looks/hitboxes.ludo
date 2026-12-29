@@ -14,7 +14,6 @@ use "./view.ludo"
 
 const ROUND_STEPS:   usize = 12 -- lines in each rounded end
 pub const CORNERS:   usize = 2 * (ROUND_STEPS + 1)
-const BALL_STEPS:    u32 = 24
 const FORWARD_ALPHA: f32 = 0.45
 
 -- One half of a face, from the Paddle's middle to its end.
@@ -62,15 +61,8 @@ fn draw_line(screen: !Target, from: measures.Spot, to: measures.Spot, alpha: f32
 end
 
 fn draw_ball(screen: !Target, ball: court.Ball)
-  last: measures.Spot = { x = ball.x + measures.BALL_R, z = ball.z }
-  for i in 1..<BALL_STEPS + 1 do
-    angle := 2.0 * precise.PI * i as f64 / BALL_STEPS as f64
-    next: measures.Spot = {
-      x = ball.x + precise.cos(angle) * measures.BALL_R, z = ball.z + precise.sin(angle) * measures.BALL_R,
-    }
-    draw_line(screen!, last, next, 1.0)
-    last = next
-  end
+  x, y := view.to_screen(ball.x, ball.z)
+  pen.ring(screen!, x, y, view.ball_r(), colours.RED)
 end
 
 fn draw_paddle(screen: !Target, p: paddle.Paddle)

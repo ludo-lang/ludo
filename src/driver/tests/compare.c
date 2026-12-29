@@ -168,6 +168,42 @@ static void on_stroke_line(void *context, ludo_target_id target, const ludo_line
     end(out);
 }
 
+static void on_stroke_ellipse(void *context, ludo_target_id target,
+                              const ludo_ellipse_stroke_desc *desc) {
+    recorder *out = context;
+    begin(out, "stroke_ellipse");
+    add_integer(out, "target", target);
+    add_vec2(out, "position.x", "position.y", desc->position);
+    add_vec2(out, "size.x", "size.y", desc->size);
+    add_float(out, "thickness", desc->thickness);
+    add_paint(out, &desc->paint, desc->blend);
+    end(out);
+}
+
+static void on_fill_triangle(void *context, ludo_target_id target, const ludo_triangle_desc *desc) {
+    recorder *out = context;
+    begin(out, "fill_triangle");
+    add_integer(out, "target", target);
+    add_vec2(out, "point_a.x", "point_a.y", desc->point_a);
+    add_vec2(out, "point_b.x", "point_b.y", desc->point_b);
+    add_vec2(out, "point_c.x", "point_c.y", desc->point_c);
+    add_paint(out, &desc->paint, desc->blend);
+    end(out);
+}
+
+static void on_stroke_triangle(void *context, ludo_target_id target,
+                               const ludo_triangle_stroke_desc *desc) {
+    recorder *out = context;
+    begin(out, "stroke_triangle");
+    add_integer(out, "target", target);
+    add_vec2(out, "point_a.x", "point_a.y", desc->point_a);
+    add_vec2(out, "point_b.x", "point_b.y", desc->point_b);
+    add_vec2(out, "point_c.x", "point_c.y", desc->point_c);
+    add_float(out, "thickness", desc->thickness);
+    add_paint(out, &desc->paint, desc->blend);
+    end(out);
+}
+
 static void add_text_desc(recorder *out, const ludo_text_desc *desc) {
     add_bytes(out, "text", desc->text, desc->text_len);
     add_integer(out, "font", desc->font);
@@ -211,10 +247,7 @@ static ludo_image_id on_slice_image(void *context, ludo_image_id image, const lu
     return out->stub.slice_image(out->stub.context, image, region);
 }
 
-static void on_fill_sprite(void *context, ludo_target_id target, const ludo_sprite_desc *desc) {
-    recorder *out = context;
-    begin(out, "fill_sprite");
-    add_integer(out, "target", target);
+static void add_sprite_desc(recorder *out, const ludo_sprite_desc *desc) {
     add_integer(out, "image", desc->image);
     add_vec2(out, "position.x", "position.y", desc->position);
     add_vec2(out, "size.x", "size.y", desc->size);
@@ -224,6 +257,23 @@ static void on_fill_sprite(void *context, ludo_target_id target, const ludo_spri
     add_integer(out, "flip_horizontal", desc->flip_horizontal);
     add_integer(out, "flip_vertical", desc->flip_vertical);
     add_paint(out, &desc->paint, desc->blend);
+}
+
+static void on_fill_sprite(void *context, ludo_target_id target, const ludo_sprite_desc *desc) {
+    recorder *out = context;
+    begin(out, "fill_sprite");
+    add_integer(out, "target", target);
+    add_sprite_desc(out, desc);
+    end(out);
+}
+
+static void on_stroke_sprite(void *context, ludo_target_id target,
+                             const ludo_sprite_stroke_desc *desc) {
+    recorder *out = context;
+    begin(out, "stroke_sprite");
+    add_integer(out, "target", target);
+    add_float(out, "thickness", desc->thickness);
+    add_sprite_desc(out, &desc->sprite);
     end(out);
 }
 
@@ -432,6 +482,10 @@ static void play_once(recorder *out, side on, const play *how) {
                             .fill_ellipse = on_fill_ellipse,
                             .stroke_rect = on_stroke_rect,
                             .stroke_line = on_stroke_line,
+                            .stroke_ellipse = on_stroke_ellipse,
+                            .fill_triangle = on_fill_triangle,
+                            .stroke_triangle = on_stroke_triangle,
+                            .stroke_sprite = on_stroke_sprite,
                             .fill_text = on_fill_text,
                             .fill_sprite = on_fill_sprite,
                             .measure_text = on_measure_text,

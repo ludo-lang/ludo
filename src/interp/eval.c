@@ -856,7 +856,7 @@ static flow fill_facade_defaults(ludo_interp *in, ludo_facade_type type, ludo_va
         made[LUDO_FIELD_BLEND] =
             (ludo_value){.kind = LUDO_VALUE_AGGREGATE, .tag = (uint32_t)LUDO_BLEND_ALPHA};
     }
-    if (type != LUDO_FACADE_SPRITE_DESC) {
+    if (type != LUDO_FACADE_SPRITE_DESC && type != LUDO_FACADE_SPRITE_STROKE_DESC) {
         return FLOW_NORMAL;
     }
     for (size_t i = 0; i < sizeof centres / sizeof centres[0]; i++) {
@@ -1433,8 +1433,36 @@ static void stroke_line(ludo_interp *in, ludo_target_id target, const ludo_value
     in->host->stroke_line(in->host->context, target, &desc);
 }
 
-static void fill_sprite(ludo_interp *in, ludo_target_id target, const ludo_value *fields) {
-    ludo_sprite_desc desc = {
+static void stroke_ellipse(ludo_interp *in, ludo_target_id target, const ludo_value *fields) {
+    ludo_ellipse_stroke_desc desc = {.position = host_vec2(&fields[LUDO_FIELD_POSITION]),
+                                     .size = host_vec2(&fields[LUDO_FIELD_SIZE]),
+                                     .thickness = host_float(fields, LUDO_FIELD_THICKNESS),
+                                     .paint = host_paint(&fields[LUDO_FIELD_PAINT]),
+                                     .blend = host_blend(fields)};
+    in->host->stroke_ellipse(in->host->context, target, &desc);
+}
+
+static void fill_triangle(ludo_interp *in, ludo_target_id target, const ludo_value *fields) {
+    ludo_triangle_desc desc = {.point_a = host_vec2(&fields[LUDO_FIELD_POINT_A]),
+                               .point_b = host_vec2(&fields[LUDO_FIELD_POINT_B]),
+                               .point_c = host_vec2(&fields[LUDO_FIELD_POINT_C]),
+                               .paint = host_paint(&fields[LUDO_FIELD_PAINT]),
+                               .blend = host_blend(fields)};
+    in->host->fill_triangle(in->host->context, target, &desc);
+}
+
+static void stroke_triangle(ludo_interp *in, ludo_target_id target, const ludo_value *fields) {
+    ludo_triangle_stroke_desc desc = {.point_a = host_vec2(&fields[LUDO_FIELD_POINT_A]),
+                                      .point_b = host_vec2(&fields[LUDO_FIELD_POINT_B]),
+                                      .point_c = host_vec2(&fields[LUDO_FIELD_POINT_C]),
+                                      .thickness = host_float(fields, LUDO_FIELD_THICKNESS),
+                                      .paint = host_paint(&fields[LUDO_FIELD_PAINT]),
+                                      .blend = host_blend(fields)};
+    in->host->stroke_triangle(in->host->context, target, &desc);
+}
+
+static ludo_sprite_desc host_sprite(const ludo_value *fields) {
+    return (ludo_sprite_desc){
         .image = fields[LUDO_FIELD_IMAGE].as.handle,
         .position = host_vec2(&fields[LUDO_FIELD_POSITION]),
         .size = host_vec2(&fields[LUDO_FIELD_SIZE]),
@@ -1446,7 +1474,17 @@ static void fill_sprite(ludo_interp *in, ludo_target_id target, const ludo_value
         .paint = host_paint(&fields[LUDO_FIELD_PAINT]),
         .blend = host_blend(fields),
     };
+}
+
+static void fill_sprite(ludo_interp *in, ludo_target_id target, const ludo_value *fields) {
+    const ludo_sprite_desc desc = host_sprite(fields);
     in->host->fill_sprite(in->host->context, target, &desc);
+}
+
+static void stroke_sprite(ludo_interp *in, ludo_target_id target, const ludo_value *fields) {
+    const ludo_sprite_stroke_desc desc = {.sprite = host_sprite(fields),
+                                          .thickness = host_float(fields, LUDO_FIELD_THICKNESS)};
+    in->host->stroke_sprite(in->host->context, target, &desc);
 }
 
 /* ch6 4.8.3, as a value of the facade's struct. */
@@ -1580,6 +1618,18 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
         return FLOW_NORMAL;
     case LUDO_FACADE_STROKE_LINE:
         stroke_line(in, args[0].as.handle, args[1].items);
+        return FLOW_NORMAL;
+    case LUDO_FACADE_STROKE_ELLIPSE:
+        stroke_ellipse(in, args[0].as.handle, args[1].items);
+        return FLOW_NORMAL;
+    case LUDO_FACADE_FILL_TRIANGLE:
+        fill_triangle(in, args[0].as.handle, args[1].items);
+        return FLOW_NORMAL;
+    case LUDO_FACADE_STROKE_TRIANGLE:
+        stroke_triangle(in, args[0].as.handle, args[1].items);
+        return FLOW_NORMAL;
+    case LUDO_FACADE_STROKE_SPRITE:
+        stroke_sprite(in, args[0].as.handle, args[1].items);
         return FLOW_NORMAL;
     case LUDO_FACADE_FILL_SPRITE:
         fill_sprite(in, args[0].as.handle, args[1].items);

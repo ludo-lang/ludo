@@ -2,6 +2,11 @@
 
 #define FIELD_BIT(name) ((uint32_t)1 << (LUDO_FIELD_##name))
 #define BOX_BITS (FIELD_BIT(POSITION) | FIELD_BIT(SIZE))
+#define TRIANGLE_BITS (FIELD_BIT(POINT_A) | FIELD_BIT(POINT_B) | FIELD_BIT(POINT_C))
+/* What either sprite descriptor may leave out (ch6 4.5.8). */
+#define SPRITE_DEFAULTS                                                                            \
+    (FIELD_BIT(ANCHOR) | FIELD_BIT(ROTATION_ANCHOR) | FIELD_BIT(ANGLE) |                           \
+     FIELD_BIT(FLIP_HORIZONTAL) | FIELD_BIT(FLIP_VERTICAL) | FIELD_BIT(PAINT) | FIELD_BIT(BLEND))
 
 /* ch6 6.5.2.1 */
 static const char *const keys[] = {"a",
@@ -177,14 +182,30 @@ const ludo_facade_type_row ludo_facade_types[LUDO_FACADE_TYPE_COUNT] = {
                                   .name = "EllipseDesc",
                                   .required = BOX_BITS | FIELD_BIT(PAINT),
                                   .defaulted = FIELD_BIT(BLEND)},
+    [LUDO_FACADE_ELLIPSE_STROKE_DESC] = {.module = "graphics",
+                                         .name = "EllipseStrokeDesc",
+                                         .required =
+                                             BOX_BITS | FIELD_BIT(THICKNESS) | FIELD_BIT(PAINT),
+                                         .defaulted = FIELD_BIT(BLEND)},
+    [LUDO_FACADE_TRIANGLE_DESC] = {.module = "graphics",
+                                   .name = "TriangleDesc",
+                                   .required = TRIANGLE_BITS | FIELD_BIT(PAINT),
+                                   .defaulted = FIELD_BIT(BLEND)},
+    [LUDO_FACADE_TRIANGLE_STROKE_DESC] = {.module = "graphics",
+                                          .name = "TriangleStrokeDesc",
+                                          .required = TRIANGLE_BITS | FIELD_BIT(THICKNESS) |
+                                                      FIELD_BIT(PAINT),
+                                          .defaulted = FIELD_BIT(BLEND)},
     /* ch6 4.7.1, 4.7.3, 4.5.8 */
     [LUDO_FACADE_SPRITE_DESC] = {.module = "graphics",
                                  .name = "SpriteDesc",
                                  .required = BOX_BITS | FIELD_BIT(IMAGE),
-                                 .defaulted = FIELD_BIT(ANCHOR) | FIELD_BIT(ROTATION_ANCHOR) |
-                                              FIELD_BIT(ANGLE) | FIELD_BIT(FLIP_HORIZONTAL) |
-                                              FIELD_BIT(FLIP_VERTICAL) | FIELD_BIT(PAINT) |
-                                              FIELD_BIT(BLEND)},
+                                 .defaulted = SPRITE_DEFAULTS},
+    [LUDO_FACADE_SPRITE_STROKE_DESC] = {.module = "graphics",
+                                        .name = "SpriteStrokeDesc",
+                                        .required =
+                                            BOX_BITS | FIELD_BIT(IMAGE) | FIELD_BIT(THICKNESS),
+                                        .defaulted = SPRITE_DEFAULTS},
     [LUDO_FACADE_TEXT_DESC] = {.module = "graphics",
                                .name = "TextDesc",
                                .required = FIELD_BIT(TEXT) | FIELD_BIT(FONT) |
@@ -229,6 +250,7 @@ const ludo_facade_field_row ludo_facade_fields[LUDO_FIELD_COUNT] = {
     [LUDO_FIELD_SIZE] = {"size", {LUDO_TYPE_VEC2, 0}},
     [LUDO_FIELD_POINT_A] = {"point_a", {LUDO_TYPE_VEC2, 0}},
     [LUDO_FIELD_POINT_B] = {"point_b", {LUDO_TYPE_VEC2, 0}},
+    [LUDO_FIELD_POINT_C] = {"point_c", {LUDO_TYPE_VEC2, 0}},
     [LUDO_FIELD_THICKNESS] = {"thickness", {LUDO_TYPE_F32, 0}},
     [LUDO_FIELD_PAINT] = {"paint", {LUDO_TYPE_FACADE, LUDO_FACADE_PAINT}},
     [LUDO_FIELD_BLEND] = {"blend", {LUDO_TYPE_FACADE, LUDO_FACADE_BLEND}},
@@ -373,6 +395,30 @@ const facade_call_row ludo_facade_calls[] = {
      .count = 2,
      .marked = true},
     {.module = "graphics",
+     .name = "stroke_ellipse",
+     .ref = LUDO_REF_FACADE,
+     .index = LUDO_FACADE_STROKE_ELLIPSE,
+     .result = {LUDO_TYPE_UNIT, 0},
+     .params = {{LUDO_TYPE_TARGET, 0}, {LUDO_TYPE_FACADE, LUDO_FACADE_ELLIPSE_STROKE_DESC}},
+     .count = 2,
+     .marked = true},
+    {.module = "graphics",
+     .name = "fill_triangle",
+     .ref = LUDO_REF_FACADE,
+     .index = LUDO_FACADE_FILL_TRIANGLE,
+     .result = {LUDO_TYPE_UNIT, 0},
+     .params = {{LUDO_TYPE_TARGET, 0}, {LUDO_TYPE_FACADE, LUDO_FACADE_TRIANGLE_DESC}},
+     .count = 2,
+     .marked = true},
+    {.module = "graphics",
+     .name = "stroke_triangle",
+     .ref = LUDO_REF_FACADE,
+     .index = LUDO_FACADE_STROKE_TRIANGLE,
+     .result = {LUDO_TYPE_UNIT, 0},
+     .params = {{LUDO_TYPE_TARGET, 0}, {LUDO_TYPE_FACADE, LUDO_FACADE_TRIANGLE_STROKE_DESC}},
+     .count = 2,
+     .marked = true},
+    {.module = "graphics",
      .name = "fill_text",
      .ref = LUDO_REF_FACADE,
      .index = LUDO_FACADE_FILL_TEXT,
@@ -386,6 +432,14 @@ const facade_call_row ludo_facade_calls[] = {
      .index = LUDO_FACADE_FILL_SPRITE,
      .result = {LUDO_TYPE_UNIT, 0},
      .params = {{LUDO_TYPE_TARGET, 0}, {LUDO_TYPE_FACADE, LUDO_FACADE_SPRITE_DESC}},
+     .count = 2,
+     .marked = true},
+    {.module = "graphics",
+     .name = "stroke_sprite",
+     .ref = LUDO_REF_FACADE,
+     .index = LUDO_FACADE_STROKE_SPRITE,
+     .result = {LUDO_TYPE_UNIT, 0},
+     .params = {{LUDO_TYPE_TARGET, 0}, {LUDO_TYPE_FACADE, LUDO_FACADE_SPRITE_STROKE_DESC}},
      .count = 2,
      .marked = true},
     /* ch6 4.8.1 */
