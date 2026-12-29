@@ -15,7 +15,8 @@ static ir_temp number_literal(lowering *l, ludo_node_id id, ir_type type) {
     if (!ludo_ir_is_float(type)) {
         return ludo_lower_const(l, type, whole);
     }
-    const double value = written_as_float ? ludo_literal_float(text, length) : (double)whole;
+    const double value =
+        written_as_float ? ludo_literal_float(text, length, type == IR_F32) : (double)whole;
     return ludo_lower_const(l, type,
                             type == IR_F32 ? ludo_f32_cell((float)value) : ludo_f64_cell(value));
 }

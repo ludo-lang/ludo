@@ -73,8 +73,8 @@ end
 -- Where `choice` is, or none if it has no row.
 pub fn place_of(all: [MOST]?Row, choice: ?controls.Choice) -> ?usize
   return none unless wanted := choice
-  for i in 0..<all.len do
-    if row := all[i] then
+  for i, it in all.pairs() do
+    if row := it then
       return i if row.choice == wanted
     end
   end

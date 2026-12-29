@@ -46,12 +46,15 @@ static void lower_pattern(lowering *l, ludo_node_id id, typed_place of, ir_label
         return;
     }
     const bool optional = ludo_lower_shape(l, of.type)->kind == LUDO_TYPE_OPTIONAL;
-    if (fact->ref != LUDO_REF_VARIANT ||
-        (!optional && ludo_lower_base(l, of.type)->kind != LUDO_TYPE_ENUM)) {
+    const bool facade = fact->ref == LUDO_REF_FACADE_VARIANT; /* an enum under `$.`: its tag */
+    if (!facade && (fact->ref != LUDO_REF_VARIANT ||
+                    (!optional && ludo_lower_base(l, of.type)->kind != LUDO_TYPE_ENUM))) {
         (void)ludo_lower_refuse_type(l, id, "a pattern for a value of type ", of.type);
         return;
     }
-    const ir_type tag = optional ? IR_BOOL : ludo_lower_tag(l, of.type);
+    const ir_type tag = optional ? IR_BOOL
+                        : facade ? ludo_lower_layout(l, of.type, id).scalar
+                                 : ludo_lower_tag(l, of.type);
     const ir_temp found = ludo_lower_load(l, tag, of.at);
     const ir_temp wanted = ludo_lower_const(l, tag, fact->index);
     const ir_temp same = ludo_lower_emit(

@@ -27,9 +27,17 @@ fn any_button_moved() -> bool
 end
 
 fn name_of(source: $.input.Source) -> string
-  return "mouse" if source == $.input.Source.mouse
-  return "gamepad" if source == $.input.Source.gamepad
-  "keyboard"
+  match source do
+    keyboard then
+      return "keyboard"
+    end
+    mouse then
+      return "mouse"
+    end
+    gamepad then
+      return "gamepad"
+    end
+  end
 end
 
 fn square(at: $.vec2, size: f32) -> $.graphics.Rect

@@ -207,7 +207,7 @@ ir_temp ludo_lower_call(lowering *l, ludo_node_id id, ir_address to) {
         return ludo_lower_list_method(l, id, to);
     }
     if (fact->ref == LUDO_REF_TEXT_METHOD) {
-        return ludo_lower_text_method(l, id);
+        return ludo_lower_text_method(l, id, to);
     }
     if (fact->ref == LUDO_REF_LIST_FROM) {
         ludo_lower_list_from(l, id, to);

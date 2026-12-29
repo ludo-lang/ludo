@@ -266,7 +266,8 @@ static folded fold_kind(checker *c, ludo_node_id id, ludo_node_id decl) {
         uint64_t bits = 0;
         size_t length = 0;
         const char *text = text_of(c, id, &length);
-        value.number = token_kind(c, id) == LUDO_TOK_FLOAT      ? ludo_literal_float(text, length)
+        value.number = token_kind(c, id) == LUDO_TOK_FLOAT
+                           ? ludo_literal_float(text, length, type == LUDO_TYPE_F32)
                        : ludo_check_literal_value(c, id, &bits) ? (double)bits
                                                                 : HUGE_VAL;
         value.number = type == LUDO_TYPE_F32 ? (double)(float)value.number : value.number;

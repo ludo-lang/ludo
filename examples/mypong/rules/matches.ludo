@@ -34,8 +34,8 @@ pub fn ball_left(m: !Match, past: usize, returns: [2]u32) -> bool, [2]u32
     earned![past] = POINTS_AFTER_OWN_MISS * returns[past]
     m!.serves_left -= 1 if m.serves_left > 0
   end
-  for player in 0..<earned.len do
-    m!.points[player] += earned[player]
+  for player, points in earned.pairs() do
+    m!.points[player] += points
   end
   if m.serves_left == 0 and m.points[measures.CYAN] != m.points[measures.ORANGE] then
     m!.winner = measures.CYAN

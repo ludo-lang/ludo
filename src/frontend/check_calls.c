@@ -227,6 +227,19 @@ static ludo_type_id check_method_call(checker *c, ludo_node_id id, ludo_node_id 
     if (nominal_type) {
         return check_ufcs(c, id, t->decl, args);
     }
+    if (named(c, callee, "pairs") && has_elements(c, type)) {
+        if (rest != 0) {
+            ludo_check_report(c, id, "bootstrap:check-arity", "this call passes too many arguments",
+                              id);
+            return simple(LUDO_TYPE_INVALID);
+        }
+        if (c->loop_subject != id) {
+            return ludo_check_pending(c, id, "`pairs()` anywhere but straight after a loop's `in`");
+        }
+        c->facts[callee].ref = LUDO_REF_PAIRS; /* ch3 12.4 */
+        c->facts[id].ref = LUDO_REF_UFCS;
+        return type;
+    }
     if (t->kind == LUDO_TYPE_LIST) {
         return ludo_check_list_method(c, id, args);
     }

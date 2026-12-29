@@ -365,14 +365,14 @@ fn compare_events(r: !recording.Recording, happened: !List[events.Event])
     got := happening(happened[i])
     wrong_event(r!, i, got.name, names.NONE) if i >= r.count
     wrong_event(r!, i, got.name, r.events[i].name) if got.name != r.events[i].name
-    compare_event(r.name[0..<r.name_length], r.at, got, r.events[i])
+    compare_event(r.name.view(), r.at, got, r.events[i])
   end
   wrong_event(r!, happened.len, names.NONE, r.events[happened.len].name) if happened.len < r.count
 end
 
 fn wrong_event(r: !recording.Recording, index: usize, got: usize, wanted: usize)
   said: ![160]u8 = { [_] = 0 }
-  $.print(format(said!, "{}, step {}: event {}: expected {}, got {}", r.name[0..<r.name_length], r.at,
+  $.print(format(said!, "{}, step {}: event {}: expected {}, got {}", r.name.view(), r.at,
                  index + 1, names.text_of(wanted), names.text_of(got)))
   $.panic(DIFFERENT)
 end
@@ -402,7 +402,7 @@ persist happened: !List[events.Event] = List.from(heap, {})
 fn compare(r: !Replay, got: ![names.STATE]recording.Value)
   state_of(r!.session, got!)
   learnt_state(r!, got!)
-  compare_state(r.recording.name[0..<r.recording.name_length], r.recording.at, got, r.recording.values)
+  compare_state(r.recording.name.view(), r.recording.at, got, r.recording.values)
 end
 
 -- One of the Playground's own controls.
@@ -453,7 +453,7 @@ fn play(r: !Replay, bytes: []u8, got: ![names.STATE]recording.Value, happened: !
   if not recording.advance(r!.recording, bytes) then
     r!.over = true
     said: ![96]u8 = { [_] = 0 }
-    $.print(format(said!, "{} plays the same: {} steps", r.recording.name[0..<r.recording.name_length], r.recording.at))
+    $.print(format(said!, "{} plays the same: {} steps", r.recording.name.view(), r.recording.at))
     return
   end
   for i in 0..<r.recording.control_count do
@@ -463,7 +463,7 @@ fn play(r: !Replay, bytes: []u8, got: ![names.STATE]recording.Value, happened: !
     player_input(r!, measures.CYAN), player_input(r!, measures.ORANGE),
   }
   inputs := cpu_sides.inputs(r!.cpus, r!.session, players, measures.DT)
-  compare_decisions(r.recording.name[0..<r.recording.name_length], r.recording.at, r!.session, inputs,
+  compare_decisions(r.recording.name.view(), r.recording.at, r!.session, inputs,
                     r.recording.values)
   happened!.truncate(0)
   session.step(r!.session, inputs, measures.DT, happened!)

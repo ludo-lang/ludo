@@ -571,30 +571,48 @@ static bool lend(checker *c, ludo_node_id subject, ludo_type_id type) {
     return true;
 }
 
+/* ch3 12.1, 12.4: a loop over items has one name, and one over their pairs has two. False once
+   reported. */
+static bool names_fit(checker *c, ludo_node_id bindings, bool pairs) {
+    if (child_count(c, bindings) == (pairs ? 2u : 1u)) {
+        return true;
+    }
+    if (pairs) {
+        ludo_check_report(c, bindings, "bootstrap:check-loop-names",
+                          "`pairs()` gives two values, the index and the item", 0);
+    } else {
+        ludo_check_report(c, bindings, "bootstrap:check-loop-names",
+                          "this loop gives one value: `xs.pairs()` gives each item's index too", 0);
+    }
+    return false;
+}
+
 static void check_for(checker *c, ludo_node_id id) {
     ludo_node_id bindings = first(c, id);
     ludo_node_id subject = next(c, bindings);
     ludo_node_id block = next(c, subject);
+    c->loop_subject = subject;
     ludo_type_id type = ludo_check_expr(c, subject, 0);
+    bool pairs = c->facts[first(c, subject)].ref == LUDO_REF_PAIRS;
+    if (pairs) { /* it goes over the items of xs, by every rule of a loop over xs */
+        subject = first(c, first(c, subject));
+    }
     bool range = tkind(c, type) == LUDO_TYPE_RANGE || tkind(c, type) == LUDO_TYPE_REV_RANGE;
     scope outer = ludo_check_enter_scope(c);
     ludo_type_id element = simple(LUDO_TYPE_PENDING);
     bool places = has_elements(c, type) && ludo_check_writable(c, subject); /* ch3 12.2 */
-    if ((range || has_elements(c, type) || tkind(c, type) == LUDO_TYPE_CHARS) &&
-        child_count(c, bindings) == 1 &&
-        (places || !ludo_check_move_only(c, type_at(c, type)->inner))) {
+    bool iterates = range || has_elements(c, type) || tkind(c, type) == LUDO_TYPE_CHARS;
+    if (iterates && !names_fit(c, bindings, pairs)) {
+        element = simple(LUDO_TYPE_INVALID);
+    } else if (iterates && (places || !ludo_check_move_only(c, type_at(c, type)->inner))) {
         element = type_at(c, type)->inner;
     } else {
-        /* Pairwise iteration is not in the program, and no clause says what
-           `for x in xs` binds when an x cannot be copied. */
-        element =
-            ludo_check_pending(c, id,
-                               child_count(c, bindings) != 1 ? "a `for` that binds several names"
-                               : has_elements(c, type) ? "a `for` over values that cannot be copied"
-                                                       : "a `for` over what has no items");
+        /* No clause says what `for x in xs` binds when an x cannot be copied. */
+        element = ludo_check_pending(c, id,
+                                     iterates ? "a `for` over values that cannot be copied"
+                                              : "a `for` over what has no items");
     }
     origins origin = places ? ludo_check_derive(c, subject) : (origins){0};
-    c->facts[id].index = places ? 1 : 0;
     size_t held = c->local_count;
     if (ludo_check_carries_view(c, type)) {
         /* ch3 7.2.1: every turn reads the subject, so it is held as a local
@@ -607,9 +625,17 @@ static void check_for(checker *c, ludo_node_id id) {
         }
         ludo_check_derives(c, from);
     }
+    c->facts[id].index = places ? 1 : 0; /* after the bind above, which writes this fact too */
     bool lent = lend(c, subject, type);
     loop enclosing = ludo_check_enter_loop(c); /* each turn binds its own element */
-    for (ludo_node_id it = first(c, bindings); it != 0; it = next(c, it)) {
+    ludo_node_id item = first(c, bindings);
+    if (pairs && next(c, item) != 0) {
+        if (kind_of(c, item) == LUDO_AST_IDENT) {
+            ludo_check_bind(c, item, simple(LUDO_TYPE_USIZE), false, false);
+        }
+        item = next(c, item);
+    }
+    for (ludo_node_id it = item; it != 0; it = next(c, it)) {
         if (kind_of(c, it) == LUDO_AST_IDENT) {
             size_t before = c->local_count;
             ludo_check_bind(c, it, element, places, places);

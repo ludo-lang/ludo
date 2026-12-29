@@ -192,8 +192,7 @@ reported again, so fix these first.
 | `bootstrap:check-arity` — this variant carries a payload | A payload variant written without its payload, in an expression or a pattern. | `Shape.circle(1.0)`; in a pattern, `circle(r)` |
 | `bootstrap:check-arity` — the pattern does not match the payload | A pattern with the wrong number of payload fields. | `circle(a)` |
 | `bootstrap:check-mismatch` — a variant pattern on a non-sum type | A `name(...)` pattern where the scrutinee is not an `enum` or `?T` (ch2 §4.6). | Match on a sum type, or replace the `match` with `if`. |
-| `bootstrap:check-non-exhaustive` — the match does not cover this variant | An `enum` variant has no arm (ch2 §4.3); the subject names it. | Add the arm: `circle(r) then` / `return r` / `end` |
-| `bootstrap:check-non-exhaustive` — the match does not cover a variant | Arms that cannot cover the type, such as literal arms on a `?T`. | Arms for `none` and `some(x)`, or `_ then … end` |
+| `bootstrap:check-non-exhaustive` — the match does not cover this variant | A variant has no arm (ch2 §4.3); the subject names it. An enum under `$.` and a `?T` have the same rule. | Add the arm: `circle(r) then` / `return r` / `end`; for a `?T`, `none` and `some(x)`; or `_ then … end` |
 | `bootstrap:check-unreachable-arm` — an earlier `_` arm matches every value | A `_` arm before other arms. A catch-all is legal only last (ch2 §4.5.2). | Move `_ then … end` to the end, or delete it. |
 | `bootstrap:check-unreachable-arm` — the earlier arms cover every variant, so this arm never runs | A last `_` arm after arms for every variant (ch2 §4.5.2). | Delete the arm. |
 | `bootstrap:check-unreachable-arm` — an earlier arm already matches every value of this variant | A variant with two arms, or a payload pattern after an arm that took the whole payload. | Delete the later arm, or merge their bodies. |
@@ -260,6 +259,8 @@ payload as `on(Shape.point)`, where a misspelling is an error.
 |---|---|---|
 | `bootstrap:check-moved` — a container moves rather than copies, and this one was moved from | A `List`, or a value holding one, read after it was assigned, passed by value, wrapped in `some(…)` or returned earlier in the same `return` (ch3 §3.2, §3.1.2). The subject is the move, with the path of the field that makes it one. | Use the new name, or pass a view: `fn see(xs: []i32)` |
 | `bootstrap:check-move-out` — a container cannot move out of a place this function only borrows | Moving a container out of a `!` parameter, through a view, or out of the first parameter of a function that returns a view (ch3 §3.1.1, §6.5.1). | Take it by value: `fn f(xs: List[i32])` |
+| `bootstrap:check-loop-names` — this loop gives one value: `xs.pairs()` gives each item's index too | `for i, x in xs`. Two names need two values (ch3 §12.4). | `for i, x in xs.pairs() do` |
+| `bootstrap:check-loop-names` — `pairs()` gives two values, the index and the item | `for x in xs.pairs()`. | `for i, x in xs.pairs() do`, or `for x in xs do` |
 | `bootstrap:check-structural-iteration` — a loop is iterating this container, so its structure cannot change here | `xs!.swap_remove(i)`, `xs = …` or `g(xs!)` inside `for x in xs` (ch3 §12.2). | `for i in xs.len>..0 do` |
 | `bootstrap:check-no-such-method` — List has no such method: cull with `swap_remove`, empty with `truncate(0)` | `clear`, `retain`, `swap` or `with_capacity` (ch3 §11.13). | `xs!.truncate(0)` |
 | `bootstrap:check-unmarked-mutation` — this method changes its receiver: write the mark after the root | `xs.truncate(0)`. | `xs!.truncate(0)` |

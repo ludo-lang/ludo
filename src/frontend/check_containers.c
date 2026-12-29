@@ -10,21 +10,23 @@ typedef struct method {
     const char *name;
     part takes;
     part returns;
+    bool reads; /* it lends what the receiver holds, and changes nothing */
 } method;
 
 /* ch3 11.6, 11.7, 11.13. Each may change the list's structure, so each takes
    the receiver marked. */
 static const method list_methods[] = {
-    [LUDO_LIST_SWAP_REMOVE] = {"swap_remove", PART_COUNT, PART_ELEMENT},
-    [LUDO_LIST_TRUNCATE] = {"truncate", PART_COUNT, PART_NONE},
-    [LUDO_LIST_PUSH] = {"push", PART_ELEMENT, PART_FAILURE},
-    [LUDO_LIST_RESERVE] = {"reserve", PART_COUNT, PART_FAILURE},
+    [LUDO_LIST_SWAP_REMOVE] = {"swap_remove", PART_COUNT, PART_ELEMENT, false},
+    [LUDO_LIST_TRUNCATE] = {"truncate", PART_COUNT, PART_NONE, false},
+    [LUDO_LIST_PUSH] = {"push", PART_ELEMENT, PART_FAILURE, false},
+    [LUDO_LIST_RESERVE] = {"reserve", PART_COUNT, PART_FAILURE, false},
 };
 
 /* ch2 17.6, 17.6.1. */
 static const method text_methods[] = {
-    [LUDO_TEXT_APPEND] = {"append", PART_BYTES, PART_NONE},
-    [LUDO_TEXT_CLEAR] = {"clear", PART_NONE, PART_NONE},
+    [LUDO_TEXT_APPEND] = {"append", PART_BYTES, PART_NONE, false},
+    [LUDO_TEXT_CLEAR] = {"clear", PART_NONE, PART_NONE, false},
+    [LUDO_TEXT_VIEW] = {"view", PART_NONE, PART_BYTES, true},
 };
 
 /* ch3 11.13.5, 11.13.8: names a reader expects and the spec declines. */
@@ -53,7 +55,9 @@ static ludo_type_id check_mandated_method(checker *c, ludo_node_id id, const met
         }
         bool marked = false;
         ludo_node_id root = ludo_check_place_root(c, args.receiver, &marked);
-        if (!marked) {
+        if (methods[i].reads) {
+            c->facts[id].ref = LUDO_REF_UFCS; /* ch3 6.5: its view derives from the receiver */
+        } else if (!marked) {
             ludo_check_report(c, args.receiver, "bootstrap:check-unmarked-mutation",
                               "this method changes its receiver: write the mark after the root",
                               root);
@@ -84,7 +88,7 @@ static ludo_type_id check_mandated_method(checker *c, ludo_node_id id, const met
     }
     return ludo_check_pending_named(
         c, id, "the method ",
-        words_of(c, callee)); /* items, insert, view, format, ...: not in the program */
+        words_of(c, callee)); /* items, insert, format, ...: not in the program */
 }
 
 /* value.name(...), where the value is a List. */

@@ -1109,6 +1109,14 @@ direction. (Authored by repair, Band 3 —
 **12.4** **`for i, x in xs.pairs()`** is the index-and-value form, using §14's
 multiple returns in the loop binding. (#15 Q19.)
 
+**12.4.1** **It is a loop over `xs` that also gives the index**, over an array, a view
+or a `List`. `i` is a `usize` that counts from 0, in a slice too, and is not
+writable. `x` is what `for x in xs` binds: a copy, or with `for i, x in xs!.pairs()`
+the writable view of §12.2. The loop lends `xs` as §12.2.0 says, so writing one
+element stays legal and structural mutation does not. The two names are both
+required, and `_` discards one. (Authored by repair —
+[#296](https://github.com/ludo-lang/ludo/issues/296).)
+
 **12.5** `Iter[T]` and §13.2's `Key` are **interfaces**, and **the interface
 declaration form does not yet exist** (chapter 2 §6.2.1,
 [#100](https://github.com/ludo-lang/ludo/issues/100)). The constraint's
