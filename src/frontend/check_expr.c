@@ -41,6 +41,12 @@ ludo_type_id ludo_check_decl_value(checker *c, ludo_node_id id, ludo_node_id dec
     return c->facts[decl].type;
 }
 
+/* The prelude's `none` (ch2 9.2), where no nearer name hides it. */
+bool ludo_check_names_none(checker *c, ludo_node_id id) {
+    return named(c, id, "none") && ludo_check_lookup_local(c, id) == NULL &&
+           ludo_check_lookup_decl(c, id) == 0 && ludo_check_lookup_binding(c, id) == NULL;
+}
+
 static ludo_type_id check_ident(checker *c, ludo_node_id id, ludo_type_id expected) {
     local *entry = ludo_check_lookup_local(c, id);
     if (entry != NULL) {
@@ -269,6 +275,17 @@ bool ludo_check_rooted(const checker *c, ludo_node_id id) {
     return is_root(c, id);
 }
 
+/* The enum `$.graphics.Style` that an expression names, or 0. */
+ludo_type_id ludo_check_facade_enum(checker *c, ludo_node_id id) {
+    ludo_node_id module = first(c, id);
+    if (kind_of(c, id) != LUDO_AST_MEMBER || kind_of(c, module) != LUDO_AST_MEMBER ||
+        !is_root(c, first(c, module))) {
+        return 0;
+    }
+    ludo_type_id type = ludo_check_find_facade_type(c, NULL, module, id);
+    return type != 0 && ludo_facade_types[type_at(c, type)->facade].variants != NULL ? type : 0;
+}
+
 /* `$.graphics.Style.crisp`, `$.graphics.canvas_size` and `.x` of either. */
 static ludo_type_id check_facade_value(checker *c, ludo_node_id id) {
     ludo_node_id name = first(c, id);
@@ -287,9 +304,8 @@ static ludo_type_id check_facade_value(checker *c, ludo_node_id id) {
     if (kind_of(c, name) != LUDO_AST_MEMBER) {
         return ludo_check_pending_path(c, id, "", id);
     }
-    ludo_type_id type =
-        is_root(c, first(c, module)) ? ludo_check_find_facade_type(c, NULL, module, name) : 0;
-    if (type == 0 || ludo_facade_types[type_at(c, type)->facade].variants == NULL) {
+    ludo_type_id type = ludo_check_facade_enum(c, name);
+    if (type == 0) {
         type = ludo_check_expr(c, name, 0);
         return soft(c, type) ? type : select_member(c, id, type);
     }

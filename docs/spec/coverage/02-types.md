@@ -324,7 +324,8 @@ the drop is recorded.
    directions; `char as u32` is legal and `u32 as char` is not, replaced by
    `char.from_u32(x) -> ?char`; `bool` casts do not exist. §2.9.8 defines
    **lossy** as non-injective at the given width, which is what ch4 §12.9's
-   build failure quantifies over. #24 delta: **zero** — no keyword, no operator,
+   build failure quantifies over; ADR-0082 later took float→float casts out of
+   it. #24 delta: **zero** — no keyword, no operator,
    no new stdlib root name.
 
 ---

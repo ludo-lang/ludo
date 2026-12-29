@@ -62,7 +62,7 @@ end
 
 fn draw_ball(screen: !Target, ball: court.Ball)
   x, y := view.to_screen(ball.x, ball.z)
-  pen.ring(screen!, x, y, view.ball_r(), colours.RED)
+  pen.ring(screen!, x, y, view.BALL_R, colours.RED)
 end
 
 fn draw_paddle(screen: !Target, p: paddle.Paddle)

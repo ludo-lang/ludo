@@ -32,23 +32,19 @@ pub type Setup = struct
   sides: [2]session.Side
 end
 
-pub fn one_player() -> Setup
-  return { kind = session.Kind.a_match, sides = { session.Side.player, session.Side.cpu } }
-end
+pub const ONE_PLAYER: Setup = {
+  kind = session.Kind.a_match, sides = { session.Side.player, session.Side.cpu },
+}
 
-pub fn two_players() -> Setup
-  return { kind = session.Kind.a_match, sides = { [_] = session.Side.player } }
-end
+pub const TWO_PLAYERS: Setup = { kind = session.Kind.a_match, sides = { [_] = session.Side.player } }
 
 -- The Playground, with the CPU opponent across the Court to begin with.
-pub fn playground() -> Setup
-  return { kind = session.Kind.playground, sides = { session.Side.player, session.Side.cpu } }
-end
+pub const PLAYGROUND: Setup = {
+  kind = session.Kind.playground, sides = { session.Side.player, session.Side.cpu },
+}
 
 -- What the title shows when no one is there (attract.ludo).
-pub fn attract() -> Setup
-  return { kind = session.Kind.attract, sides = { [_] = session.Side.cpu } }
-end
+pub const ATTRACT: Setup = { kind = session.Kind.attract, sides = { [_] = session.Side.cpu } }
 
 pub type Play = struct
   session:       session.Session

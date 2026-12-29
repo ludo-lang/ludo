@@ -1,0 +1,5 @@
+-- rejects: ch4 §12.2, ch4 §12.2.1
+-- `$.rgb8` is a call too, whatever it is given.
+-- expect: bootstrap:check-not-constant 5:22-5:37 RED
+
+const RED: $.Color = $.rgb8(1, 2, 3)

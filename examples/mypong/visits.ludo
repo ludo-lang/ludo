@@ -54,18 +54,16 @@ fn was_saved(kept: saved.Saved) -> bool
   same
 end
 
-fn some_saved() -> saved.Saved
-  return {
-    highscore = 70235,
-    cpu_level = cpu_levels.ADAPTIVE,
-    learnt    = {
-      skill = 2.375,
-      plain = { tries = 90000, misses = 300 }, smash = { tries = 4, misses = 3 },
-      place = { tries = 2, misses = 0 }, up = { tries = 8, misses = 1 }, down = { tries = 7, misses = 3 },
-    },
-    mouse_player = measures.ORANGE, music_volume = 3, effects_volume = 0, sound_on = false,
-  }
-end
+const SOME_SAVED: saved.Saved = {
+  highscore = 70235,
+  cpu_level = cpu_levels.ADAPTIVE,
+  learnt    = {
+    skill = 2.375,
+    plain = { tries = 90000, misses = 300 }, smash = { tries = 4, misses = 3 },
+    place = { tries = 2, misses = 0 }, up = { tries = 8, misses = 1 }, down = { tries = 7, misses = 3 },
+  },
+  mouse_player = measures.ORANGE, music_volume = 3, effects_volume = 0, sound_on = false,
+}
 
 fn is_a_first_visit(kept: saved.Saved) -> bool
   kept.highscore == 0 and kept.cpu_level == cpu_levels.CLUB and kept.learnt.skill == 1.0
@@ -74,7 +72,7 @@ fn is_a_first_visit(kept: saved.Saved) -> bool
     and kept.music_volume == saved.FULL_VOLUME and kept.effects_volume == saved.FULL_VOLUME
 end
 
--- How many entries came back as `some_saved` has them.
+-- How many entries came back as `SOME_SAVED` has them.
 fn came_back(kept: saved.Saved) -> u32
   n: u32 = 0
   n += 1 if kept.highscore == 70235
@@ -94,13 +92,13 @@ fn came_back(kept: saved.Saved) -> u32
 end
 
 fn what_was_saved_comes_back()
-  bytes := saved.to_bytes(some_saved())
+  bytes := saved.to_bytes(SOME_SAVED)
   $.assert(came_back(saved.from_bytes(bytes)) == 13, "every entry comes back")
 end
 
 fn what_one_visit_saves_the_next_one_loads()
   $.assert(is_a_first_visit(saved.load(visit)), "an empty slot")
-  saved.save(in_the_slot(some_saved()))
+  saved.save(in_the_slot(SOME_SAVED))
   next: !saved.Saved = saved.load(visit)
   $.assert(came_back(next) == 13, "every entry comes back")
   saved.switch_sound(next!)
@@ -117,7 +115,7 @@ end
 
 -- An entry of its own has its own bytes: whichever one is damaged, the others are kept.
 fn damage_costs_one_entry()
-  whole := saved.to_bytes(some_saved())
+  whole := saved.to_bytes(SOME_SAVED)
   for at in 0..<whole.len do
     damaged: ![saved.SIZE]u8 = whole
     damaged![at] = damaged[at] ~ 0x10
@@ -129,7 +127,7 @@ fn damage_costs_one_entry()
 end
 
 fn what_is_missing_costs_no_other_entry()
-  whole := saved.to_bytes(some_saved())
+  whole := saved.to_bytes(SOME_SAVED)
   last: u32 = 0
   for length in 0..<whole.len + 1 do
     n := came_back(saved.from_bytes(whole[0..<length]))
@@ -141,7 +139,7 @@ fn what_is_missing_costs_no_other_entry()
 end
 
 fn what_no_game_would_save_is_damage()
-  odd: !saved.Saved = some_saved()
+  odd: !saved.Saved = SOME_SAVED
   odd!.cpu_level = 99
   odd!.mouse_player = 2
   odd!.music_volume = saved.FULL_VOLUME + 1
@@ -464,7 +462,7 @@ fn each_page_lists_the_keys_that_do_something_there()
   page_shows_all(pages.Topic.during_play, keyboard, during_play)
   page_shows_all(pages.Topic.players, keyboard, players)
   page_shows_all(pages.Topic.gamepad, keyboard, gamepad)
-  for topic in pages.all() do
+  for topic in pages.ALL do
     $.assert(not page_shows(topic, keyboard, "L"), "there is no online leaderboard")
   end
 end
@@ -754,7 +752,7 @@ end
 
 -- From its Opening to its last Serve, with no one there. It has three Serves, to be over sooner.
 fn a_match_of_attract_mode_is_silent_and_keeps_nothing(happened: !List[events.Event])
-  g: !game.Game = game.start({ seed = 7 }, in_the_slot(some_saved()))
+  g: !game.Game = game.start({ seed = 7 }, in_the_slot(SOME_SAVED))
   left_alone(g!, happened!)
   g!.play.session.points.serves_left = 3
   cyans   := skill_of(g, measures.CYAN)
@@ -1095,7 +1093,7 @@ fn the_sound_goes_off_and_on_on_any_screen(happened: !List[events.Event])
 end
 
 fn clearing_asks_once_and_then_it_is_a_first_visit(happened: !List[events.Event])
-  g: !game.Game = in_a_match(some_saved(), controls.Choice.one_player, happened!)
+  g: !game.Game = in_a_match(SOME_SAVED, controls.Choice.one_player, happened!)
   frames(g!, 150, { hand = { locked = true } }, happened!)
   g!.hitboxes = true
   press_pause(g!, happened!)
