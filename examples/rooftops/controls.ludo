@@ -1,0 +1,21 @@
+-- Turns the devices into a jump. Nothing else reads a device, so a script can play instead.
+
+use "./run.ludo"
+
+const GAMEPADS: i32 = 4
+
+-- J, Space, the left mouse button or A on any gamepad.
+pub fn read() -> run.Jump
+  left := $.input.PointerButton.left
+  jump: !run.Jump = {
+    pressed = $.input.key_pressed($.input.Key.j) or $.input.key_pressed($.input.Key.space)
+      or $.input.pointer_pressed(left),
+    held = $.input.key_down($.input.Key.j) or $.input.key_down($.input.Key.space)
+      or $.input.pointer_down(left),
+  }
+  for slot in 0..<GAMEPADS do
+    jump!.pressed = jump.pressed or $.input.button_pressed($.input.Button.one, slot)
+    jump!.held = jump.held or $.input.button_down($.input.Button.one, slot)
+  end
+  jump
+end

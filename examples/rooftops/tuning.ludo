@@ -1,0 +1,19 @@
+-- The numbers to play with. Try changing these: a save shows it at once. They are the original's.
+
+pub const GRAVITY:     f64 = 560.0
+pub const JUMP:        f64 = 215.0
+pub const START_SPEED: f64 = 130.0 -- pixels a second
+pub const TOP_SPEED:   f64 = 260.0
+pub const SPEED_UP:    f64 = 4.0 -- how much faster it gets each second
+pub const EARLY:       f64 = 0.15 -- seconds a press before landing still counts
+pub const LATE:        f64 = 0.08 -- seconds a press after running off a roof still counts
+pub const SHORT:       f64 = 2.2 -- how much harder gravity pulls on a rise that is not held
+
+-- Where things are, in the game's pixels.
+pub const WIDTH:        f64 = 320.0
+pub const HEIGHT:       f64 = 180.0
+pub const CAT_X:        f64 = 72.0 -- the cat's left edge on the screen
+pub const CAT_SIZE:     f64 = 16.0
+pub const FIRST_ROOF_Y: f64 = 130.0
+
+pub const DT: f64 = 1.0 / 60.0 -- a frame
