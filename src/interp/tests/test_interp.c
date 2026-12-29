@@ -3747,11 +3747,39 @@ static void print_fault(const ludo_diagnostic *report, const char *entry) {
     (void)fprintf(stderr, "%s: %.*s\n", report->message, (int)at->length, entry + at->offset);
 }
 
-/* Runs an entry file beside a copy of the library. It ends in an assert fault with the
-   message `want`, or does not fault where that is NULL. */
-static void run_with_library(const test_file *library, const char *entry, size_t length,
+/* A library's files after the entry file, whose place is first and differs from run to run. */
+typedef struct library {
+    test_file program[TEST_PROGRAM_ROOM];
+    char *sources[TEST_PROGRAM_ROOM];
+    size_t count; /* the entry file too */
+    bool draws;   /* its own test program has a `frame` */
+} library;
+
+/* All the files it has: without one, the `use` of it does not check. */
+static library open_library(const char *const *paths, size_t count) {
+    library it = {.program = {{.path = "main.ludo"}}, .count = count + 1};
+    LUDO_CHECK(it.count <= TEST_PROGRAM_ROOM);
+    for (size_t i = 1; i < it.count; i++) {
+        it.program[i].path = paths[i - 1];
+        it.sources[i] = read_text(paths[i - 1], &it.program[i].length);
+        it.program[i].source = it.sources[i] != NULL ? it.sources[i] : "";
+        LUDO_CHECK(it.sources[i] != NULL);
+    }
+    return it;
+}
+
+static void close_library(library *it) {
+    for (size_t i = 1; i < it->count; i++) {
+        free(it->sources[i]); /* ludo-allow-malloc */
+    }
+}
+
+/* Runs an entry file beside a copy of the library, and one frame if it `draws`. It ends in an
+   assert fault with the message `want`, or does not fault where that is NULL. */
+static void run_with_library(library *with, const char *entry, size_t length, bool draws,
                              const char *want) {
-    const test_file program[] = {{"main.ludo", entry, length}, *library};
+    with->program[0].source = entry;
+    with->program[0].length = length;
     ludo_stub_state state;
     ludo_host host;
     ludo_host_constants constants;
@@ -3761,7 +3789,11 @@ static void run_with_library(const test_file *library, const char *entry, size_t
     ludo_diagnostic report = {0};
     ludo_stub_host(&state, &host, &ludo_stub_answers_quiet);
     ludo_stub_constants(&constants);
-    ludo_interp_status status = start(&session, program, 2, &host, &constants, &checked, &in);
+    ludo_interp_status status =
+        start(&session, with->program, with->count, &host, &constants, &checked, &in);
+    if (status == LUDO_INTERP_OK && draws) {
+        status = ludo_interp_frame(in, ludo_stub_frame(&state));
+    }
     bool faulted = status == LUDO_INTERP_FAULT && ludo_interp_fault_report(in, &report);
     if (want == NULL) {
         LUDO_CHECK(status == LUDO_INTERP_OK);
@@ -3780,15 +3812,16 @@ static void run_with_library(const test_file *library, const char *entry, size_t
 }
 
 /* The entry file does not check: one diagnostic, with this code. */
-static void refuse_with_library(const test_file *library, const char *entry, const char *code) {
-    const test_file program[] = {{"main.ludo", entry, 0}, *library};
+static void refuse_with_library(library *with, const char *entry, const char *code) {
+    with->program[0].source = entry;
+    with->program[0].length = 0;
     test_program files;
     ludo_session *session = NULL;
     const ludo_diagnostic *refused = NULL;
     size_t refusals = 0;
     const ludo_checked_program *checked = NULL;
     LUDO_CHECK(ludo_session_create(&session) == LUDO_FRONTEND_OK);
-    LUDO_CHECK(test_program_parse(session, program, 2, &files));
+    LUDO_CHECK(test_program_parse(session, with->program, with->count, &files));
     LUDO_CHECK(ludo_session_supply(session, &files.mapping, &refused, &refusals) ==
                LUDO_FRONTEND_OK);
     LUDO_CHECK(ludo_check_program(session, files.files[0], &checked) == LUDO_FRONTEND_OK);
@@ -3803,16 +3836,16 @@ typedef struct library_mistake {
 } library_mistake;
 
 /* The library's own test program, then each mistake it stops with a message. */
-static void check_library(const test_file *library, const char *entry_path,
-                          const library_mistake *mistakes, size_t mistake_count) {
+static void check_library(library *with, const char *entry_path, const library_mistake *mistakes,
+                          size_t mistake_count) {
     size_t length = 0;
     char *entry = read_text(entry_path, &length);
-    LUDO_CHECK(library->source != NULL && entry != NULL);
-    if (library->source != NULL && entry != NULL) {
-        run_with_library(library, entry, length, NULL);
-        for (size_t i = 0; i < mistake_count; i++) {
-            run_with_library(library, mistakes[i].entry, 0, mistakes[i].want);
-        }
+    LUDO_CHECK(entry != NULL);
+    if (entry != NULL) {
+        run_with_library(with, entry, length, with->draws, NULL);
+    }
+    for (size_t i = 0; i < mistake_count; i++) {
+        run_with_library(with, mistakes[i].entry, 0, false, mistakes[i].want);
     }
     free(entry); /* ludo-allow-malloc */
 }
@@ -3822,16 +3855,13 @@ static void check_math_library(void) {
         {"use \"math\"\n_ = math.clamp(5.0, 1.0, 0.0)\n", "math.clamp: low is above high"},
         {"use \"math\"\n_ = math.sqrt(-1.0)\n", "math.sqrt: the value is below zero"},
     };
-    test_file library = {.path = "libs/math/math.ludo"};
-    char *source = read_text(library.path, &library.length);
-    library.source = source;
-    check_library(&library, "src/interp/tests/libraries/math.ludo", mistakes,
+    static const char *const files[] = {"libs/math/math.ludo"};
+    library with = open_library(files, 1);
+    check_library(&with, "src/interp/tests/libraries/math.ludo", mistakes,
                   sizeof mistakes / sizeof mistakes[0]);
-    if (source != NULL) {
-        refuse_with_library(&library, "use \"math\"\ndegrees: f32 = 90.0\n_ = math.sin(degrees)\n",
-                            "bootstrap:check-mismatch");
-    }
-    free(source); /* ludo-allow-malloc */
+    refuse_with_library(&with, "use \"math\"\ndegrees: f32 = 90.0\n_ = math.sin(degrees)\n",
+                        "bootstrap:check-mismatch");
+    close_library(&with);
 }
 
 static void check_precise_library(void) {
@@ -3839,16 +3869,13 @@ static void check_precise_library(void) {
         {"use \"precise\"\n_ = precise.clamp(5.0, 1.0, 0.0)\n", "precise.clamp: low is above high"},
         {"use \"precise\"\n_ = precise.sqrt(-1.0)\n", "precise.sqrt: the value is below zero"},
     };
-    test_file library = {.path = "libs/precise/precise.ludo"};
-    char *source = read_text(library.path, &library.length);
-    library.source = source;
-    check_library(&library, "src/interp/tests/libraries/precise.ludo", mistakes,
+    static const char *const files[] = {"libs/precise/precise.ludo"};
+    library with = open_library(files, 1);
+    check_library(&with, "src/interp/tests/libraries/precise.ludo", mistakes,
                   sizeof mistakes / sizeof mistakes[0]);
-    if (source != NULL) {
-        refuse_with_library(&library, "use \"precise\"\nx: f32 = 90.0\n_ = precise.sin(x)\n",
-                            "bootstrap:check-mismatch");
-    }
-    free(source); /* ludo-allow-malloc */
+    refuse_with_library(&with, "use \"precise\"\nx: f32 = 90.0\n_ = precise.sin(x)\n",
+                        "bootstrap:check-mismatch");
+    close_library(&with);
 }
 
 #define WITH_DICE "use \"random\"\npersist dice: !random.Generator = random.seeded(7)\n"
@@ -3872,12 +3899,35 @@ static void check_random_library(void) {
         {WITH_DICE "weights: [0]f32 = {}\n_ = dice!.weighted(weights)\n",
          "random.weighted: no weight is above zero"},
     };
-    test_file library = {.path = "libs/random/random.ludo"};
-    char *source = read_text(library.path, &library.length);
-    library.source = source;
-    check_library(&library, "src/interp/tests/libraries/random.ludo", mistakes,
+    static const char *const files[] = {"libs/random/random.ludo"};
+    library with = open_library(files, 1);
+    check_library(&with, "src/interp/tests/libraries/random.ludo", mistakes,
                   sizeof mistakes / sizeof mistakes[0]);
-    free(source); /* ludo-allow-malloc */
+    close_library(&with);
+}
+
+#define WITH_ENGINE "use \"nekomata\"\n"
+
+static void check_nekomata_library(void) {
+    static const library_mistake mistakes[] = {
+        {WITH_ENGINE "_ = nekomata.start({ size = $.vec2(320.0, 200.0) })\n",
+         "nekomata.start: the size is not 16 by 9"},
+        {WITH_ENGINE "_ = nekomata.start({ size = $.vec2(0.0, 0.0) })\n",
+         "nekomata.start: the size is not 16 by 9"},
+        {WITH_ENGINE "_ = nekomata.zoom_of($.vec2(270.0, 480.0))\n",
+         "nekomata.zoom_of: the size is not 16 by 9"},
+        {WITH_ENGINE "s: !nekomata.Shake = {}\ns!.screen_shake(0.0, 4.0)\n",
+         "nekomata.screen_shake: it lasts no time"},
+        {WITH_ENGINE "s: !nekomata.Shake = {}\ns!.screen_shake(0.5, -4.0)\n",
+         "nekomata.screen_shake: the pixels are below zero"},
+    };
+    static const char *const files[] = {"libs/nekomata/nekomata.ludo",
+                                        "libs/nekomata/picture.ludo"};
+    library with = open_library(files, sizeof files / sizeof files[0]);
+    with.draws = true;
+    check_library(&with, "src/interp/tests/libraries/nekomata.ludo", mistakes,
+                  sizeof mistakes / sizeof mistakes[0]);
+    close_library(&with);
 }
 
 static void check_slices(void) {
@@ -3968,4 +4018,5 @@ LUDO_TEST_MAIN({
     check_math_library();
     check_precise_library();
     check_random_library();
+    check_nekomata_library();
 })

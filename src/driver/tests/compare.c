@@ -22,7 +22,7 @@ typedef struct recorder {
     const char *fault; /* the kind of the one that ended it, or NULL */
     size_t printed;    /* the last line it printed: where in the text, and how long; 0 for none */
     size_t printed_length;
-    bool on_canvas;    /* play.on_canvas */
+    bool on_canvas; /* play.on_canvas */
     ludo_vec2 canvas;
     ludo_camera camera; /* of this frame, so far */
     bool turned;        /* one of them was, which on_canvas does not know */

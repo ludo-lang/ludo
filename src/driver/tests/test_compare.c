@@ -440,14 +440,13 @@ static void check_where_a_camera_puts_things(void) {
         "                      position = $.vec2(78.0, 3.0), anchor = $.vec2(0.5, 1.0),\n"
         "                      paint = $.rgb8(1, 2, 3) })\n"
         "end\n";
-    static const char *const on_canvas[] = {
-        "frame 1, stroke_line\ttarget=3\tpoint_a.x=224 ",
-        "point_a.y=64 (0x42800000)\tpoint_b.x=226.666",
-        "\tthickness=8 ",
-        "font_size=16 ",
-        "position.x=240 ",
-        "position.y=8 (0x41000000)\tanchor.x=0.5 ",
-        "frame 2, stroke_line\ttarget=3\tpoint_a.x=72 "};
+    static const char *const on_canvas[] = {"frame 1, stroke_line\ttarget=3\tpoint_a.x=224 ",
+                                            "point_a.y=64 (0x42800000)\tpoint_b.x=226.666",
+                                            "\tthickness=8 ",
+                                            "font_size=16 ",
+                                            "position.x=240 ",
+                                            "position.y=8 (0x41000000)\tanchor.x=0.5 ",
+                                            "frame 2, stroke_line\ttarget=3\tpoint_a.x=72 "};
     static const char *const as_passed[] = {"frame 1, stroke_line\ttarget=3\tpoint_a.x=72 "};
     subject pixels;
     char why[WHY] = "";
@@ -466,8 +465,8 @@ static void check_where_a_camera_puts_things(void) {
                                    "frame(screen: !Target, scratch: !Scratch)\n"
                                    "  screen!.set_camera({ angle = 1.0 as $.Radians })\nend\n"));
     const side turned = {&interpreter, &pixels};
-    LUDO_CHECK(!compare_runs(turned, turned, &(play){.frames = 1, .on_canvas = true}, why,
-                             sizeof why));
+    LUDO_CHECK(
+        !compare_runs(turned, turned, &(play){.frames = 1, .on_canvas = true}, why, sizeof why));
     LUDO_CHECK(strcmp(why, "on_canvas does not know a turned camera") == 0);
     subject_close(&pixels);
 }

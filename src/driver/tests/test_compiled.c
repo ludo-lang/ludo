@@ -552,11 +552,14 @@ static void check_the_best_score_of_the_invaders(void) {
 
 #define MYPONG "examples/mypong/"
 
+/* What it shows is in canvas units, whatever a game draws in. */
 static void check_plays(const char *path, const play *how) {
+    play placed = *how;
+    placed.on_canvas = true;
     subject program;
     LUDO_CHECK(subject_open(&program, path));
     if (program.checked != NULL) {
-        LUDO_CHECK(plays_the_same(&program, &interpreter, &compiled, how));
+        LUDO_CHECK(plays_the_same(&program, &interpreter, &compiled, &placed));
     }
     subject_close(&program);
 }
@@ -1246,26 +1249,40 @@ static void check_the_looks_of_mypong(void) {
 /* Each project library's own test program asserts what it promises: the numbers of a seed are
    Python's. A game's own copies are the same files, which tools/check-play.py checks. */
 static void check_the_project_libraries(const char *folder) {
-    static const char *const names[] = {"math", "precise", "random"};
-    static const char *const folders[] = {"", "/libs", "/libs/math", "/libs/precise",
-                                          "/libs/random"};
-    make_folders(folder, folders, sizeof folders / sizeof folders[0]);
-    for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {
+    static const struct {
+        const char *name;
+        const char *files[2]; /* all it has: without one, the `use` of it does not check */
+        uint64_t frames;
+        const char *shows;
+    } libraries[] = {
+        {.name = "math", .files = {"math.ludo"}},
+        {.name = "precise", .files = {"precise.ludo"}},
+        {.name = "random", .files = {"random.ludo"}},
+        {.name = "nekomata",
+         .files = {"nekomata.ludo", "picture.ludo"},
+         .frames = 1,
+         .shows = "frame 1, print\tline='the library keeps its promises'"},
+    };
+    make_folders(folder, (const char *const[]){"", "/libs"}, 2);
+    for (size_t i = 0; i < sizeof libraries / sizeof libraries[0]; i++) {
+        const char *const name = libraries[i].name;
+        const size_t most = sizeof libraries[i].files / sizeof libraries[i].files[0];
         char from[512];
         char to[512];
-        const play how = {0};
-        subject program;
-        (void)snprintf(from, sizeof from, "libs/%s/%s.ludo", names[i], names[i]);
-        (void)snprintf(to, sizeof to, "%s/libs/%s/%s.ludo", folder, names[i], names[i]);
-        LUDO_CHECK(copy_file(from, to, NULL, NULL));
-        (void)snprintf(from, sizeof from, "src/interp/tests/libraries/%s.ludo", names[i]);
-        (void)snprintf(to, sizeof to, "%s/plays_%s.ludo", folder, names[i]);
-        LUDO_CHECK(copy_file(from, to, NULL, NULL));
-        LUDO_CHECK(subject_open(&program, to));
-        if (program.checked != NULL) {
-            LUDO_CHECK(plays_the_same(&program, &interpreter, &compiled, &how));
+        (void)snprintf(to, sizeof to, "/libs/%s", name);
+        make_folders(folder, (const char *const[]){to}, 1);
+        for (size_t k = 0; k < most && libraries[i].files[k] != NULL; k++) {
+            (void)snprintf(from, sizeof from, "libs/%s/%s", name, libraries[i].files[k]);
+            (void)snprintf(to, sizeof to, "%s/%s", folder, from);
+            LUDO_CHECK(copy_file(from, to, NULL, NULL));
         }
-        subject_close(&program);
+        (void)snprintf(from, sizeof from, "src/interp/tests/libraries/%s.ludo", name);
+        (void)snprintf(to, sizeof to, "%s/plays_%s.ludo", folder, name);
+        LUDO_CHECK(copy_file(from, to, NULL, NULL));
+        const play how = {.frames = libraries[i].frames,
+                          .shows = &libraries[i].shows,
+                          .show_count = libraries[i].shows != NULL ? 1 : 0};
+        check_plays(to, &how);
     }
 }
 
