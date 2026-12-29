@@ -16,6 +16,7 @@
 library nekomata
 
 use "./picture.ludo"
+use "./players.ludo"
 
 pub type Settings = struct
   size: $.vec2 -- the screen in the game's own pixels, 16 by 9 as the canvas is
@@ -25,6 +26,7 @@ end
 pub type Engine = struct
   settings: Settings
   shake:    Shake = {}
+  players:  Players = {}
 end
 
 pub fn start(settings: Settings) -> Engine
@@ -77,4 +79,76 @@ end
 -- One frame of `dt` seconds. A game that stands still does not call it, and the shake stands too.
 pub fn age_shake(s: !Shake, zoom: f32, dt: f64)
   picture.age_shake(s!, zoom, dt)
+end
+
+-- ---- The players ----------------------------------------------------------------------------
+--
+-- Which device belongs to which player. A gamepad joins at its first press and takes the first free
+-- place, in an order that the game gives. It keeps the place until it is unplugged; plugged in again,
+-- it takes one at its next press. A player with no gamepad has keys of their own.
+--
+-- What the keys and buttons mean is the game's. It says `$.input.set_keyboard_player(none)` once
+-- before its first frame and reads its keys by name, or the first gamepad would answer for the
+-- keyboard too.
+
+pub const PLAYERS: usize = 2 -- a game with more needs another number here, and no more
+pub const SLOTS: usize = 4 -- for gamepads, as ludo has them
+
+-- What is held on a gamepad, named as on an Xbox one. The stick and the d-pad are the directions.
+pub type Held = struct
+  up:      bool = false
+  down:    bool = false
+  left:    bool = false
+  right:   bool = false
+  a:       bool = false
+  b:       bool = false
+  trigger: bool = false -- the right one
+  start:   bool = false
+  other:   bool = false -- any other button
+end
+
+pub type Gamepad = struct
+  joined:  bool = false -- it was pressed at some time since it was plugged in
+  pressed: bool = false -- something on it, in this frame
+  held:    Held = {}
+  before:  Held = {} -- the frame before
+end
+
+pub type Players = struct
+  pads:   [SLOTS]Gamepad = { [_] = {} }
+  owners: [PLAYERS]?usize = { [_] = none } -- the slot of each player's gamepad
+  in_use: ?usize = none -- the slot of the gamepad used last, or none: the keyboard
+end
+
+-- What plays for a player.
+pub type Playing = struct
+  whole_keyboard: bool = false
+  side_keys:      bool = false -- their own on a shared keyboard
+  pads:           [SLOTS]bool = { [_] = false }
+end
+
+-- Reads the gamepads and hands them out, once a frame: twice, and nothing on them is freshly
+-- pressed. `order` names each player once, the one who gets the first gamepad first.
+pub fn read_players(p: !Players, order: [PLAYERS]usize)
+  on_keyboard := $.input.last_source() == $.input.Source.keyboard
+  p!.hand_out(players.read(p.pads), on_keyboard, order)
+end
+
+-- The same with gamepads from elsewhere, such as a test. `on_keyboard` is whether that was used last,
+-- of all devices.
+pub fn hand_out(p: !Players, pads: [SLOTS]Gamepad, on_keyboard: bool, order: [PLAYERS]usize)
+  $.assert(players.names_each_once(order), "nekomata.hand_out: the order does not name each player once")
+  players.hand_out(p!, pads, on_keyboard, order)
+end
+
+-- What `player` plays with, counted from 0. A `lone` player has every device. Of several, each has a
+-- gamepad of their own or, with none, their keys.
+pub fn playing(p: Players, player: usize, lone: bool) -> Playing
+  $.assert(player < PLAYERS, "nekomata.playing: there is no such player")
+  players.playing(p, player, lone)
+end
+
+-- What was just pressed on these gamepads, as one. Menus go by it.
+pub fn just_pressed(pads: [SLOTS]Gamepad) -> Held
+  players.just_pressed(pads)
 end

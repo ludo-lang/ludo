@@ -1271,7 +1271,7 @@ static void check_the_looks_of_mypong(void) {
 static void check_the_project_libraries(const char *folder) {
     static const struct {
         const char *name;
-        const char *files[2]; /* all it has: without one, the `use` of it does not check */
+        const char *files[3]; /* all it has: without one, the `use` of it does not check */
         uint64_t frames;
         const char *shows;
     } libraries[] = {
@@ -1279,7 +1279,7 @@ static void check_the_project_libraries(const char *folder) {
         {.name = "precise", .files = {"precise.ludo"}},
         {.name = "random", .files = {"random.ludo"}},
         {.name = "nekomata",
-         .files = {"nekomata.ludo", "picture.ludo"},
+         .files = {"nekomata.ludo", "picture.ludo", "players.ludo"},
          .frames = 1,
          .shows = "frame 1, print\tline='the library keeps its promises'"},
     };

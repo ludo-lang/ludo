@@ -1,8 +1,8 @@
 -- The end screen: who won the Match and both players' Points, over the Court as it was left. Fire
 -- plays another one like it, 1, 2 and 3 start their kind of play, and X goes back to the title.
 
+use "nekomata"
 use "../devices/controls.ludo"
-use "../devices/devices.ludo"
 use "../devices/prompts.ludo"
 use "../looks/colours.ludo"
 use "../looks/letters.ludo"
@@ -64,7 +64,7 @@ pub fn winner_text(sides: [2]session.Side, result: events.Finished) -> string
 end
 
 -- Over the last frame of the Match, which play.ludo draws.
-pub fn draw(screen: !Target, p: play.Play, d: devices.Devices)
+pub fn draw(screen: !Target, p: play.Play, d: nekomata.Players)
   return unless result := p.result
   winner := colours.PADDLES[result.winner]
   pen.rect(screen!, LEFT, TOP, W, H, colours.faint(colours.BLACK, 0.9))

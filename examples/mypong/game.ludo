@@ -4,7 +4,6 @@
 use "nekomata"
 use "./chance.ludo"
 use "./devices/controls.ludo"
-use "./devices/devices.ludo"
 use "./devices/mouse.ludo"
 use "./looks/colours.ludo"
 use "./looks/empty_court.ludo"
@@ -32,10 +31,9 @@ use "./sounds/volumes.ludo"
 const SIGN_TIME: f64 = 1.1 -- seconds, as a notice
 
 pub type Game = struct
-  engine:      nekomata.Engine
+  engine:      nekomata.Engine -- devices/controls.ludo keeps its players up to date
   time:        f64 = 0.0 -- seconds it has run
   frames:      u32 = 0
-  devices:     devices.Devices = {} -- which one plays which side; devices/controls.ludo keeps it
   mouse:       mouse.Mouse = {}
   grip:        mouse.Grip = mouse.Grip.leave -- what the entry file does about the lock
   chance:      chance.Chance
@@ -143,7 +141,7 @@ fn forget(g: !Game)
   fresh: !Game = start(g.chance, { saves = g.saved.saves + 1 })
   fresh!.time = g.time
   fresh!.frames = g.frames
-  fresh!.devices = g.devices
+  fresh!.engine.players = g.engine.players
   fresh!.mouse = g.mouse
   mouse.begin(fresh!.mouse, none)
   g! = fresh
@@ -254,7 +252,7 @@ pub fn draw(g: !Game, screen: !Target)
   nekomata.begin(g.engine, screen!, $.vec2(0.0, 0.0))
   draw_scene(g!, screen!)
   if g.paused then
-    pause_menu.draw(screen!, g.pause_menu, g.saved, g.devices)
+    pause_menu.draw(screen!, g.pause_menu, g.saved, g.engine.players)
   elseif g.sound_sign > 0.0 then
     words: string = "SOUND OFF"
     words = "SOUND ON" if g.saved.sound_on
@@ -266,20 +264,20 @@ fn draw_scene(g: !Game, screen: !Target)
   match g.scene do
     title then
       empty_court.draw(g!.empty_court, screen!, g.time)
-      title.draw(g!.title, screen!, g.saved, g.devices, g.time)
+      title.draw(g!.title, screen!, g.saved, g.engine.players, g.time)
     end
     help then
       empty_court.draw(g!.empty_court, screen!, g.time)
-      help.draw(screen!, g.help, g.devices, g.time)
+      help.draw(screen!, g.help, g.engine.players, g.time)
     end
     play then draw_play(g!, screen!) end
     attract then
       draw_play(g!, screen!)
-      attract.draw(screen!, g.devices)
+      attract.draw(screen!, g.engine.players)
     end
     match_end then
       draw_play(g!, screen!)
-      match_end.draw(screen!, g.play, g.devices)
+      match_end.draw(screen!, g.play, g.engine.players)
     end
   end
 end
@@ -287,6 +285,6 @@ end
 fn draw_play(g: !Game, screen: !Target)
   play.draw(g!.play, screen!, g.time, g.hitboxes)
   if g.play.session.kind == session.Kind.playground then
-    playground_hud.draw_around(screen!, g.play.session.sides, g.saved.cpu_level, g.devices)
+    playground_hud.draw_around(screen!, g.play.session.sides, g.saved.cpu_level, g.engine.players)
   end
 end
