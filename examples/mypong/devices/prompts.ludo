@@ -66,10 +66,10 @@ end
 
 -- On the device in use: none when that is a gamepad and the control only has a key.
 pub fn shown(d: nekomata.Players, control: Control) -> ?nekomata.Keys
-  d.shown(called(control))
+  nekomata.shown(d.in_use, called(control))
 end
 
 -- The same, with the control's key when a gamepad has nothing for it.
 pub fn or_key(d: nekomata.Players, control: Control) -> nekomata.Keys
-  d.or_key(called(control))
+  nekomata.or_key(d.in_use, called(control))
 end

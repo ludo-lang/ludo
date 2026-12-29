@@ -1,6 +1,8 @@
 -- ludo's drawing calls with the numbers one by one, as a game this small has most of them in its
 -- code. All are in the game's own pixels, which the `nekomata` library makes.
 
+use "./tuning.ludo"
+
 pub fn rect(screen: !Target, x: f64, y: f64, w: f64, h: f64, colour: $.Color)
   screen!.fill_rect({
     position = $.vec2(x as f32, y as f32), size = $.vec2(w as f32, h as f32), paint = colour,
@@ -33,5 +35,5 @@ pub fn write(screen: !Target, text: []u8, x: f64, y: f64, colour: $.Color)
 end
 
 pub fn centred(screen: !Target, text: []u8, y: f64, colour: $.Color)
-  write(screen!, text, (320.0 - text.len as f64 * LETTER_W) / 2.0, y, colour)
+  write(screen!, text, (tuning.WIDTH - text.len as f64 * LETTER_W) / 2.0, y, colour)
 end

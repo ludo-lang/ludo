@@ -84,8 +84,8 @@ pub fn just_pressed(pads: [nekomata.SLOTS]nekomata.Gamepad) -> nekomata.Held
   all
 end
 
-fn is(a: ?usize, slot: usize) -> bool
-  if it := a then
+fn is_in_slot(owned: ?usize, slot: usize) -> bool
+  if it := owned then
     return it == slot
   end
   false
@@ -100,7 +100,7 @@ end
 
 fn has_a_place(p: nekomata.Players, slot: usize) -> bool
   for owner in p.owners do
-    return true if is(owner, slot)
+    return true if is_in_slot(owner, slot)
   end
   false
 end

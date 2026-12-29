@@ -4030,6 +4030,8 @@ static void check_nekomata_library(void) {
         {WITH_ENGINE "n: !nekomata.Engine = nekomata.start({ size = $.vec2(320.0, 180.0) })\n"
                      "_ = n!.let_through(2, true)\n",
          "nekomata.let_through: there is no such player"},
+        {WITH_ENGINE "v: nekomata.Volumes = {}\n_ = v.loudness(11)\n",
+         "nekomata.loudness: the volume is above full"},
         {WITH_ENGINE "_ = nekomata.key(\"A\").one_of(1)\n",
          "nekomata.one_of: there is no such key"},
         {WITH_ENGINE "_ = nekomata.sprite({ image = $.graphics.debug_image, "

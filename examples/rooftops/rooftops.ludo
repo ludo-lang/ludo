@@ -98,7 +98,7 @@ persist heard:  !sounds.Sounds = {}
 persist frames: !u64 = 0 -- those played: the stars and lanterns go by it, after a fall too
 
 frame(screen: !Target, scratch: !Scratch)
-  engine!.players.read_players({ 0, 1 })
+  controls.read_players(engine!.players)
   jump := controls.read()
   told := engine!.update(controls.ask_menu(engine.players, jump))
   saved.save(settings, engine.volumes) if told.kept or told.menu == nekomata.MenuEvent.forgot

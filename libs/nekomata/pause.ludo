@@ -80,16 +80,29 @@ end
 
 -- ---- A frame --------------------------------------------------------------------------------
 
--- Opens or closes the question. It starts at the row that changes nothing.
-fn ask_first(m: !nekomata.PauseMenu, asks: bool)
-  m!.asks = asks
+-- It starts at the row that changes nothing.
+fn open_question(m: !nekomata.PauseMenu)
+  m!.asks = true
   m!.at = 0
-  m!.at = rows_of(m).count - 1 if not asks -- where the question came from
+  m!.cursor = 0.0
+end
+
+-- And back to the row that it came from, the last.
+fn close_question(m: !nekomata.PauseMenu)
+  m!.asks = false
+  m!.at = rows_of(m).count - 1
   m!.cursor = m.at as f32
 end
 
+-- A frame of the pause. What is let go in it was pressed for the menu if it is held again.
+fn forget_what_is_let_go(n: !nekomata.Engine, asked: nekomata.Asked)
+  for player in 0..<nekomata.PLAYERS do
+    n!.passed[player] = n.passed[player] and asked.held[player]
+  end
+end
+
 -- What is held as the pause ends stays held for a while: it is none of the game's, unless it was so
--- before the pause.
+-- before the pause and ever since.
 fn go_on(n: !nekomata.Engine, asked: nekomata.Asked)
   n!.paused = false
   for player in 0..<nekomata.PLAYERS do
@@ -106,11 +119,11 @@ fn choose(n: !nekomata.Engine, row: nekomata.Row, asked: nekomata.Asked) -> neko
       return { menu = nekomata.MenuEvent.chose, row = row, kept = true }
     end
     clear then
-      ask_first(n!.menu, true)
+      open_question(n!.menu)
       return { menu = nekomata.MenuEvent.chose, row = row }
     end
     keep then
-      ask_first(n!.menu, false)
+      close_question(n!.menu)
       return { menu = nekomata.MenuEvent.went_back, row = row }
     end
     resume then
@@ -133,7 +146,7 @@ fn step(n: !nekomata.Engine, asked: nekomata.Asked) -> nekomata.Told
   if asked.leaves and not (n.menu.sudden and n.menu.age < SUDDEN) then
     row := row_at(n.menu)
     if n.menu.asks then
-      ask_first(n!.menu, false)
+      close_question(n!.menu)
       return { menu = nekomata.MenuEvent.went_back, row = row }
     end
     go_on(n!, asked)
@@ -154,6 +167,7 @@ end
 pub fn update(n: !nekomata.Engine, asked: nekomata.Asked) -> nekomata.Told
   if n.paused then
     n!.menu.age += FRAME
+    forget_what_is_let_go(n!, asked)
     told := step(n!, asked)
     to := n.menu.at as f32
     n!.menu.cursor = to + (n.menu.cursor - to) * CURSOR_LEFT

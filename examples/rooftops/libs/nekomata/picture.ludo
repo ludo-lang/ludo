@@ -13,18 +13,17 @@ pub fn zoom_of(size: $.vec2) -> f32
   $.graphics.canvas_size.x / size.x
 end
 
-pub fn set_up(n: nekomata.Engine, screen: !Target, scroll: $.vec2)
-  zoom := zoom_of(n.settings.size)
+-- `size` is the screen's, in the game's pixels.
+pub fn set_up(screen: !Target, size: $.vec2, shake: nekomata.Shake, scroll: $.vec2)
+  zoom := zoom_of(size)
   screen!.set_camera({
-    position = n.settings.size * 0.5 + scroll - $.vec2(n.shake.x / zoom, n.shake.y / zoom),
+    position = size * 0.5 + scroll - $.vec2(shake.x / zoom, shake.y / zoom),
     zoom     = zoom,
   })
 end
 
 pub fn finish(n: nekomata.Engine, screen: !Target)
-  still: !nekomata.Engine = n
-  still!.shake = {}
-  set_up(still, screen!, $.vec2(0.0, 0.0))
+  set_up(screen!, n.settings.size, {}, $.vec2(0.0, 0.0))
   alpha := (255.0 * n.flash.left / n.flash.duration + 0.5) as u8
   if alpha > 0 then
     screen!.fill_rect({
@@ -32,7 +31,7 @@ pub fn finish(n: nekomata.Engine, screen: !Target)
       paint = $.rgba8(n.flash.r, n.flash.g, n.flash.b, alpha),
     })
   end
-  pause_look.draw(still, screen!) if n.paused
+  pause_look.draw(n, screen!) if n.paused
 end
 
 -- One frame of `dt` seconds.

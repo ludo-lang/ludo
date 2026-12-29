@@ -91,10 +91,10 @@ fn fly(r: !Run, below: ?usize, held: bool)
   end
 end
 
-fn take(r: !Run, x: f64, y: f64)
+fn take(r: !Run, lantern: roofs.Place)
   r!.score += 1
   r!.happened.lantern = true
-  r!.bursts[r.next_burst] = { x = x, y = y, left = BURST_TIME }
+  r!.bursts[r.next_burst] = { x = lantern.x, y = lantern.y, left = BURST_TIME }
   r!.next_burst = (r.next_burst + 1) % r.bursts.len
 end
 
@@ -102,17 +102,8 @@ end
 fn take_lanterns(r: !Run)
   x := r.scroll + tuning.CAT_X + 8.0
   y := r.y + 8.0
-  for i in 0..<r.roofs.count do
-    for k in 0..<roofs.LANTERNS do
-      if lantern := r.roofs.all[i].lanterns[k] then
-        at_x := r.roofs.all[i].x + lantern.x
-        at_y := r.roofs.all[i].y + lantern.y
-        if precise.hypot(at_x - x, at_y - y) < 15.0 then
-          r!.roofs.all[i].lanterns[k] = none
-          take(r!, at_x, at_y)
-        end
-      end
-    end
+  while lantern := roofs.take_near(r!.roofs, x, y, 15.0) do
+    take(r!, lantern)
   end
 end
 
