@@ -11,17 +11,15 @@ use "../rules/session.ludo"
 use "./gamepads.ludo"
 
 pub type Devices = struct
-  pads:       [gamepads.SLOTS]gamepads.Gamepad = { [_] = {} }
-  owners:     [2]?usize = { [_] = none } -- the gamepad that has each player's side
-  in_use:     ?usize = none -- the gamepad used last, for prompts, or none: the keyboard
-  spare_time: f64 = 0.0     -- seconds that the spare keys have been in play
+  pads:   [gamepads.SLOTS]gamepads.Gamepad = { [_] = {} }
+  owners: [2]?usize = { [_] = none } -- the gamepad that has each player's side
+  in_use: ?usize = none -- the gamepad used last, for prompts, or none: the keyboard
 end
 
 -- What plays a side.
 pub type Playing = struct
   whole_keyboard: bool = false
   side_keys:      bool = false -- its own on a shared keyboard
-  spare_keys:     bool = false -- T, G and B as well, which hide nothing of the other's gamepad
   pads:           [gamepads.SLOTS]bool = { [_] = false }
 end
 
@@ -38,16 +36,6 @@ fn is_free(d: Devices, player: usize) -> bool
     some(_) then return false end
     none then return true end
   end
-end
-
--- Is the keyboard the one player with the other's gamepad, to ludo?
-fn is_beside_slot_0(d: Devices, player: usize) -> bool
-  is_free(d, player) and is(d.owners[1 - player], 0)
-end
-
--- Is it, for either player?
-pub fn is_beside(d: Devices) -> bool
-  is_beside_slot_0(d, 0) or is_beside_slot_0(d, 1)
 end
 
 -- What an unplugged gamepad had: its side, and the prompts.
@@ -84,8 +72,6 @@ pub fn update(d: !Devices, pads: [gamepads.SLOTS]gamepads.Gamepad, on_keyboard: 
       take_a_side(d!, slot) if not has_side
     end
   end
-  d!.spare_time += dt
-  d!.spare_time = 0.0 if not is_beside(d)
 end
 
 pub fn is_lone(sides: [2]session.Side) -> bool
@@ -107,15 +93,6 @@ pub fn playing(d: Devices, sides: [2]session.Side, player: usize) -> Playing
     with!.pads[own] = true
   else
     with!.side_keys = true
-    with!.spare_keys = is_beside_slot_0(d, player)
   end
   with
-end
-
--- The player whose keys get in the way of the other's gamepad, if they do.
-pub fn on_spare_keys(d: Devices, sides: [2]session.Side) -> ?usize
-  for player in 0..<sides.len do
-    return player if playing(d, sides, player).spare_keys
-  end
-  none
 end

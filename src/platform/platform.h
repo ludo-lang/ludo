@@ -120,6 +120,10 @@ struct ludo_platform {
     ludo_key named_keys[SDL_SCANCODE_COUNT]; /* as each last went down; COUNT: no Key */
     SDL_Gamepad *pads[LUDO_PLAYER_COUNT];
     bool tapped_buttons[LUDO_PLAYER_COUNT][SDL_GAMEPAD_BUTTON_COUNT];
+    int keyboard_player; /* as the program has it, for the next latch; or NO_PLAYER */
+    int latched_player;  /* the keyboard's at the last latch */
+    uint16_t latched_pads[LUDO_PLAYER_COUNT]; /* the buttons that pads held then, */
+    uint16_t latched_keys;                    /* and that keys did */
     /* A trigger is an axis, and SDL tells of no press: left, right. */
     bool held_triggers[LUDO_PLAYER_COUNT][2]; /* as of the last event */
     bool tapped_triggers[LUDO_PLAYER_COUNT][2];

@@ -427,8 +427,8 @@ function aMadeUpPad() {
   };
 }
 
-// One gamepad beside the keyboard (#277), which are one player to ludo: each moves its own Paddle, and
-// the gamepad's stops where it is once it is unplugged.
+// One gamepad beside the keyboard, which mypong makes no player's (#291): each moves its own Paddle,
+// and the gamepad's stops where it is once it is unplugged.
 async function mypongPlaysWithAPadAndTheKeyboard(site) {
   const visit = await site.play(site.build(MYPONG), {}, aMadeUpPad);
   const { page } = visit;
@@ -442,11 +442,11 @@ async function mypongPlaysWithAPadAndTheKeyboard(site) {
   await page.evaluate(() => window.press());
   await sleep(100);
   await page.evaluate(() => { window.press(false); window.steer(1); });
-  await page.keyboard.down("t");
+  await page.keyboard.down("w");
   await expect((picture) => orange(600)(picture) && !orange(360)(picture),
                "the stick does not take orange's Paddle to the bottom");
-  await expect((picture) => cyan(120)(picture) && !cyan(360)(picture), "T does not take cyan's Paddle to the top");
-  await page.keyboard.up("t");
+  await expect((picture) => cyan(120)(picture) && !cyan(360)(picture), "W does not take cyan's Paddle to the top");
+  await page.keyboard.up("w");
   await page.evaluate(async () => {
     window.steer(-1);
     await new Promise((done) => setTimeout(done, 250));

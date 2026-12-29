@@ -41,8 +41,8 @@ a `Key` member does not. The system often keeps it for itself.
 
 ## 4. The cost
 
-It does not say what was pressed. A game that must tell a key from a gamepad's button, as mypong does
-where the two share player 0, still asks for each key.
+It does not say what was pressed. A game that must tell a key from a gamepad's button, as mypong had
+to while the two shared player 0 (ADR-0080), still asks for each key.
 
 ## 5. #24 delta
 

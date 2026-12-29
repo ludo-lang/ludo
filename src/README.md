@@ -686,6 +686,9 @@ the declared images and slots, and turn the loop.
 - **The pointer is latched with the keys** (`input.c`,
   [#266](https://github.com/ludo-lang/ludo/issues/266)). SDL says where it is in the window's units,
   and the latch takes the fit out, so a resize moves the position without a move of the mouse.
+- **`input.c` joins the keyboard to the player it is** ([#291](https://github.com/ludo-lang/ludo/issues/291),
+  ch6 §6.4.7.2). `platform/` reports levels and `driver/` finds the edges, so when the keyboard goes to
+  another player the latch also says, in `moved`, which buttons it took along (§6.4.7.3).
 - **The lock is SDL's relative mode on a desktop, and the browser's own on the web**
   ([#267](https://github.com/ludo-lang/ludo/issues/267), ch6 §6.4.11). SDL's relative mode in a
   browser asks again at the next click after Esc and tells of no movement until then, so `web.c`

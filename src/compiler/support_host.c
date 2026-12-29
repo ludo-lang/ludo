@@ -489,6 +489,19 @@ bool ludo_support_release_pointer_lock(ludo_compiled *run, uint64_t *cells) {
     return true;
 }
 
+bool ludo_support_set_keyboard_player(ludo_compiled *run, uint64_t *cells) {
+    int player = LUDO_NO_PLAYER;
+    if ((cells[0] & 1u) != 0) {
+        player = player_of(cells[1]);
+        const char *problem = ludo_keyboard_player_problem(player);
+        if (problem != NULL) {
+            return is_a_bug(run, cells[2], problem);
+        }
+    }
+    run->host->set_keyboard_player(run->host->context, player);
+    return true;
+}
+
 typedef bool read_pointer(const ludo_frame_input *input, ludo_pointer_button button);
 
 static bool pointer(ludo_compiled *run, uint64_t *cells, read_pointer *reads) {
