@@ -30,17 +30,31 @@ static const char MISSHAPEN[] =
     "a voice's attack, decay, sustain, release and pitch_time must be finite and not "
     "negative, and its pitch_offset finite";
 
-const char *ludo_patch_problem(const ludo_voice_patch *patch) {
-    return audible(patch) ? NULL : INAUDIBLE;
+/* ch6 5.7.8.3, 5.10.6. */
+static bool filters(const ludo_voice_patch *of, int32_t sample_rate) {
+    const bool cutoff = of->cutoff > 0.0f && (double)of->cutoff < (double)sample_rate / 2.0;
+    const bool resonance = of->resonance > 0.0f && isfinite(of->resonance);
+    return (cutoff || !of->has_cutoff) && (resonance || !of->has_resonance);
 }
 
-const char *ludo_voice_problem(const ludo_voice_desc *desc) {
+static const char UNFILTERABLE[] = "a voice's cutoff must be above 0 and below half the sample "
+                                   "rate, and its resonance finite and above 0";
+
+const char *ludo_patch_problem(const ludo_voice_patch *patch, int32_t sample_rate) {
+    return !audible(patch) ? INAUDIBLE : !filters(patch, sample_rate) ? UNFILTERABLE : NULL;
+}
+
+const char *ludo_voice_problem(const ludo_voice_desc *desc, int32_t sample_rate) {
     const ludo_voice_patch numbers = {.has_frequency = true,
                                       .frequency = desc->frequency,
                                       .has_amplitude = true,
                                       .amplitude = desc->amplitude,
                                       .has_pan = true,
-                                      .pan = desc->pan};
-    const char *problem = ludo_patch_problem(&numbers);
+                                      .pan = desc->pan,
+                                      .has_cutoff = true,
+                                      .cutoff = desc->cutoff,
+                                      .has_resonance = true,
+                                      .resonance = desc->resonance};
+    const char *problem = ludo_patch_problem(&numbers, sample_rate);
     return problem != NULL ? problem : well_shaped(desc) ? NULL : MISSHAPEN;
 }

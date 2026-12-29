@@ -835,6 +835,15 @@ static void fill_voice_defaults(ludo_value *made) {
     if (made[LUDO_FIELD_LOOPING].kind == LUDO_VALUE_UNIT) {
         made[LUDO_FIELD_LOOPING] = boolean(false);
     }
+    if (made[LUDO_FIELD_FILTER].kind == LUDO_VALUE_UNIT) {
+        made[LUDO_FIELD_FILTER] = (ludo_value){.kind = LUDO_VALUE_AGGREGATE}; /* none */
+    }
+    if (made[LUDO_FIELD_CUTOFF].kind == LUDO_VALUE_UNIT) {
+        made[LUDO_FIELD_CUTOFF] = ludo_value_f32(LUDO_DEFAULT_CUTOFF);
+    }
+    if (made[LUDO_FIELD_RESONANCE].kind == LUDO_VALUE_UNIT) {
+        made[LUDO_FIELD_RESONANCE] = ludo_value_f32(LUDO_DEFAULT_RESONANCE);
+    }
 }
 
 /* ch6 4.2.9. */
@@ -856,7 +865,8 @@ static flow fill_camera_defaults(ludo_interp *in, ludo_value *made) {
 /* ch6 4.5.8, 4.7.1, 4.7.3, 5.2.5, 5.2.8: what a facade's literal left out. */
 static flow fill_facade_defaults(ludo_interp *in, ludo_facade_type type, ludo_value *made) {
     static const ludo_facade_field optionals[] = {LUDO_FIELD_FREQUENCY, LUDO_FIELD_AMPLITUDE,
-                                                  LUDO_FIELD_PAN};
+                                                  LUDO_FIELD_PAN,       LUDO_FIELD_FILTER,
+                                                  LUDO_FIELD_CUTOFF,    LUDO_FIELD_RESONANCE};
     static const ludo_facade_field centres[] = {LUDO_FIELD_ANCHOR, LUDO_FIELD_ROTATION_ANCHOR};
     if (type == LUDO_FACADE_VOICE_PATCH) {
         for (size_t i = 0; i < sizeof optionals / sizeof optionals[0]; i++) {
@@ -1549,6 +1559,14 @@ static flow slice_image(ludo_interp *in, const ludo_value *args, ludo_type_id ty
     return out->as.handle != LUDO_HANDLE_NONE ? FLOW_NORMAL : stop(in, LUDO_INTERP_OUT_OF_MEMORY);
 }
 
+/* Whether a ?FilterType is there, and which it is. */
+static bool filter_of(const ludo_value *fields, ludo_filter_type *out) {
+    const ludo_value *filter = &fields[LUDO_FIELD_FILTER];
+    const bool there = filter->tag == 1;
+    *out = there ? (ludo_filter_type)filter->items[0].tag : LUDO_FILTER_LOWPASS;
+    return there;
+}
+
 static flow play(ludo_interp *in, const ludo_value *fields, ludo_type_id type, ludo_value *out) {
     ludo_voice_desc desc = {
         .waveform = (ludo_waveform)fields[LUDO_FIELD_WAVEFORM].tag,
@@ -1562,8 +1580,11 @@ static flow play(ludo_interp *in, const ludo_value *fields, ludo_type_id type, l
         .pitch_envelope = {.start_offset = host_float(fields, LUDO_FIELD_PITCH_OFFSET),
                            .time = host_float(fields, LUDO_FIELD_PITCH_TIME)},
         .looping = fields[LUDO_FIELD_LOOPING].as.boolean,
+        .cutoff = host_float(fields, LUDO_FIELD_CUTOFF),
+        .resonance = host_float(fields, LUDO_FIELD_RESONANCE),
     };
-    const char *problem = ludo_voice_problem(&desc);
+    desc.has_filter = filter_of(fields, &desc.filter);
+    const char *problem = ludo_voice_problem(&desc, in->constants->sample_rate);
     if (problem != NULL) {
         return refuse(in, problem);
     }
@@ -1585,7 +1606,10 @@ static flow set_voice(ludo_interp *in, ludo_voice_id voice, const ludo_value *fi
     patch.has_frequency = present(fields, LUDO_FIELD_FREQUENCY, &patch.frequency);
     patch.has_amplitude = present(fields, LUDO_FIELD_AMPLITUDE, &patch.amplitude);
     patch.has_pan = present(fields, LUDO_FIELD_PAN, &patch.pan);
-    const char *problem = ludo_patch_problem(&patch);
+    patch.has_filter = filter_of(fields, &patch.filter);
+    patch.has_cutoff = present(fields, LUDO_FIELD_CUTOFF, &patch.cutoff);
+    patch.has_resonance = present(fields, LUDO_FIELD_RESONANCE, &patch.resonance);
+    const char *problem = ludo_patch_problem(&patch, in->constants->sample_rate);
     if (problem != NULL) {
         return refuse(in, problem);
     }
@@ -1699,6 +1723,9 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
         return play(in, args[0].items, type, out);
     case LUDO_FACADE_STOP:
         host->stop(host->context, args[0].as.handle);
+        return FLOW_NORMAL;
+    case LUDO_FACADE_STOP_ALL:
+        host->stop_all(host->context);
         return FLOW_NORMAL;
     case LUDO_FACADE_SET_VOICE:
         return set_voice(in, args[0].as.handle, args[1].items);
