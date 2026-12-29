@@ -1273,6 +1273,14 @@ static void check_the_looks_of_mypong(void) {
 #define THE_CAT_AT                                                                                 \
     "fill_sprite\ttarget=3\timage=2147483648\tposition.x=320 (0x43a00000)\tposition.y="
 
+/* A box over the whole canvas, up to how red it is. */
+#define OVER_THE_CANVAS                                                                            \
+    "fill_rect\ttarget=3\tposition.x=0 (0x00000000)\tposition.y=0 (0x00000000)\tsize.x=1280 "      \
+    "(0x44a00000)\tsize.y=720 (0x44340000)\tpaint.r="
+
+/* The fall's colour, which fades. */
+#define RED_OVER_THE_CANVAS OVER_THE_CANVAS "255\tpaint.g=0\tpaint.b=77\tpaint.a="
+
 /* Rooftops (#320) plays itself until J is pressed. Then four jumps are taken where they are
    planned, one with each device, and the fifth is not. A gamepad starts the next run, which falls
    off the first roof. Ten frames into a jump the cat is 27.28 of its pixels up, and each is four
@@ -1303,6 +1311,13 @@ static void check_a_play_of_rooftops(void) {
         "frame 479, fill_text\ttarget=3\ttext='jump to try again'",
         "frame 480, fill_text\ttarget=3\ttext='0'",
         "fill_text\ttarget=3\ttext='0 lanterns, best 9'",
+        /* A jump, the two notes of a lantern, four frames apart, and the fall, which flashes. */
+        "frame 129, play\twaveform=1\tfrequency=660 ",
+        "frame 196, play\twaveform=2\tfrequency=880 ",
+        "frame 200, play\twaveform=2\tfrequency=1318.5 ",
+        "frame 446, play\twaveform=1\tfrequency=75 ",
+        "frame 446, " RED_OVER_THE_CANVAS "255",
+        "frame 451, " RED_OVER_THE_CANVAS "43",
     };
     subject program;
     LUDO_CHECK(subject_open(&program, ROOFTOPS "rooftops.ludo"));
@@ -1348,7 +1363,7 @@ static void check_the_project_libraries(const char *folder) {
         const char *name;
         const char *files[8]; /* all it has: without one, the `use` of it does not check */
         uint64_t frames;
-        const char *shows[3];
+        const char *shows[8];
     } libraries[] = {
         {.name = "math", .files = {"math.ludo"}},
         {.name = "precise", .files = {"precise.ludo"}},
@@ -1361,7 +1376,10 @@ static void check_the_project_libraries(const char *folder) {
                    "position.x=0 (0x00000000)\tposition.y=0 (0x00000000)\tsize.x=8 (0x41000000)\t"
                    "size.y=4 (0x40800000)",
                    "position.x=8 (0x41000000)\tposition.y=12 (0x41400000)\tsize.x=8 (0x41000000)\t"
-                   "size.y=4 (0x40800000)"}},
+                   "size.y=4 (0x40800000)",
+                   /* A flash as it begins, halfway, and there in another colour. */
+                   RED_OVER_THE_CANVAS "255", RED_OVER_THE_CANVAS "128",
+                   OVER_THE_CANVAS "255\tpaint.g=255\tpaint.b=255\tpaint.a=128"}},
     };
     make_folders(folder, (const char *const[]){"", "/libs"}, 2);
     for (size_t i = 0; i < sizeof libraries / sizeof libraries[0]; i++) {
@@ -1379,9 +1397,11 @@ static void check_the_project_libraries(const char *folder) {
         (void)snprintf(from, sizeof from, "src/interp/tests/libraries/%s.ludo", name);
         (void)snprintf(to, sizeof to, "%s/plays_%s.ludo", folder, name);
         LUDO_CHECK(copy_file(from, to, NULL, NULL));
-        const size_t shown = libraries[i].shows[0] != NULL
-                                 ? sizeof libraries[i].shows / sizeof libraries[i].shows[0]
-                                 : 0;
+        size_t shown = 0;
+        while (shown < sizeof libraries[i].shows / sizeof libraries[i].shows[0] &&
+               libraries[i].shows[shown] != NULL) {
+            shown++;
+        }
         const play how = {
             .frames = libraries[i].frames, .shows = libraries[i].shows, .show_count = shown};
         check_plays(to, &how);

@@ -27,6 +27,14 @@ pub type Burst = struct
   left: f64 = 0.0 -- seconds; none when it is not above 0
 end
 
+-- What there is to hear and see of a frame. All false while the game plays itself, which it does in
+-- silence.
+pub type Happened = struct
+  jumped:  bool = false
+  lantern: bool = false -- one was taken
+  fell:    bool = false
+end
+
 pub type Run = struct
   dice:       random.Generator
   phase:      Phase = Phase.itself
@@ -43,6 +51,7 @@ pub type Run = struct
   roofs:      roofs.Roofs = {}
   bursts:     [6]Burst = { [_] = {} } -- more than are taken in the time of one
   next_burst: usize = 0
+  happened:   Happened = {} -- in the last frame
 end
 
 -- The game as it opens, playing itself.
@@ -64,6 +73,7 @@ fn hop(r: !Run)
   r!.grounded = false
   r!.wants_jump = 0.0
   r!.can_jump = 0.0
+  r!.happened.jumped = true
 end
 
 fn fly(r: !Run, below: ?usize, held: bool)
@@ -83,6 +93,7 @@ end
 
 fn take(r: !Run, x: f64, y: f64)
   r!.score += 1
+  r!.happened.lantern = true
   r!.bursts[r.next_burst] = { x = x, y = y, left = BURST_TIME }
   r!.next_burst = (r.next_burst + 1) % r.bursts.len
 end
@@ -116,6 +127,7 @@ fn fall(r: !Run)
     begin(r!, Phase.itself)
   else
     r!.phase = Phase.over
+    r!.happened.fell = true
     r!.best = r.score if r.score > r.best
   end
 end
@@ -151,9 +163,11 @@ end
 
 -- One frame.
 pub fn update(r: !Run, jump: Jump)
+  r!.happened = {}
   if jump.pressed and r.phase != Phase.running then
     begin(r!, Phase.running)
   elseif r.phase != Phase.over then
     play(r!, jump)
   end
+  r!.happened = {} if r.phase == Phase.itself
 end

@@ -3,9 +3,10 @@
 -- Play it with `make play && build/play/ludo examples/rooftops/rooftops.ludo`.
 -- J, Space, a click or a gamepad's A jumps. Hold it for a higher jump.
 --
--- tuning.ludo has the numbers to play with, run.ludo and roofs.ludo the rules, and sky.ludo and
--- street.ludo draw. It is a port of github.com/nekomata-engine/rooftops on the `nekomata` library, and
--- its sprites are the original's (art/LICENSE-MIT or art/LICENSE-APACHE, as you prefer).
+-- tuning.ludo has the numbers to play with, run.ludo and roofs.ludo the rules, sky.ludo and
+-- street.ludo draw, and sounds.ludo is what you hear. It is a port of
+-- github.com/nekomata-engine/rooftops on the `nekomata` library, and its sprites are the original's
+-- (art/LICENSE-MIT or art/LICENSE-APACHE, as you prefer).
 
 use "nekomata"
 use "precise"
@@ -14,6 +15,7 @@ use "./controls.ludo"
 use "./pen.ludo"
 use "./run.ludo"
 use "./sky.ludo"
+use "./sounds.ludo"
 use "./street.ludo"
 use "./tuning.ludo"
 
@@ -67,11 +69,19 @@ $.input.set_keyboard_player(none) -- its keys are read by name, beside the gamep
 
 persist engine: !nekomata.Engine = nekomata.start(settings())
 persist game:   !run.Run = run.start(7)
+persist heard:  !sounds.Sounds = {}
 persist frames: !u64 = 0 -- the stars and lanterns go by it, after a fall too
 
 frame(screen: !Target, scratch: !Scratch)
   frames! += 1
+  engine!.shake.age_shake(nekomata.zoom_of(engine.settings.size), tuning.DT)
+  engine!.flash.age_flash(tuning.DT)
   game!.update(controls.read())
+  heard!.update(game.happened)
+  if game.happened.fell then
+    engine!.shake.screen_shake(0.3, 4.0)
+    engine!.flash(0.1, 255, 0, 77) -- red, as in colours.ludo
+  end
 
   time := frames as f64 * tuning.DT
   still := $.vec2(0.0, 0.0)
@@ -83,4 +93,5 @@ frame(screen: !Target, scratch: !Scratch)
   nekomata.begin(engine, screen!, still)
   draw_cat(screen!, game)
   draw_words(screen!, game)
+  nekomata.finish(engine, screen!)
 end

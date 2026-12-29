@@ -4,8 +4,10 @@
 --
 --     frame(screen: !Target, scratch: !Scratch)
 --       engine!.shake.age_shake(nekomata.zoom_of(engine.settings.size), 1.0 / 60.0)
+--       engine!.flash.age_flash(1.0 / 60.0)
 --       nekomata.begin(engine, screen!, $.vec2(0.0, 0.0))
 --       -- and draw with ludo's own calls, in the game's own pixels
+--       nekomata.finish(engine, screen!)
 --     end
 --
 -- To get it, copy this folder into the `libs` folder beside your game's own file. It is ordinary
@@ -28,6 +30,7 @@ end
 pub type Engine = struct
   settings: Settings
   shake:    Shake = {}
+  flash:    Flash = {}
   players:  Players = {}
 end
 
@@ -51,6 +54,12 @@ end
 -- camera, so a game sets none.
 pub fn begin(n: Engine, screen: !Target, scroll: $.vec2)
   picture.set_up(n, screen!, scroll)
+end
+
+-- Last thing in a frame: lays the flash over all that was drawn. No shake or scrolling moves it. The
+-- game's pixels stay as they are without both.
+pub fn finish(n: Engine, screen: !Target)
+  picture.finish(n, screen!)
 end
 
 -- ---- The shake ------------------------------------------------------------------------------
@@ -81,6 +90,36 @@ end
 -- One frame of `dt` seconds. A game that stands still does not call it, and the shake stands too.
 pub fn age_shake(s: !Shake, zoom: f32, dt: f64)
   picture.age_shake(s!, zoom, dt)
+end
+
+-- ---- The flash ------------------------------------------------------------------------------
+
+pub type Flash = struct
+  left:     f64 = 0.0 -- seconds
+  duration: f64 = 1.0
+  r:        u8 = 0 -- of its colour. ludo cannot read these from a `$.Color`.
+  g:        u8 = 0
+  b:        u8 = 0
+end
+
+-- Lays a colour over the whole picture, in the numbers of `$.rgb8`, which fades evenly to nothing in
+-- so many seconds. During another one, the newest colour counts and the longest time: a flash that
+-- would end sooner changes the colour alone.
+pub fn flash(n: !Engine, seconds: f64, r: u8, g: u8, b: u8)
+  $.assert(seconds > 0.0, "nekomata.flash: it lasts no time")
+  n!.flash.r = r
+  n!.flash.g = g
+  n!.flash.b = b
+  if seconds > n.flash.left then
+    n!.flash.left = seconds
+    n!.flash.duration = seconds
+  end
+end
+
+-- One frame of `dt` seconds, as for a shake.
+pub fn age_flash(f: !Flash, dt: f64)
+  f!.left = f.left - dt
+  f!.left = 0.0 if f.left < 0.0
 end
 
 -- ---- The players ----------------------------------------------------------------------------

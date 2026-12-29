@@ -173,6 +173,65 @@ fn a_shake_adds_to_the_scrolling(screen: !Target)
 end
 
 -- ---------------------------------------------------------------------------
+-- The flash
+-- ---------------------------------------------------------------------------
+
+-- How many frames it can be seen in.
+fn flashes_for(flashing: nekomata.Engine) -> u32
+  n: !nekomata.Engine = flashing
+  count: u32 = 0
+  while n.flash.left > 0.001 do
+    n!.flash.age_flash(DT)
+    count += 1
+  end
+  count
+end
+
+fn a_flash_ends()
+  n: !nekomata.Engine = small()
+  $.assert(flashes_for(n) == 0, "there is none at first")
+  n!.flash(0.1, 255, 0, 77)
+  $.assert(flashes_for(n) == 6, "it goes on for its time")
+  for i in 0..<8 as u32 do
+    n!.flash.age_flash(DT)
+  end
+  $.assert(n.flash.left == 0.0, "and nothing is left of it")
+end
+a_flash_ends()
+
+fn of_two_flashes_the_longer_time_counts()
+  n: !nekomata.Engine = small()
+  n!.flash(0.5, 255, 0, 77)
+  n!.flash(0.1, 255, 255, 255)
+  $.assert(flashes_for(n) == 30, "a shorter one does not end it sooner")
+  $.assert(n.flash.g == 255, "but the newest colour is seen")
+  n!.flash(1.0, 255, 0, 77)
+  $.assert(flashes_for(n) == 60, "a longer one takes over")
+  $.assert(n.flash.g == 0, "in its colour")
+end
+of_two_flashes_the_longer_time_counts()
+
+-- test_compiled.c looks at the colours: a flash that is whole, then half gone, then of
+-- another colour. It lies over all of the canvas, though the game shakes and scrolls.
+fn a_flash_covers_the_canvas(screen: !Target)
+  n: !nekomata.Engine = small()
+  n!.shake.screen_shake(0.5, 10.0)
+  n!.shake.age_shake(nekomata.zoom_of(n.settings.size), DT)
+  n!.flash(0.1, 255, 0, 77)
+  nekomata.begin(n, screen!, $.vec2(100.0, 10.0))
+  n.finish(screen!)
+  expect_at(screen!, 0.0, 0.0, 0.0, 0.0)
+  expect_at(screen!, 480.0, 270.0, 1280.0, 720.0)
+  for i in 0..<3 as u32 do
+    n!.flash.age_flash(DT)
+  end
+  nekomata.begin(n, screen!, $.vec2(100.0, 10.0))
+  n.finish(screen!)
+  n!.flash(0.01, 255, 255, 255)
+  n.finish(screen!)
+end
+
+-- ---------------------------------------------------------------------------
 -- The players
 -- ---------------------------------------------------------------------------
 
@@ -493,6 +552,7 @@ frame(screen: !Target, scratch: !Scratch)
   the_game_fills_the_canvas(screen!)
   the_game_scrolls(screen!)
   a_shake_adds_to_the_scrolling(screen!)
+  a_flash_covers_the_canvas(screen!)
   no_one_is_there()
   the_sprites_of_a_sheet(screen!)
   $.print("the library keeps its promises")

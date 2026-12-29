@@ -3982,6 +3982,9 @@ static void check_nekomata_library(void) {
          "nekomata.screen_shake: it lasts no time"},
         {WITH_ENGINE "s: !nekomata.Shake = {}\ns!.screen_shake(0.5, -4.0)\n",
          "nekomata.screen_shake: the pixels are below zero"},
+        {WITH_ENGINE "n: !nekomata.Engine = nekomata.start({ size = $.vec2(320.0, 180.0) })\n"
+                     "n!.flash(0.0, 255, 0, 77)\n",
+         "nekomata.flash: it lasts no time"},
         {WITH_ENGINE "p: !nekomata.Players = {}\np!.hand_out(p.pads, false, { 1, 1 })\n",
          "nekomata.hand_out: the order does not name each player once"},
         {WITH_ENGINE "p: !nekomata.Players = {}\np!.hand_out(p.pads, false, { 1, 2 })\n",
