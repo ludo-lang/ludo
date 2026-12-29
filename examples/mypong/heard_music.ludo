@@ -23,7 +23,7 @@ end
 fn notes_at(v: voices.Voices, hertz: f64, side: f64) -> usize
   n: usize = 0
   for i in 0..<v.count do
-    note := v.playing[i].note
+    note := v.notes[i]
     n += 1 if note.after == 0.0 and near(note.frequency as f64, hertz) and note.pan as f64 * side >= 0.0
   end
   n
@@ -32,7 +32,7 @@ end
 fn noises(v: voices.Voices) -> usize
   n: usize = 0
   for i in 0..<v.count do
-    n += 1 if v.playing[i].note.waveform == $.audio.Waveform.noise
+    n += 1 if v.notes[i].waveform == $.audio.Waveform.noise
   end
   n
 end
@@ -69,7 +69,7 @@ fn a_note_lasts_as_long_as_it_is_tied()
   longest: f64 = 0.0
   bass: f64 = 0.0
   for i in 0..<v.count do
-    note := v.playing[i].note
+    note := v.notes[i]
     lasts := note.attack + note.hold
     longest = precise.max(longest, lasts)
     bass = precise.max(bass, lasts) if near(note.frequency as f64, 82.41)
@@ -130,6 +130,9 @@ fn is_well_written(row: song.Row)
   tunes_are_well_written(row.lead)
   tunes_are_well_written(row.bells)
   tunes_are_well_written(row.stabs)
+  for step in 0..<song.BARS * song.STEPS do
+    $.assert(step_of(row, step).count < voices.MOST, "a note would be left out")
+  end
 end
 
 fn each_bar_is_well_written()
@@ -152,7 +155,6 @@ end
 fn frames(m: !music.Music, n: u32)
   for _ in 0..<n do
     music.go_on(m!, measures.FRAME)
-    $.assert(m.voices.count < voices.MOST, "a note was left out")
   end
 end
 
@@ -233,9 +235,9 @@ fn a_song_starts_from_its_top_and_ends_with_its_screen()
   $.assert(is_at(m, 0, 1) and m.playing == music.Song.rally, "another begins at its top")
   play_on(m!, music.Song.rally, 60)
   play_on(m!, music.Song.no_song, 1)
-  $.assert(m.voices.count == 0, "nothing is held on the end screen, and nothing waits")
+  $.assert(m.voices.held_count == 0, "nothing is held on the end screen, and nothing waits")
   play_on(m!, music.Song.no_song, 60)
-  $.assert(m.voices.count == 0, "nor comes")
+  $.assert(m.voices.held_count == 0, "nor comes")
   play_on(m!, music.Song.rally, 1)
   $.assert(is_at(m, 0, 1), "the next Match starts it again")
 end

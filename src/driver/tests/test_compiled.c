@@ -1039,7 +1039,8 @@ static void check_the_soundboard_of_mypong(void) {
         "frame 1, fill_text\ttarget=3\ttext='SOUND EFFECTS'",
         "frame 1, play\twaveform=2\tfrequency=165 ",
         "frame 260, play\twaveform=1\tfrequency=587.", /* back in a menu */
-        "frame 263, play\twaveform=1\tfrequency=392 ", /* and a fifth down, 50 ms later */
+        "frame 260, play\twaveform=1\tfrequency=392 ", /* and a fifth down, */
+        "delay=0.0500000007",                          /* 50 ms later */
         "frame 270, play\twaveform=2\tfrequency=165 ",
         "frame 280, play\twaveform=1\tfrequency=587.",
     };
@@ -1066,7 +1067,7 @@ static void check_the_jukebox_of_mypong(void) {
                                 {.frames = 1, .keys = right, .key_count = 1}};
     static const char *const shows[] = {
         "frame 1, play\twaveform=2\tfrequency=493.8",
-        "frame 101, set_voice\tvoice=", /* what the title theme holds fades */
+        "frame 101, stop\tvoice=", /* what the title theme holds fades */
         "frame 101, play\twaveform=0\tfrequency=52.0",
         "frame 202, fill_text\ttarget=3\ttext='BAR 5 OF 56'",
         "frame 202, play\twaveform=2\tfrequency=493.8",

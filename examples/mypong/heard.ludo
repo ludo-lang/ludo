@@ -15,50 +15,43 @@ use "./sounds/voices.ludo"
 -- The voices
 -- ---------------------------------------------------------------------------
 
-fn a_note_starts_and_ends_at_the_nearest_frame()
+fn only_what_waits_or_lasts_can_be_silenced()
   v: !voices.Voices = {}
   voices.add(v!, { waveform = $.audio.Waveform.square, frequency = 440.0, amplitude = 0.1,
-                   after = 0.055, hold = 0.1, decay = 0.05 })
-  for _ in 0..<3 as u32 do
-    voices.update(v!, measures.FRAME)
-    $.assert(v.count == 1 and voices.is_waiting(v, 0), "55 ms are 3.3 frames")
-  end
-  for _ in 0..<6 as u32 do
-    voices.update(v!, measures.FRAME)
-    $.assert(v.count == 1 and not voices.is_waiting(v, 0), "it is held for 100 ms")
-  end
-  voices.update(v!, measures.FRAME)
-  $.assert(v.count == 0, "then its voice fades by itself")
-end
-
-fn a_note_that_only_decays_is_let_go_at_once()
-  v: !voices.Voices = {}
+                   after = 0.055, decay = 0.05 })
+  voices.add(v!, { waveform = $.audio.Waveform.square, frequency = 440.0, amplitude = 0.1, hold = 0.1 })
   voices.add(v!, { waveform = $.audio.Waveform.sine, frequency = 440.0, amplitude = 0.1, decay = 0.2 })
+  $.assert(v.count == 3 and v.held_count == 0, "they are played at the end of the frame")
   voices.update(v!, measures.FRAME)
-  $.assert(v.count == 0, "it ends by itself")
+  $.assert(v.count == 0 and v.held_count == 2, "what only decays ends by itself")
+  voices.silence(v!)
+  $.assert(v.held_count == 0, "nothing waits, and nothing is held")
 end
 
--- What a pause does, however long it takes.
-fn a_held_note_is_stopped_and_comes_back_for_the_rest_of_its_time()
+fn shakes(v: voices.Voices) -> bool
+  for i in 0..<v.shaking.len do
+    if _voice := v.shaking[i].voice then
+      return true
+    end
+  end
+  false
+end
+
+fn a_note_shakes_until_it_has_decayed()
   v: !voices.Voices = {}
-  voices.add(v!, { waveform = $.audio.Waveform.square, frequency = 440.0, amplitude = 0.1, attack = 0.1,
-                   settle = 0.1, settles = 0.5, hold = 0.9, decay = 0.5 })
-  voices.add(v!, { waveform = $.audio.Waveform.sine, frequency = 220.0, amplitude = 0.1, after = 0.5,
-                   decay = 0.1 })
-  for _ in 0..<21 as u32 do
+  effects.play(v!, effects.Effect.stagger, { after = 0.1 })
+  for _ in 0..<28 as u32 do
     voices.update(v!, measures.FRAME)
+    $.assert(shakes(v), "0.1 seconds of wait and 0.38 of sound are 28.8 frames")
   end
-  $.audio.stop_all()
-  voices.were_stopped(v!)
-  $.assert(v.count == 2 and voices.is_waiting(v, 0) and voices.is_waiting(v, 1), "nothing sounds")
-  $.assert(v.playing[0].note.amplitude == 0.05, "it had settled")
-  $.assert(v.playing[1].note.after == 0.5, "what waited still does")
   voices.update(v!, measures.FRAME)
-  $.assert(not voices.is_waiting(v, 0), "it sounds again")
-  for _ in 0..<38 as u32 do
-    voices.update(v!, measures.FRAME)
-  end
-  $.assert(v.count == 1, "to its end")
+  $.assert(shakes(v), "the first of them played it")
+  voices.update(v!, measures.FRAME)
+  $.assert(not shakes(v), "it is over")
+  effects.play(v!, effects.Effect.stagger, {})
+  voices.update(v!, measures.FRAME)
+  voices.silence(v!)
+  $.assert(not shakes(v), "or silenced")
 end
 
 fn too_many_notes_are_left_out()
@@ -76,7 +69,7 @@ end
 fn first_note(effect: effects.Effect, how: effects.How) -> voices.Note
   v: !voices.Voices = {}
   effects.play(v!, effect, how)
-  v.playing[0].note
+  v.notes[0]
 end
 
 fn near(a: f32, b: f32) -> bool
@@ -117,8 +110,8 @@ fn is_heard(effect: effects.Effect)
   effects.play(v!, effect, { pan = 0.5 })
   $.assert(v.count > 0, "it has a sound")
   for i in 0..<v.count do
-    $.assert(v.playing[i].note.pan == 0.5, "all of it comes from its place")
-    $.assert(v.playing[i].note.amplitude > 0.0, "it can be heard")
+    $.assert(v.notes[i].pan == 0.5, "all of it comes from its place")
+    $.assert(v.notes[i].amplitude > 0.0, "it can be heard")
   end
 end
 
@@ -141,8 +134,8 @@ fn sounds_as(v: voices.Voices, effect: effects.Effect, how: effects.How) -> bool
   effects.play(expected!, effect, how)
   return false if v.count < expected.count
   for i in 0..<expected.count do
-    a := v.playing[i].note
-    b := expected.playing[i].note
+    a := v.notes[i]
+    b := expected.notes[i]
     return false if a.frequency != b.frequency or a.amplitude != b.amplitude or a.after != b.after
     return false if precise.abs(a.pan as f64 - b.pan as f64) > 0.000001
   end
@@ -260,8 +253,8 @@ fn the_points_are_heard_after_the_miss(h: !List[events.Event])
   effects.play(expected!, effects.Effect.points, { pan = 0.4, after = 0.57 })
   $.assert(v.count == expected.count, "both players' Points")
   for i in 0..<v.count do
-    $.assert(precise.abs(v.playing[i].note.after - expected.playing[i].note.after) < 0.000001
-             and v.playing[i].note.pan == expected.playing[i].note.pan, "cyan's, then orange's")
+    $.assert(precise.abs(v.notes[i].after - expected.notes[i].after) < 0.000001
+             and v.notes[i].pan == expected.notes[i].pan, "cyan's, then orange's")
   end
 end
 
@@ -314,9 +307,8 @@ end
 
 persist happened: !List[events.Event] = List.from(heap, {})
 
-a_note_starts_and_ends_at_the_nearest_frame()
-a_note_that_only_decays_is_let_go_at_once()
-a_held_note_is_stopped_and_comes_back_for_the_rest_of_its_time()
+only_what_waits_or_lasts_can_be_silenced()
+a_note_shakes_until_it_has_decayed()
 too_many_notes_are_left_out()
 a_plain_return_climbs_a_tone_for_each_speed_step()
 a_smash_gets_deeper_and_louder()

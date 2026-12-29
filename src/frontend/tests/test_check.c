@@ -3006,6 +3006,24 @@ static const struct {
            " amplitude = 1.0, pan = 0.0, looping = 1.0 })\n")},
     {"pending", FRAME("  v := $.audio.play({ waveform = $.audio.Waveform.saw, frequency = 1.0,"
                       " amplitude = 1.0, pan = 0.0 })\n  $.audio.set(v, { decay = 0.5 })\n")},
+    /* ch6 5.4.9, 5.4.10: so are its delay and its hold, and none is a hold too. */
+    {"", FRAME("  desc: $.audio.VoiceDesc = { waveform = $.audio.Waveform.saw, frequency = 1.0,"
+               " amplitude = 1.0, pan = 0.0, delay = 0.5, hold = 0.25 }\n"
+               "  held: ?f32 = desc.hold\n"
+               "  v := $.audio.play({ waveform = $.audio.Waveform.saw, frequency = 1.0,"
+               " amplitude = 1.0, pan = 0.0, delay = desc.delay, hold = held })\n"
+               "  _ = $.audio.play({ waveform = $.audio.Waveform.saw, frequency = 1.0,"
+               " amplitude = 1.0, pan = 0.0, hold = none })\n"
+               "  same: ?$.audio.Voice = $.audio.get(v)\n  _ = same\n"
+               "  if live := v.get() then\n    live.stop()\n  end\n")},
+    {"pending", FRAME("  v := $.audio.play({ waveform = $.audio.Waveform.saw, frequency = 1.0,"
+                      " amplitude = 1.0, pan = 0.0 })\n  v.set({ hold = 0.5 })\n")},
+    {"bootstrap:check-mismatch",
+     FRAME("  _ = $.audio.play({ waveform = $.audio.Waveform.saw, frequency = 1.0,"
+           " amplitude = 1.0, pan = 0.0, delay = true })\n")},
+    {"bootstrap:check-mismatch",
+     FRAME("  v := $.audio.play({ waveform = $.audio.Waveform.saw, frequency = 1.0,"
+           " amplitude = 1.0, pan = 0.0 })\n  same: $.audio.Voice = $.audio.get(v)\n")},
     {"bootstrap:check-arity", FRAME("  $.audio.stop()\n")},
     {"", FRAME("  $.audio.stop_all()\n")},
     {"bootstrap:check-arity", FRAME("  $.audio.stop_all($.audio.cursor())\n")},

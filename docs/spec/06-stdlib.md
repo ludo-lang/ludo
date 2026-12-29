@@ -906,7 +906,9 @@ not a state (§5.1.3). (ADR-0007, *there is no voice cap*.)
 
 **5.2.4** `get(v) -> ?Voice` reports absence because a finished one-shot frees its
 slot and the handle goes gone. This is the ordinary generational-handle behaviour
-(ch3 §10.2), never a capacity signal. (ADR-0007, *there is no voice cap*.)
+(ch3 §10.2), never a capacity signal. (ADR-0007, *there is no voice cap*.) A voice
+that waits (§5.4.9) is there, and one past its note-off is not, though its release may still be heard
+(§5.3.6).
 
 **5.2.5** `set(v, patch)` is **one call**. `VoicePatch` has `?T` fields, and an
 absent field means **unchanged**. Per-parameter setters MUST NOT be added.
@@ -926,31 +928,34 @@ as a constant**: `$.audio.seconds(frames, rate)`. (ADR-0016 §5.)
 `waveform: Waveform`, `frequency: f32`, `amplitude: f32` and `pan: f32`, and
 none of the four has a default. What §5.4 adds to a voice is defaulted to what
 leaves the four alone: an amplitude envelope with no attack, no decay, a sustain
-of 1.0 and no release, no pitch offset, one-shot, and no filter. `VoicePatch` has
+of 1.0 and no release, no pitch offset, one-shot, no filter, no delay and no hold. `VoicePatch` has
 `frequency`, `amplitude`, `pan`, `cutoff` and `resonance` as `?f32`, and `filter` as
 `?FilterType`, each defaulting to `none`. (Authored by repair, Band 6 —
 [#148](https://github.com/ludo-lang/ludo/issues/148).)
 
-**5.2.8.1 The envelopes, the loop flag and the filter are fields of `VoiceDesc` itself**, not
-structs inside it:
+**5.2.8.1 The envelopes, the loop flag, the filter, the delay and the hold are fields of `VoiceDesc`
+itself**, not structs inside it:
 
 | Field | Type | Default | What it is |
 |---|---|---|---|
 | `attack` | `f32` | `0.0` | seconds from silence to full level |
 | `decay` | `f32` | `0.0` | seconds from full level to `sustain` |
 | `sustain` | `f32` | `1.0` | the level held after the decay, a factor on `amplitude` |
-| `release` | `f32` | `0.0` | seconds from the level at `stop` to silence (§5.3.7) |
+| `release` | `f32` | `0.0` | seconds from the level at the note-off to silence (§5.3.7) |
 | `pitch_offset` | `f32` | `0.0` | Hz added to `frequency` at note-on (§5.4.2) |
 | `pitch_time` | `f32` | `0.0` | seconds over which `pitch_offset` decays to zero |
 | `looping` | `bool` | `false` | whether a voice whose `sustain` is 0 lives on (§5.4.3.1) |
 | `filter` | `?FilterType` | `none` | which filter the voice has, or none (§5.10) |
 | `cutoff` | `f32` | `1000.0` | Hz; without a filter it is not heard |
 | `resonance` | `f32` | `0.70710677` | the filter's `Q`. The default, 1/√2, has no peak |
+| `delay` | `f32` | `0.0` | seconds of silence before the attack (§5.4.9) |
+| `hold` | `?f32` | `none` | seconds from the end of the attack to the note-off, or none (§5.4.10) |
 
-The two envelopes are fixed at note-on: `VoicePatch` has none of their fields. The
+The two envelopes, the delay and the hold are fixed at note-on: `VoicePatch` has none of their fields. The
 names of a clip's fields, and of the other discrete fields of `VoicePatch`, are not fixed
 here. (Authored by repair —
-[#200](https://github.com/ludo-lang/ludo/issues/200); the filter's three are ADR-0088 §1.)
+[#200](https://github.com/ludo-lang/ludo/issues/200); the filter's three are ADR-0088 §1, and `delay` and `hold`
+ADR-0093 §1.)
 
 ### 5.3 Ramping and stopping
 
@@ -1007,7 +1012,8 @@ envelope, and one-shot or loop. (ADR-0006, *the mandated addition*.)
 
 **5.4.3.1 A one-shot oscillator voice ends** on `stop`, or once it has decayed to
 silence: its attack and decay are over and its sustain is 0. With the default
-envelope (§5.2.8) it holds until it is stopped. A looping one ends only on `stop`.
+envelope (§5.2.8) it holds until it is stopped. A looping one ends only on `stop`. Either ends at its
+note-off too, where it has a `hold` (§5.4.10).
 (Authored by repair — [#171](https://github.com/ludo-lang/ludo/issues/171),
 [#173](https://github.com/ludo-lang/ludo/issues/173).)
 
@@ -1043,6 +1049,30 @@ envelope, pitch, loop, filter and ramp. **`push` is not the procedural path** an
 a program MUST NOT be directed to it for that purpose. (ADR-0007, *the clip is
 the procedural path*, correcting ADR-0006's stated justification.)
 
+**5.4.9 A voice with a `delay` is silent for that time, and then starts.** Its attack, its pitch
+envelope, its waveform's phase or noise and its filter all begin there: what is heard is the voice
+without the delay, later. (ADR-0093 §1, §3.)
+
+**5.4.9.1 It starts at the sample nearest to `delay * sample_rate`**, a half rounding up, counted from
+where a voice of the same frame without a delay starts. (ADR-0093 §3.)
+
+**5.4.9.2 A voice that waits is a live voice.** `get` returns it. A `set` reaches it, and its ramp
+(§5.3.1) goes on during the wait. `stop` and `stop_all` end it at once and it is never heard: it runs no
+ramp and no release. (ADR-0093 §4.)
+
+**5.4.10 A voice with a `hold` has its note-off by itself**, that long after its attack is over. The
+decay is inside the hold, and one that is not over ends at the level it has reached. An earlier `stop`
+ends the voice there, and a voice that ends by §5.4.3.1 before its note-off has ended.
+(ADR-0093 §2.)
+
+**5.4.10.1 At its note-off the voice does what `stop` does**: its handle goes gone (§5.3.6), and it runs
+its release (§5.3.7) or, without one, ramps to zero over one frame (§5.3.5). (ADR-0093 §2.)
+
+**5.4.10.2 The note-off is at the sample nearest to `(delay + attack + hold) * sample_rate`**, a half
+rounding up, counted as in §5.4.9.1. That sample still has the level that the voice had reached, and the
+ones after it fall. So a voice whose `delay` is that sum starts at the sample where this one begins to
+end. (ADR-0093 §3.)
+
 ### 5.5 The escape hatch
 
 **5.5.1** `push(samples: []f32)` **bypasses the voice system to reach the
@@ -1075,8 +1105,8 @@ allocates nothing**, and applies to **one voice with no routing to another**.
 (ADR-0006, *the line*.)
 
 **5.6.2** Anything needing a caller-sized buffer, or a route between voices, is
-**engine tier and unmandated**. Delay and reverb are out on the memory clause; a
-mix bus is out on the routing clause; an LFO is out on the routing clause alone.
+**engine tier and unmandated**. Reverb, and delay as an effect (§5.4.9's is a wait), are out on the memory
+clause; a mix bus is out on the routing clause; an LFO is out on the routing clause alone.
 Oscillator, envelope, filter and clip playback are in. (ADR-0006, *the line*.)
 
 **5.6.3** **Caller-supplied memory is fine.** A clip and a pushed buffer are the
@@ -1123,10 +1153,10 @@ affordance*; #10.)
 [#171](https://github.com/ludo-lang/ludo/issues/171), [#173](https://github.com/ludo-lang/ludo/issues/173).)
 
 **5.7.8.2** **So is a NaN, infinite or negative `attack`, `decay`, `sustain`,
-`release` or `pitch_time`, and a NaN or infinite `pitch_offset`.** A negative
+`release`, `pitch_time`, `delay` or `hold`, and a NaN or infinite `pitch_offset`.** A negative
 `pitch_offset` is legal, and where it takes the pitch below zero the phase runs
 backwards. (Authored by repair —
-[#200](https://github.com/ludo-lang/ludo/issues/200).)
+[#200](https://github.com/ludo-lang/ludo/issues/200); `delay` and `hold` are ADR-0093 §5.)
 
 **5.7.8.3** **So is a NaN `cutoff`, one of zero or less, and one at or past half the sample rate
 (§5.10.6), and a `resonance` that is NaN, infinite, or zero or less**, whether or not the voice has a
@@ -1143,8 +1173,9 @@ is indistinguishable from success and a debug tone is hostile to ship. (ADR-0007
 ### 5.8 What is exact and what is toleranced
 
 **5.8.1 Sample-exact:** **square, saw and triangle** waveforms; **clip playback
-at unity rate**; **linear envelope segments**; and **noise**, given §5.9's
-generator. (ADR-0007, *conformance*; ADR-0006.)
+at unity rate**; **linear envelope segments**; **the start after a `delay` and the note-off of a
+`hold`**; and **noise**, given §5.9's
+generator. (ADR-0007, *conformance*; ADR-0006; ADR-0093 §3.)
 
 **5.8.2 Toleranced at ±1/32768** — one 16-bit LSB — **per sample of amplitude at
 unity gain:** **sine**, **any filtered signal**, and **resampled clip playback**.

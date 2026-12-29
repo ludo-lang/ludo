@@ -259,6 +259,9 @@ typedef struct {
     ludo_filter_type filter;
     float cutoff;    /* Hz */
     float resonance; /* Q */
+    float delay;     /* seconds of silence before note-on (ch6 5.4.9) */
+    bool has_hold;
+    float hold; /* seconds from the end of the attack to the note-off (ch6 5.4.10) */
 } ludo_voice_desc;
 
 /* ch6 5.2.5: one call with a patch whose absent fields mean unchanged, which is
@@ -633,6 +636,8 @@ typedef struct ludo_host {
     ludo_voice_id (*play)(void *context, const ludo_voice_desc *desc);
     void (*stop)(void *context, ludo_voice_id voice);
     void (*stop_all)(void *context); /* ch6 5.3.5.1: a voice in its release too */
+    /* ch6 5.2.4: whether the handle still names a voice. */
+    bool (*voice_is_live)(void *context, ludo_voice_id voice);
     void (*set_voice)(void *context, ludo_voice_id voice, const ludo_voice_patch *patch);
 
     /* ch6 5.2.6: SampleFrames, and converting it takes the device rate as an
@@ -676,7 +681,7 @@ ludo_host_status ludo_host_check(const ludo_host *host);
    cannot demand. This assertion is that demand: the struct is one context
    pointer plus this many function pointers, so a new member breaks the build
    here and the author is sent to the places that mirror the list. */
-#define LUDO_HOST_ENTRY_POINT_COUNT 27
+#define LUDO_HOST_ENTRY_POINT_COUNT 28
 _Static_assert(sizeof(ludo_host) ==
                    sizeof(void *) + LUDO_HOST_ENTRY_POINT_COUNT * sizeof(void (*)(void)),
                "a ludo_host member was added or removed: update "
@@ -771,6 +776,9 @@ typedef struct {
        of this struct, and it does not stop applying to a field just because the
        field is small. */
     uint64_t audio_cursor_step;
+
+    /* ch6 5.2.4: what `get` says of every voice. No table keeps count of them. */
+    bool voices_last;
 
     /* ch6 8.10's oversize is the only failure the program can see, so it is a
        branch point like the other two rather than a special case. */

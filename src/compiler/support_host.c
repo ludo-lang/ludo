@@ -285,7 +285,10 @@ bool ludo_support_play(ludo_compiled *run, uint64_t *cells) {
         .has_filter = of->filter.is_there,
         .filter = host_filter(of->filter),
         .cutoff = of->cutoff,
-        .resonance = of->resonance};
+        .resonance = of->resonance,
+        .delay = of->delay,
+        .has_hold = of->hold.is_there,
+        .hold = host_number(of->hold)};
     const char *problem = ludo_voice_problem(&desc, run->constants->sample_rate);
     if (problem != NULL) {
         return is_a_bug(run, cells[1], problem);
@@ -324,6 +327,14 @@ bool ludo_support_stop(ludo_compiled *run, uint64_t *cells) {
 bool ludo_support_stop_all(ludo_compiled *run, uint64_t *cells) {
     (void)cells;
     run->host->stop_all(run->host->context);
+    return true;
+}
+
+bool ludo_support_get_voice(ludo_compiled *run, uint64_t *cells) {
+    const uint32_t voice = (uint32_t)cells[0];
+    support_maybe_voice *out = ludo_cell_address(cells[1]);
+    *out = (support_maybe_voice){.is_there = run->host->voice_is_live(run->host->context, voice),
+                                 .value = voice};
     return true;
 }
 

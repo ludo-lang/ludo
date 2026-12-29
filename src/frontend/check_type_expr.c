@@ -133,6 +133,9 @@ ludo_type_id ludo_check_signature_type_of(checker *c, ludo_signature_type type) 
                                                 .inner = simple(LUDO_TYPE_UNIT),
                                                 .error = error});
     }
+    if (type.kind == LUDO_TYPE_OPTIONAL && type.of == LUDO_TYPE_FACADE) {
+        return ludo_check_wrap(c, LUDO_TYPE_OPTIONAL, ludo_check_facade_type(c, LUDO_FACADE_VOICE));
+    }
     if (type.kind == LUDO_TYPE_OPTIONAL) {
         const ludo_type_id of = simple((ludo_type_kind)type.of);
         return ludo_check_wrap(c, LUDO_TYPE_OPTIONAL,

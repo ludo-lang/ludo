@@ -25,6 +25,9 @@ status: accepted
 > **Amended by [ADR-0088](0088-a-voices-filter-is-three-fields-and-stop-all-cuts-a-release.md):** a
 > release segment runs on `stop` and not on `stop_all`; and the filter's bandpass, its ramp, its
 > place before the amplitude and the lower end of its cutoff are settled.
+>
+> **Amended by [ADR-0093](0093-a-voice-waits-and-is-held-for-a-time.md):** a voice can wait before its
+> attack, and its note-off can come from its own `hold` as well as from `stop`.
 
 > **Absorbed by [spec ch6 §5](../spec/06-stdlib.md):** the chapter is normative; this ADR
 > keeps the argument.

@@ -47,6 +47,7 @@ static const host_call host_calls[] = {
     [LUDO_FACADE_PLAY] = {SUPPORT_PLAY, 1, true},
     [LUDO_FACADE_STOP] = {SUPPORT_STOP, 1, false},
     [LUDO_FACADE_STOP_ALL] = {SUPPORT_STOP_ALL, 0, false},
+    [LUDO_FACADE_GET_VOICE] = {SUPPORT_GET_VOICE, 1, false},
     [LUDO_FACADE_SET_VOICE] = {SUPPORT_SET_VOICE, 2, true},
     [LUDO_FACADE_CURSOR] = {SUPPORT_CURSOR, 0, false},
     [LUDO_FACADE_SAMPLE_RATE] = {SUPPORT_SAMPLE_RATE, 0, false},

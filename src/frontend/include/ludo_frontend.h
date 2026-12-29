@@ -392,7 +392,8 @@ ludo_node_id ludo_checked_lookup(const ludo_checked_program *checked, const char
 /* A type a facade's signature names: a fixed kind, a FACADE or DISTINCT whose
    `of` is a ludo_facade_type, an EXTERN whose `of` is its class, a FALLIBLE
    that yields nothing or the error set `of`, an OPTIONAL of the
-   fixed `of`, or of a view of it where that is U8, or another kind over it. */
+   fixed `of`, of a view of it where that is U8 or of a Voice where it is FACADE, or another kind
+   over it. */
 typedef struct ludo_signature_type {
     ludo_type_kind kind;
     uint32_t of;
@@ -419,9 +420,10 @@ extern const ludo_facade_field_row ludo_facade_fields[LUDO_FIELD_COUNT];
 static inline uint64_t ludo_facade_field_bit(uint32_t field) { return (uint64_t)1 << field; }
 
 /* Whether the field is a `?T` of its row's type: each of a VoicePatch (ch6 5.2.5), and a voice's
-   filter (ch6 5.2.8.1). */
+   filter and hold (ch6 5.2.8.1). */
 static inline bool ludo_facade_field_is_optional(ludo_facade_type owner, uint32_t field) {
-    return owner == LUDO_FACADE_VOICE_PATCH || field == (uint32_t)LUDO_FIELD_FILTER;
+    return owner == LUDO_FACADE_VOICE_PATCH || field == (uint32_t)LUDO_FIELD_FILTER ||
+           field == (uint32_t)LUDO_FIELD_HOLD;
 }
 
 /* ---- The nodes of a program --------------------------------------------------- */

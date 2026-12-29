@@ -1525,7 +1525,7 @@ static void record_stroke_sprite(void *context, ludo_target_id target,
 static ludo_voice_id record_play(void *context, const ludo_voice_desc *desc) {
     recorder *out = context;
     char line[256];
-    int used = snprintf(
+    size_t used = (size_t)snprintf(
         line, sizeof line, "play wave %d %g Hz %g pan %g adsr %g %g %g %g pitch %g %g%s",
         (int)desc->waveform, (double)desc->frequency, (double)desc->amplitude, (double)desc->pan,
         (double)desc->amplitude_envelope.attack, (double)desc->amplitude_envelope.decay,
@@ -1533,8 +1533,14 @@ static ludo_voice_id record_play(void *context, const ludo_voice_desc *desc) {
         (double)desc->pitch_envelope.start_offset, (double)desc->pitch_envelope.time,
         desc->looping ? " loop" : "");
     if (desc->has_filter) {
-        (void)snprintf(line + used, sizeof line - (size_t)used, " filter %d %g Hz Q %.4f",
-                       (int)desc->filter, (double)desc->cutoff, (double)desc->resonance);
+        used += (size_t)snprintf(line + used, sizeof line - used, " filter %d %g Hz Q %.4f",
+                                 (int)desc->filter, (double)desc->cutoff, (double)desc->resonance);
+    }
+    if (desc->delay != 0.0f) {
+        used += (size_t)snprintf(line + used, sizeof line - used, " delay %g", (double)desc->delay);
+    }
+    if (desc->has_hold) {
+        (void)snprintf(line + used, sizeof line - used, " hold %g", (double)desc->hold);
     }
     record_line(out, line);
     return out->stub.play(out->stub.context, desc);
@@ -1547,6 +1553,14 @@ static void record_stop(void *context, ludo_voice_id voice) {
 }
 
 static void record_stop_all(void *context) { record_line(context, "stop_all"); }
+
+static bool record_voice_is_live(void *context, ludo_voice_id voice) {
+    recorder *out = context;
+    char line[64];
+    (void)snprintf(line, sizeof line, "voice_is_live %u", voice);
+    record_line(out, line);
+    return out->stub.voice_is_live(out->stub.context, voice);
+}
 
 static void record_set_voice(void *context, ludo_voice_id voice, const ludo_voice_patch *patch) {
     char line[256];
@@ -1657,6 +1671,7 @@ static void recording_host(recorder *out, ludo_stub_state *state, ludo_host *hos
                         .play = record_play,
                         .stop = record_stop,
                         .stop_all = record_stop_all,
+                        .voice_is_live = record_voice_is_live,
                         .set_voice = record_set_voice,
                         .audio_cursor = record_audio_cursor,
                         .set_render_scale = record_set_render_scale,
@@ -2518,6 +2533,41 @@ static void check_frames(void) {
          "play wave 4 0 Hz 1 pan 0 adsr 0 0 1 0 pitch 0 0 filter 0 23999 Hz Q 4.0000\n"
          "stop_all\n",
          LUDO_FAULT_NONE},
+        /* ch6 5.4.9, 5.4.10: a hold of 0 is one, and none is not. */
+        {&ludo_stub_answers_quiet, 1, "",
+         "  desc: !$.audio.VoiceDesc = { waveform = $.audio.Waveform.sine, frequency = 1.0,\n"
+         "    amplitude = 1.0, pan = 0.0, delay = 0.25, hold = 0.0 }\n"
+         "  _ = $.audio.play(desc)\n"
+         "  desc!.delay = desc.delay * 2.0\n"
+         "  desc!.hold = none\n"
+         "  _ = $.audio.play(desc)\n",
+         "play wave 0 1 Hz 1 pan 0 adsr 0 0 1 0 pitch 0 0 delay 0.25 hold 0\n"
+         "play wave 0 1 Hz 1 pan 0 adsr 0 0 1 0 pitch 0 0 delay 0.5\n",
+         LUDO_FAULT_NONE},
+        /* ch6 5.2.4: what the host says of the voice, in either spelling. */
+        {&ludo_stub_answers_active, 1, "",
+         "  a := $.audio.play({ waveform = $.audio.Waveform.sine, frequency = 1.0,\n"
+         "    amplitude = 1.0, pan = 0.0 })\n"
+         "  if same := $.audio.get(a) then\n    same.stop()\n  end\n",
+         "play wave 0 1 Hz 1 pan 0 adsr 0 0 1 0 pitch 0 0\nvoice_is_live 1\nstop 1\n",
+         LUDO_FAULT_NONE},
+        {&ludo_stub_answers_quiet, 1, "",
+         "  a := $.audio.play({ waveform = $.audio.Waveform.sine, frequency = 1.0,\n"
+         "    amplitude = 1.0, pan = 0.0 })\n"
+         "  if same := a.get() then\n    same.stop()\n  end\n",
+         "play wave 0 1 Hz 1 pan 0 adsr 0 0 1 0 pitch 0 0\nvoice_is_live 1\n", LUDO_FAULT_NONE},
+        {&ludo_stub_answers_quiet, 1, "", /* ch6 5.7.8.2 */
+         "  _ = $.audio.play({ waveform = $.audio.Waveform.sine, frequency = 1.0,\n"
+         "    amplitude = 1.0, pan = 0.0, delay = -0.5 })\n",
+         "", LUDO_FAULT_ASSERT},
+        {&ludo_stub_answers_quiet, 1, "",
+         "  _ = $.audio.play({ waveform = $.audio.Waveform.sine, frequency = 1.0,\n"
+         "    amplitude = 1.0, pan = 0.0, hold = -0.5 })\n",
+         "", LUDO_FAULT_ASSERT},
+        {&ludo_stub_answers_quiet, 1, "",
+         "  _ = $.audio.play({ waveform = $.audio.Waveform.sine, frequency = 1.0,\n"
+         "    amplitude = 1.0, pan = 0.0, hold = 1.0 / 0.0 })\n",
+         "", LUDO_FAULT_ASSERT},
         /* ch6 5.10.6: half of the stub's 48000 is too much, with a filter or without. */
         {&ludo_stub_answers_quiet, 1, "",
          "  _ = $.audio.play({ waveform = $.audio.Waveform.sine, frequency = 1.0,\n"

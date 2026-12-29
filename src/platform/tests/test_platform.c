@@ -3726,6 +3726,27 @@ static void a_filter_and_stop_all_reach_the_mixer(void) {
     close_host(&f);
 }
 
+static void a_delay_a_hold_and_get_reach_the_mixer(void) {
+    fixture f;
+    if (!open_host(&f, 160, 90)) {
+        return;
+    }
+    ludo_mixer *mixer = &f.platform->audio.mixer;
+    float sound[2] = {0};
+    ludo_voice_desc desc = tone(0.5f);
+    desc.delay = 1.0f / (float)mixer->rate;
+    desc.has_hold = true;
+    desc.hold = desc.delay;
+    const ludo_voice_id voice = f.host.play(f.host.context, &desc);
+    ludo_mixer_render(mixer, sound, 1);
+    LUDO_CHECK(sound[0] == 0.0f && f.host.voice_is_live(f.host.context, voice));
+    ludo_mixer_render(mixer, sound, 1);
+    LUDO_CHECK(sound[0] > 0.0f && f.host.voice_is_live(f.host.context, voice));
+    ludo_mixer_render(mixer, sound, 1);
+    LUDO_CHECK(sound[0] > 0.0f && !f.host.voice_is_live(f.host.context, voice));
+    close_host(&f);
+}
+
 static void without_a_device_the_program_runs_silent(void) {
     fixture f;
     char log[512];
@@ -4064,6 +4085,7 @@ int main(int argc, char **argv) {
     a_tone_reaches_the_device_and_stops();
     a_pause_is_silent_once_the_queue_is_empty();
     a_filter_and_stop_all_reach_the_mixer();
+    a_delay_a_hold_and_get_reach_the_mixer();
     without_a_device_the_program_runs_silent();
     a_storage_slot_survives_a_restart();
     a_write_the_disk_refuses_is_reported_and_not_returned();

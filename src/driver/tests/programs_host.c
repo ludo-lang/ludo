@@ -294,6 +294,39 @@ static const compiled_program items[] = {
                            "  $.audio.stop_all()\n"
                            "end\n",
      .frames = 3},
+    {.name = "a voice waits, is held, and is asked for",
+     .source = "persist kept: !$.audio.VoiceDesc = { " VOICE(
+         "1.0", "0.5", "0.0") ", delay = 0.25 }\n"
+                              "persist turn: !i32 = 0\n"
+                              "fn said(voice: ?$.audio.Voice) -> string\n"
+                              "  return \"over\" unless it := voice\n"
+                              "  $.audio.stop(it)\n  \"live\"\nend\n"
+                              "frame(screen: !Target, scratch: !Scratch)\n"
+                              "  long: ?f32 = none\n"
+                              "  long = 0.75 if turn == 1\n"
+                              "  first := $.audio.play({ " VOICE(
+                                  "2.0", "0.5",
+                                  "0.0") ", hold = long, delay = kept.delay * 2.0 })\n"
+                                         "  second := $.audio.play(kept)\n"
+                                         "  $.print(said($.audio.get(first)))\n"
+                                         "  $.print(said(second.get()))\n"
+                                         "  kept!.hold = 0.0 if turn == 0\n"
+                                         "  kept!.hold = long if turn == 1\n"
+                                         "  turn! += 1\n"
+                                         "end\n",
+     .frames = 3},
+    {.name = "a delay below 0",
+     .source = PLAYS(VOICE("1.0", "1.0", "0.0") ", delay = zero - 1.0"),
+     .frames = 1,
+     .fault = "assert"},
+    {.name = "a hold below 0",
+     .source = PLAYS(VOICE("1.0", "1.0", "0.0") ", hold = zero - 1.0"),
+     .frames = 1,
+     .fault = "assert"},
+    {.name = "a hold that is no number",
+     .source = PLAYS(VOICE("1.0", "1.0", "0.0") ", hold = zero / zero"),
+     .frames = 1,
+     .fault = "assert"},
     {.name = "a cutoff at half the sample rate",
      .source = PLAYS(VOICE("1.0", "1.0", "0.0") ", cutoff = 24000.0 + zero"),
      .frames = 1,

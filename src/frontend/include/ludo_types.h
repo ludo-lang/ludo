@@ -164,6 +164,8 @@ typedef enum ludo_facade_field {
     LUDO_FIELD_FILTER,
     LUDO_FIELD_CUTOFF,
     LUDO_FIELD_RESONANCE,
+    LUDO_FIELD_DELAY,
+    LUDO_FIELD_HOLD,
     LUDO_FIELD_COUNT
 } ludo_facade_field;
 
@@ -286,6 +288,7 @@ typedef enum ludo_facade_call {
     LUDO_FACADE_PLAY,
     LUDO_FACADE_STOP,
     LUDO_FACADE_STOP_ALL,
+    LUDO_FACADE_GET_VOICE,
     LUDO_FACADE_SET_VOICE,
     LUDO_FACADE_CURSOR,
     LUDO_FACADE_SAMPLE_RATE,

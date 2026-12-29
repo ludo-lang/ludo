@@ -296,6 +296,10 @@ static ludo_voice_id on_play(void *context, const ludo_voice_desc *desc) {
     }
     add_float(out, "cutoff", desc->cutoff);
     add_float(out, "resonance", desc->resonance);
+    add_float(out, "delay", desc->delay);
+    if (desc->has_hold) {
+        add_float(out, "hold", desc->hold);
+    }
     end(out);
     return out->stub.play(out->stub.context, desc);
 }
@@ -311,6 +315,14 @@ static void on_stop_all(void *context) {
     recorder *out = context;
     begin(out, "stop_all");
     end(out);
+}
+
+static bool on_voice_is_live(void *context, ludo_voice_id voice) {
+    recorder *out = context;
+    begin(out, "voice_is_live");
+    add_integer(out, "voice", voice);
+    end(out);
+    return out->stub.voice_is_live(out->stub.context, voice);
 }
 
 static void on_set_voice(void *context, ludo_voice_id voice, const ludo_voice_patch *patch) {
@@ -535,6 +547,7 @@ static void play_once(recorder *out, side on, const play *how) {
                             .play = on_play,
                             .stop = on_stop,
                             .stop_all = on_stop_all,
+                            .voice_is_live = on_voice_is_live,
                             .set_voice = on_set_voice,
                             .audio_cursor = on_audio_cursor,
                             .set_render_scale = on_set_render_scale,
