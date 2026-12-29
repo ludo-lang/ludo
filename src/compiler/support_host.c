@@ -311,6 +311,22 @@ bool ludo_support_button_released(ludo_compiled *run, uint64_t *cells) {
     return button(run, cells, ludo_input_button_released);
 }
 
+bool ludo_support_connected(ludo_compiled *run, uint64_t *cells) {
+    if (!has_latch(run, cells[1])) {
+        return false;
+    }
+    cells[0] = ludo_input_connected(run->input, player_of(cells[0]));
+    return true;
+}
+
+bool ludo_support_gamepad_present(ludo_compiled *run, uint64_t *cells) {
+    if (!has_latch(run, cells[1])) {
+        return false;
+    }
+    cells[0] = ludo_input_gamepad_present(run->input, player_of(cells[0]));
+    return true;
+}
+
 typedef bool read_key(const ludo_frame_input *input, ludo_key key);
 
 static bool key(ludo_compiled *run, uint64_t *cells, read_key *reads) {

@@ -20,6 +20,10 @@ status: accepted
 > admitted and no program-facing shape ships, so the test is never run; §3's return guard
 > is what kills all three candidate shapes, each dragging a count behind it.
 >
+> **Amended by [ADR-0084](0084-a-program-can-ask-whether-a-slot-has-a-gamepad.md):** §6's
+> table gains a **row** — `$.input.gamepad_present(player)`, admitted at limb two: a `bool` for one of
+> the specification's own four slots.
+>
 > **Absorbed by [spec ch8 §8](../spec/08-conformance.md):** the chapter is normative; this ADR
 > keeps the argument.
 

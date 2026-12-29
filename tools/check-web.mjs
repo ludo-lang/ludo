@@ -406,7 +406,7 @@ function aMadeUpPad() {
     mapping: "standard", timestamp: 1, axes: [0, 0, 0, 0],
     buttons: Array.from({ length: 17 }, () => button(false)),
   };
-  let there = [window.pad];
+  let there = [];
   navigator.getGamepads = () => there;
   window.press = (down = true) => {
     window.pad.buttons[0] = button(down);
@@ -417,7 +417,10 @@ function aMadeUpPad() {
     window.pad.timestamp++;
   };
   const tell = (what) => window.dispatchEvent(Object.assign(new Event(what), { gamepad: window.pad }));
-  window.plugIn = () => tell("gamepadconnected");
+  window.plugIn = () => {
+    there = [window.pad];
+    tell("gamepadconnected");
+  };
   window.unplug = () => {
     there = [null];
     tell("gamepaddisconnected");
@@ -453,7 +456,35 @@ async function mypongPlaysWithAPadAndTheKeyboard(site) {
   const picture = await visit.picture();
   check(!orange(640)(picture), "the stick does not take orange's Paddle up");
   check(!orange(120)(picture), "an unplugged gamepad leaves its Paddle moving");
+  await page.keyboard.down("ArrowDown");
+  await expect(orange(600), "orange's own keys do not have the Paddle of a gamepad that is unplugged");
+  await page.keyboard.up("ArrowDown");
   visit.noError("mypong with a pad");
+  await visit.close();
+}
+
+// Whether there is one, for slot 0 (ch6 6.4.6.1). A page is shown none before its first press.
+async function theProgramKnowsWhenAPadIsUnplugged(site) {
+  const address = site.build(await site.program("pad-present",
+    "persist was: !i32 = -1\nframe(screen: !Target, scratch: !Scratch)\n  now: i32 = 0\n" +
+    "  now = 1 if $.input.gamepad_present()\n" +
+    "  if now != was then\n    text: ![48]u8 = { [_] = 0 }\n" +
+    '    $.print(format(text!, "gamepad {}, played {}", $.input.gamepad_present(), $.input.connected()))\n' +
+    "  end\n  was! = now\nend\n"));
+  const visit = await site.play(address, {}, aMadeUpPad);
+  const { page } = visit;
+  const hears = async (line, what) => check(await visit.heard(line), what, visit.lines.join("\n"));
+  await hears("gamepad false, played false", "there is a gamepad before its first press");
+  await page.evaluate(() => window.plugIn());
+  await hears("gamepad true, played false", "a gamepad that is plugged in is not there");
+  await page.evaluate(() => window.press());
+  await sleep(200);
+  await page.evaluate(() => { window.press(false); window.unplug(); });
+  await hears("gamepad false, played true", "an unplugged gamepad is still there, or took who played with it");
+  visit.lines.length = 0;
+  await page.evaluate(() => window.plugIn());
+  await hears("gamepad true, played true", "a gamepad that is back is not there");
+  visit.noError("an unplugged gamepad");
   await visit.close();
 }
 
@@ -1255,6 +1286,7 @@ const CASES = [
   nothingRunsBeforeTheClick,
   invadersPlays,
   aPadStartsTheGame,
+  theProgramKnowsWhenAPadIsUnplugged,
   mypongPlaysWithTwoPlayers,
   mypongKeepsWhatAVisitLeft,
   mypongPlaysWithAPadAndTheKeyboard,

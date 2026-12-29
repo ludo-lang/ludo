@@ -28,7 +28,7 @@ fn two_players() -> [2]session.Side
 end
 
 -- One frame of `dt` in which A went down on the gamepads in these slots, and nothing is held on others.
-fn a_frame(d: !devices.Devices, pressed: []usize, keyboard: devices.Keyboard, dt: f64)
+fn a_frame(d: !devices.Devices, pressed: []usize, on_keyboard: bool, dt: f64)
   pads: ![gamepads.SLOTS]gamepads.Gamepad = { [_] = {} }
   for slot in 0..<gamepads.SLOTS do
     pads![slot].joined = d.pads[slot].joined
@@ -36,11 +36,11 @@ fn a_frame(d: !devices.Devices, pressed: []usize, keyboard: devices.Keyboard, dt
   for slot in pressed do
     pads![slot] = { joined = true, pressed = true, held = { a = true } }
   end
-  devices.update(d!, pads, keyboard, dt)
+  devices.update(d!, pads, on_keyboard, dt)
 end
 
 fn press(d: !devices.Devices, slots: []usize)
-  a_frame(d!, slots, {}, measures.FRAME)
+  a_frame(d!, slots, false, measures.FRAME)
 end
 
 fn expect(d: devices.Devices, who: [2]session.Side, player: usize, keys: Keys, slots: []usize)
@@ -91,19 +91,24 @@ fn beside_slot_0_the_keyboard_has_spare_keys()
   expect_two(d, Keys.spare, {}, Keys.nothing, { 0 })
 end
 
--- ludo does not tell that a gamepad is gone.
-fn a_gamepad_left_alone_gives_its_side_back_for_a_key()
+-- One frame in which nothing happens but that the gamepad in this slot is gone.
+fn unplug(d: !devices.Devices, slot: usize)
+  pads: ![gamepads.SLOTS]gamepads.Gamepad = d.pads
+  pads![slot] = {}
+  devices.update(d!, pads, false, measures.FRAME)
+end
+
+fn a_gamepad_keeps_its_side_until_it_is_unplugged()
   d: !devices.Devices = {}
   press(d!, { 0, 1 })
-  of_orange: devices.Keyboard = { used_last = true, sides = { false, true } }
-  a_frame(d!, {}, of_orange, 1.0)
+  a_frame(d!, {}, true, 60.0)
   expect_two(d, Keys.nothing, { 1 }, Keys.nothing, { 0 })
-  a_frame(d!, {}, {}, 5.0)
-  expect_two(d, Keys.nothing, { 1 }, Keys.nothing, { 0 })
-  a_frame(d!, {}, of_orange, measures.FRAME)
+  unplug(d!, 0)
   expect_two(d, Keys.nothing, { 1 }, Keys.side, {})
-  press(d!, { 3 })
-  expect_two(d, Keys.nothing, { 1 }, Keys.nothing, { 3 })
+  press(d!, { 1 })
+  expect_two(d, Keys.nothing, { 1 }, Keys.side, {})
+  press(d!, { 0 })
+  expect_two(d, Keys.nothing, { 1 }, Keys.nothing, { 0 })
 end
 
 fn a_lone_player_has_everything()
@@ -136,17 +141,20 @@ fn prompts_name_the_device_used_last()
     none then end
   end
   $.assert(is_label(prompts.or_key(d, again).caps[0], "R"), "so its key")
-  a_frame(d!, {}, {}, 9.0)
+  a_frame(d!, {}, false, 9.0)
   $.assert(is_label(prompts.or_key(d, fire).caps[0], "A"), "while nothing is pressed")
-  a_frame(d!, {}, { used_last = true }, measures.FRAME)
+  a_frame(d!, {}, true, measures.FRAME)
   $.assert(is_label(prompts.or_key(d, fire).caps[0], "Space"), "a key after a key")
+  press(d!, { 1 })
+  unplug(d!, 1)
+  $.assert(is_label(prompts.or_key(d, fire).caps[0], "Space"), "a key once it is unplugged")
 end
 
 with_no_gamepad_they_share_the_keyboard()
 the_first_gamepad_takes_orange_and_the_second_cyan()
 two_pressed_together_take_a_side_each()
 beside_slot_0_the_keyboard_has_spare_keys()
-a_gamepad_left_alone_gives_its_side_back_for_a_key()
+a_gamepad_keeps_its_side_until_it_is_unplugged()
 a_lone_player_has_everything()
 prompts_name_the_device_used_last()
 $.print("each side has its device")

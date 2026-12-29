@@ -2970,7 +2970,12 @@ static const struct {
                "  _ = $.input.button_pressed($.input.Button.twelve)\n"
                "  _ = $.input.button_pressed($.input.Button.one, 3)\n"
                "  _ = $.input.button_down($.input.Button.one) or"
-               " $.input.button_released($.input.Button.two, 1)\n")},
+               " $.input.button_released($.input.Button.two, 1)\n"
+               "  _ = $.input.connected() or $.input.connected(1)\n"
+               "  _ = $.input.gamepad_present() or $.input.gamepad_present(3)\n")},
+    {"bootstrap:check-mismatch", FRAME("  _ = $.input.gamepad_present($.input.Button.one)\n")},
+    {"bootstrap:check-arity", FRAME("  _ = $.input.gamepad_present(0, 1)\n")},
+    {"bootstrap:check-arity", FRAME("  _ = $.input.connected(0, 1)\n")},
     {"", FRAME("  k := $.input.Key.end_key\n"
                "  _ = $.input.key_down(k) or $.input.key_pressed($.input.Key.a)"
                " or $.input.key_released($.input.Key.intl_yen)\n")},
@@ -3298,6 +3303,8 @@ static void check_reads_before_the_first_frame(void) {
                                         "$.input.button_down($.input.Button.one)",
                                         "$.input.button_pressed($.input.Button.one)",
                                         "$.input.button_released($.input.Button.one)",
+                                        "$.input.connected()",
+                                        "$.input.gamepad_present()",
                                         "$.input.key_down($.input.Key.a)",
                                         "$.input.key_pressed($.input.Key.a)",
                                         "$.input.key_released($.input.Key.a)",

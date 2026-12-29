@@ -493,6 +493,7 @@ typedef struct {
     uint16_t pressed;  /* edge, exactly this frame */
     uint16_t released; /* edge, exactly this frame */
     bool connected;    /* 6.4.8: has produced input */
+    bool gamepad;      /* 6.4.6.1: there is one in this slot */
 } ludo_player_input;
 
 /* ch6 6.8.1: latched once by driver/ before the frame entry, so two reads in
@@ -830,9 +831,9 @@ bool ludo_missing_image_report(const ludo_checked_program *program, const ludo_i
    gets subtly wrong. platform/'s SDL3 host and the stub call this one. */
 float ludo_quantise_render_scale(float scale);
 
-/* The latch, read. These are what $.input.direction and the three queries each of buttons,
-   keys and pointer buttons evaluate to; they take the snapshot rather than the host because
-   ch6 6.8.1 latched it before the frame entry ran.
+/* The latch, read. These are what $.input.direction, the two questions about a slot, and the
+   three queries each of buttons, keys and pointer buttons evaluate to; they take the snapshot
+   rather than the host because ch6 6.8.1 latched it before the frame entry ran.
 
    ch6 6.4.4 fixes four slots and 6.4.5 makes an absent device present and idle,
    so an out-of-range player reads as idle rather than faulting -- a slot that
@@ -842,6 +843,8 @@ ludo_vec2 ludo_input_direction_right(const ludo_frame_input *input, int player);
 bool ludo_input_button_down(const ludo_frame_input *input, ludo_button button, int player);
 bool ludo_input_button_pressed(const ludo_frame_input *input, ludo_button button, int player);
 bool ludo_input_button_released(const ludo_frame_input *input, ludo_button button, int player);
+bool ludo_input_connected(const ludo_frame_input *input, int player);
+bool ludo_input_gamepad_present(const ludo_frame_input *input, int player);
 bool ludo_input_key_down(const ludo_frame_input *input, ludo_key key);
 bool ludo_input_key_pressed(const ludo_frame_input *input, ludo_key key);
 bool ludo_input_key_released(const ludo_frame_input *input, ludo_key key);

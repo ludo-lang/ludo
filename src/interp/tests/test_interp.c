@@ -83,6 +83,12 @@ static void check_latch(void) {
     LUDO_CHECK(ludo_input_direction_left(&input, 3).x == 0.0f);
     LUDO_CHECK(!ludo_input_button_down(&input, LUDO_BUTTON_ONE, 99));
     LUDO_CHECK(!ludo_input_button_down(NULL, LUDO_BUTTON_ONE, 0));
+
+    /* ch6 6.4.6.1: one question each, and neither is the other's answer. */
+    input.players[2].gamepad = true;
+    LUDO_CHECK(ludo_input_connected(&input, 0) && !ludo_input_gamepad_present(&input, 0));
+    LUDO_CHECK(!ludo_input_connected(&input, 2) && ludo_input_gamepad_present(&input, 2));
+    LUDO_CHECK(!ludo_input_connected(&input, 4) && !ludo_input_gamepad_present(&input, -1));
 }
 
 /* ch8 P15's vector, verbatim: set_render_scale(x) then render_scale() returns,
@@ -2536,6 +2542,15 @@ static void check_frames(void) {
          "  $.assert(not $.input.button_down(one, 1), \"player 1\")\n"
          "  $.assert(not $.input.button_released(two, 1), \"player 1\")\n",
          "", LUDO_FAULT_NONE},
+        /* ch6 6.4.6.1, 6.4.8: of slot 0 where none is named, and no for what is no slot. */
+        {&ludo_stub_answers_active, 1, "",
+         "  $.assert($.input.connected() and $.input.gamepad_present(), \"slot 0\")\n"
+         "  $.assert(not $.input.connected(1) and not $.input.gamepad_present(1), \"slot 1\")\n"
+         "  $.assert(not $.input.connected(4) and not $.input.gamepad_present(-1), \"none\")\n",
+         "", LUDO_FAULT_NONE},
+        {&ludo_stub_answers_quiet, 1, "",
+         "  $.assert(not $.input.connected() and not $.input.gamepad_present(), \"quiet\")\n", "",
+         LUDO_FAULT_NONE},
         /* ch6 6.5: the same three for a key. The last of the list is the host's last. */
         {&ludo_stub_answers_active, 1, "",
          "  space := $.input.Key.space\n"

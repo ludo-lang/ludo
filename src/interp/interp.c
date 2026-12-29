@@ -167,6 +167,14 @@ bool ludo_input_button_released(const ludo_frame_input *input, ludo_button butto
     return held(slot(input, player)->released, button);
 }
 
+bool ludo_input_connected(const ludo_frame_input *input, int player) {
+    return slot(input, player)->connected;
+}
+
+bool ludo_input_gamepad_present(const ludo_frame_input *input, int player) {
+    return slot(input, player)->gamepad;
+}
+
 static bool key_in(const bool *keys, ludo_key key) {
     int index = (int)key;
     return index >= 0 && index < (int)LUDO_KEY_COUNT && keys[index];

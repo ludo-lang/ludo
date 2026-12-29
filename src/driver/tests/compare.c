@@ -388,6 +388,7 @@ static ludo_frame_input input_for(const recorder *out, const play *how, levels *
     memset(input.players, 0, sizeof input.players);
     input.players[0].connected = true;
     input.now_seconds += (double)out->frame / 60.0;
+    unsigned gone = 0;
     uint64_t before = out->frame - 1;
     for (size_t i = 0; i < how->script_count; i++) {
         const held *hands = &how->script[i];
@@ -400,11 +401,15 @@ static ludo_frame_input input_for(const recorder *out, const play *how, levels *
             for (size_t k = 0; k < hands->key_count; k++) {
                 input.keys.down[hands->keys[k]] = true;
             }
+            gone = hands->gone;
             input.pointer = hands->pointer;
             input.source = hands->source;
             break;
         }
         before -= how->script[i].frames;
+    }
+    for (size_t slot = 0; slot < LUDO_PLAYER_COUNT; slot++) {
+        input.players[slot].gamepad = (gone & 1u << slot) == 0;
     }
     /* The lock is the hands', as a browser's is the player's; the cursor is the program's. */
     input.pointer.cursor_hidden = ludo_stub_frame(&out->state)->pointer.cursor_hidden;

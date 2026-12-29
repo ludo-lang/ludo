@@ -2589,6 +2589,13 @@ static void the_last_source_is_what_was_used_last(void) {
     close_host(&f);
 }
 
+/* In the first two slots, and none in the other two. */
+static bool gamepads_are(const fixture *f, bool first, bool second) {
+    const ludo_player_input *players = f->input.players;
+    return players[0].gamepad == first && players[1].gamepad == second && !players[2].gamepad &&
+           !players[3].gamepad;
+}
+
 static void gamepads_take_slots_and_reach_the_latch(void) {
     fixture f;
     if (!open_host(&f, 160, 90)) {
@@ -2600,6 +2607,7 @@ static void gamepads_take_slots_and_reach_the_latch(void) {
     turn(&f);
     const ludo_player_input *players = f.input.players;
     LUDO_CHECK(!players[0].connected && !players[1].connected); /* no input yet (ch6 6.4.8) */
+    LUDO_CHECK(gamepads_are(&f, true, true));
     SDL_Joystick *a = SDL_OpenJoystick(first);
     SDL_Joystick *b = SDL_OpenJoystick(second);
     LUDO_CHECK(a != NULL && b != NULL);
@@ -2637,14 +2645,28 @@ static void gamepads_take_slots_and_reach_the_latch(void) {
     LUDO_CHECK(players[0].down == 0 && points(players[0].direction_left, 0, 0));
     LUDO_CHECK(players[0].connected);
     LUDO_CHECK(players[1].down == 1u << LUDO_BUTTON_ONE);
+    LUDO_CHECK(gamepads_are(&f, false, true)); /* ch6 6.4.6.1 */
+    press(SDL_SCANCODE_Z, true);               /* the keyboard is no gamepad */
+    turn(&f);
+    LUDO_CHECK(players[0].down == 1u << LUDO_BUTTON_ONE && gamepads_are(&f, false, true));
+    press(SDL_SCANCODE_Z, false);
 
     /* The next pad gets the slot that is free. */
     SDL_JoystickID third = plug_in(2);
     turn(&f);
+    LUDO_CHECK(gamepads_are(&f, true, true));
     SDL_Joystick *c = SDL_OpenJoystick(third);
     LUDO_CHECK(c != NULL && SDL_SetJoystickVirtualButton(c, SDL_GAMEPAD_BUTTON_EAST, true));
     turn(&f);
     LUDO_CHECK(players[0].down == 1u << LUDO_BUTTON_TWO);
+
+    /* A program that starts anew has had no input, and has the same gamepads. */
+    LUDO_CHECK(SDL_SetJoystickVirtualButton(b, SDL_GAMEPAD_BUTTON_SOUTH, false));
+    LUDO_CHECK(SDL_SetJoystickVirtualButton(c, SDL_GAMEPAD_BUTTON_EAST, false));
+    turn(&f);
+    ludo_platform_restart(f.platform);
+    turn(&f);
+    LUDO_CHECK(!players[0].connected && !players[1].connected && gamepads_are(&f, true, true));
     SDL_CloseJoystick(b);
     SDL_CloseJoystick(c);
     close_host(&f);
