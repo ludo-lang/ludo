@@ -11,6 +11,7 @@
 -- says no. Then no one touches the title, so Attract mode comes, plays the last three Serves of a
 -- Match and goes back to it. It stops the program if it does not get there. It keeps nothing.
 
+use "nekomata"
 use "precise"
 use "./devices/controls.ludo"
 use "./game.ludo"
@@ -25,7 +26,6 @@ use "./rules/session.ludo"
 use "./saved.ludo"
 use "./scenes.ludo"
 use "./scenes/match_end.ludo"
-use "./scenes/pause_menu.ludo"
 
 const SPEED: u32 = 40
 const STUCK: u32 = 60 * 600
@@ -120,16 +120,16 @@ end
 -- row that leaves for the title.
 fn leave_by_the_menu(g: game.Game, was_asked: !bool) -> controls.Asked
   return {} if g.frames % SPEED != 0
-  row := pause_menu.row_at(g.pause_menu)
-  if row == pause_menu.Row.keep then
+  row := nekomata.row_at(g.engine.menu)
+  if row == nekomata.Row.keep then
     was_asked! = true
     return { menu = { confirm = true } }
   end
   if was_asked then
-    return { menu = { confirm = true } } if row == pause_menu.Row.title
+    return { menu = { confirm = true } } if row == nekomata.Row.own_1
     return { menu = { move = -1 } }
   end
-  return { menu = { confirm = true } } if row == pause_menu.Row.clear
+  return { menu = { confirm = true } } if row == nekomata.Row.clear
   return { menu = { move = 1 } }
 end
 
@@ -145,7 +145,7 @@ fn play_around(g: !game.Game, at: !Stage, seen: !Seen) -> controls.Asked
     at! = Stage.the_title_left_alone
     return {}
   end
-  return leave_by_the_menu(g, seen!.asked) if g.paused
+  return leave_by_the_menu(g, seen!.asked) if g.engine.paused
   return {} if g.frames % 120 != 0
   return { pause = { opens = true } } if seen.pressed == presses.len
   seen!.pressed += 1

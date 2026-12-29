@@ -74,8 +74,7 @@ persist frames: !u64 = 0 -- the stars and lanterns go by it, after a fall too
 
 frame(screen: !Target, scratch: !Scratch)
   frames! += 1
-  engine!.shake.age_shake(nekomata.zoom_of(engine.settings.size), tuning.DT)
-  engine!.flash.age_flash(tuning.DT)
+  _ = engine!.update({}) -- no one can pause it yet, so every frame is played
   game!.update(controls.read())
   heard!.update(game.happened)
   if game.happened.fell then

@@ -1,0 +1,168 @@
+-- How the pause menu looks, over the game that stands still. Its places are the game's pixels.
+
+use "./letters.ludo"
+use "./nekomata.ludo"
+use "./pause.ludo"
+use "./picture.ludo"
+use "./prompts.ludo"
+
+const W:       f32 = 252.0
+const ROW_H:   f32 = 15.0
+const HEAD_H:  f32 = 42.0 -- from its top to its first row
+const ASKED_H: f32 = 86.0 -- the same, with the question's words
+const LINE_H:  f32 = 12.0 -- of those words
+const FOOT_H:  f32 = 30.0
+const INSIDE:  f32 = 22.0 -- from its edge to its words
+const GAP:     f32 = 5.0 -- between a row's value and the keys that change it
+
+const NOTCH_W: f32 = 6.0 -- a volume's step
+const NOTCH_H: f32 = 7.0
+const VALUE_W: f32 = nekomata.FULL_VOLUME as f32 * NOTCH_W
+const ARROW_W: f32 = 11.0 -- one of those keys
+
+fn height(m: nekomata.PauseMenu) -> f32
+  head: f32 = HEAD_H
+  head = ASKED_H if m.asks
+  head + pause.rows_of(m).count as f32 * ROW_H + FOOT_H
+end
+
+-- How many times the game's screen has to be as large for the menu and its question to fit: 1 but for
+-- a very small one, or one with many rows.
+fn times_as_large(size: $.vec2, m: nekomata.PauseMenu) -> f32
+  h: f32 = height({ setup = m.setup })
+  asked := height({ asks = true })
+  h = asked if m.setup.clear and asked > h
+  times: f32 = 1.0
+  while W > size.x * times or h > size.y * times do
+    times += 1.0
+  end
+  times
+end
+
+-- Text around the point `x`, `y`.
+fn centred(screen: !Target, text: []u8, x: f32, y: f32, scale: f32, colour: $.Color)
+  letters.write(screen!, text, x - letters.width(text, scale) / 2.0, y - LINE_H * scale / 2.0, scale, colour)
+end
+
+fn outline(screen: !Target, x: f32, y: f32, w: f32, h: f32, colour: $.Color)
+  prompts.rect(screen!, x, y, w, 1.0, colour)
+  prompts.rect(screen!, x, y + h - 1.0, w, 1.0, colour)
+  prompts.rect(screen!, x, y + 1.0, 1.0, h - 2.0, colour)
+  prompts.rect(screen!, x + w - 1.0, y + 1.0, 1.0, h - 2.0, colour)
+end
+
+-- One of the cursor's two marks, from `y` to `foot`.
+fn draw_mark(screen: !Target, x: f32, y: f32, foot: f32, colour: $.Color)
+  screen!.stroke_line({ point_a = $.vec2(x, y), point_b = $.vec2(x, foot), thickness = 4.0, paint = colour })
+end
+
+-- On the row whose words begin at `y`, or between two on its way.
+fn draw_cursor(screen: !Target, left: f32, y: f32, look: nekomata.Look)
+  prompts.rect(screen!, left + 6.0, y - 1.0, W - 12.0, ROW_H, look.light)
+  draw_mark(screen!, left + 9.0, y + 2.0, y + ROW_H - 3.0, look.left_mark)
+  draw_mark(screen!, left + W - 10.0, y + 2.0, y + ROW_H - 3.0, look.right_mark)
+end
+
+fn words_of(row: nekomata.Row, own: [3]string) -> string
+  match row do
+    resume then return "Resume" end
+    music then return "Music" end
+    effects then return "Sound effects" end
+    sound then return "Sound" end
+    own_1 then return own[0] end
+    own_2 then return own[1] end
+    own_3 then return own[2] end
+    clear then return "Clear saved data" end
+    keep then return "No, keep it" end
+    forget then return "Yes, clear it" end
+  end
+end
+
+fn draw_volume(screen: !Target, volume: u32, x: f32, y: f32, colour: $.Color, empty: $.Color)
+  for i in 0..<nekomata.FULL_VOLUME do
+    notch := x + i as f32 * NOTCH_W
+    if i < volume then
+      prompts.rect(screen!, notch, y + 3.0, NOTCH_W - 1.0, NOTCH_H, colour)
+    else
+      prompts.rect(screen!, notch, y + 3.0 + NOTCH_H - 2.0, NOTCH_W - 1.0, 2.0, empty)
+    end
+  end
+end
+
+-- One of the keys that change a row's value. A gamepad has the same arrows.
+fn draw_arrow(screen: !Target, cap: nekomata.Cap, x: f32, y: f32, look: nekomata.Look)
+  item := nekomata.Item.keys({ caps = { [_] = cap }, count = 1 })
+  prompts.draw(screen!, { item }, $.vec2(x, y), look.words, look.caps)
+end
+
+fn draw_row(screen: !Target, n: nekomata.Engine, row: nekomata.Row, left: f32, y: f32, is_at: bool)
+  look := n.settings.look
+  colour: $.Color = look.words
+  colour = look.row if is_at
+  letters.write(screen!, words_of(row, n.menu.setup.own), left + INSIDE, y, 1.0, colour)
+  x := left + W - INSIDE - ARROW_W - GAP - VALUE_W -- where its value begins
+  loud: $.Color = colour
+  loud = look.dimmed if not n.volumes.sound_on
+  match row do
+    music then draw_volume(screen!, n.volumes.music, x, y, loud, look.edge) end
+    effects then draw_volume(screen!, n.volumes.effects, x, y, loud, look.edge) end
+    sound then
+      value: string = "Off"
+      value = "On" if n.volumes.sound_on
+      letters.write(screen!, value, x + VALUE_W / 2.0 - letters.width(value, 1.0) / 2.0, y, 1.0, colour)
+    end
+    _ then return end
+  end
+  if is_at then
+    draw_arrow(screen!, nekomata.Cap.left, x - GAP - ARROW_W, y, look)
+    draw_arrow(screen!, nekomata.Cap.right, x + VALUE_W + GAP, y, look)
+  end
+end
+
+fn draw_foot(screen: !Target, n: nekomata.Engine, x: f32, y: f32)
+  choose: nekomata.Control = { keyboard = nekomata.key("Space"), gamepad = nekomata.key("A") }
+  back:   nekomata.Control = { keyboard = nekomata.key("Esc"), gamepad = nekomata.key("B") }
+  items: [6]nekomata.Item = {
+    nekomata.Item.keys(nekomata.two_keys(nekomata.Cap.up, nekomata.Cap.down)), nekomata.Item.words("move  "),
+    nekomata.Item.keys(n.players.or_key(choose)), nekomata.Item.words("choose  "),
+    nekomata.Item.keys(n.players.or_key(back)), nekomata.Item.words("back"),
+  }
+  prompts.draw(screen!, items, $.vec2(x - prompts.width(items) / 2.0, y), n.settings.look.hints, n.settings.look.caps)
+end
+
+-- Leaves the camera at the game's pixels, with no scroll and no shake.
+pub fn draw(n: nekomata.Engine, screen: !Target)
+  m    := n.menu
+  look := n.settings.look
+  still: !nekomata.Engine = n
+  still!.shake = {}
+  still!.settings.size = n.settings.size * times_as_large(n.settings.size, m)
+  size := still.settings.size
+  picture.set_up(still, screen!, $.vec2(0.0, 0.0))
+
+  rows := pause.rows_of(m)
+  h    := height(m)
+  x    := size.x / 2.0
+  left := x - W / 2.0
+  top  := ((size.y - h) / 2.0) as u32 as f32 -- whole, for sharp letters
+  prompts.rect(screen!, 0.0, 0.0, size.x, size.y, look.veil)
+  prompts.rect(screen!, left, top, W, h, look.box)
+  outline(screen!, left, top, W, h, look.edge)
+  first := top + h - FOOT_H - rows.count as f32 * ROW_H
+  if m.asks then
+    centred(screen!, "CLEAR SAVED DATA?", x, top + 20.0, 2.0, look.row)
+    for i in 0..<m.setup.question.len do
+      centred(screen!, m.setup.question[i], x, top + 42.0 + i as f32 * LINE_H, 1.0, look.words)
+    end
+  else
+    centred(screen!, "PAUSED", x, top + 20.0, 2.0, look.head)
+  end
+  draw_cursor(screen!, left, first + m.cursor * ROW_H, look)
+  for i in 0..<rows.count do
+    draw_row(screen!, n, rows.rows[i], left, first + i as f32 * ROW_H, i == m.at)
+  end
+  draw_foot(screen!, n, x, top + h - 19.0)
+
+  still!.settings.size = n.settings.size
+  picture.set_up(still, screen!, $.vec2(0.0, 0.0))
+end

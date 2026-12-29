@@ -3991,6 +3991,9 @@ static void check_nekomata_library(void) {
          "nekomata.hand_out: the order does not name each player once"},
         {WITH_ENGINE "p: nekomata.Players = {}\n_ = p.playing(2, true)\n",
          "nekomata.playing: there is no such player"},
+        {WITH_ENGINE "n: !nekomata.Engine = nekomata.start({ size = $.vec2(320.0, 180.0) })\n"
+                     "_ = n!.let_through(2, true)\n",
+         "nekomata.let_through: there is no such player"},
         {WITH_ENGINE "_ = nekomata.key(\"A\").one_of(1)\n",
          "nekomata.one_of: there is no such key"},
         {WITH_ENGINE "_ = nekomata.sprite({ image = $.graphics.debug_image, "
@@ -3999,10 +4002,12 @@ static void check_nekomata_library(void) {
         {WITH_ENGINE "bytes: ![26]u8 = { [_] = 0 }\nnekomata.put_entry(bytes!, 2, 7, 3)\n",
          "nekomata.put_entry: the save has no room for this entry"},
     };
-    static const char *const files[] = {"libs/nekomata/nekomata.ludo", "libs/nekomata/picture.ludo",
-                                        "libs/nekomata/players.ludo",  "libs/nekomata/saves.ludo",
-                                        "libs/nekomata/sheets.ludo",   "libs/nekomata/letters.ludo",
-                                        "libs/nekomata/prompts.ludo"};
+    static const char *const files[] = {
+        "libs/nekomata/nekomata.ludo",  "libs/nekomata/picture.ludo",
+        "libs/nekomata/players.ludo",   "libs/nekomata/saves.ludo",
+        "libs/nekomata/sheets.ludo",    "libs/nekomata/letters.ludo",
+        "libs/nekomata/prompts.ludo",   "libs/nekomata/pause.ludo",
+        "libs/nekomata/pause_look.ludo"};
     library with = open_library(files, sizeof files / sizeof files[0]);
     with.draws = true;
     check_library(&with, "src/interp/tests/libraries/nekomata.ludo", mistakes,

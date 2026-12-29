@@ -14,7 +14,6 @@ pub type Control = enum
   menu_change
   confirm
   pause
-  back        -- out of the pause menu, or its question
   move
   fire
   trigger     -- a gamepad's other Fire
@@ -50,7 +49,6 @@ pub fn called(control: Control) -> nekomata.Control
     menu_change then return { keyboard = left_right, gamepad = left_right } end
     confirm then return key_and_button("Space", "A") end
     pause then return key_and_button("Enter", "Start") end
-    back then return key_and_button("Esc", "B") end
     move then
       return {
         keyboard = nekomata.two_keys(nekomata.Cap.label("W"), nekomata.Cap.label("S")), gamepad = up_down,

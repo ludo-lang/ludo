@@ -32,7 +32,7 @@ const EIGHTHS: f64 = 8.0 -- a skill moves by eighths, so as a number of them it 
 const SKILLS:  u32 = 24 -- the highest
 
 -- A volume goes from 0 to this.
-pub const FULL_VOLUME: u32 = 10
+pub const FULL_VOLUME: u32 = nekomata.FULL_VOLUME
 
 pub type Saved = struct
   highscore:      u32 = 0 -- 0 until there is one
@@ -150,24 +150,16 @@ pub fn change_mouse_player(s: !Saved, by: i32)
   save(s)
 end
 
--- One step up for 1 and down for -1, and no further than its ends. Returns whether it moved.
-fn move_volume(volume: !u32, by: i32) -> bool
-  return false if by < 0 and volume == 0
-  return false if by > 0 and volume == FULL_VOLUME
-  volume! = (volume as i32 + by) as u32
-  true
+-- What the pause menu sets, as the `nekomata` library holds it.
+pub fn volumes_of(s: Saved) -> nekomata.Volumes
+  return { music = s.music_volume, effects = s.effects_volume, sound_on = s.sound_on }
 end
 
-pub fn change_music_volume(s: !Saved, by: i32) -> bool
-  return false if not move_volume(s!.music_volume, by)
+pub fn keep_volumes(s: !Saved, v: nekomata.Volumes)
+  s!.music_volume = v.music
+  s!.effects_volume = v.effects
+  s!.sound_on = v.sound_on
   save(s)
-  true
-end
-
-pub fn change_effects_volume(s: !Saved, by: i32) -> bool
-  return false if not move_volume(s!.effects_volume, by)
-  save(s)
-  true
 end
 
 pub fn switch_sound(s: !Saved)

@@ -1,0 +1,63 @@
+-- The pause menu's own things in this game: its rows, words and colours, and what is heard of it. The
+-- menu is the `nekomata` library's, and stands over whatever screen it was opened on (game.ludo).
+
+use "nekomata"
+use "../looks/colours.ludo"
+use "../looks/prompt.ludo"
+use "../rules/measures.ludo"
+use "../saved.ludo"
+use "../sounds/effects.ludo"
+use "../sounds/voices.ludo"
+use "../sounds/volumes.ludo"
+
+pub const BACK_TO_TITLE: usize = 0 -- of the game's own rows, `Row.own_1`
+
+pub fn menu() -> nekomata.MenuSetup
+  return {
+    music = true, effects = true, sound = true, clear = true,
+    question = {
+      "The Highscore, the settings and what",
+      "the CPU has learnt go, and the game",
+      "starts again at its title.",
+    },
+  }
+end
+
+-- The row that leads back to the title, on the screens that are not it or its help.
+pub fn offer_title(n: !nekomata.Engine, offers: bool)
+  n!.settings.menu.own[BACK_TO_TITLE] = ""
+  n!.settings.menu.own[BACK_TO_TITLE] = "Back to title" if offers
+end
+
+-- The cursor's marks are two small Paddles.
+pub fn look() -> nekomata.Look
+  return {
+    words      = colours.paint(colours.WHITE),
+    row        = colours.paint(colours.YELLOW),
+    head       = colours.paint(colours.CYAN),
+    hints      = colours.paint(colours.WALL),
+    dimmed     = colours.paint(colours.GREY),
+    edge       = colours.paint(colours.WALL_DARK),
+    veil       = colours.paint(colours.faint(colours.BLACK, 0.55)),
+    box        = colours.paint(colours.faint(colours.BLACK, 0.88)),
+    light      = colours.paint(colours.faint(colours.WHITE, 0.08)),
+    left_mark  = colours.paint(colours.PADDLES[measures.CYAN]),
+    right_mark = colours.paint(colours.PADDLES[measures.ORANGE]),
+    caps       = prompt.caps(),
+  }
+end
+
+-- One frame of what is heard while it is open, on voices of its own, as the game's stand still. `was`
+-- is how loud all was before this frame, and `kept` how loud it is now.
+pub fn sound(v: !voices.Voices, told: nekomata.Told, was: saved.Saved, kept: saved.Saved)
+  v!.volume = volumes.loudness(was, was.effects_volume)
+  -- The Music stands still, so its volume is heard from the menu.
+  v!.volume = volumes.loudness(kept, kept.music_volume) if told.kept and told.row == nekomata.Row.music
+  match told.menu do
+    moved then effects.play(v!, effects.Effect.menu_move, {}) end
+    chose then effects.play(v!, effects.Effect.menu_confirm, {}) end
+    went_back then effects.play(v!, effects.Effect.menu_back, {}) end
+    _ then end
+  end
+  voices.update(v!, measures.FRAME)
+end

@@ -142,21 +142,12 @@ fn read_choice() -> ?Choice
   none
 end
 
-fn way(back: bool, on: bool) -> i32
-  return 0 if back == on
-  return -1 if back
-  return 1
-end
-
--- Enter is not here: it opens the pause menu, and chooses in that alone.
-fn read_menu(pads: [nekomata.SLOTS]nekomata.Gamepad) -> Menu
+-- They move as in the pause menu. Enter is not here: it opens that menu, and chooses in it alone.
+fn read_menu(pads: [nekomata.SLOTS]nekomata.Gamepad, in_pause: nekomata.Asked) -> Menu
   pad := nekomata.just_pressed(pads)
-  up:   [3]$.input.Key = { $.input.Key.up, $.input.Key.w, $.input.Key.z }
-  down: [2]$.input.Key = { $.input.Key.down, $.input.Key.s }
   menu: !Menu = {
-    move    = way(pad.up or any_pressed(up), pad.down or any_pressed(down)),
-    change  = way(pad.left or $.input.key_pressed($.input.Key.left),
-                  pad.right or $.input.key_pressed($.input.Key.right)),
+    move    = in_pause.move,
+    change  = in_pause.change,
     confirm = pad.a or $.input.key_pressed($.input.Key.space),
     choice  = read_choice(),
   }
@@ -183,15 +174,6 @@ fn read_playground() -> playground.Pressed
   }
 end
 
--- In the menu Enter chooses its row, which is the one that goes on playing at first: so there too the
--- keys that opened it close it.
-fn read_pause(pads: [nekomata.SLOTS]nekomata.Gamepad) -> Pause
-  pad   := nekomata.just_pressed(pads)
-  enter := $.input.key_pressed($.input.Key.enter) or $.input.key_pressed($.input.Key.keypad_enter)
-  other := pad.start or $.input.key_pressed($.input.Key.escape) or $.input.key_pressed($.input.Key.p)
-  return { opens = enter or other, confirms = enter, leaves = other or pad.b }
-end
-
 fn is_sound_switched() -> bool
   shift := $.input.key_down($.input.Key.left_shift) or $.input.key_down($.input.Key.right_shift)
   shift and $.input.key_pressed($.input.Key.m)
@@ -201,9 +183,11 @@ end
 pub fn read(d: !nekomata.Players, sides: [2]session.Side) -> Asked
   nekomata.read_players(d!, devices.ORDER)
   hand := mouse.look()
+  in_pause := nekomata.ask_menu(d)
   asked: !Asked = {
-    hand = hand, fire_pressed = is_fire_pressed(d, sides), menu = read_menu(d.pads),
-    playground = read_playground(), touched = anyone.touched(hand, d.pads), pause = read_pause(d.pads),
+    hand = hand, fire_pressed = is_fire_pressed(d, sides), menu = read_menu(d.pads, in_pause),
+    playground = read_playground(), touched = anyone.touched(hand, d.pads),
+    pause = { opens = in_pause.opens, confirms = in_pause.confirms, leaves = in_pause.leaves },
     sound = is_sound_switched(),
   }
   for player in 0..<sides.len do

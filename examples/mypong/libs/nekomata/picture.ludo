@@ -2,6 +2,7 @@
 -- move.
 
 use "./nekomata.ludo"
+use "./pause_look.ludo"
 
 pub fn has_the_canvas_shape(size: $.vec2) -> bool
   canvas := $.graphics.canvas_size
@@ -25,11 +26,13 @@ pub fn finish(n: nekomata.Engine, screen: !Target)
   still!.shake = {}
   set_up(still, screen!, $.vec2(0.0, 0.0))
   alpha := (255.0 * n.flash.left / n.flash.duration + 0.5) as u8
-  return if alpha == 0
-  screen!.fill_rect({
-    position = $.vec2(0.0, 0.0), size = n.settings.size,
-    paint = $.rgba8(n.flash.r, n.flash.g, n.flash.b, alpha),
-  })
+  if alpha > 0 then
+    screen!.fill_rect({
+      position = $.vec2(0.0, 0.0), size = n.settings.size,
+      paint = $.rgba8(n.flash.r, n.flash.g, n.flash.b, alpha),
+    })
+  end
+  pause_look.draw(still, screen!) if n.paused
 end
 
 -- How far a shake goes by now, in the game's pixels.
