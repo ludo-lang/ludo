@@ -60,6 +60,11 @@ static void host_fill_sprite(void *context, ludo_target_id target, const ludo_sp
     host.sprite_position = desc->position;
 }
 
+static void host_set_keyboard_player(void *context, int player) {
+    (void)context;
+    host.keyboard_player = player;
+}
+
 bool ludo_platform_open(const ludo_platform_config *config, ludo_platform **out) {
     host.misused += config->windowed ? 0 : 1;
     host.keeps_picture = config->keeps_picture;
@@ -92,6 +97,7 @@ void ludo_platform_wire(ludo_platform *p, ludo_host *vtable, ludo_host_constants
     vtable->print = host_print;
     vtable->fill_rect = host_fill_rect;
     vtable->fill_sprite = host_fill_sprite;
+    vtable->set_keyboard_player = host_set_keyboard_player;
 }
 
 static bool read_image(ludo_platform *p, const char *path, char *out) {
@@ -173,7 +179,10 @@ bool ludo_platform_present_last(ludo_platform *p, const ludo_overlay *overlay) {
     return !p->screen_fails;
 }
 
-void ludo_platform_restart(ludo_platform *p) { p->restarted++; }
+void ludo_platform_restart(ludo_platform *p) {
+    p->restarted++;
+    p->keyboard_player = 0;
+}
 
 const char *ludo_platform_unsupported(const ludo_platform *p) { return p->unsupported; }
 

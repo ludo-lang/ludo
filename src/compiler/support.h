@@ -66,6 +66,7 @@ typedef enum support_which {
     SUPPORT_REQUEST_POINTER_LOCK,
     SUPPORT_RELEASE_POINTER_LOCK,
     SUPPORT_POINTER_LOCKED,
+    SUPPORT_SET_KEYBOARD_PLAYER, /* whether there is one, and which */
     SUPPORT_RENDER_SCALE,
     SUPPORT_SET_RENDER_SCALE,
     SUPPORT_STORAGE_WRITE, /* the slot, the text, where the `() rescue WriteError` goes */
@@ -150,6 +151,7 @@ bool ludo_support_cursor_visible(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_request_pointer_lock(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_release_pointer_lock(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_pointer_locked(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_set_keyboard_player(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_render_scale(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_set_render_scale(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_storage_write(ludo_compiled *run, uint64_t *cells);

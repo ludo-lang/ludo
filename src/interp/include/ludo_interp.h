@@ -479,6 +479,9 @@ typedef enum { LUDO_SOURCE_KEYBOARD, LUDO_SOURCE_MOUSE, LUDO_SOURCE_GAMEPAD } lu
 /* ch6 6.4.4: slots, not devices, fixed at four. */
 #define LUDO_PLAYER_COUNT 4
 
+/* ch6 6.4.7.2: the keyboard is no player's. */
+#define LUDO_NO_PLAYER (-1)
+
 /* ch6 7.11's grid: sixteenths, floor 0.25, ceiling 1.0 -- thirteen values. */
 #define LUDO_RENDER_SCALE_STEPS 16
 #define LUDO_RENDER_SCALE_MIN 0.25f
@@ -492,6 +495,8 @@ typedef struct {
     uint16_t down;     /* level */
     uint16_t pressed;  /* edge, exactly this frame */
     uint16_t released; /* edge, exactly this frame */
+    uint16_t moved;    /* 6.4.7.3: buttons that keys held at the latch before, or did not, only
+                          because the keyboard was another player's then */
     bool connected;    /* 6.4.8: has produced input */
 } ludo_player_input;
 
@@ -500,7 +505,8 @@ typedef struct {
    violation waiting to be written, which is why this is a struct.
 
    6.4.2 puts the edge state on the runner: driver/ computes pressed and
-   released against the previous frame, and platform/ reports levels. */
+   released against the previous frame, and platform/ reports levels, and in moved
+   what of the previous ones the keyboard took along to another player. */
 typedef struct {
     ludo_player_input players[LUDO_PLAYER_COUNT];
     ludo_key_input keys;
@@ -575,6 +581,8 @@ typedef struct ludo_host {
     void (*set_cursor_visible)(void *context, bool visible);
     void (*request_pointer_lock)(void *context);
     void (*release_pointer_lock)(void *context);
+    /* ch6 6.4.7.2: 0 to 3, or LUDO_NO_PLAYER. */
+    void (*set_keyboard_player)(void *context, int player);
 
     /* $.storage. ch6 8.8: never blocks and reports no completion. ch6 8.10:
        oversize is the one failure the program can see, which is why this is the
@@ -601,7 +609,7 @@ ludo_host_status ludo_host_check(const ludo_host *host);
    cannot demand. This assertion is that demand: the struct is one context
    pointer plus this many function pointers, so a new member breaks the build
    here and the author is sent to the places that mirror the list. */
-#define LUDO_HOST_ENTRY_POINT_COUNT 21
+#define LUDO_HOST_ENTRY_POINT_COUNT 22
 _Static_assert(sizeof(ludo_host) ==
                    sizeof(void *) + LUDO_HOST_ENTRY_POINT_COUNT * sizeof(void (*)(void)),
                "a ludo_host member was added or removed: update "
@@ -848,6 +856,9 @@ bool ludo_input_key_released(const ludo_frame_input *input, ludo_key key);
 bool ludo_input_pointer_down(const ludo_frame_input *input, ludo_pointer_button button);
 bool ludo_input_pointer_pressed(const ludo_frame_input *input, ludo_pointer_button button);
 bool ludo_input_pointer_released(const ludo_frame_input *input, ludo_pointer_button button);
+
+/* What is wrong with giving the keyboard to this player, or NULL (ch6 6.4.7.2). */
+const char *ludo_keyboard_player_problem(int player);
 
 /* ---------------------------------------------------------------------- */
 /* The evaluator (#143)                                                    */

@@ -600,6 +600,14 @@ const facade_call_row ludo_facade_calls[] = {
      .result = {LUDO_TYPE_BOOL, 0},
      .count = 0,
      .in_frame = true},
+    /* ch6 6.4.7.2 */
+    {.module = "input",
+     .name = "set_keyboard_player",
+     .ref = LUDO_REF_FACADE,
+     .index = LUDO_FACADE_SET_KEYBOARD_PLAYER,
+     .result = {LUDO_TYPE_UNIT, 0},
+     .params = {{LUDO_TYPE_OPTIONAL, LUDO_TYPE_I32}},
+     .count = 1},
     /* ch6 7.5 */
     {.module = "video",
      .name = "render_scale",

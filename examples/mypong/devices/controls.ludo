@@ -80,14 +80,6 @@ fn read_orange() -> paddle.Input
   }
 end
 
--- The keys that hide nothing of the gamepad in slot 0 (gamepads.ludo).
-fn read_spare() -> paddle.Input
-  return {
-    dir  = dir($.input.key_down($.input.Key.t), $.input.key_down($.input.Key.g)),
-    fire = $.input.key_down($.input.Key.b),
-  }
-end
-
 fn read_gamepad(held: gamepads.Held) -> paddle.Input
   return { dir = dir(held.up, held.down), fire = gamepads.fire(held) }
 end
@@ -115,15 +107,13 @@ fn read_side(d: devices.Devices, sides: [2]session.Side, player: usize) -> paddl
   read: paddle.Input = {}
   read = read_whole() if with.whole_keyboard
   read = read_side_keys(player) if with.side_keys
-  read = both(read, read_spare()) if with.spare_keys
   for slot in 0..<gamepads.SLOTS do
     read = both(read, read_gamepad(d.pads[slot].held)) if with.pads[slot]
   end
   read
 end
 
--- A side's keys take it back from a gamepad. The spare ones are not among them: whoever presses those
--- plays beside that gamepad.
+-- A side's keys take it back from a gamepad.
 fn read_keyboard() -> devices.Keyboard
   cyan: [4]$.input.Key = { $.input.Key.w, $.input.Key.z, $.input.Key.s, $.input.Key.space }
   orange: [3]$.input.Key = { $.input.Key.up, $.input.Key.down, $.input.Key.right_shift }
@@ -139,7 +129,6 @@ fn is_fire_pressed(d: devices.Devices, sides: [2]session.Side) -> bool
     return true if pad.joined and gamepads.fire_pressed(pad)
   end
   return true if devices.is_lone(sides) and $.input.key_pressed($.input.Key.left_shift)
-  return true if devices.is_beside(d) and $.input.key_pressed($.input.Key.b)
   $.input.key_pressed($.input.Key.space) or $.input.key_pressed($.input.Key.right_shift)
 end
 

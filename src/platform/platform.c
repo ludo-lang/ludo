@@ -208,6 +208,7 @@ void ludo_platform_free_pointer(ludo_platform *platform) {
 
 void ludo_platform_restart(ludo_platform *platform) {
     platform->cursor_hidden = false;
+    platform->keyboard_player = 0;
     ludo_platform_free_pointer(platform);
     ludo_audio_clear(platform);
     ludo_draw_forget(platform);

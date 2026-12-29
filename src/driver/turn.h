@@ -12,7 +12,8 @@ typedef struct levels {
 } levels;
 
 /* ch6 6.4.2: sets pressed and released from the levels of this latch and the one
-   before, and keeps this one's in down for the next. down starts at zero. */
+   before, and keeps this one's in down for the next. down starts at zero. The latch before counts
+   as if the keyboard had been whose it is now (ch6 6.4.7.3). */
 void find_edges(levels *down, ludo_frame_input *input);
 
 /* ch5 10.1's step is 1/60 s, which is no whole number of nanoseconds, so turns are

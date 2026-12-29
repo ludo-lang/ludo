@@ -2650,6 +2650,103 @@ static void gamepads_take_slots_and_reach_the_latch(void) {
     close_host(&f);
 }
 
+static void pad_press(SDL_Joystick *pad, int button, bool down) {
+    LUDO_CHECK(SDL_SetJoystickVirtualButton(pad, button, down));
+}
+
+/* ch6 6.4.7.2: a pad in slot 0 and the keyboard, which is one player with it, nobody's, or another
+   player. */
+static void the_keyboard_is_whose_the_program_says(void) {
+    enum { ONE = 1u << LUDO_BUTTON_ONE, TWO = 1u << LUDO_BUTTON_TWO };
+    fixture f;
+    if (!open_host(&f, 160, 90)) {
+        return;
+    }
+    const SDL_JoystickID id = plug_in(2);
+    turn(&f);
+    SDL_Joystick *pad = SDL_OpenJoystick(id);
+    LUDO_CHECK(pad != NULL);
+    const ludo_player_input *players = f.input.players;
+    const bool *keys = f.input.keys.down;
+    axis(pad, SDL_GAMEPAD_AXIS_LEFTY, 1.0f);
+    pad_press(pad, SDL_GAMEPAD_BUTTON_EAST, true);
+    print_key(SDL_SCANCODE_W, SDLK_W, true);
+    print_key(SDL_SCANCODE_SPACE, SDLK_SPACE, true);
+    turn(&f);
+    LUDO_CHECK(points(players[0].direction_left, 0, -1) && players[0].down == (ONE | TWO));
+    LUDO_CHECK(points(players[0].direction_right, 0, 1)); /* Space is a face button */
+
+    f.host.set_keyboard_player(f.host.context, LUDO_NO_PLAYER);
+    LUDO_CHECK(points(players[0].direction_left, 0, -1)); /* it is the next latch's */
+    print_key(SDL_SCANCODE_F1, SDLK_F1, true);
+    turn(&f);
+    LUDO_CHECK(points(players[0].direction_left, 0, 1) && players[0].down == TWO);
+    LUDO_CHECK(points(players[0].direction_right, 0, 0));
+    LUDO_CHECK(keys[LUDO_KEY_W] && keys[LUDO_KEY_SPACE]);
+    LUDO_CHECK(f.input.source == LUDO_SOURCE_KEYBOARD);
+    for (size_t i = 1; i < LUDO_PLAYER_COUNT; i++) {
+        LUDO_CHECK(players[i].down == 0 && !players[i].connected);
+    }
+
+    f.host.set_keyboard_player(f.host.context, 1);
+    turn(&f);
+    LUDO_CHECK(points(players[0].direction_left, 0, 1) && players[0].down == TWO);
+    LUDO_CHECK(points(players[1].direction_left, 0, -1) && players[1].down == ONE);
+    LUDO_CHECK(points(players[1].direction_right, 0, 1) && players[1].connected);
+    LUDO_CHECK(!players[2].connected);
+
+    /* Another version of the program finds it as it was, and one that starts again does not. */
+    ludo_platform_wire(f.platform, &f.host, &f.constants);
+    turn(&f);
+    LUDO_CHECK(players[0].down == TWO && players[1].down == ONE);
+    ludo_platform_restart(f.platform);
+    turn(&f);
+    LUDO_CHECK(players[0].down == (ONE | TWO) && players[1].down == 0);
+    SDL_CloseJoystick(pad);
+    close_host(&f);
+}
+
+/* ch6 6.4.7.3: moved is what the runner's edges are found with. */
+static void a_key_held_as_the_keyboard_moves_is_told(void) {
+    enum { ONE = 1u << LUDO_BUTTON_ONE, TWO = 1u << LUDO_BUTTON_TWO };
+    fixture f;
+    if (!open_host(&f, 160, 90)) {
+        return;
+    }
+    const SDL_JoystickID id = plug_in(2);
+    turn(&f);
+    SDL_Joystick *pad = SDL_OpenJoystick(id);
+    LUDO_CHECK(pad != NULL);
+    const ludo_player_input *players = f.input.players;
+    print_key(SDL_SCANCODE_SPACE, SDLK_SPACE, true);
+    print_key(SDL_SCANCODE_L, SDLK_L, true);
+    pad_press(pad, SDL_GAMEPAD_BUTTON_EAST, true);
+    turn(&f);
+    LUDO_CHECK(players[0].down == (ONE | TWO) && players[0].moved == 0);
+    /* TWO is held on the pad too, so nothing of it changes for player 0. */
+    f.host.set_keyboard_player(f.host.context, 1);
+    turn(&f);
+    LUDO_CHECK(players[0].down == TWO && players[0].moved == ONE);
+    LUDO_CHECK(players[1].down == (ONE | TWO) && players[1].moved == (ONE | TWO));
+    turn(&f); /* once */
+    LUDO_CHECK(players[0].moved == 0 && players[1].moved == 0);
+    /* A key that goes down as the keyboard moves is a press of its new player's. */
+    print_key(SDL_SCANCODE_SPACE, SDLK_SPACE, false);
+    turn(&f);
+    print_key(SDL_SCANCODE_SPACE, SDLK_SPACE, true);
+    f.host.set_keyboard_player(f.host.context, 2);
+    turn(&f);
+    LUDO_CHECK(players[1].down == 0 && players[1].moved == TWO);
+    LUDO_CHECK(players[2].down == (ONE | TWO) && players[2].moved == TWO);
+    /* There and back between two latches is no move. */
+    f.host.set_keyboard_player(f.host.context, 0);
+    f.host.set_keyboard_player(f.host.context, 2);
+    turn(&f);
+    LUDO_CHECK(players[0].moved == 0 && players[2].moved == 0);
+    SDL_CloseJoystick(pad);
+    close_host(&f);
+}
+
 /* ---- Sound ----------------------------------------------------------------------- */
 
 /* The tests run on SDL's own dummy and disk drivers: no sound card, real clock. */
@@ -3187,6 +3284,8 @@ int main(int argc, char **argv) {
     the_cursor_is_hidden_and_shown();
     the_last_source_is_what_was_used_last();
     gamepads_take_slots_and_reach_the_latch();
+    the_keyboard_is_whose_the_program_says();
+    a_key_held_as_the_keyboard_moves_is_told();
     the_cursor_follows_the_device();
     the_cursor_goes_through_an_underrun();
     a_tone_reaches_the_device_and_stops();

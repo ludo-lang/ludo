@@ -87,6 +87,27 @@ static void check_edges(void) {
     }
 }
 
+/* The keyboard goes to another player as its keys hold ONE, and TWELVE goes up on player 2's pad
+   (ch6 6.4.7.3). */
+static void check_edges_as_the_keyboard_moves(void) {
+    enum { ONE = 1u << LUDO_BUTTON_ONE, TWELVE = 1u << LUDO_BUTTON_TWELVE };
+    levels down = {0};
+    ludo_frame_input input = {0};
+    input.players[2].down = ONE | TWELVE;
+    find_edges(&down, &input);
+    input = (ludo_frame_input){0};
+    input.players[2].moved = ONE;
+    input.players[1].moved = ONE;
+    input.players[1].down = ONE;
+    find_edges(&down, &input);
+    LUDO_CHECK(input.players[2].pressed == 0 && input.players[2].released == TWELVE);
+    LUDO_CHECK(input.players[1].pressed == 0 && input.players[1].released == 0);
+    input = (ludo_frame_input){0};
+    find_edges(&down, &input);
+    LUDO_CHECK(input.players[2].pressed == 0 && input.players[2].released == 0);
+    LUDO_CHECK(input.players[1].pressed == 0 && input.players[1].released == ONE);
+}
+
 /* ---- The native runner ---------------------------------------------------------------- */
 
 static void check_a_native_run(void) {
@@ -348,6 +369,7 @@ static void check_a_compiled_run(void) {
 
 LUDO_TEST_MAIN({
     check_edges();
+    check_edges_as_the_keyboard_moves();
     check_a_native_run();
     check_the_player_closes_the_window();
     check_late_turns();

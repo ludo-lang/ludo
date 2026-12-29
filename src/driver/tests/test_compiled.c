@@ -195,6 +195,31 @@ static void check_the_rectangle(void) {
     subject_close(&rectangle);
 }
 
+/* Whose the keyboard is (ch6 6.4.7.2), from top level too, and by each kind of argument. */
+static void check_the_keyboards_player(void) {
+    static const char source[] =
+        "persist n: !i32 = 0\n$.input.set_keyboard_player(none)\n"
+        "fn after(n: i32) -> ?i32\n  return n if n < 3\n  none\nend\n" FRAME(
+            "  $.input.set_keyboard_player(after(n + 1))\n"
+            "  $.input.set_keyboard_player(n + 1) if n == 2\n"
+            "  slot: ?i32 = n\n"
+            "  $.input.set_keyboard_player(slot) if n > 2\n"
+            "  n! += 1\n");
+    static const char *const shows[] = {
+        "set_keyboard_player\tnobody=1",          "frame 1, set_keyboard_player\tplayer=1",
+        "frame 2, set_keyboard_player\tplayer=2", "frame 3, set_keyboard_player\tnobody=1",
+        "frame 3, set_keyboard_player\tplayer=3", "frame 4, set_keyboard_player\tplayer=3",
+        "the keyboard's player must be 0 to 3"};
+    subject program;
+    LUDO_CHECK(subject_from_source(&program, "keyboard.ludo", source));
+    if (program.checked != NULL) {
+        const play how = {
+            .frames = 5, .fault = "assert", .shows = shows, .show_count = 7}; /* player 5 is none */
+        LUDO_CHECK(plays_the_same(&program, &interpreter, &compiled, &how));
+    }
+    subject_close(&program);
+}
+
 /* The cursor and the lock (ch6 6.4.11 to 6.4.11.3), over a host that grants each lock and one that
    refuses it. The top level asks too. */
 static void check_the_lock(void) {
@@ -1061,25 +1086,24 @@ static void check_two_gamepads_in_mypong(void) {
     check_plays(MYPONG "mypong.ludo", &how);
 }
 
-/* The keyboard and the gamepad in slot 0, which are one player to ludo (#277). The gamepad has
-   orange, and cyan's spare keys are told of. T and the stick move a Paddle each. W, which is also
-   that player's direction, moves cyan's alone. Then the gamepad goes still, as an unplugged one
-   does, and orange's Paddle with it: up for 10 frames, and in the same place 30 frames later. */
+/* The keyboard, which is no player's (#291), and the gamepad in slot 0. The gamepad has orange and
+   the keys cyan, and each moves its own Paddle, also at the same time. Then the gamepad goes still,
+   as an unplugged one does, and orange's Paddle with it: up for 10 frames, and in the same place 30
+   frames later. */
 static void check_a_gamepad_and_the_keyboard_in_mypong(void) {
-    static const ludo_key t[] = {LUDO_KEY_T};
-    static const ludo_key g[] = {LUDO_KEY_G};
     static const ludo_key w[] = {LUDO_KEY_W};
+    static const ludo_key s[] = {LUDO_KEY_S};
     static const ludo_key two[] = {LUDO_KEY_DIGIT_2};
     static const held moves[] = {
         {.frames = 1, .keys = two, .key_count = 1},
         {.frames = 1, .buttons = 1u << LUDO_BUTTON_ONE, .source = LUDO_SOURCE_GAMEPAD},
         {.frames = 99, .source = LUDO_SOURCE_GAMEPAD},
-        {.frames = 60, .keys = t, .key_count = 1, .direction = {0, 1}},
-        {.frames = 100, .keys = g, .key_count = 1},
-        {.frames = 100, .keys = w, .key_count = 1, .direction = {0, -1}},
+        {.frames = 60, .keys = w, .key_count = 1, .direction = {0, 1}},
+        {.frames = 100, .keys = s, .key_count = 1},
+        {.frames = 100, .keys = w, .key_count = 1},
         {.frames = 10, .direction = {0, -1}, .source = LUDO_SOURCE_GAMEPAD}};
     static const char *const shows[] = {
-        "frame 98, fill_text\ttarget=3\ttext='T'",
+        "set_keyboard_player\tnobody=1",
         "frame 161, " CYAN_AT_THE_TOP,
         "frame 161, " ORANGE_AT_THE_BOTTOM,
         "frame 261, stroke_line\ttarget=3\tpoint_a.x=192 (0x43400000)\tpoint_a.y=545.6",
@@ -1122,17 +1146,16 @@ static void check_who_plays_mypong(void) {
     check_plays(MYPONG "who_plays.ludo", &how);
 }
 
-/* T, G and B are the keyboard's beside the first gamepad (#277), so they do not take its side from
-   it, however long it was still: first from orange's, then from cyan's, once the second gamepad
-   gave orange back to the keyboard. */
-static void check_the_spare_keys_in_mypong(void) {
+/* A gamepad keeps its side from the other side's keys, however long it was still: first orange's,
+   and then cyan's, once a second gamepad gave orange back to its own keys. */
+static void check_a_still_gamepad_in_mypong(void) {
     enum { A = 1u << LUDO_BUTTON_ONE, LONG = 200 };
-    static const ludo_key t[] = {LUDO_KEY_T};
+    static const ludo_key w[] = {LUDO_KEY_W};
     static const ludo_key up[] = {LUDO_KEY_UP};
     static const held of_orange[] = {
         {.frames = 1, .buttons = A, .source = LUDO_SOURCE_GAMEPAD},
         {.frames = LONG, .source = LUDO_SOURCE_GAMEPAD},
-        {.frames = 2, .keys = t, .key_count = 1},
+        {.frames = 2, .keys = w, .key_count = 1},
         {.frames = 1, .direction = {0, -1}, .source = LUDO_SOURCE_GAMEPAD}};
     static const held of_cyan[] = {
         {.frames = 1, .player = 1, .buttons = A, .source = LUDO_SOURCE_GAMEPAD},
@@ -1140,20 +1163,18 @@ static void check_the_spare_keys_in_mypong(void) {
         {.frames = LONG, .source = LUDO_SOURCE_GAMEPAD},
         {.frames = 1, .keys = up, .key_count = 1},
         {.frames = 1, .source = LUDO_SOURCE_GAMEPAD},
-        {.frames = 1, .keys = t, .key_count = 1},
         {.frames = 1, .direction = {0, -1}, .source = LUDO_SOURCE_GAMEPAD}};
     static const char *const orange_shows[] = {"frame 202, print\tline='P1 goes up'",
                                                "frame 203, print\tline='P1 goes up'",
                                                "frame 204, print\tline='P2 goes up'"};
     static const char *const cyan_shows[] = {"frame 203, print\tline='P2 goes up'",
-                                             "frame 205, print\tline='P2 goes up'",
-                                             "frame 206, print\tline='P1 goes up'"};
+                                             "frame 205, print\tline='P1 goes up'"};
     const play orange = {.frames = 204,
                          .script = of_orange,
                          .script_count = sizeof of_orange / sizeof of_orange[0],
                          .shows = orange_shows,
                          .show_count = sizeof orange_shows / sizeof orange_shows[0]};
-    const play cyan = {.frames = 206,
+    const play cyan = {.frames = 205,
                        .script = of_cyan,
                        .script_count = sizeof of_cyan / sizeof of_cyan[0],
                        .shows = cyan_shows,
@@ -1163,7 +1184,7 @@ static void check_the_spare_keys_in_mypong(void) {
 }
 
 /* The first gamepad joins at its first press, though the mouse moved after it in the same frame
-   (#277). A key that looks like its button does not: a French W is where its A is. */
+   (#277). A key does not make one join. */
 static void check_a_press_as_the_mouse_moves_in_mypong(void) {
     enum { A = 1u << LUDO_BUTTON_ONE };
     static const ludo_key w[] = {LUDO_KEY_W};
@@ -1172,7 +1193,6 @@ static void check_a_press_as_the_mouse_moves_in_mypong(void) {
         {.frames = 1,
          .keys = w,
          .key_count = 1,
-         .buttons = A,
          .pointer = {.over = true, .motion = {1.0f, 0.0f}},
          .source = LUDO_SOURCE_MOUSE},
         {.frames = 1},
@@ -1900,6 +1920,7 @@ static void check_what_plays(const char *folder) {
     check_input();
     check_the_pointer();
     check_the_rectangle();
+    check_the_keyboards_player();
     check_the_lock();
     check_the_pointer_example();
     check_the_lock_example();
@@ -1923,7 +1944,7 @@ static void check_what_plays(const char *folder) {
     check_two_gamepads_in_mypong();
     check_a_gamepad_and_the_keyboard_in_mypong();
     check_who_plays_mypong();
-    check_the_spare_keys_in_mypong();
+    check_a_still_gamepad_in_mypong();
     check_a_press_as_the_mouse_moves_in_mypong();
     check_the_mouse_of_mypong();
     check_mypong_from_start_to_end();

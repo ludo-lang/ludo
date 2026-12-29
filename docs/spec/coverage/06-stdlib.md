@@ -20,7 +20,7 @@ types: `$.vec2` is a `$.`-rooted stdlib type, not a facade.
 
 ---
 
-**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079.
+**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079, ADR-0080.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -438,7 +438,7 @@ chapter's commit, owed whether or not the chapter changed the rule. Their
 | Players are slots, max four, `player: int = 0`; no handle | §6.4.4 |
 | An absent device is present and idle | §6.4.5 |
 | Unplugging does not renumber | §6.4.6 |
-| The keyboard is player 0; two-on-one-keyboard is uncovered | §6.4.7 |
+| The keyboard is player 0; two-on-one-keyboard is uncovered | §6.4.7; **amended by ADR-0080**: until the program says otherwise |
 | `connected` exists for "press Start to join" | §6.6.1 (in the set); its purpose is rationale |
 | Pointer position in logical-canvas space, camera not applied | §6.4.9 |
 | A pointer in the bars reports outside the canvas rect; no clamping | §6.4.10 |
@@ -454,12 +454,12 @@ chapter's commit, owed whether or not the chapter changed the rule. Their
 | `key_label` rejected by name; the same-frame rebind idiom | §6.5.8 |
 | `mapping_for` not mandated | §6.5.9 |
 | No controller name | §6.5.10 |
-| The 22-function mandated set and five types | §6.6.1 |
+| The 22-function mandated set and five types | §6.6.1; **23 since ADR-0080** |
 | No descriptor struct anywhere in `$.input` | §6.6.2 |
 | `last_source()` drives glyph switching | §6.6.3 |
 | `to_world` lives in `$.graphics` | §4.2.8, §6.6.4 |
 | The binding table | §6.7.1; **`one` … `four` amended by ADR-0070** |
-| Players 1–3 have no keyboard bindings | §6.7.2 |
+| Players 1–3 have no keyboard bindings | §6.7.2; **amended by ADR-0080** |
 | Input is read by ambient calls | §6.8.1 |
 | Latched once per frame; every query sees one snapshot | §6.8.2 |
 | The reasoning does not rescue `Target`; the conflict raised | §6.8.3 (resolved by ADR-0013) |
@@ -808,6 +808,20 @@ The repair opens no new hole.
 | §2 Why ADR-0031 §3 stands | §4.2.3; ch5 §9.9 |
 | §3 The rejected rules | Rationale. **Explicitly dropped** |
 | §4 The cost | §4.8.6.3 |
+| §5 No #24 delta | Nothing to transcribe; ch1 §13 does not move |
+
+The repair opens no new hole.
+
+**A keyboard and a gamepad could not be two players** ([#291](https://github.com/ludo-lang/ludo/issues/291)).
+§6.4.7 pinned the keyboard to player 0, where §6.4.7.1 puts the first pad, so the repair changes a
+decision and has an ADR.
+
+| ADR-0080 clause | Landed |
+|---|---|
+| §1 The call, `none`, and a slot that is none | §6.4.7, §6.4.7.1, §6.4.7.2, §6.6.1, §6.7.1, §6.7.2 |
+| §2 From the next frame, no false edge, a reload and a new start | §6.4.7.2, §6.4.7.3, §6.4.7.4 |
+| §3 The rejected answers | Rationale. **Explicitly dropped** |
+| §4 The cost | §6.4.7; the count is ch8 §9.3.1's |
 | §5 No #24 delta | Nothing to transcribe; ch1 §13 does not move |
 
 The repair opens no new hole.

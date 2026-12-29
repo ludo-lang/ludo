@@ -9,7 +9,6 @@ use "./looks/colours.ludo"
 use "./looks/empty_court.ludo"
 use "./looks/letters.ludo"
 use "./looks/playground_hud.ludo"
-use "./looks/spare_keys.ludo"
 use "./looks/view.ludo"
 use "./playground.ludo"
 use "./rules/measures.ludo"
@@ -279,5 +278,4 @@ fn draw_play(g: !Game, screen: !Target)
   if g.play.session.kind == session.Kind.playground then
     playground_hud.draw_around(screen!, g.play.session.sides, g.saved.cpu_level, g.devices)
   end
-  spare_keys.draw(screen!, g.devices, g.play.session.sides, g.play.hud)
 end

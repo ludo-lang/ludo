@@ -46,6 +46,7 @@ const support_row ludo_support[SUPPORT_COUNT] = {
     [SUPPORT_REQUEST_POINTER_LOCK] = {"request_pointer_lock", ludo_support_request_pointer_lock},
     [SUPPORT_RELEASE_POINTER_LOCK] = {"release_pointer_lock", ludo_support_release_pointer_lock},
     [SUPPORT_POINTER_LOCKED] = {"pointer_locked", ludo_support_pointer_locked},
+    [SUPPORT_SET_KEYBOARD_PLAYER] = {"set_keyboard_player", ludo_support_set_keyboard_player},
     [SUPPORT_RENDER_SCALE] = {"render_scale", ludo_support_render_scale},
     [SUPPORT_SET_RENDER_SCALE] = {"set_render_scale", ludo_support_set_render_scale},
     [SUPPORT_STORAGE_WRITE] = {"storage_write", ludo_support_storage_write},

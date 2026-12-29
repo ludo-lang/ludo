@@ -20,8 +20,8 @@ ludo_host_status ludo_host_check(const ludo_host *host) {
         host->slice_image == NULL || host->play == NULL || host->stop == NULL ||
         host->set_voice == NULL || host->audio_cursor == NULL || host->set_render_scale == NULL ||
         host->set_cursor_visible == NULL || host->request_pointer_lock == NULL ||
-        host->release_pointer_lock == NULL || host->storage_write == NULL ||
-        host->storage_read == NULL || host->print == NULL) {
+        host->release_pointer_lock == NULL || host->set_keyboard_player == NULL ||
+        host->storage_write == NULL || host->storage_read == NULL || host->print == NULL) {
         return LUDO_HOST_ERR_INCOMPLETE;
     }
     return LUDO_HOST_OK;
@@ -145,6 +145,11 @@ static bool held(uint16_t mask, ludo_button button) {
         return false;
     }
     return (mask & (uint16_t)(1u << (unsigned)ordinal)) != 0u;
+}
+
+const char *ludo_keyboard_player_problem(int player) {
+    return player >= 0 && player < LUDO_PLAYER_COUNT ? NULL
+                                                     : "the keyboard's player must be 0 to 3";
 }
 
 ludo_vec2 ludo_input_direction_left(const ludo_frame_input *input, int player) {

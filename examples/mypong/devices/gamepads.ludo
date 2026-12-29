@@ -1,12 +1,8 @@
 -- Reads the gamepads. A gamepad goes by its slot, 0 to 3, and is known from its first press on, since
 -- one that no one touched is told to no one. devices.ludo says which side each one plays.
 --
--- ludo has the keyboard and the gamepad in slot 0 as one player (ch6 6.4.7): W and its stick are one
--- `direction`, Space and its A one button. So what may be a key's doing is not read as the gamepad's:
--- while such a key is down, its stick is at rest and its A stays as it was. The spare keys (controls.ludo)
--- get in no one's way.
-
-use "./any_key.ludo"
+-- They are all that its players' queries read: the keyboard is no player's (ch6 6.4.7.2), which
+-- mypong.ludo says before the first frame.
 
 pub const SLOTS: usize = 4
 
@@ -31,46 +27,6 @@ pub type Gamepad = struct
   pressed: bool = false -- something on it, in this frame
   held:    Held = {}
   before:  Held = {} -- the frame before
-end
-
-fn any_down(keys: []$.input.Key) -> bool
-  for key in keys do
-    return true if $.input.key_down(key)
-  end
-  false
-end
-
--- The keys of each button and of the directions (ch6 6.7.1) go by their place, and a program reads
--- what they print. So these are all that print there on an English, French or German keyboard.
-fn steering_key_down() -> bool
-  keys: [10]$.input.Key = {
-    $.input.Key.w, $.input.Key.a, $.input.Key.s, $.input.Key.d, $.input.Key.z, $.input.Key.q,
-    $.input.Key.up, $.input.Key.down, $.input.Key.left, $.input.Key.right,
-  }
-  any_down(keys)
-end
-
--- Not W, which is there on a French keyboard: elsewhere it steers, and would hide the gamepad's A.
-fn a_key_down() -> bool
-  keys: [4]$.input.Key = { $.input.Key.space, $.input.Key.k, $.input.Key.z, $.input.Key.y }
-  any_down(keys)
-end
-
-fn b_key_down() -> bool
-  $.input.key_down($.input.Key.l) or $.input.key_down($.input.Key.x)
-end
-
-fn start_key_down() -> bool
-  $.input.key_down($.input.Key.enter)
-end
-
-fn other_key_down() -> bool
-  keys: [11]$.input.Key = {
-    $.input.Key.j, $.input.Key.c, $.input.Key.i, $.input.Key.v, $.input.Key.q, $.input.Key.a,
-    $.input.Key.e, $.input.Key.digit_1, $.input.Key.tab, $.input.Key.left_shift,
-    $.input.Key.right_shift,
-  }
-  any_down(keys)
 end
 
 fn other_down(slot: i32) -> bool
@@ -99,24 +55,6 @@ fn read_slot(slot: i32) -> Held
   }
 end
 
--- The gamepad's own part of slot 0. Letting go of A is what swings a Paddle, so a key that hides it
--- must not look like that.
-fn without_keys(both: Held, before: Held) -> Held
-  own: !Held = both
-  if steering_key_down() then
-    own!.up = false
-    own!.down = false
-    own!.left = false
-    own!.right = false
-  end
-  own!.a = both.a and before.a if a_key_down()
-  own!.b = both.b and before.b if b_key_down()
-  own!.trigger = both.trigger and before.trigger if $.input.key_down($.input.Key.digit_3)
-  own!.start = both.start and before.start if start_key_down()
-  own!.other = both.other and before.other if other_key_down()
-  own
-end
-
 -- What went down in this frame.
 fn fresh(now: Held, before: Held) -> Held
   return {
@@ -137,21 +75,13 @@ pub fn anything(h: Held) -> bool
     or h.other
 end
 
--- A key of a keyboard that is none of the three above can still look like slot 0's gamepad. The device
--- used last tells the two apart, unless the mouse moved after either: then it is whether a key went down.
-fn is_gamepads_own() -> bool
-  last := $.input.last_source()
-  last == $.input.Source.gamepad or (last == $.input.Source.mouse and not any_key.is_pressed())
-end
-
 -- Each gamepad in this frame, given what it was in the last one.
 pub fn read(last: [SLOTS]Gamepad) -> [SLOTS]Gamepad
   pads: ![SLOTS]Gamepad = last
   for slot in 0..<SLOTS do
     before := last[slot].held
-    held: !Held = read_slot(slot as i32)
-    held = without_keys(held, before) if slot == 0
-    pressed := anything(fresh(held, before)) and (slot > 0 or is_gamepads_own())
+    held := read_slot(slot as i32)
+    pressed := anything(fresh(held, before))
     pads![slot] = {
       joined = last[slot].joined or pressed, pressed = pressed, held = held, before = before,
     }

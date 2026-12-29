@@ -25,6 +25,9 @@ status: accepted
 > **Amended by [ADR-0070](0070-every-face-button-has-a-key-under-each-hand.md):** `one` … `four`
 > have a second set of keys, for the hand that `WASD` leaves free.
 >
+> **Amended by [ADR-0080](0080-a-program-says-which-player-the-keyboard-is.md):** the keyboard is
+> player 0 until the program names another player, or none.
+>
 > **Absorbed by [spec ch6 §6](../spec/06-stdlib.md):** the chapter is normative; this ADR
 > keeps the argument.
 

@@ -117,7 +117,11 @@ struct ludo_platform {
     ludo_key named_keys[SDL_SCANCODE_COUNT]; /* as each last went down; COUNT: no Key */
     SDL_Gamepad *pads[LUDO_PLAYER_COUNT];
     bool tapped_buttons[LUDO_PLAYER_COUNT][SDL_GAMEPAD_BUTTON_COUNT];
-    bool connected[LUDO_PLAYER_COUNT]; /* has produced input (ch6 6.4.8) */
+    int keyboard_player; /* as the program has it, for the next latch; or NO_PLAYER */
+    int latched_player;  /* the keyboard's at the last latch */
+    uint16_t latched_pads[LUDO_PLAYER_COUNT]; /* the buttons that pads held then, */
+    uint16_t latched_keys;                    /* and that keys did */
+    bool connected[LUDO_PLAYER_COUNT];        /* has produced input (ch6 6.4.8) */
     /* The buttons are 1u << LUDO_POINTER_LEFT and so on, and tapped is as for a key. */
     SDL_FPoint pointer_at; /* in the window's units, as SDL has it; stays while it is locked */
     bool pointer_inside;   /* the window */
