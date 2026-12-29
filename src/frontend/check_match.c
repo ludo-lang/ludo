@@ -2,13 +2,30 @@
    arms cover it. */
 #include "checker.h"
 
+/* What the arms so far match of one variant. */
+typedef enum variant_cover {
+    COVER_NONE,
+    COVER_PARTIAL, /* only a refutable payload pattern has met it */
+    COVER_WHOLE
+} variant_cover;
+
 typedef struct coverage {
     bool all;
     bool refutable_nested; /* a payload pattern that could fail: not decided here */
-    uint64_t tags;         /* variants an earlier arm matches whole */
-    uint64_t partial;      /* variants only a refutable payload pattern has met */
     bool unknown;          /* a bare name was refused: what it meant to cover is not known */
+    variant_cover *variants;
+    size_t count;
 } coverage;
+
+/* The variants of an enum under `$.` (ch6), or NULL for any other type. The prelude's
+   OutOfMemory is not one: its value has no name (ch3 9.6.3). */
+static const char *const *facade_variants(const checker *c, ludo_type_id type) {
+    if (tkind(c, type) != LUDO_TYPE_FACADE) {
+        return NULL;
+    }
+    const ludo_facade_type_row *row = &ludo_facade_types[type_at(c, type)->facade];
+    return row->module != NULL ? row->variants : NULL;
+}
 
 static void variant_payload(checker *c, ludo_type_id scrutinee, ludo_node_id variant,
                             ludo_type_id *payload, size_t *count) {
@@ -26,11 +43,19 @@ static size_t variant_count(const checker *c, ludo_type_id scrutinee) {
     if (tkind(c, scrutinee) == LUDO_TYPE_OPTIONAL) {
         return 2;
     }
+    const char *const *variants = facade_variants(c, scrutinee);
+    if (variants != NULL) {
+        size_t count = 0;
+        while (variants[count] != NULL) {
+            count++;
+        }
+        return count;
+    }
     return child_count(c, child_of_kind(c, type_at(c, scrutinee)->decl, LUDO_AST_ENUM));
 }
 
 /* The variant a pattern names in the scrutinee's type: none and some for ?T
-   (ch2 9.2), otherwise the enum's own. */
+   (ch2 9.2), otherwise the enum's own. Only one that a program declares has a node. */
 static ludo_node_id pattern_variant(const checker *c, ludo_type_id scrutinee, ludo_node_id name,
                                     uint32_t *index, bool *found) {
     *found = false;
@@ -41,20 +66,34 @@ static ludo_node_id pattern_variant(const checker *c, ludo_type_id scrutinee, lu
         }
         return 0;
     }
+    const char *const *variants = facade_variants(c, scrutinee);
+    if (variants != NULL) {
+        for (uint32_t i = 0; variants[i] != NULL && !*found; i++) {
+            *found = named(c, name, variants[i]);
+            *index = i;
+        }
+        return 0;
+    }
     ludo_node_id variant = ludo_check_find_variant(c, type_at(c, scrutinee)->decl, name, index);
     *found = variant != 0;
     return variant;
 }
 
+/* A type whose variants have names of their own, which `Shape.point` qualifies. */
+static bool enum_type(const checker *c, ludo_type_id type) {
+    return tkind(c, type) == LUDO_TYPE_ENUM || facade_variants(c, type) != NULL;
+}
+
 static bool sum_type(const checker *c, ludo_type_id type) {
-    return tkind(c, type) == LUDO_TYPE_ENUM || tkind(c, type) == LUDO_TYPE_OPTIONAL;
+    return enum_type(c, type) || tkind(c, type) == LUDO_TYPE_OPTIONAL;
 }
 
 /* Where a pattern stands, which decides what a bare name in it is (ch2 4.6). */
 typedef enum pattern_place { WHOLE_ARM, INSIDE_PATTERN } pattern_place;
 
 static void names_variant(checker *c, ludo_node_id id, ludo_node_id variant, uint32_t index) {
-    c->facts[id].ref = LUDO_REF_VARIANT;
+    bool facade = facade_variants(c, c->facts[id].type) != NULL;
+    c->facts[id].ref = facade ? LUDO_REF_FACADE_VARIANT : LUDO_REF_VARIANT;
     c->facts[id].target = variant;
     c->facts[id].index = index;
 }
@@ -106,14 +145,15 @@ static bool check_qualified_pattern(checker *c, ludo_node_id id, ludo_type_id ty
     if (soft(c, owner) || soft(c, type)) {
         return true;
     }
-    if (owner != type || tkind(c, type) != LUDO_TYPE_ENUM) {
+    if (owner != type || !enum_type(c, type)) {
         ludo_check_report(c, id, "bootstrap:check-mismatch", "this names a variant of another type",
                           id);
         return true;
     }
     uint32_t index = 0;
-    ludo_node_id variant = ludo_check_find_variant(c, type_at(c, type)->decl, id, &index);
-    if (variant == 0) {
+    bool found = false;
+    ludo_node_id variant = pattern_variant(c, type, id, &index, &found);
+    if (!found) {
         ludo_check_report(c, id, "bootstrap:check-unknown-variant",
                           "the type declares no such variant", id);
         return true;
@@ -191,45 +231,61 @@ static bool check_pattern(checker *c, ludo_node_id id, ludo_type_id type, patter
     return true;
 }
 
-static void name_uncovered(checker *c, ludo_node_id match, ludo_type_id type, uint64_t tags) {
-    if (tkind(c, type) == LUDO_TYPE_OPTIONAL) {
-        static const char *const variants[] = {"none", "some"};
-        for (size_t i = 0; i < 2; i++) {
-            if ((tags & ((uint64_t)1 << i)) == 0) {
-                ludo_check_report_text(c, match, "bootstrap:check-non-exhaustive",
-                                       "the match does not cover a variant",
-                                       (words){variants[i], 4}, (words){variants[i], 4});
-            }
+/* ch2 4.3: the error names the uncovered variants, one each. */
+static void name_uncovered(checker *c, ludo_node_id match, ludo_type_id type,
+                           const coverage *covered) {
+    static const char *const optional[] = {"none", "some", NULL};
+    const char *const *names =
+        tkind(c, type) == LUDO_TYPE_OPTIONAL ? optional : facade_variants(c, type);
+    ludo_node_id it =
+        names == NULL ? first(c, child_of_kind(c, type_at(c, type)->decl, LUDO_AST_ENUM)) : 0;
+    for (size_t i = 0; i < covered->count; i++, it = next(c, it)) {
+        if (covered->variants[i] == COVER_WHOLE) {
+            continue;
         }
-        return;
-    }
-    uint32_t index = 0;
-    ludo_node_id body = child_of_kind(c, type_at(c, type)->decl, LUDO_AST_ENUM);
-    for (ludo_node_id it = first(c, body); it != 0; it = next(c, it), index++) {
-        if (index < 64 && (tags & ((uint64_t)1 << index)) == 0) {
-            /* ch2 4.3: the error names the uncovered variants, one each. */
+        if (names == NULL) {
             ludo_check_report(c, match, "bootstrap:check-non-exhaustive",
                               "the match does not cover this variant", it);
+        } else {
+            const words name = {names[i], strlen(names[i])};
+            ludo_check_report_text(c, match, "bootstrap:check-non-exhaustive",
+                                   "the match does not cover this variant", name, name);
         }
     }
+}
+
+/* Whether the arms have met every variant, each at least this much. */
+static bool every_variant(const coverage *covered, variant_cover least) {
+    size_t i = 0;
+    while (i < covered->count && covered->variants[i] >= least) {
+        i++;
+    }
+    return i == covered->count;
+}
+
+/* What the arms before have met of the variant a pattern names, or NULL where it names none. */
+static variant_cover *cover_of(const checker *c, const coverage *covered, ludo_node_id pattern) {
+    const ludo_node_fact *fact = &c->facts[pattern];
+    bool names = fact->ref == LUDO_REF_VARIANT || fact->ref == LUDO_REF_FACADE_VARIANT;
+    return names && fact->index < covered->count ? &covered->variants[fact->index] : NULL;
 }
 
 /* ch2 4.5.1: an arm the earlier arms already cover is a compile error. Decided
    at the depth exhaustiveness is: a variant met only by a refutable payload
    pattern leaves the question to the band that decides nested patterns. */
 static void check_reachable(checker *c, const coverage *covered, ludo_node_id pattern,
-                            bool refutable, uint64_t full) {
+                            bool refutable) {
     if (covered->all) {
         ludo_check_report(c, pattern, "bootstrap:check-unreachable-arm",
                           "an earlier `_` arm matches every value", pattern);
         return;
     }
     if (!refutable) {
-        if ((covered->tags & full) == full) {
+        if (every_variant(covered, COVER_WHOLE)) {
             ludo_check_report(c, pattern, "bootstrap:check-unreachable-arm",
                               "the earlier arms cover every variant, so this arm never runs",
                               pattern);
-        } else if (((covered->tags | covered->partial) & full) == full) {
+        } else if (every_variant(covered, COVER_PARTIAL)) {
             (void)ludo_check_pending(
                 c, pattern,
                 "a last arm after patterns inside patterns"); /* whether the partial arms cover the
@@ -237,14 +293,14 @@ static void check_reachable(checker *c, const coverage *covered, ludo_node_id pa
         }
         return;
     }
-    if (c->facts[pattern].ref != LUDO_REF_VARIANT || c->facts[pattern].index >= 64) {
+    const variant_cover *met = cover_of(c, covered, pattern);
+    if (met == NULL) {
         return;
     }
-    uint64_t tag = (uint64_t)1 << c->facts[pattern].index;
-    if ((covered->tags & tag) != 0) {
+    if (*met == COVER_WHOLE) {
         ludo_check_report(c, pattern, "bootstrap:check-unreachable-arm",
                           "an earlier arm already matches every value of this variant", pattern);
-    } else if ((covered->partial & tag) != 0) {
+    } else if (*met == COVER_PARTIAL) {
         (void)ludo_check_pending(
             c, pattern,
             "two arms for one variant"); /* two payload patterns on one variant: nested */
@@ -265,13 +321,19 @@ void ludo_check_match(checker *c, ludo_node_id id) {
                       : ludo_check_move_only(c, type)
                           ? ludo_check_arenas(c, ludo_check_derive(c, scrutinee))
                           : (origins){0};
-    size_t count = decided ? variant_count(c, type) : 0;
-    uint64_t full = count >= 64 ? UINT64_MAX : (((uint64_t)1 << count) - 1);
-    coverage covered = {0};
+    coverage covered = {.count = decided ? variant_count(c, type) : 0};
+    covered.variants = ludo_arena_alloc(c->arena, (covered.count + 1) * sizeof *covered.variants);
+    if (covered.variants == NULL) {
+        c->exhausted = true;
+        return;
+    }
+    for (size_t i = 0; i < covered.count; i++) {
+        covered.variants[i] = COVER_NONE;
+    }
     for (ludo_node_id arm = next(c, scrutinee); arm != 0; arm = next(c, arm)) {
         ludo_node_id pattern = first(c, arm);
         scope outer = ludo_check_enter_scope(c);
-        /* A facade's enum has variants, which this band does not read. */
+        /* OutOfMemory has a variant, which has no name to match. */
         bool bare = kind_of(c, pattern) == LUDO_AST_PATTERN_IDENT;
         bool known = decided || (bare && tkind(c, type) != LUDO_TYPE_FACADE);
         bool refutable = check_pattern(c, pattern, known ? type : unread, WHOLE_ARM);
@@ -286,20 +348,19 @@ void ludo_check_match(checker *c, ludo_node_id id) {
             }
         }
         if (decided && kind_of(c, pattern) != LUDO_AST_ERROR) {
-            check_reachable(c, &covered, pattern, refutable, full);
+            check_reachable(c, &covered, pattern, refutable);
         }
+        variant_cover *met = cover_of(c, &covered, pattern);
         if (!refutable) {
             covered.all = true;
         } else if (c->facts[pattern].ref == LUDO_REF_BINDS) {
             covered.unknown = true;
-        } else if (c->facts[pattern].ref == LUDO_REF_VARIANT) {
+        } else if (met != NULL) {
             if (kind_of(c, pattern) == LUDO_AST_PATTERN_VARIANT && c->nested[pattern]) {
                 covered.refutable_nested = true;
-                if (c->facts[pattern].index < 64) {
-                    covered.partial |= (uint64_t)1 << c->facts[pattern].index;
-                }
-            } else if (c->facts[pattern].index < 64) {
-                covered.tags |= (uint64_t)1 << c->facts[pattern].index;
+                *met = *met == COVER_WHOLE ? COVER_WHOLE : COVER_PARTIAL;
+            } else {
+                *met = COVER_WHOLE;
             }
         }
         ludo_check_block(c, next(c, pattern));
@@ -308,7 +369,7 @@ void ludo_check_match(checker *c, ludo_node_id id) {
     if (!decided || covered.all || covered.unknown) {
         return;
     }
-    if ((covered.tags & full) != full) {
+    if (!every_variant(&covered, COVER_WHOLE)) {
         if (covered.refutable_nested) {
             (void)ludo_check_pending(
                 c, id,
@@ -317,6 +378,6 @@ void ludo_check_match(checker *c, ludo_node_id id) {
                                                                           */
             return;
         }
-        name_uncovered(c, id, type, covered.tags);
+        name_uncovered(c, id, type, &covered);
     }
 }

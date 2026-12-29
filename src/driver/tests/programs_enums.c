@@ -83,6 +83,32 @@ static const compiled_program items[] = {
                         "        break if turns > 6\n      end\n    end\n    $.print(\"turn\")\n"
                         "  end\n" IS("turns", "8")),
      .frames = 1},
+    {.name = "a match on enums under `$.`",
+     .source = "fn name_of(s: $.input.Source) -> string\n  match s do\n"
+               "    keyboard then\n      return \"keyboard\"\n    end\n"
+               "    mouse then\n      return \"mouse\"\n    end\n"
+               "    gamepad then\n      return \"gamepad\"\n    end\n  end\nend\n"
+               "fn worth(k: $.input.Key) -> i32\n  match k do\n"
+               "    a then\n      return 1\n    end\n    intl_yen then\n      return 2\n    end\n"
+               "    _ then\n      return 3\n    end\n  end\nend\n"
+               "type Event = enum\n  quiet\n  used($.input.Source, i32)\nend\n"
+               "fn moused(e: Event) -> i32\n  match e do\n"
+               "    used($.input.Source.mouse, n) then\n      return n\n    end\n"
+               "    _ then\n      return 0\n    end\n  end\nend\n"
+               "fn mixes(b: $.graphics.Blend) -> bool\n  match b do\n"
+               "    alpha then\n      return false\n    end\n"
+               "    additive then\n      return true\n    end\n"
+               "    multiply then\n      return true\n    end\n  end\nend\n" FRAME(
+                   "  $.print(name_of($.input.last_source()))\n"
+                   "  $.print(name_of($.input.Source.mouse))\n"
+                   "  $.print(name_of($.input.Source.gamepad))\n" IS("worth($.input.Key.a)", "1")
+                       IS("worth($.input.Key.intl_yen)", "2") IS("worth($.input.Key.b)", "3")
+                           IS("moused(Event.used($.input.Source.mouse, 5))", "5")
+                               IS("moused(Event.used($.input.Source.gamepad, 5))", "0")
+                                   IS("moused(Event.quiet)", "0")
+                                       IS("mixes($.graphics.Blend.multiply)", "true")
+                                           IS("mixes($.graphics.Blend.alpha)", "false")),
+     .frames = 1},
 };
 
 const compiled_programs programs_enums = {items, sizeof items / sizeof items[0]};

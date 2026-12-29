@@ -28,8 +28,8 @@ pub fn label_of(room: ![]u8, it: cpu.Cpu) -> []u8
 end
 
 pub fn draw(screen: !Target, cpus: cpu_sides.CpuSides, sides: [2]session.Side)
-  for player in 0..<sides.len do
-    continue if sides[player] != session.Side.cpu
+  for player, side in sides.pairs() do
+    continue if side != session.Side.cpu
     room: ![40]u8 = { [_] = 0 }
     label := label_of(room!, cpus.cpus[player])
     x := view.LEFT

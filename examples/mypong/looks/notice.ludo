@@ -14,8 +14,7 @@ const LONG:       f32 = view.COURT_W * 0.8 -- the widest at full size, in pixels
 pub const LENGTH:     usize = 40
 
 pub type Notice = struct
-  text: [LENGTH]u8 = { [_] = 0 }
-  len:  usize = 0
+  text: TextBuf[LENGTH] = {}
   wait: f64 = 0.0 -- seconds until it shows
   left: f64 = 0.0 -- seconds it then has; 0 once it is gone
 end
@@ -25,16 +24,11 @@ pub type When = struct
   time:  f64 = TIME
 end
 
--- Shows `text`. It is copied, so it may be in room of the caller's; what is past LENGTH letters is
+-- Shows `text`. It is copied, so it may be in room of the caller's; what is past LENGTH bytes is
 -- cut off.
 pub fn show(n: !Notice, text: []u8, when: When)
   n! = { wait = when.delay, left = when.time }
-  for letter in text do
-    if n.len < LENGTH then
-      n!.text[n.len] = letter
-      n!.len += 1
-    end
-  end
+  n!.text.append(text)
 end
 
 pub fn is_showing(n: Notice) -> bool
@@ -52,7 +46,7 @@ end
 -- Over everything on the Court.
 pub fn draw(screen: !Target, n: Notice)
   return unless is_showing(n)
-  text := n.text[0..<n.len]
+  text := n.text.view()
   scale := SCALE
   scale = LONG_SCALE if letters.width(text, SCALE) > LONG
   x, y := view.to_screen(0.0, Z)
