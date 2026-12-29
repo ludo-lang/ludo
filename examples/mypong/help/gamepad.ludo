@@ -1,4 +1,4 @@
--- The help's page on gamepads, as devices/gamepads.ludo reads them. It names an Xbox gamepad's
+-- The help's page on gamepads, as devices/controls.ludo reads them. It names an Xbox gamepad's
 -- buttons, whatever is in use: ludo does not tell which kind it is.
 
 use "../devices/prompts.ludo"

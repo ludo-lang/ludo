@@ -1,6 +1,7 @@
 -- Turns the devices into what the players ask for in a frame. Everything that reads a device is in
 -- this folder, and the rest of the game is handed an `Asked`: so a script can play instead.
 
+use "nekomata"
 use "precise"
 use "../playground.ludo"
 use "../rules/measures.ludo"
@@ -8,7 +9,6 @@ use "../rules/paddle.ludo"
 use "../rules/session.ludo"
 use "./anyone.ludo"
 use "./devices.ludo"
-use "./gamepads.ludo"
 use "./mouse.ludo"
 
 -- What the keys around a Session choose.
@@ -80,8 +80,17 @@ fn read_orange() -> paddle.Input
   }
 end
 
-fn read_gamepad(held: gamepads.Held) -> paddle.Input
-  return { dir = dir(held.up, held.down), fire = gamepads.fire(held) }
+-- Fire is A or the right trigger.
+fn fire(held: nekomata.Held) -> bool
+  held.a or held.trigger
+end
+
+fn fire_pressed(pad: nekomata.Gamepad) -> bool
+  fire(pad.held) and not fire(pad.before)
+end
+
+fn read_gamepad(held: nekomata.Held) -> paddle.Input
+  return { dir = dir(held.up, held.down), fire = fire(held) }
 end
 
 -- Two that play as one.
@@ -102,21 +111,21 @@ fn read_whole() -> paddle.Input
 end
 
 -- One player's input, from everything that plays their side.
-fn read_side(d: devices.Devices, sides: [2]session.Side, player: usize) -> paddle.Input
+fn read_side(d: nekomata.Players, sides: [2]session.Side, player: usize) -> paddle.Input
   with := devices.playing(d, sides, player)
   read: paddle.Input = {}
   read = read_whole() if with.whole_keyboard
   read = read_side_keys(player) if with.side_keys
-  for slot in 0..<gamepads.SLOTS do
+  for slot in 0..<nekomata.SLOTS do
     read = both(read, read_gamepad(d.pads[slot].held)) if with.pads[slot]
   end
   read
 end
 
 -- On the keyboard or any gamepad.
-fn is_fire_pressed(d: devices.Devices, sides: [2]session.Side) -> bool
+fn is_fire_pressed(d: nekomata.Players, sides: [2]session.Side) -> bool
   for pad in d.pads do
-    return true if pad.joined and gamepads.fire_pressed(pad)
+    return true if pad.joined and fire_pressed(pad)
   end
   return true if devices.is_lone(sides) and $.input.key_pressed($.input.Key.left_shift)
   $.input.key_pressed($.input.Key.space) or $.input.key_pressed($.input.Key.right_shift)
@@ -140,8 +149,8 @@ fn way(back: bool, on: bool) -> i32
 end
 
 -- Enter is not here: it opens the pause menu, and chooses in that alone.
-fn read_menu(pads: [gamepads.SLOTS]gamepads.Gamepad) -> Menu
-  pad := gamepads.just_pressed(pads)
+fn read_menu(pads: [nekomata.SLOTS]nekomata.Gamepad) -> Menu
+  pad := nekomata.just_pressed(pads)
   up:   [3]$.input.Key = { $.input.Key.up, $.input.Key.w, $.input.Key.z }
   down: [2]$.input.Key = { $.input.Key.down, $.input.Key.s }
   menu: !Menu = {
@@ -176,8 +185,8 @@ end
 
 -- In the menu Enter chooses its row, which is the one that goes on playing at first: so there too the
 -- keys that opened it close it.
-fn read_pause(pads: [gamepads.SLOTS]gamepads.Gamepad) -> Pause
-  pad   := gamepads.just_pressed(pads)
+fn read_pause(pads: [nekomata.SLOTS]nekomata.Gamepad) -> Pause
+  pad   := nekomata.just_pressed(pads)
   enter := $.input.key_pressed($.input.Key.enter) or $.input.key_pressed($.input.Key.keypad_enter)
   other := pad.start or $.input.key_pressed($.input.Key.escape) or $.input.key_pressed($.input.Key.p)
   return { opens = enter or other, confirms = enter, leaves = other or pad.b }
@@ -189,9 +198,8 @@ fn is_sound_switched() -> bool
 end
 
 -- Once a frame, for the players of these sides. It brings `d` up to date first.
-pub fn read(d: !devices.Devices, sides: [2]session.Side) -> Asked
-  on_keyboard := $.input.last_source() == $.input.Source.keyboard
-  devices.update(d!, gamepads.read(d.pads), on_keyboard, measures.FRAME)
+pub fn read(d: !nekomata.Players, sides: [2]session.Side) -> Asked
+  nekomata.read_players(d!, devices.ORDER)
   hand := mouse.look()
   asked: !Asked = {
     hand = hand, fire_pressed = is_fire_pressed(d, sides), menu = read_menu(d.pads),

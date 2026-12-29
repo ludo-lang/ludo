@@ -2,7 +2,7 @@
 -- The keys come from devices/prompts.ludo and the numbers from the rules, so that neither is written
 -- here a second time.
 
-use "../devices/devices.ludo"
+use "nekomata"
 use "../devices/prompts.ludo"
 use "../looks/colours.ludo"
 use "../looks/prompt.ludo"
@@ -83,7 +83,7 @@ pub fn blank() -> prompt.Item
   between("")
 end
 
-pub fn keys_of(it: Control, d: devices.Devices) -> [4]prompt.Item
+pub fn keys_of(it: Control, d: nekomata.Players) -> [4]prompt.Item
   return it.keys unless control := it.on_gamepad
   match d.in_use do
     some(_) then return { button_of(control), [_] = blank() } end

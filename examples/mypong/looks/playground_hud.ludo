@@ -1,8 +1,8 @@
 -- What the Playground shows of its own: the Ball's speed, with a mark each time it changes, who plays
 -- each side, and its controls.
 
+use "nekomata"
 use "precise"
-use "../devices/devices.ludo"
 use "../devices/prompts.ludo"
 use "../rules/measures.ludo"
 use "../rules/rally.ludo"
@@ -108,7 +108,7 @@ pub fn draw_on_floor(screen: !Target, h: PlaygroundHud, now: rally.Rally)
                   colours.faint(colour, precise.min(1.0, left * 3.0) as f32))
 end
 
-fn draw_side(screen: !Target, d: devices.Devices, player: usize, who: session.Side)
+fn draw_side(screen: !Target, d: nekomata.Players, player: usize, who: session.Side)
   x := MARGIN
   control := prompts.Control.cyan_side
   if player == measures.ORANGE then
@@ -120,7 +120,7 @@ fn draw_side(screen: !Target, d: devices.Devices, player: usize, who: session.Si
 end
 
 -- Around the Court: who plays each side beside its end Wall, and the other controls below.
-pub fn draw_around(screen: !Target, sides: [2]session.Side, cpu_level: usize, d: devices.Devices)
+pub fn draw_around(screen: !Target, sides: [2]session.Side, cpu_level: usize, d: nekomata.Players)
   for player, side in sides.pairs() do
     draw_side(screen!, d, player, side)
   end

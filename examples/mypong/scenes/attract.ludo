@@ -2,9 +2,9 @@
 -- and 3 start their kind of play and anything else goes back to the title. The title goes there when
 -- it is left alone.
 
+use "nekomata"
 use "precise"
 use "../devices/controls.ludo"
-use "../devices/devices.ludo"
 use "../devices/prompts.ludo"
 use "../looks/colours.ludo"
 use "../looks/notice.ludo"
@@ -65,7 +65,7 @@ pub fn update(a: !Attract, p: !play.Play, asked: controls.Asked, touched: bool,
 end
 
 -- The keys of all that can be played, over the Court that play.ludo draws.
-pub fn draw(screen: !Target, d: devices.Devices)
+pub fn draw(screen: !Target, d: nekomata.Players)
   items: ![ITEMS]prompt.Item = { [_] = prompt.Item.words("to play  ") }
   n: usize = 0
   for row in title_rows.rows() do

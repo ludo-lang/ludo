@@ -1,6 +1,6 @@
 -- What to press for a control, on the device in use, as looks/prompt.ludo draws it.
 
-use "./devices.ludo"
+use "nekomata"
 
 pub type Control = enum
   one_player
@@ -93,7 +93,7 @@ pub fn on_gamepad(control: Control) -> ?Keys
 end
 
 -- None when a gamepad is in use and the control only has a key.
-pub fn shown(d: devices.Devices, control: Control) -> ?Keys
+pub fn shown(d: nekomata.Players, control: Control) -> ?Keys
   match d.in_use do
     some(_) then return on_gamepad(control) end
     none then return on_keyboard(control) end
@@ -101,6 +101,6 @@ pub fn shown(d: devices.Devices, control: Control) -> ?Keys
 end
 
 -- The same, with the control's key when a gamepad has nothing for it.
-pub fn or_key(d: devices.Devices, control: Control) -> Keys
+pub fn or_key(d: nekomata.Players, control: Control) -> Keys
   shown(d, control) or on_keyboard(control)
 end

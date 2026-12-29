@@ -3956,9 +3956,15 @@ static void check_nekomata_library(void) {
          "nekomata.screen_shake: it lasts no time"},
         {WITH_ENGINE "s: !nekomata.Shake = {}\ns!.screen_shake(0.5, -4.0)\n",
          "nekomata.screen_shake: the pixels are below zero"},
+        {WITH_ENGINE "p: !nekomata.Players = {}\np!.hand_out(p.pads, false, { 1, 1 })\n",
+         "nekomata.hand_out: the order does not name each player once"},
+        {WITH_ENGINE "p: !nekomata.Players = {}\np!.hand_out(p.pads, false, { 1, 2 })\n",
+         "nekomata.hand_out: the order does not name each player once"},
+        {WITH_ENGINE "p: nekomata.Players = {}\n_ = p.playing(2, true)\n",
+         "nekomata.playing: there is no such player"},
     };
-    static const char *const files[] = {"libs/nekomata/nekomata.ludo",
-                                        "libs/nekomata/picture.ludo"};
+    static const char *const files[] = {"libs/nekomata/nekomata.ludo", "libs/nekomata/picture.ludo",
+                                        "libs/nekomata/players.ludo"};
     library with = open_library(files, sizeof files / sizeof files[0]);
     with.draws = true;
     check_library(&with, "src/interp/tests/libraries/nekomata.ludo", mistakes,

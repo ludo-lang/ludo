@@ -1,7 +1,7 @@
 -- The help's page on the Stroke, with a picture of a Twist, a Smash and a Block.
 
+use "nekomata"
 use "precise"
-use "../devices/devices.ludo"
 use "../devices/prompts.ludo"
 use "../looks/colours.ludo"
 use "../looks/letters.ludo"
@@ -51,7 +51,7 @@ fn turned(steps: f64) -> f64
   return -paddle.twist_angle(steps)
 end
 
-fn draw_twist(screen: !Target, x: f32, y: f32, d: devices.Devices)
+fn draw_twist(screen: !Target, x: f32, y: f32, d: nekomata.Players)
   at_x := x + PADDLE_X
   at_y := y + PADDLE_Y
   view.draw_turned_paddle(screen!, measures.CYAN, DOWN, at_x, at_y, turned(stroke.MAX_WIND as f64))
@@ -81,7 +81,7 @@ fn draw_return(screen: !Target, x: f32, y: f32, it: Shown, time: f64)
 end
 
 -- `y` is the picture's top.
-pub fn draw(screen: !Target, y: f32, d: devices.Devices, time: f64)
+pub fn draw(screen: !Target, y: f32, d: nekomata.Players, time: f64)
   middle  := view.WIDTH / 2.0
   smashed: Shown = { half = 1.0, reach = 40.0, rally = { smashed = true }, colour = colours.ORANGE }
   blocked: Shown = { half = -1.0, reach = 22.0, rally = { blocked = true }, colour = colours.GREY }

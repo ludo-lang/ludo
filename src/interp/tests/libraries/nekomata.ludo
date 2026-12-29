@@ -172,9 +172,201 @@ fn a_shake_adds_to_the_scrolling(screen: !Target)
   $.assert(moved > 20, "it shakes")
 end
 
+-- ---------------------------------------------------------------------------
+-- The players
+-- ---------------------------------------------------------------------------
+
+const FIRST_IS_0: [nekomata.PLAYERS]usize = { 0, 1 }
+const FIRST_IS_1: [nekomata.PLAYERS]usize = { 1, 0 }
+
+-- What the last frame left of the gamepads: who joined, and nothing held.
+fn at_rest(p: nekomata.Players) -> [nekomata.SLOTS]nekomata.Gamepad
+  pads: ![nekomata.SLOTS]nekomata.Gamepad = { [_] = {} }
+  for slot in 0..<nekomata.SLOTS do
+    pads![slot].joined = p.pads[slot].joined
+  end
+  pads
+end
+
+-- One frame in which A went down on the gamepads in these slots.
+fn press(p: !nekomata.Players, slots: []usize, order: [nekomata.PLAYERS]usize)
+  pads: ![nekomata.SLOTS]nekomata.Gamepad = at_rest(p)
+  for slot in slots do
+    pads![slot] = { joined = true, pressed = true, held = { a = true } }
+  end
+  p!.hand_out(pads, false, order)
+end
+
+fn unplug(p: !nekomata.Players, slot: usize, order: [nekomata.PLAYERS]usize)
+  pads: ![nekomata.SLOTS]nekomata.Gamepad = at_rest(p)
+  pads![slot] = {}
+  p!.hand_out(pads, false, order)
+end
+
+-- Of two players, this one has this gamepad alone.
+fn expect_pad(p: nekomata.Players, player: usize, slot: usize)
+  with := p.playing(player, false)
+  $.assert(not with.whole_keyboard and not with.side_keys, "a gamepad and no key")
+  for i in 0..<nekomata.SLOTS do
+    $.assert(with.pads[i] == (i == slot), "this gamepad and no other")
+  end
+end
+
+fn expect_keys(p: nekomata.Players, player: usize)
+  with := p.playing(player, false)
+  $.assert(with.side_keys and not with.whole_keyboard, "their own keys")
+  for has in with.pads do
+    $.assert(not has, "and no gamepad")
+  end
+end
+
+fn at_first_each_player_has_their_keys()
+  p: nekomata.Players = {}
+  expect_keys(p, 0)
+  expect_keys(p, 1)
+end
+at_first_each_player_has_their_keys()
+
+fn gamepads_join_in_the_order_of_the_game()
+  p: !nekomata.Players = {}
+  press(p!, { 2 }, FIRST_IS_0)
+  expect_pad(p, 0, 2)
+  expect_keys(p, 1)
+  press(p!, { 0 }, FIRST_IS_0)
+  expect_pad(p, 0, 2)
+  expect_pad(p, 1, 0)
+
+  p = {}
+  press(p!, { 2 }, FIRST_IS_1)
+  expect_keys(p, 0)
+  expect_pad(p, 1, 2)
+  press(p!, { 0 }, FIRST_IS_1)
+  expect_pad(p, 0, 0)
+  expect_pad(p, 1, 2)
+end
+gamepads_join_in_the_order_of_the_game()
+
+-- Slots count too: of two in one frame, the lower one is first.
+fn two_can_join_in_one_frame()
+  p: !nekomata.Players = {}
+  press(p!, { 3, 1 }, FIRST_IS_1)
+  expect_pad(p, 1, 1)
+  expect_pad(p, 0, 3)
+end
+two_can_join_in_one_frame()
+
+fn a_third_gamepad_waits_for_a_free_place()
+  p: !nekomata.Players = {}
+  press(p!, { 0 }, FIRST_IS_0)
+  press(p!, { 1 }, FIRST_IS_0)
+  press(p!, { 2 }, FIRST_IS_0)
+  expect_pad(p, 0, 0)
+  expect_pad(p, 1, 1)
+  unplug(p!, 0, FIRST_IS_0)
+  expect_keys(p, 0) -- it joined, but takes nothing before its next press
+  press(p!, { 2 }, FIRST_IS_0)
+  expect_pad(p, 0, 2)
+  expect_pad(p, 1, 1)
+end
+a_third_gamepad_waits_for_a_free_place()
+
+fn an_unplugged_gamepad_frees_its_place()
+  p: !nekomata.Players = {}
+  press(p!, { 0 }, FIRST_IS_0)
+  press(p!, { 1 }, FIRST_IS_0)
+  unplug(p!, 0, FIRST_IS_0)
+  expect_keys(p, 0)
+  expect_pad(p, 1, 1)
+  press(p!, {}, FIRST_IS_0) -- plugged in again, and not pressed yet
+  expect_keys(p, 0)
+  press(p!, { 1 }, FIRST_IS_0)
+  expect_pad(p, 1, 1)
+  press(p!, { 0 }, FIRST_IS_0)
+  expect_pad(p, 0, 0)
+  -- Both gone, the order starts over.
+  unplug(p!, 0, FIRST_IS_0)
+  unplug(p!, 1, FIRST_IS_0)
+  press(p!, { 1 }, FIRST_IS_0)
+  expect_pad(p, 0, 1)
+  expect_keys(p, 1)
+end
+an_unplugged_gamepad_frees_its_place()
+
+fn a_lone_player_has_every_device()
+  p: !nekomata.Players = {}
+  press(p!, { 0 }, FIRST_IS_0)
+  press(p!, { 2, 3 }, FIRST_IS_0)
+  for player in 0..<nekomata.PLAYERS do
+    with := p.playing(player, true)
+    $.assert(with.whole_keyboard and not with.side_keys, "every key")
+    $.assert(with.pads[0] and with.pads[2] and with.pads[3], "each gamepad that joined, a third one too")
+    $.assert(not with.pads[1], "and none that no one pressed")
+  end
+end
+a_lone_player_has_every_device()
+
+fn is_keyboard_in_use(p: nekomata.Players) -> bool
+  match p.in_use do
+    some(_) then return false end
+    none then return true end
+  end
+end
+
+fn is_pad_in_use(p: nekomata.Players, slot: usize) -> bool
+  if it := p.in_use then
+    return it == slot
+  end
+  false
+end
+
+fn the_device_used_last_is_in_use()
+  p: !nekomata.Players = {}
+  $.assert(is_keyboard_in_use(p), "the keyboard before any press")
+  press(p!, { 1 }, FIRST_IS_0)
+  $.assert(is_pad_in_use(p, 1), "a gamepad")
+  press(p!, { 2 }, FIRST_IS_0)
+  press(p!, { 3 }, FIRST_IS_0)
+  $.assert(is_pad_in_use(p, 3), "a third one too, though it has no place")
+  press(p!, {}, FIRST_IS_0)
+  $.assert(is_pad_in_use(p, 3), "until something else is used")
+  p!.hand_out(p.pads, true, FIRST_IS_0)
+  $.assert(is_keyboard_in_use(p), "a key")
+  press(p!, { 1 }, FIRST_IS_0)
+  unplug(p!, 2, FIRST_IS_0)
+  $.assert(is_pad_in_use(p, 1), "another one is gone")
+  unplug(p!, 1, FIRST_IS_0)
+  $.assert(is_keyboard_in_use(p), "the keyboard once it is gone itself")
+end
+the_device_used_last_is_in_use()
+
+fn a_press_counts_once_and_on_gamepads_that_joined()
+  pads: ![nekomata.SLOTS]nekomata.Gamepad = { [_] = {} }
+  pads![0] = { joined = true, held = { a = true, up = true }, before = { a = true } }
+  pads![2] = { joined = true, held = { start = true } }
+  pads![3] = { held = { b = true } }
+  now := nekomata.just_pressed(pads)
+  $.assert(now.up and now.start, "from both")
+  $.assert(not now.a, "it was held before")
+  $.assert(not now.b, "it is no one's")
+  $.assert(not now.down and not now.left and not now.right and not now.trigger and not now.other,
+           "nothing else")
+end
+a_press_counts_once_and_on_gamepads_that_joined()
+
+-- With the real devices, of which there is none here.
+fn no_one_is_there()
+  p: !nekomata.Players = {}
+  p!.read_players(FIRST_IS_0)
+  expect_keys(p, 0)
+  for pad in p.pads do
+    $.assert(not pad.joined and not pad.pressed, "no gamepad")
+  end
+end
+
 frame(screen: !Target, scratch: !Scratch)
   the_game_fills_the_canvas(screen!)
   the_game_scrolls(screen!)
   a_shake_adds_to_the_scrolling(screen!)
+  no_one_is_there()
   $.print("the library keeps its promises")
 end

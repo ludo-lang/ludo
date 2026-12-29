@@ -1,8 +1,8 @@
 -- The title: the logo, the rules in brief and the menu, whose rows are in title_rows.ludo.
 
+use "nekomata"
 use "precise"
 use "../devices/controls.ludo"
-use "../devices/devices.ludo"
 use "../devices/prompts.ludo"
 use "../looks/colours.ludo"
 use "../looks/letters.ludo"
@@ -89,7 +89,7 @@ fn draw_rules(screen: !Target)
 end
 
 fn draw_setting(screen: !Target, setting: title_rows.Setting, y: f32, is_at: bool, kept: saved.Saved,
-                d: devices.Devices)
+                d: nekomata.Players)
   value := title_rows.value_of(setting, kept)
   if is_at then
     arrows := prompts.or_key(d, prompts.Control.menu_change)
@@ -110,7 +110,7 @@ fn draw_highscore(screen: !Target, highscore: u32, y: f32)
   letters.write(screen!, words, RIGHT - letters.width(words, 1.0), y, 1.0, colours.GREY)
 end
 
-fn draw_row(screen: !Target, row: title_rows.Row, y: f32, is_at: bool, kept: saved.Saved, d: devices.Devices)
+fn draw_row(screen: !Target, row: title_rows.Row, y: f32, is_at: bool, kept: saved.Saved, d: nekomata.Players)
   if keys := prompts.shown(d, row.control) then
     prompt.draw(screen!, { prompt.Item.keys(keys) }, KEY_X, y, colours.WHITE)
   end
@@ -126,7 +126,7 @@ fn draw_row(screen: !Target, row: title_rows.Row, y: f32, is_at: bool, kept: sav
   end
 end
 
-fn draw_menu(screen: !Target, t: !Title, kept: saved.Saved, d: devices.Devices)
+fn draw_menu(screen: !Target, t: !Title, kept: saved.Saved, d: nekomata.Players)
   all := title_rows.rows()
   h   := title_rows.count(all) as f32 * ROW_H
   top := precise.floor((MENU_Y - h / 2.0 + 0.5) as f64) as f32 -- for sharp letters
@@ -142,7 +142,7 @@ end
 
 -- Over the empty Court. Changes nothing: `t` is lent because it is large. `time` is how long the game
 -- has run.
-pub fn draw(t: !Title, screen: !Target, kept: saved.Saved, d: devices.Devices, time: f64)
+pub fn draw(t: !Title, screen: !Target, kept: saved.Saved, d: nekomata.Players, time: f64)
   logo.draw(screen!, t.logo, X, LOGO_Y, t.age, time)
   draw_rules(screen!)
   how: [4]prompt.Item = {

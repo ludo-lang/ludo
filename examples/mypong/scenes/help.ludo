@@ -1,7 +1,7 @@
 -- The help: a page at a time of help/pages.ludo, with every control and the rules.
 
+use "nekomata"
 use "../devices/controls.ludo"
-use "../devices/devices.ludo"
 use "../devices/prompts.ludo"
 use "../help/lines.ludo"
 use "../help/pages.ludo"
@@ -71,7 +71,7 @@ fn draw_words(screen: !Target, parts: [4]lines.Part, x: f32, y: f32)
 end
 
 -- Draws a line at `y` and returns where the next one goes.
-fn draw_line(screen: !Target, line: lines.Line, y: f32, d: devices.Devices, time: f64) -> f32
+fn draw_line(screen: !Target, line: lines.Line, y: f32, d: nekomata.Players, time: f64) -> f32
   match line do
     nothing then return y end
     heading(it) then
@@ -105,7 +105,7 @@ fn draw_dots(screen: !Target, at: usize)
 end
 
 -- Over the empty Court. `time` is how long the game has run.
-pub fn draw(screen: !Target, h: Help, d: devices.Devices, time: f64)
+pub fn draw(screen: !Target, h: Help, d: nekomata.Players, time: f64)
   pen.rect(screen!, PANEL_X, PANEL_Y, PANEL_W, PANEL_H, colours.faint(colours.BLACK, 0.88))
   pen.outline(screen!, PANEL_X, PANEL_Y, PANEL_W, PANEL_H, colours.WALL_DARK)
   page := pages.of(pages.ALL[h.page])

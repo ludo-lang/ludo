@@ -3,9 +3,9 @@
 -- (src/driver/tests/test_compiled.c); the original's are tests/saved.lua, tests/title_menu.lua,
 -- tests/playground.lua, tests/match_end.lua and tests/attract_scene.lua.
 
+use "nekomata"
 use "./checks.ludo"
 use "./devices/controls.ludo"
-use "./devices/devices.ludo"
 use "./devices/mouse.ludo"
 use "./devices/prompts.ludo"
 use "./game.ludo"
@@ -421,7 +421,7 @@ fn has_key(keys: prompts.Keys, name: []u8) -> bool
   false
 end
 
-fn page_shows(topic: pages.Topic, d: devices.Devices, name: []u8) -> bool
+fn page_shows(topic: pages.Topic, d: nekomata.Players, name: []u8) -> bool
   for line in pages.of(topic).lines do
     match line do
       control(it) then
@@ -439,7 +439,7 @@ fn page_shows(topic: pages.Topic, d: devices.Devices, name: []u8) -> bool
   false
 end
 
-fn page_shows_all(topic: pages.Topic, d: devices.Devices, names: []string)
+fn page_shows_all(topic: pages.Topic, d: nekomata.Players, names: []string)
   for name in names do
     if not page_shows(topic, d, name) then
       said: ![80]u8 = { [_] = 0 }
@@ -451,7 +451,7 @@ end
 
 -- What the original's tests/help_pages.lua asks for, without the online leaderboard's L.
 fn each_page_lists_the_keys_that_do_something_there()
-  keyboard: devices.Devices = {}
+  keyboard: nekomata.Players = {}
   title: [13]string = { "up", "down", "W", "S", "left", "right", "Space", "1", "2", "3", "D", "0", "H" }
   playground: [10]string = { "3", "1", "2", "D", "R", "-", "+", "H", "X", "B" }
   during_play: [10]string = { "Enter", "Esc", "P", "Shift", "M", "Space", "1", "2", "3", "X" }
@@ -468,7 +468,7 @@ fn each_page_lists_the_keys_that_do_something_there()
 end
 
 fn the_pages_show_the_gamepad_in_use()
-  held: devices.Devices = { in_use = 0 }
+  held: nekomata.Players = { in_use = 0 }
   during_play: [3]string = { "Start", "A", "B" }
   title: [5]string = { "up", "down", "left", "right", "A" }
   page_shows_all(pages.Topic.during_play, held, during_play)
