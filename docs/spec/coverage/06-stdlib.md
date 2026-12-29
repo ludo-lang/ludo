@@ -20,7 +20,7 @@ types: `$.vec2` is a `$.`-rooted stdlib type, not a facade.
 
 ---
 
-**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079.
+**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079, ADR-0084.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -454,7 +454,7 @@ chapter's commit, owed whether or not the chapter changed the rule. Their
 | `key_label` rejected by name; the same-frame rebind idiom | §6.5.8 |
 | `mapping_for` not mandated | §6.5.9 |
 | No controller name | §6.5.10 |
-| The 22-function mandated set and five types | §6.6.1 |
+| The 22-function mandated set and five types | §6.6.1; **a 23rd added by ADR-0084** |
 | No descriptor struct anywhere in `$.input` | §6.6.2 |
 | `last_source()` drives glyph switching | §6.6.3 |
 | `to_world` lives in `$.graphics` | §4.2.8, §6.6.4 |
@@ -810,5 +810,18 @@ The repair opens no new hole.
 | §3 The rejected rules | Rationale. **Explicitly dropped** |
 | §4 The cost | §4.8.6.3 |
 | §5 No #24 delta | Nothing to transcribe; ch1 §13 does not move |
+
+The repair opens no new hole.
+
+**Nothing told a program that a gamepad was unplugged** ([#298](https://github.com/ludo-lang/ludo/issues/298)).
+§6.4.6 leaves its slot idle and §6.4.8 keeps `connected` true, so a new query was needed, and it has an ADR.
+
+| ADR-0084 clause | Landed |
+|---|---|
+| §1 `gamepad_present`; what `connected` keeps, and when it is false again; the browser | §6.4.6.1, §6.4.8, §6.6.1 |
+| §2 The admission test | Rationale; the test is ch8 §8. **Explicitly dropped** |
+| §3 The rejected answers | Rationale. **Explicitly dropped** |
+| §4 The cost | §6.4.6.1, as the browser's rule |
+| §5 One function more | ch8 §9.3.1 |
 
 The repair opens no new hole.

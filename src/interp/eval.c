@@ -1698,6 +1698,17 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
                            : ludo_input_button_released(in->input, button, player));
         return FLOW_NORMAL;
     }
+    case LUDO_FACADE_CONNECTED:
+    case LUDO_FACADE_GAMEPAD_PRESENT: {
+        if (in->input == NULL) {
+            break;
+        }
+        const int player = player_of(args, count, 0);
+        *out =
+            boolean(which == LUDO_FACADE_CONNECTED ? ludo_input_connected(in->input, player)
+                                                   : ludo_input_gamepad_present(in->input, player));
+        return FLOW_NORMAL;
+    }
     case LUDO_FACADE_KEY_DOWN:
     case LUDO_FACADE_KEY_PRESSED:
     case LUDO_FACADE_KEY_RELEASED: {

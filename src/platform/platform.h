@@ -208,6 +208,7 @@ void ludo_audio_wire(ludo_host *host);
 void ludo_input_event(ludo_platform *p, const SDL_Event *event);
 void ludo_input_latch(ludo_platform *p, ludo_frame_input *input);
 void ludo_input_close(ludo_platform *p);
+void ludo_input_forget_players(ludo_platform *p);
 void ludo_input_wire(ludo_host *host);
 /* A lock began or ended. */
 void ludo_input_locked(ludo_platform *p, bool locked);

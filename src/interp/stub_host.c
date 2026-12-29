@@ -55,6 +55,7 @@ const ludo_stub_answers ludo_stub_answers_quiet = {
                         .pressed = 1u << LUDO_BUTTON_ONE,                                          \
                         .released = 1u << LUDO_BUTTON_TWO,                                         \
                         .connected = true,                                                         \
+                        .gamepad = true,                                                           \
                     },                                                                             \
             }, /* A legal grid value above reference.ludo's 0.5 threshold, so the frame            \
                   that reads it calls set_render_scale and the next frame reads the                \

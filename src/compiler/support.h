@@ -54,6 +54,8 @@ typedef enum support_which {
     SUPPORT_BUTTON_DOWN,
     SUPPORT_BUTTON_PRESSED,
     SUPPORT_BUTTON_RELEASED,
+    SUPPORT_CONNECTED, /* a player */
+    SUPPORT_GAMEPAD_PRESENT,
     SUPPORT_KEY_DOWN,
     SUPPORT_KEY_PRESSED,
     SUPPORT_KEY_RELEASED,
@@ -142,6 +144,8 @@ bool ludo_support_direction(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_button_down(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_button_pressed(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_button_released(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_connected(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_gamepad_present(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_key_down(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_key_pressed(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_key_released(ludo_compiled *run, uint64_t *cells);

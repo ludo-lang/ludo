@@ -1293,6 +1293,12 @@ slots*.)
 **6.4.6** **Unplugging a pad leaves its slot present and idle**; higher-numbered
 players MUST NOT renumber downward. (ADR-0011, *players are slots*.)
 
+**6.4.6.1** **`gamepad_present(player)` is whether a gamepad is in that slot at this frame's
+latch** (§6.8.2). It is false from the frame after the gamepad is unplugged, and true again once
+one is in the slot (§6.4.7.1). The keyboard never counts, and a number that is no slot has none.
+A browser shows a page no gamepad before its first press, so there it is false until then.
+([ADR-0084](../adr/0084-a-program-can-ask-whether-a-slot-has-a-gamepad.md) §1.)
+
 **6.4.7** **The keyboard is player 0** and is never auto-assigned elsewhere. Two
 players on one keyboard is not covered by the default table. (ADR-0011, *players
 are slots*.)
@@ -1304,7 +1310,8 @@ is plugged back in gets it again. (Authored by repair —
 [#172](https://github.com/ludo-lang/ludo/issues/172).)
 
 **6.4.8** `connected(player)` means **"has produced input"**, not "is physically
-attached". (ADR-0011, *conformance*.)
+attached". It is false until the player does, and then true, also once their gamepad is
+unplugged, until the program starts anew. (ADR-0011, *conformance*; ADR-0084 §1.)
 
 **6.4.9 Pointer position is reported in logical-canvas space** — the fit removed,
 the `Target`'s camera transform **not** applied. (ADR-0011, *the pointer*;
@@ -1437,6 +1444,7 @@ $.input.button_down(b: Button, player: int = 0) -> bool
 $.input.button_pressed(b: Button, player: int = 0) -> bool
 $.input.button_released(b: Button, player: int = 0) -> bool
 $.input.connected(player: int = 0) -> bool
+$.input.gamepad_present(player: int = 0) -> bool
 $.input.last_source() -> Source
 
 # Pointer
@@ -1468,7 +1476,8 @@ PointerButton  = left | middle | right
 Source         = keyboard | mouse | gamepad
 ```
 
-(ADR-0011, *the mandated set*; `text()`'s return type from ADR-0043 §11.)
+(ADR-0011, *the mandated set*; `text()`'s return type from ADR-0043 §11; `gamepad_present` from
+ADR-0084.)
 
 **6.6.2** **No `$.input` call takes a descriptor struct**: every call takes two
 parameters or fewer, so §1.1.5 does not fire. (ADR-0011, *the mandated set*.)
