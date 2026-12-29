@@ -157,6 +157,162 @@ static void there_is_no_voice_cap(void) {
     LUDO_CHECK(left(0) == 1000.0f / 2048.0f);
 }
 
+/* ---- The filter (ch6 5.10) ------------------------------------------------------- */
+
+/* The cookbook's formulas as it prints them, before it divides by a0: b0, b1, b2, a0, a1, a2. */
+static void cookbook(ludo_filter_type type, double cutoff, double q, double c[6]) {
+    const double w0 = 2.0 * 3.14159265358979323846 * cutoff / 48000.0;
+    const double alpha = sin(w0) / (2.0 * q);
+    const double rows[][3] = {
+        [LUDO_FILTER_LOWPASS] = {(1.0 - cos(w0)) / 2.0, 1.0 - cos(w0), (1.0 - cos(w0)) / 2.0},
+        [LUDO_FILTER_HIGHPASS] = {(1.0 + cos(w0)) / 2.0, -(1.0 + cos(w0)), (1.0 + cos(w0)) / 2.0},
+        [LUDO_FILTER_BANDPASS] = {alpha, 0.0, -alpha}};
+    memcpy(c, rows[type], sizeof rows[type]);
+    c[3] = 1.0 + alpha;
+    c[4] = -2.0 * cos(w0);
+    c[5] = 1.0 - alpha;
+}
+
+/* The unfiltered samples in x become the filtered ones, with x's two before them as they were.
+   Over the first step the coefficients go from one filter's to the other's (ch6 5.10.4.1). */
+static void filter_by_hand(double *x, size_t frames, const double from[6], const double to[6],
+                           double x1, double x2, double y1, double y2) {
+    for (size_t i = 0; i < frames; i++) {
+        const double t = i < STEP ? (double)i / 800.0 : 1.0;
+        double c[6];
+        for (size_t k = 0; k < 6; k++) {
+            c[k] = from[k] / from[3] * (1.0 - t) + to[k] / to[3] * t;
+        }
+        const double y = c[0] * x[i] + c[1] * x1 + c[2] * x2 - c[4] * y1 - c[5] * y2;
+        x2 = x1;
+        x1 = x[i];
+        y2 = y1;
+        y1 = y;
+        x[i] = y;
+    }
+}
+
+static double by_hand[ROOM];
+
+static double want_by_hand(size_t i) { return by_hand[i]; }
+
+static const float SLACK = 1.0f / 32768.0f; /* ch6 5.8.2 */
+
+/* Quiet enough that no filter here takes it past 1, where the sum is clamped. */
+static ludo_voice_desc filtered_noise(ludo_filter_type type, float cutoff, float resonance) {
+    ludo_voice_desc desc = voice_of(LUDO_WAVEFORM_NOISE, 0.0f, 0.125f);
+    desc.has_filter = true;
+    desc.filter = type;
+    desc.cutoff = cutoff;
+    desc.resonance = resonance;
+    return desc;
+}
+
+static void raw_noise(size_t frames) {
+    ludo_mixer m = new_mixer();
+    (void)play(&m, voice_of(LUDO_WAVEFORM_NOISE, 0.0f, 0.125f));
+    render(&m, frames);
+    for (size_t i = 0; i < frames; i++) {
+        by_hand[i] = (double)left(i);
+    }
+}
+
+static void a_filter_is_the_cookbooks(void) {
+    static const float shapes[][2] = {
+        {1000.0f, 0.70710677f}, {60.0f, 0.5f}, {9000.0f, 4.0f}, {23999.0f, 1.0f}};
+    for (int type = LUDO_FILTER_LOWPASS; type <= LUDO_FILTER_BANDPASS; type++) {
+        for (size_t i = 0; i < sizeof shapes / sizeof shapes[0]; i++) {
+            double c[6];
+            cookbook((ludo_filter_type)type, (double)shapes[i][0], (double)shapes[i][1], c);
+            raw_noise(RATE);
+            filter_by_hand(by_hand, RATE, c, c, 0.0, 0.0, 0.0, 0.0);
+            ludo_mixer m = new_mixer();
+            (void)play(&m, filtered_noise((ludo_filter_type)type, shapes[i][0], shapes[i][1]));
+            render(&m, RATE);
+            LUDO_CHECK(all_near(0, RATE, SLACK, want_by_hand));
+        }
+    }
+}
+
+/* How loud a sine comes out, once the filter has settled. */
+static double gain(ludo_filter_type type, float frequency, float resonance) {
+    ludo_mixer m = new_mixer();
+    ludo_voice_desc desc = voice_of(LUDO_WAVEFORM_SINE, frequency, 0.25f);
+    double most = 0.0;
+    desc.has_filter = true;
+    desc.filter = type;
+    desc.cutoff = 1000.0f;
+    desc.resonance = resonance;
+    (void)play(&m, desc);
+    render(&m, RATE);
+    for (size_t i = RATE / 2; i < RATE; i++) {
+        most = fmax(most, fabs((double)left(i)));
+    }
+    return most * 4.0;
+}
+
+/* What each is for, without its formula. At the cutoff the first two have a gain of Q, and a
+   bandpass one of 1 (ch6 5.10.2.1). */
+static void each_filter_keeps_its_own_part(void) {
+    LUDO_CHECK(fabs(gain(LUDO_FILTER_LOWPASS, 1000.0f, 2.0f) - 2.0) < 1e-3);
+    LUDO_CHECK(fabs(gain(LUDO_FILTER_HIGHPASS, 1000.0f, 2.0f) - 2.0) < 1e-3);
+    LUDO_CHECK(fabs(gain(LUDO_FILTER_BANDPASS, 1000.0f, 2.0f) - 1.0) < 1e-3);
+    LUDO_CHECK(gain(LUDO_FILTER_LOWPASS, 10.0f, 0.7f) > 0.99);
+    LUDO_CHECK(gain(LUDO_FILTER_LOWPASS, 12000.0f, 0.7f) < 0.01);
+    LUDO_CHECK(gain(LUDO_FILTER_HIGHPASS, 10.0f, 0.7f) < 0.01);
+    LUDO_CHECK(gain(LUDO_FILTER_HIGHPASS, 12000.0f, 0.7f) > 0.99);
+    LUDO_CHECK(gain(LUDO_FILTER_BANDPASS, 10.0f, 2.0f) < 0.01);
+    LUDO_CHECK(gain(LUDO_FILTER_BANDPASS, 16000.0f, 2.0f) < 0.03);
+}
+
+/* A change after CUT frames, against the two filters worked out by hand. */
+static void changed(const ludo_voice_desc *desc, const ludo_voice_patch *patch,
+                    const double before[6], const double from[6], const double to[6]) {
+    enum { CUT = 1000 };
+    static double in[ROOM];
+    raw_noise(4 * STEP);
+    memcpy(in, by_hand, sizeof in);
+    if (before != NULL) {
+        filter_by_hand(by_hand, CUT, before, before, 0.0, 0.0, 0.0, 0.0);
+    }
+    filter_by_hand(&by_hand[CUT], 4 * STEP - CUT, from, to, in[CUT - 1], in[CUT - 2],
+                   by_hand[CUT - 1], by_hand[CUT - 2]);
+    ludo_mixer m = new_mixer();
+    const ludo_voice_id id = play(&m, *desc);
+    ludo_mixer_render(&m, sound, CUT);
+    ludo_mixer_set(&m, id, patch);
+    ludo_mixer_render(&m, &sound[2 * CUT], 4 * STEP - CUT);
+    LUDO_CHECK(all_near(0, 4 * STEP, SLACK, want_by_hand));
+}
+
+/* ch6 5.2.5.1, 5.3.1, 5.3.3, 5.10.4.1. */
+static void a_patch_changes_the_filter(void) {
+    double low[6];
+    double lower[6];
+    double band[6];
+    double band_after[6];
+    const ludo_voice_desc desc = filtered_noise(LUDO_FILTER_LOWPASS, 4000.0f, 1.0f);
+    cookbook(LUDO_FILTER_LOWPASS, 4000.0, 1.0, low);
+    cookbook(LUDO_FILTER_LOWPASS, 500.0, 3.0, lower);
+    cookbook(LUDO_FILTER_BANDPASS, 4000.0, 1.0, band);
+    cookbook(LUDO_FILTER_BANDPASS, 500.0, 1.0, band_after);
+    const ludo_voice_patch numbers = {
+        .has_cutoff = true, .cutoff = 500.0f, .has_resonance = true, .resonance = 3.0f};
+    changed(&desc, &numbers, low, low, lower);
+    /* A type is there at once, and what comes with it ramps. */
+    ludo_voice_patch type = {.has_filter = true, .filter = LUDO_FILTER_BANDPASS};
+    changed(&desc, &type, low, band, band);
+    type.has_cutoff = true;
+    type.cutoff = 500.0f;
+    changed(&desc, &type, low, band, band_after);
+    /* One put on a voice that had none goes on from the samples it had. */
+    ludo_voice_desc bare = desc;
+    bare.has_filter = false;
+    changed(&bare, &type, NULL, band, band_after);
+    /* A patch of anything else leaves the filter alone. */
+    changed(&desc, &(ludo_voice_patch){.has_pan = true, .pan = -1.0f}, low, low, low);
+}
+
 /* ---- Ramps and ends -------------------------------------------------------------- */
 
 static double want_amplitude_ramp(size_t i) { return i < STEP ? (double)i / 800.0 * 0.5 : 0.5; }
@@ -226,13 +382,31 @@ static void a_release_runs_instead_of_the_fade(void) {
     LUDO_CHECK(silent(RATE, 2 * RATE) && m.count == 0);
 }
 
+/* ch6 5.3.5.1. */
+static void stop_all_cuts_a_release_too(void) {
+    ludo_mixer m = new_mixer();
+    ludo_voice_desc slow = voice_of(LUDO_WAVEFORM_SQUARE, 0.0f, 0.5f);
+    slow.amplitude_envelope.release = 2.0f;
+    const ludo_voice_id held = play(&m, slow);
+    ludo_mixer_stop(&m, play(&m, slow));
+    render(&m, STEP);
+    LUDO_CHECK(left(STEP - 1) > 0.9f);
+    ludo_mixer_stop_all(&m);
+    ludo_mixer_set(&m, held, &(ludo_voice_patch){.has_amplitude = true, .amplitude = 1.0f});
+    ludo_mixer_stop(&m, held); /* neither reaches it: its release does not run */
+    render(&m, 2 * STEP);
+    LUDO_CHECK(left(0) > 0.9f && left(STEP / 2) < 0.5f && left(STEP / 2) > 0.45f);
+    LUDO_CHECK(silent(STEP, 2 * STEP) && m.count == 0);
+    ludo_mixer_stop_all(&m); /* with nothing to stop */
+}
+
 static void every_voice_ends_when_a_program_starts_again(void) {
     ludo_mixer m = new_mixer();
     ludo_voice_desc slow = voice_of(LUDO_WAVEFORM_SQUARE, 1000.0f, 1.0f);
     slow.amplitude_envelope.release = 2.0f;
     const ludo_voice_id held = play(&m, slow);
     ludo_mixer_stop(&m, play(&m, slow));
-    ludo_mixer_fade_all(&m);
+    ludo_mixer_stop_all(&m);
     ludo_mixer_set(&m, held, &(ludo_voice_patch){.has_amplitude = true, .amplitude = 1.0f});
     (void)play(&m, voice_of(LUDO_WAVEFORM_SQUARE, 1000.0f, 0.25f)); /* the new program's */
     render(&m, 2 * STEP);
@@ -319,10 +493,17 @@ static void the_sound_does_not_depend_on_how_it_is_cut(void) {
         ludo_mixer m = new_mixer();
         ludo_voice_desc desc = voice_of(LUDO_WAVEFORM_SINE, 440.0f, 0.5f);
         desc.amplitude_envelope = (ludo_adsr){0.01f, 0.02f, 0.5f, 0.03f};
+        desc.has_filter = true;
+        desc.cutoff = 2000.0f;
+        desc.resonance = 2.0f;
         ludo_voice_id id = play(&m, desc);
         ludo_mixer_set(&m, id,
-                       &(ludo_voice_patch){
-                           .has_frequency = true, .frequency = 660.0f, .has_pan = true, .pan = 1});
+                       &(ludo_voice_patch){.has_frequency = true,
+                                           .frequency = 660.0f,
+                                           .has_pan = true,
+                                           .pan = 1,
+                                           .has_cutoff = true,
+                                           .cutoff = 300.0f});
         if (pass == 0) {
             ludo_mixer_render(&m, whole, 5000);
         } else {
@@ -342,9 +523,13 @@ LUDO_TEST_MAIN({
     pan_is_constant_power();
     voices_are_summed_and_the_sum_is_clamped();
     there_is_no_voice_cap();
+    a_filter_is_the_cookbooks();
+    each_filter_keeps_its_own_part();
+    a_patch_changes_the_filter();
     changes_ramp_over_one_step();
     stop_fades_over_one_step_and_the_handle_is_gone();
     a_release_runs_instead_of_the_fade();
+    stop_all_cuts_a_release_too();
     every_voice_ends_when_a_program_starts_again();
     a_one_shot_ends_when_it_has_decayed_to_silence();
     a_pitch_envelope_decays_to_the_frequency();

@@ -57,7 +57,7 @@ static void check_facade_literal(checker *c, ludo_node_id id, ludo_node_id item,
                                  ludo_type_id type) {
     ludo_facade_type owner = type_at(c, type)->facade;
     ludo_node_id begin = item;
-    uint32_t written = 0;
+    uint64_t written = 0;
     ludo_node_id text = 0; /* the one field that holds a view (ch3 6.3.2) */
     size_t taken = 0;      /* and the event count when it was read */
     for (; item != 0; item = next(c, item)) {
@@ -68,8 +68,8 @@ static void check_facade_literal(checker *c, ludo_node_id id, ludo_node_id item,
         }
         if (!ludo_check_find_facade_field(c, owner, item, &index, &field)) {
             if (ludo_facade_types[owner].open) {
-                (void)ludo_check_pending_named(
-                    c, item, "the field ", words_of(c, item)); /* an envelope, a filter, a clip */
+                (void)ludo_check_pending_named(c, item, "the field ",
+                                               words_of(c, item)); /* a clip, a seed */
             } else {
                 ludo_check_report(c, item, "bootstrap:check-unknown-field",
                                   "the type declares no such field", item);
@@ -78,7 +78,7 @@ static void check_facade_literal(checker *c, ludo_node_id id, ludo_node_id item,
             continue;
         }
         check_repeated_item(c, begin, item);
-        written |= (uint32_t)1 << index;
+        written |= ludo_facade_field_bit(index);
         c->facts[item].ref = LUDO_REF_FIELD;
         c->facts[item].index = index;
         c->facts[item].type = field;
@@ -91,8 +91,8 @@ static void check_facade_literal(checker *c, ludo_node_id id, ludo_node_id item,
     if (text != 0) {
         ludo_check_view_kept(c, text, taken);
     }
-    for (size_t i = 0; i < LUDO_FIELD_COUNT; i++) {
-        if ((ludo_facade_types[owner].required & ~written & ((uint32_t)1 << i)) != 0) {
+    for (uint32_t i = 0; i < LUDO_FIELD_COUNT; i++) {
+        if ((ludo_facade_types[owner].required & ~written & ludo_facade_field_bit(i)) != 0) {
             words field = {ludo_facade_fields[i].name, strlen(ludo_facade_fields[i].name)};
             ludo_check_report_text(c, id, "bootstrap:check-missing-field",
                                    "this field has no default, so the literal writes it", field,

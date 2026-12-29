@@ -280,6 +280,10 @@ static void ask_for_the_rest(void) {
     voice.pitch_envelope.start_offset = real(5.0f);
     voice.pitch_envelope.time = real(0.6f);
     voice.looping = flag(true);
+    voice.has_filter = flag(true);
+    voice.filter = turn_of() ? LUDO_FILTER_HIGHPASS : LUDO_FILTER_LOWPASS;
+    voice.cutoff = real(700.0f);
+    voice.resonance = real(0.8f);
     (void)host->play(host->context, &voice);
     host->stop(host->context, whole(1));
     ludo_voice_patch patch = {.has_frequency = flag(true)};
@@ -288,7 +292,16 @@ static void ask_for_the_rest(void) {
     patch.amplitude = real(0.5f);
     patch.has_pan = flag(true);
     patch.pan = real(0.5f);
+    patch.has_filter = flag(true);
+    patch.filter = turn_of() ? LUDO_FILTER_BANDPASS : LUDO_FILTER_LOWPASS;
+    patch.has_cutoff = flag(true);
+    patch.cutoff = real(800.0f);
+    patch.has_resonance = flag(true);
+    patch.resonance = real(0.9f);
     host->set_voice(host->context, whole(1), &patch);
+    if (flag(true)) {
+        host->stop_all(host->context);
+    }
     if (flag(true)) {
         (void)host->audio_cursor(host->context);
     }

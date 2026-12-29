@@ -267,6 +267,57 @@ static const compiled_program items[] = {
                "  turn! += 1\n"
                "end\n",
      .frames = 4},
+    {.name = "a filter is left out, given, read, changed and kept, and all is stopped",
+     .source = "persist kept: !$.audio.VoiceDesc = { " VOICE(
+         "1.0", "0.5",
+         "0.0") " }\n"
+                "persist change: !$.audio.VoicePatch = { filter = $.audio.FilterType.highpass }\n"
+                "fn named(filter: ?$.audio.FilterType) -> string\n"
+                "  match filter do\n    none then\n      return \"none\"\n    end\n"
+                "    some(it) then\n      return \"low\" if it == $.audio.FilterType.lowpass\n"
+                "      return \"other\"\n    end\n  end\nend\n"
+                "frame(screen: !Target, scratch: !Scratch)\n"
+                "  text: ![64]u8 = { [_] = 0 }\n"
+                "  $.print(named(kept.filter))\n"
+                "  $.print(format(text!, \"{} {}\", kept.cutoff, kept.resonance))\n"
+                "  first := $.audio.play(kept)\n"
+                "  second := $.audio.play({ " VOICE(
+                    "2.0", "0.5",
+                    "0.0") ",\n"
+                           "    filter = $.audio.FilterType.bandpass, resonance = 3.0 })\n"
+                           "  $.audio.set(first, change)\n"
+                           "  $.audio.set(second, { cutoff = 80.0, filter = none })\n"
+                           "  $.audio.set(second, { resonance = 0.5, filter = kept.filter })\n"
+                           "  kept!.filter = $.audio.FilterType.lowpass\n"
+                           "  kept!.cutoff *= 1.5\n"
+                           "  change! = { cutoff = kept.cutoff, resonance = 1.0 }\n"
+                           "  $.audio.stop_all()\n"
+                           "end\n",
+     .frames = 3},
+    {.name = "a cutoff at half the sample rate",
+     .source = PLAYS(VOICE("1.0", "1.0", "0.0") ", cutoff = 24000.0 + zero"),
+     .frames = 1,
+     .fault = "assert"},
+    {.name = "a cutoff that is no number",
+     .source = PLAYS(VOICE("1.0", "1.0", "0.0") ", cutoff = zero / zero"),
+     .frames = 1,
+     .fault = "assert"},
+    {.name = "a change to a cutoff of 0",
+     .source = SETS("cutoff = zero"),
+     .frames = 1,
+     .fault = "assert"},
+    {.name = "a change to a cutoff past half the sample rate",
+     .source = SETS("cutoff = 30000.0 + zero"),
+     .frames = 1,
+     .fault = "assert"},
+    {.name = "a resonance of 0",
+     .source = PLAYS(VOICE("1.0", "1.0", "0.0") ", resonance = zero"),
+     .frames = 1,
+     .fault = "assert"},
+    {.name = "a change to a resonance without end",
+     .source = SETS("resonance = 1.0 / zero"),
+     .frames = 1,
+     .fault = "assert"},
     {.name = "the cursor in seconds",
      .source = PUT_AT "frame(screen: !Target, scratch: !Scratch)\n"
                       "  at := $.audio.cursor()\n"
