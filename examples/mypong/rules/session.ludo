@@ -66,7 +66,7 @@ pub fn start(kind: Kind, sides: [2]Side, random: mulberry.Random) -> Session
     paddles = { paddle.of(measures.CYAN), paddle.of(measures.ORANGE) },
     random  = random,
   }
-  made!.opening = opening.without_serves() if kind == Kind.playground
+  made!.opening = opening.WITHOUT_SERVES if kind == Kind.playground
   new_serve(made!)
   made!.phase = Phase.opening
   made!.phase_left += opening.left(made.opening)

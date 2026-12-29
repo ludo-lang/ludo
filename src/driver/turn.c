@@ -7,6 +7,8 @@ void find_edges(levels *down, ludo_frame_input *input) {
         player->pressed = (uint16_t)(player->down & ~before);
         player->released = (uint16_t)(before & ~player->down);
         down->buttons[i] = player->down;
+        player->pad_pressed = (uint16_t)(player->pad_down & ~down->pads[i]);
+        down->pads[i] = player->pad_down;
     }
     ludo_key_input *keys = &input->keys;
     for (size_t i = 0; i < LUDO_KEY_COUNT; i++) {

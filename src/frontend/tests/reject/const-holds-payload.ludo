@@ -1,0 +1,11 @@
+-- rejects: ch4 §12.2.3
+-- A variant that carries a payload is built by a call; `POINT` is a value.
+-- expect: bootstrap:check-not-constant 11:22-11:42 ROUND
+
+type Shape = enum
+  point
+  circle(f32)
+end
+const RADIUS: f32 = 1.0
+const POINT: Shape = Shape.point
+const ROUND: Shape = Shape.circle(RADIUS)

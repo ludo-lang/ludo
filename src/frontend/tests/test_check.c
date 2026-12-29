@@ -2164,8 +2164,24 @@ static const band3_case built_cases[] = {
     {"", CALC LEVEL "const A: Level = { speed = 2.0 }\nfn f() -> Level\n  {}\nend\n"},
     {"bootstrap:check-not-constant", CALC LEVEL "const A: [1]Level = { { lives = 2 } }\n"},
     {"bootstrap:check-not-constant", CALC "const A: [2]f32 = { 1.0, calc() }\n"},
-    {"bootstrap:check-not-constant", "const A: [1]?i32 = { none }\n"},
-    {"bootstrap:check-not-constant", "const A: [1]Shape = { Shape.point }\n"},
+    /* 12.2.3 (#295): a variant that holds nothing, and `none`, written or as a default */
+    {"", "const A: [1]?i32 = { none }\nconst B: ?[]i32 = none\nconst C: ?i32 = (A[0])\n"},
+    {"", "const A: [1]Shape = { Shape.point }\nconst B: ?Shape = Shape.point\n"
+         "const C = Shape.point\nconst D: Shape = A[0]\n"},
+    {"", "const A: [2]$.input.Key = { $.input.Key.w, $.input.Key.up }\n"},
+    {"", "type Aim = struct\n  dir: f64\n  at: ?f64 = none\n  shape: Shape = Shape.point\n"
+         "  blend: $.graphics.Blend = $.graphics.Blend.additive\nend\n"
+         "const A: Aim = { dir = 1.0 }\nconst B: [2]?Aim = { none, { dir = 2.0, at = 3.0 } }\n"},
+    {"bootstrap:check-not-constant", "const R: f32 = 1.0\nconst A: Shape = Shape.circle(R)\n"},
+    {"bootstrap:check-not-constant", "const A: $.Color = $.rgb8(1, 2, 3)\n"},
+    {"bootstrap:check-constant-cycle", "type S = enum\n  a\n  b([N.len]u8)\nend\n"
+                                       "const N: [2]S = { S.a, S.a }\n"},
+    /* 12.9: a cast between floats rounds, and one too large for f32 is an infinity */
+    {"", "const A: f64 = 16777217.0\nconst B: f32 = A as f32\n"
+         "const C: [B as usize - 16777215]u8 = { 7 }\n"},
+    {"", "const A: f64 = 1.0e300\nconst B: f32 = A as f32\n"},
+    {"bootstrap:check-constant-cast", "const A: f64 = 1.0e300\nconst B: f32 = A as f32\n"
+                                      "const C: i32 = B as i32\n"},
     /* what a value in one does wrong, it does as any constant */
     {"bootstrap:check-constant-division", "const A: [2]i32 = { 1, 1 / 0 }\n"},
     {"bootstrap:check-constant-overflow", "const A: [2]i8 = { [_] = 100 + 100 }\n"},
@@ -3019,6 +3035,8 @@ static const struct {
                "  source: $.input.Source = $.input.last_source()\n"
                "  _ = source == $.input.Source.keyboard or source == $.input.Source.mouse or"
                " source == $.input.Source.gamepad\n")},
+    {"", FRAME("  any: bool = $.input.any_pressed()\n  _ = any\n")},
+    {"bootstrap:check-arity", FRAME("  _ = $.input.any_pressed(0)\n")},
     {"", FRAME("  far: $.vec2 = $.input.pointer_motion()\n"
                "  $.input.set_cursor_visible(not $.input.cursor_visible())\n"
                "  $.input.request_pointer_lock() if not $.input.pointer_locked()\n"
@@ -3244,12 +3262,13 @@ static const band3_case enum_comparisons[] = {
     {"bootstrap:check-operator", PHASE "fn f(p: Phase) -> bool\n  p >= Phase.over\nend\n"},
     {"bootstrap:check-operator", "type Figure = enum\n  dot\n  ring(f32)\nend\n"
                                  "fn f(a: Figure) -> bool\n  a != Figure.dot\nend\n"},
-    /* ch2 9.9, 5.5, ch4 12.2: none of these moves */
+    /* ch2 9.9, 5.5: none of these moves */
     {"bootstrap:check-mismatch", PHASE "fn f(p: ?Phase) -> bool\n  p == Phase.over\nend\n"},
     {"bootstrap:check-mismatch", PHASE "type Side = enum\n  near\n  far\nend\n"
                                        "fn f(p: Phase, s: Side) -> bool\n  p == s\nend\n"},
     {"bootstrap:check-operator", "fn f[T](a: T, b: T) -> bool\n  a == b\nend\n"},
-    {"bootstrap:check-not-constant", PHASE "const SAME: bool = Phase.title == Phase.over\n"},
+    /* ch4 12.2.3 (#295): two variants are constant, and so is a comparison of them */
+    {"", PHASE "const SAME: bool = Phase.title == Phase.over\n"},
 };
 
 /* ch2 16.2.1 (#196) */
@@ -3357,6 +3376,7 @@ static void check_reads_before_the_first_frame(void) {
                                         "$.input.cursor_visible()",
                                         "$.input.pointer_locked()",
                                         "$.input.last_source()",
+                                        "$.input.any_pressed()",
                                         "$.video.render_scale()"};
     for (size_t i = 0; i < sizeof reads / sizeof reads[0]; i++) {
         char body[256];

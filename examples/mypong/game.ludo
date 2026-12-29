@@ -64,7 +64,7 @@ end
 
 pub fn start(seeds: chance.Chance, kept: saved.Saved) -> Game
   chances: !chance.Chance = seeds
-  setup   := play.one_player()
+  setup   := play.ONE_PLAYER
   pattern := any_pattern(chances!, 0)
   return {
     chance = chances, saved = kept, setup = setup,
@@ -91,7 +91,7 @@ fn change(g: !Game, to: scenes.Scene)
       mouse.begin(g!.mouse, g.saved.mouse_player)
     end
     attract then
-      g!.play = play.enter(play.attract(), g.saved, chance.next(g!.chance, g.frames))
+      g!.play = play.enter(play.ATTRACT, g.saved, chance.next(g!.chance, g.frames))
       g!.attract = {}
     end
     match_end then

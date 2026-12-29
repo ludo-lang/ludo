@@ -7,6 +7,7 @@
 
 typedef struct levels {
     uint16_t buttons[LUDO_PLAYER_COUNT];
+    uint16_t pads[LUDO_PLAYER_COUNT];
     bool keys[LUDO_KEY_COUNT];
     uint8_t pointer;
 } levels;

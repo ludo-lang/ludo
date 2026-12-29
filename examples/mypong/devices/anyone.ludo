@@ -1,28 +1,18 @@
--- Is anyone there? What Attract mode waits for: a key, a button, the wheel or the mouse's movement in
--- this frame, on any device.
+-- Is anyone there? What Attract mode waits for: a key, a button, the wheel, a stick or the mouse's
+-- movement in this frame, on any device.
 
-use "./any_key.ludo"
 use "./gamepads.ludo"
 use "./mouse.ludo"
 
-fn is_mouse_used(hand: mouse.Hand) -> bool
-  buttons: [3]$.input.PointerButton = {
-    $.input.PointerButton.left, $.input.PointerButton.middle, $.input.PointerButton.right,
-  }
-  for button in buttons do
-    return true if $.input.pointer_pressed(button)
+-- What `any_pressed` leaves out: ludo counts no movement as a press (ch6 6.6.5).
+fn is_anything_moved(hand: mouse.Hand, pads: [gamepads.SLOTS]gamepads.Gamepad) -> bool
+  for pad in pads do
+    return true if pad.pressed -- a stick that was pushed over too
   end
   turned := $.input.scroll()
   hand.moved or turned.x != 0.0 or turned.y != 0.0
 end
 
-fn is_gamepad_used(pads: [gamepads.SLOTS]gamepads.Gamepad) -> bool
-  for slot in 0..<gamepads.SLOTS do
-    return true if pads[slot].pressed
-  end
-  false
-end
-
 pub fn touched(hand: mouse.Hand, pads: [gamepads.SLOTS]gamepads.Gamepad) -> bool
-  is_mouse_used(hand) or is_gamepad_used(pads) or any_key.is_pressed()
+  $.input.any_pressed() or is_anything_moved(hand, pads)
 end
