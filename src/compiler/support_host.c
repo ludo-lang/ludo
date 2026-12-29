@@ -408,6 +408,17 @@ bool ludo_support_key_released(ludo_compiled *run, uint64_t *cells) {
     return key(run, cells, ludo_input_key_released);
 }
 
+/* The host's own bytes: they outlive the frame, and the checker lets no view of them do so. */
+bool ludo_support_text(ludo_compiled *run, uint64_t *cells) {
+    if (!has_latch(run, cells[1])) {
+        return false;
+    }
+    size_t count = 0;
+    const uint8_t *bytes = ludo_input_text(run->input, &count);
+    *(support_view *)ludo_cell_address(cells[0]) = (support_view){.items = bytes, .count = count};
+    return true;
+}
+
 bool ludo_support_last_source(ludo_compiled *run, uint64_t *cells) {
     if (!has_latch(run, cells[0])) {
         return false;

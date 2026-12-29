@@ -2658,6 +2658,14 @@ static void check_frames(void) {
          "  $.assert($.input.key_released($.input.Key.end_key), \"end\")\n"
          "  $.assert(not $.input.key_down($.input.Key.a), \"a\")\n",
          "", LUDO_FAULT_NONE},
+        /* ch6 6.5.6: the bytes of what was typed. */
+        {&ludo_stub_answers_active, 1, "",
+         "  text := $.input.text()\n"
+         "  $.assert(text.len == 3 and text[0] == 43 and text[2] == 0xA9, \"text\")\n"
+         "  $.print(text)\n",
+         "+\xC3\xA9\n", LUDO_FAULT_NONE},
+        {&ludo_stub_answers_quiet, 1, "", "  $.assert($.input.text().len == 0, \"none\")\n", "",
+         LUDO_FAULT_NONE},
         /* ch6 6.4.9 to 6.4.12, 6.6.3. */
         {&ludo_stub_answers_active, 1, "",
          "  at := $.input.pointer_position()\n"

@@ -29,6 +29,9 @@ bool ludo_target_storage_failure(char *why, size_t capacity) {
     return false; /* a write that fails here says so at once */
 }
 
+/* SDL knows the layout, and its defaults are ch6 6.5.2.3's two exceptions. */
+SDL_Keycode ludo_target_printed(const SDL_KeyboardEvent *key) { return key->key; }
+
 void ludo_target_follow_lock(ludo_platform *p) { (void)p; }
 
 /* SDL keeps a request of a window without the keyboard until it has it. A program asks again. */

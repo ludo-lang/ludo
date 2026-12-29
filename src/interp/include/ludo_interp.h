@@ -407,6 +407,7 @@ typedef enum {
     LUDO_KEY_SPACE,
     LUDO_KEY_MINUS,
     LUDO_KEY_EQUALS,
+    LUDO_KEY_PLUS,
     LUDO_KEY_LEFT_BRACKET,
     LUDO_KEY_RIGHT_BRACKET,
     LUDO_KEY_BACKSLASH,
@@ -558,6 +559,10 @@ typedef struct {
     ludo_key_input keys;
     ludo_pointer_input pointer;
     ludo_source source; /* ch6 6.6.3 */
+
+    /* ch6 6.5.6: UTF-8, the host's, and good until the next latch. NULL is none. */
+    const uint8_t *text;
+    size_t text_length;
 
     /* ch6 7.11: the quantised grid value the host actually applied, never the
        argument a previous frame passed to set_render_scale. Thirteen legal
@@ -869,6 +874,10 @@ ludo_storage_id ludo_storage_of(const ludo_host_constants *constants,
    and it never changes (ch5 9.3.1, 9.4). */
 ludo_style ludo_program_style(const ludo_checked_program *program);
 
+/* Whether the program calls $.input.text() anywhere, for its host to take text only then
+   (ch6 6.5.6.3). */
+bool ludo_program_reads_text(const ludo_checked_program *program);
+
 /* Whether a run gets past its top level and into its frame, as far as this build goes:
    false when it is sure to be UNCHECKED, for a font or a shader, or for something of top
    level or the frame that a later band owns. A function of that kind stops a run only if
@@ -913,6 +922,8 @@ bool ludo_input_pointer_pressed(const ludo_frame_input *input, ludo_pointer_butt
 bool ludo_input_pointer_released(const ludo_frame_input *input, ludo_pointer_button button);
 /* ch6 6.6.5: on any device. */
 bool ludo_input_any_pressed(const ludo_frame_input *input);
+/* ch6 6.5.6: never NULL. */
+const uint8_t *ludo_input_text(const ludo_frame_input *input, size_t *length);
 
 /* What is wrong with giving the keyboard to this player, or NULL (ch6 6.4.7.2). */
 const char *ludo_keyboard_player_problem(int player);

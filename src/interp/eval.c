@@ -1787,6 +1787,13 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
                         : ludo_input_pointer_released(in->input, button));
         return FLOW_NORMAL;
     }
+    case LUDO_FACADE_TEXT: {
+        if (in->input == NULL) {
+            break;
+        }
+        const uint8_t *bytes = ludo_input_text(in->input, &length);
+        return view_bytes(in, type, bytes, length, out);
+    }
     case LUDO_FACADE_ANY_PRESSED:
         if (in->input == NULL) {
             break;
@@ -3111,6 +3118,16 @@ ludo_style ludo_program_style(const ludo_checked_program *program) {
         }
     }
     return LUDO_STYLE_CRISP; /* ch6 4.2.2 */
+}
+
+bool ludo_program_reads_text(const ludo_checked_program *program) {
+    for (ludo_node_id it = 1; it < program->ast.count; it++) {
+        const ludo_node_fact *fact = &program->facts[it];
+        if (fact->ref == LUDO_REF_FACADE && fact->index == LUDO_FACADE_TEXT) {
+            return true;
+        }
+    }
+    return false;
 }
 
 static ludo_node_id type_body(ludo_interp *in, const char *type_name, ludo_ast_kind kind) {
