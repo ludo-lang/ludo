@@ -1341,6 +1341,12 @@ static void check_the_rules_of_rooftops(void) {
     }
 }
 
+/* A rectangle by its place and size on the canvas. */
+#define PUT(x, y, w, h) "position.x=" x "\tposition.y=" y "\tsize.x=" w "\tsize.y=" h
+/* A text of 6 pixels on a canvas four times as large, by its place there. */
+#define WRITE(text, x, y)                                                                          \
+    "text='" text "'\tfont=1\tfont_size=24 (0x41c00000)\tposition.x=" x "\tposition.y=" y
+
 /* Each project library's own test program asserts what it promises: the numbers of a seed are
    Python's. A game's own copies are the same files, which tools/check-play.py checks. */
 static void check_the_project_libraries(const char *folder) {
@@ -1348,20 +1354,42 @@ static void check_the_project_libraries(const char *folder) {
         const char *name;
         const char *files[8]; /* all it has: without one, the `use` of it does not check */
         uint64_t frames;
-        const char *shows[3];
+        const char *shows[40]; /* the rest is NULL */
     } libraries[] = {
         {.name = "math", .files = {"math.ludo"}},
         {.name = "precise", .files = {"precise.ludo"}},
         {.name = "random", .files = {"random.ludo"}},
         {.name = "nekomata",
-         .files = {"nekomata.ludo", "picture.ludo", "players.ludo", "saves.ludo", "sheets.ludo"},
+         .files = {"nekomata.ludo", "picture.ludo", "players.ludo", "saves.ludo", "sheets.ludo",
+                   "letters.ludo", "prompts.ludo"},
          .frames = 1,
          .shows = {"frame 1, print\tline='the library keeps its promises'",
                    /* The first and the last sprite of a sheet of 16 by 16, in cells of 8 by 4. */
                    "position.x=0 (0x00000000)\tposition.y=0 (0x00000000)\tsize.x=8 (0x41000000)\t"
                    "size.y=4 (0x40800000)",
                    "position.x=8 (0x41000000)\tposition.y=12 (0x41400000)\tsize.x=8 (0x41000000)\t"
-                   "size.y=4 (0x40800000)"}},
+                   "size.y=4 (0x40800000)",
+                   /* A key: its side, its top and its shine. */
+                   PUT("40 (0x42200000)", "172 (0x432c0000)", "44 (0x42300000)",
+                       "44 (0x42300000)") "\tpaint.r=51\tpaint.g=0\tpaint.b=0",
+                   PUT("40 (0x42200000)", "168 (0x43280000)", "44 (0x42300000)",
+                       "40 (0x42200000)") "\tpaint.r=0\tpaint.g=51\tpaint.b=0",
+                   PUT("44 (0x42300000)", "164 (0x43240000)", "36 (0x42100000)",
+                       "4 (0x40800000)") "\tpaint.r=0\tpaint.g=0\tpaint.b=51",
+                   /* The heads of the arrows: up, down, left and right. */
+                   PUT("56 (0x42600000)", "260 (0x43820000)", "12 (0x41400000)", "4 (0x40800000)"),
+                   PUT("52 (0x42500000)", "264 (0x43840000)", "20 (0x41a00000)", "4 (0x40800000)"),
+                   PUT("108 (0x42d80000)", "268 (0x43860000)", "12 (0x41400000)", "4 (0x40800000)"),
+                   PUT("104 (0x42d00000)", "264 (0x43840000)", "20 (0x41a00000)", "4 (0x40800000)"),
+                   PUT("56 (0x42600000)", "340 (0x43aa0000)", "4 (0x40800000)", "12 (0x41400000)"),
+                   PUT("60 (0x42700000)", "336 (0x43a80000)", "4 (0x40800000)", "20 (0x41a00000)"),
+                   PUT("116 (0x42e80000)", "340 (0x43aa0000)", "4 (0x40800000)", "12 (0x41400000)"),
+                   PUT("112 (0x42e00000)", "336 (0x43a80000)", "4 (0x40800000)", "20 (0x41a00000)"),
+                   /* Words alone, the button and the key of two controls, and words after a key. */
+                   WRITE("words", "40 (0x42200000)", "106 (0x42d40000)"),
+                   WRITE("A", "52 (0x42500000)", "186 (0x433a0000)"),
+                   WRITE("C", "52 (0x42500000)", "426 (0x43d50000)"),
+                   WRITE("cheat", "104 (0x42d00000)", "426 (0x43d50000)")}},
     };
     make_folders(folder, (const char *const[]){"", "/libs"}, 2);
     for (size_t i = 0; i < sizeof libraries / sizeof libraries[0]; i++) {
@@ -1379,9 +1407,10 @@ static void check_the_project_libraries(const char *folder) {
         (void)snprintf(from, sizeof from, "src/interp/tests/libraries/%s.ludo", name);
         (void)snprintf(to, sizeof to, "%s/plays_%s.ludo", folder, name);
         LUDO_CHECK(copy_file(from, to, NULL, NULL));
-        const size_t shown = libraries[i].shows[0] != NULL
-                                 ? sizeof libraries[i].shows / sizeof libraries[i].shows[0]
-                                 : 0;
+        size_t shown = 0;
+        while (libraries[i].shows[shown] != NULL) {
+            shown++;
+        }
         const play how = {
             .frames = libraries[i].frames, .shows = libraries[i].shows, .show_count = shown};
         check_plays(to, &how);
