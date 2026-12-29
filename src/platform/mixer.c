@@ -1,4 +1,4 @@
-/* One voice is an oscillator, an amplitude envelope, a pitch envelope and a pan.
+/* One voice is an oscillator, a filter, an amplitude envelope, a pitch envelope and a pan.
    Every envelope and ramp is worked out from a count of frames, never added up,
    so its segments are exact (ch6 5.8.1). */
 #include "mixer.h"
@@ -20,12 +20,34 @@ typedef struct mixer_ramp {
     size_t at; /* frames in; the mixer's step when it has arrived */
 } mixer_ramp;
 
+/* A biquad's coefficients over its a0 (ch6 5.10.5): b0, b1, b2, a1 and a2. */
+enum { COEFFICIENTS = 5 };
+typedef struct biquad {
+    double of[COEFFICIENTS];
+} biquad;
+
+/* It ramps by its coefficients, in a straight line (ch6 5.10.4.1). */
+typedef struct mixer_filter {
+    bool on;
+    ludo_filter_type type;
+    double cutoff;
+    double resonance;
+    biquad from;
+    biquad to;
+    size_t at; /* as a mixer_ramp's */
+
+    /* The last two samples in and out, which are the same while there is no filter. */
+    double in[2];
+    double out[2];
+} mixer_filter;
+
 struct mixer_voice {
     ludo_voice_id id; /* LUDO_HANDLE_NONE once stopped (ch6 5.3.6) */
     ludo_waveform waveform;
     mixer_ramp frequency;
     mixer_ramp amplitude;
     mixer_ramp pan;
+    mixer_filter filter;
 
     /* The envelopes' lengths, in frames. */
     double attack;
@@ -64,6 +86,68 @@ static double finite_amplitude(float amplitude) { return fmin((double)amplitude,
 
 static double held_pan(float pan) { return fmin(fmax((double)pan, -1.0), 1.0); }
 
+/* The cookbook's (ch6 5.10.5). */
+static biquad design(ludo_filter_type type, double cutoff, double resonance, double rate) {
+    const double w0 = 2.0 * PI * cutoff / rate;
+    const double cosine = cos(w0);
+    const double alpha = sin(w0) / (2.0 * resonance);
+    const double a0 = 1.0 + alpha;
+    double b0 = alpha; /* a bandpass, whose peak is 1 whatever its resonance */
+    double b1 = 0.0;
+    double b2 = -alpha;
+    if (type == LUDO_FILTER_LOWPASS) {
+        b1 = 1.0 - cosine;
+        b0 = b2 = b1 / 2.0;
+    } else if (type == LUDO_FILTER_HIGHPASS) {
+        b1 = -(1.0 + cosine);
+        b0 = b2 = -b1 / 2.0;
+    }
+    return (biquad){{b0 / a0, b1 / a0, b2 / a0, -2.0 * cosine / a0, (1.0 - alpha) / a0}};
+}
+
+static biquad coefficients(const mixer_filter *f, size_t step) {
+    biquad now = f->to;
+    for (size_t i = 0; f->at < step && i < COEFFICIENTS; i++) {
+        now.of[i] = f->from.of[i] + (f->to.of[i] - f->from.of[i]) * (double)f->at / (double)step;
+    }
+    return now;
+}
+
+/* A new type is there at once, and a new cutoff or resonance ramps (ch6 5.3.1, 5.3.3). */
+static void patch_filter(mixer_filter *f, const ludo_voice_patch *patch, double rate, size_t step) {
+    if (!patch->has_filter && !patch->has_cutoff && !patch->has_resonance) {
+        return;
+    }
+    if (patch->has_filter && (!f->on || f->type != patch->filter)) {
+        f->on = true;
+        f->type = patch->filter;
+        f->from = design(f->type, f->cutoff, f->resonance, rate);
+    } else {
+        f->from = coefficients(f, step);
+    }
+    f->cutoff = patch->has_cutoff ? (double)patch->cutoff : f->cutoff;
+    f->resonance = patch->has_resonance ? (double)patch->resonance : f->resonance;
+    f->at = 0;
+    if (f->on) {
+        f->to = design(f->type, f->cutoff, f->resonance, rate);
+    }
+}
+
+/* Direct form I (ch6 5.10.3). */
+static double filtered(mixer_filter *f, double sample, size_t step) {
+    double out = sample;
+    if (f->on) {
+        const biquad c = coefficients(f, step);
+        out = c.of[0] * sample + c.of[1] * f->in[0] + c.of[2] * f->in[1] - c.of[3] * f->out[0] -
+              c.of[4] * f->out[1];
+    }
+    f->in[1] = f->in[0];
+    f->in[0] = sample;
+    f->out[1] = f->out[0];
+    f->out[0] = out;
+    return out;
+}
+
 ludo_voice_id ludo_mixer_play(ludo_mixer *mixer, const ludo_voice_desc *desc) {
     mixer->last_id++;
     if (mixer->last_id == LUDO_HANDLE_NONE) {
@@ -93,7 +177,16 @@ ludo_voice_id ludo_mixer_play(ludo_mixer *mixer, const ludo_voice_desc *desc) {
         .looping = desc->looping,
         .released_at = -1.0,
         .noise = NOISE_SEED,
+        .filter = {.on = desc->has_filter,
+                   .type = desc->filter,
+                   .cutoff = (double)desc->cutoff,
+                   .resonance = (double)desc->resonance,
+                   .at = arrived},
     };
+    if (desc->has_filter) {
+        mixer_filter *f = &voices[mixer->count - 1].filter;
+        f->to = design(f->type, f->cutoff, f->resonance, rate);
+    }
     return mixer->last_id;
 }
 
@@ -134,7 +227,7 @@ void ludo_mixer_stop(ludo_mixer *mixer, ludo_voice_id voice) {
     }
 }
 
-void ludo_mixer_fade_all(ludo_mixer *mixer) {
+void ludo_mixer_stop_all(ludo_mixer *mixer) {
     for (size_t i = 0; i < mixer->count; i++) {
         mixer->voices[i].id = LUDO_HANDLE_NONE;
         ramp_to(&mixer->voices[i].amplitude, 0.0, ludo_mixer_step(mixer));
@@ -156,15 +249,14 @@ void ludo_mixer_set(ludo_mixer *mixer, ludo_voice_id voice, const ludo_voice_pat
     if (patch->has_pan) {
         ramp_to(&v->pan, held_pan(patch->pan), step);
     }
+    patch_filter(&v->filter, patch, mixer->rate, step);
 }
 
 /* Whether nothing more will be heard of it. */
 static bool finished(const mixer_voice *v, size_t step) {
-    if (v->released_at >= 0.0) {
-        return v->age - v->released_at >= v->release;
-    }
     if (v->id == LUDO_HANDLE_NONE) {
-        return v->amplitude.at >= step;
+        const bool released = v->released_at >= 0.0 && v->age - v->released_at >= v->release;
+        return released || (v->amplitude.to <= 0.0 && v->amplitude.at >= step);
     }
     return !v->looping && v->sustain <= 0.0 && v->age >= v->attack + v->decay; /* ch6 5.4.3.1 */
 }
@@ -208,6 +300,7 @@ static void advance(mixer_voice *v, double rate, size_t step) {
     v->frequency.at++;
     v->amplitude.at++;
     v->pan.at++;
+    v->filter.at++;
 }
 
 static void add_voice(mixer_voice *v, double rate, size_t step, double *sum, size_t frames) {
@@ -222,8 +315,9 @@ static void add_voice(mixer_voice *v, double rate, size_t step, double *sum, siz
         if (v->waveform == LUDO_WAVEFORM_NOISE) {
             v->noise = xorshift32(v->noise);
         }
-        double sample =
-            shape(v, v->cycle / rate) * envelope_level(v) * ramp_value(&v->amplitude, step);
+        /* The filter comes first, so that a voice is silent when its level is (ch6 5.10.7). */
+        double sample = filtered(&v->filter, shape(v, v->cycle / rate), step) * envelope_level(v) *
+                        ramp_value(&v->amplitude, step);
         if (isfinite(sample)) { /* an infinite pitch offset has no phase */
             sum[2 * i] += sample * left;
             sum[2 * i + 1] += sample * right;

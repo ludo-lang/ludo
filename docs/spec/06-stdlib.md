@@ -912,6 +912,10 @@ slot and the handle goes gone. This is the ordinary generational-handle behaviou
 absent field means **unchanged**. Per-parameter setters MUST NOT be added.
 (ADR-0007, *re-parameterising a live voice*.)
 
+**5.2.5.1 So `filter = none` in a patch leaves the filter as it is.** A `FilterType` there gives the
+voice that filter in place of its own, or its first one. **No patch takes a filter off**: play
+another voice without one. (ADR-0087 §2.)
+
 **5.2.6 `$.audio.cursor()` returns `SampleFrames`, not `int`.** (ADR-0016 §5,
 superseding ADR-0007's signature.)
 
@@ -922,11 +926,12 @@ as a constant**: `$.audio.seconds(frames, rate)`. (ADR-0016 §5.)
 `waveform: Waveform`, `frequency: f32`, `amplitude: f32` and `pan: f32`, and
 none of the four has a default. What §5.4 adds to a voice is defaulted to what
 leaves the four alone: an amplitude envelope with no attack, no decay, a sustain
-of 1.0 and no release, no pitch offset, and one-shot. `VoicePatch` has
-`frequency`, `amplitude` and `pan` as `?f32`, each defaulting to `none`. (Authored by repair, Band 6 —
+of 1.0 and no release, no pitch offset, one-shot, and no filter. `VoicePatch` has
+`frequency`, `amplitude`, `pan`, `cutoff` and `resonance` as `?f32`, and `filter` as
+`?FilterType`, each defaulting to `none`. (Authored by repair, Band 6 —
 [#148](https://github.com/ludo-lang/ludo/issues/148).)
 
-**5.2.8.1 The envelopes and the loop flag are fields of `VoiceDesc` itself**, not
+**5.2.8.1 The envelopes, the loop flag and the filter are fields of `VoiceDesc` itself**, not
 structs inside it:
 
 | Field | Type | Default | What it is |
@@ -938,11 +943,14 @@ structs inside it:
 | `pitch_offset` | `f32` | `0.0` | Hz added to `frequency` at note-on (§5.4.2) |
 | `pitch_time` | `f32` | `0.0` | seconds over which `pitch_offset` decays to zero |
 | `looping` | `bool` | `false` | whether a voice whose `sustain` is 0 lives on (§5.4.3.1) |
+| `filter` | `?FilterType` | `none` | which filter the voice has, or none (§5.10) |
+| `cutoff` | `f32` | `1000.0` | Hz; without a filter it is not heard |
+| `resonance` | `f32` | `0.70710677` | the filter's `Q`. The default, 1/√2, has no peak |
 
 The two envelopes are fixed at note-on: `VoicePatch` has none of their fields. The
-names of a clip's and a filter's fields, and of the discrete fields of
-`VoicePatch`, are not fixed here. (Authored by repair —
-[#200](https://github.com/ludo-lang/ludo/issues/200).)
+names of a clip's fields, and of the other discrete fields of `VoicePatch`, are not fixed
+here. (Authored by repair —
+[#200](https://github.com/ludo-lang/ludo/issues/200); the filter's three are ADR-0087 §1.)
 
 ### 5.3 Ramping and stopping
 
@@ -967,11 +975,16 @@ it. (ADR-0066.)
 **5.3.5 `stop` and `stop_all` ramp amplitude to zero over one frame**, then free
 the slot. (ADR-0007, *`stop` is the interrupt*.)
 
+**5.3.5.1 `stop_all` reaches every voice that sounds**, and brings each to silence over that one
+frame: also one that is already in its release after a `stop`, whose handle is gone, and one that has
+a release segment, which it does not run. A voice played after the call, in the same frame too, is
+not reached. (ADR-0087 §3.)
+
 **5.3.6** The **handle goes gone immediately**; the slot frees a frame later.
 (ADR-0007, *`stop` is the interrupt*.)
 
-**5.3.7** A voice **with a release segment** runs its release instead of §5.3.5's
-ramp. `stop` is the interrupt; the release is the note-off. (ADR-0007, *`stop` is
+**5.3.7** On `stop`, a voice **with a release segment** runs its release instead of §5.3.5's
+ramp. On `stop_all` it does not (§5.3.5.1). `stop` is the interrupt; the release is the note-off. (ADR-0007, *`stop` is
 the interrupt*.)
 
 ### 5.4 Envelopes, waveforms and clips
@@ -1115,6 +1128,10 @@ affordance*; #10.)
 backwards. (Authored by repair —
 [#200](https://github.com/ludo-lang/ludo/issues/200).)
 
+**5.7.8.3** **So is a NaN `cutoff`, one of zero or less, and one at or past half the sample rate
+(§5.10.6), and a `resonance` that is NaN, infinite, or zero or less**, whether or not the voice has a
+filter. (ADR-0087 §1.)
+
 **5.7.9** **Amplitude above 1.0 is legal and is clamped at the output**, never a
 bug. (ADR-0007, *the error affordance*.)
 
@@ -1164,19 +1181,40 @@ addition*.)
 members, with **resonance expressed as `Q`**. (ADR-0007, *the filter's
 coefficient formulas*.)
 
+**5.10.2.1** The cookbook prints two bandpasses. **This one is its *constant 0 dB peak gain***: what
+is at the cutoff comes out as loud as it went in, and a higher `Q` narrows the band without raising
+it. (ADR-0087 §4.)
+
 **5.10.3** The realisation is **direct form I**. (ADR-0007, *the filter's
 coefficient formulas*.)
 
 **5.10.4** **Coefficients are computed in `f64`**, at the ramp rate (once per
 frame), and applied per-sample. (ADR-0007, *the filter's coefficient formulas*.)
 
+**5.10.4.1 The ramp of §5.3.1 is the coefficients'.** When `cutoff` or `resonance` changes, the
+coefficients of the new values are computed once, each divided by its own `a0`, and each of the five
+goes in a straight line from what it is to what it will be, over the one frame. A new filter type is
+there at once (§5.3.3), at the cutoff and the resonance that the voice had, and what else the same
+patch changes ramps from there. (ADR-0087 §4.)
+
 **5.10.5** Coefficients follow the cookbook's `alpha = sin(w0) / (2 * Q)` form,
 with `w0 = 2 * PI * cutoff / sample_rate`. (ADR-0007, *the filter's coefficient
-formulas*.)
+formulas*.) With `c = cos(w0)`, `a0 = 1 + alpha`, `a1 = -2c` and `a2 = 1 - alpha` for all three, and:
 
-**5.10.6** **Cutoff is clamped to the open interval `(0, sample_rate / 2)`**, and
-a cutoff at or past Nyquist is a **`$.assert` bug, not a clamp**. (ADR-0007,
-*the filter's coefficient formulas*.)
+| Type | `b0` | `b1` | `b2` |
+|---|---|---|---|
+| `lowpass` | `(1 - c) / 2` | `1 - c` | `(1 - c) / 2` |
+| `highpass` | `(1 + c) / 2` | `-(1 + c)` | `(1 + c) / 2` |
+| `bandpass` | `alpha` | `0` | `-alpha` |
+
+**5.10.6** **Cutoff lies in the open interval `(0, sample_rate / 2)`**, and one outside it
+is a **`$.assert` bug, not a clamp**, at either end. (ADR-0007,
+*the filter's coefficient formulas*; the lower end is ADR-0087 §4.)
+
+**5.10.7** **The filter comes before the amplitude**: it is given the waveform's samples, and the
+envelope and `amplitude` are applied to what comes out. So a voice is silent when its level is, with no
+tail of the filter's own. Its two samples of history, in and out, are zero at note-on. A filter given to
+a voice that sounds without one starts from the last two samples of the waveform, for both. (ADR-0087 §4.)
 
 ---
 

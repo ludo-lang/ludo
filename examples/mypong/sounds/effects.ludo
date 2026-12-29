@@ -92,16 +92,16 @@ end
 fn smash(v: !voices.Voices, tune: Tune)
   add(v!, tune, { waveform = $.audio.Waveform.triangle, frequency = 150.0, amplitude = 0.7,
                   decay = 0.19, slide = -12.0, slide_time = 0.12 })
-  add_pinned(v!, tune, { waveform = $.audio.Waveform.noise, amplitude = 0.3, decay = 0.07 })
+  add_pinned(v!, tune, { waveform = $.audio.Waveform.noise, amplitude = 0.7, decay = 0.07,
+                         filter = $.audio.FilterType.bandpass, cutoff = 2600.0, resonance = 1.5 })
 end
 
 -- The Ball sinking into something soft.
 fn block(v: !voices.Voices, tune: Tune)
   add(v!, tune, { waveform = $.audio.Waveform.sine, frequency = 110.0, amplitude = 0.6,
                   attack = 0.008, decay = 0.23, slide = -7.0, slide_time = 0.2 })
-  add_pinned(v!, tune, { waveform = $.audio.Waveform.triangle, frequency = 350.0, amplitude = 0.15,
-                         attack = 0.005, decay = 0.12, slide = -3.0, slide_time = 0.12 })
-  add_pinned(v!, tune, { waveform = $.audio.Waveform.noise, amplitude = 0.04, attack = 0.005, decay = 0.08 })
+  add_pinned(v!, tune, { waveform = $.audio.Waveform.noise, amplitude = 2.0, attack = 0.005, decay = 0.15,
+                         filter = $.audio.FilterType.lowpass, cutoff = 350.0 })
 end
 
 -- A low, very short blip.
