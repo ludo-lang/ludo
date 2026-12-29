@@ -1,0 +1,43 @@
+-- The game plays itself for five minutes, three times over with other roofs each time: it never falls
+-- and it takes every lantern, so each one that is planned can be reached. test_compiled.c runs it, and
+-- an assert that does not hold fails `make check`.
+
+use "./roofs.ludo"
+use "./run.ludo"
+
+const FRAMES: u32 = 18000
+
+fn lanterns_on(roof: roofs.Roof) -> u32
+  count: u32 = 0
+  for lantern in roof.lanterns do
+    match lantern do
+      some(_) then
+        count += 1
+      end
+      none then
+      end
+    end
+  end
+  count
+end
+
+fn plays_itself(seed: u32)
+  r: !run.Run = run.start(seed)
+  passed: u32 = 0
+  for i in 0..<FRAMES do
+    first   := r.roofs.all[0]
+    scroll  := r.scroll
+    r!.update({})
+    $.assert(r.scroll > scroll, "it falls, and starts again")
+    if r.roofs.all[0].x != first.x then
+      passed += 1
+      $.assert(lanterns_on(first) == 0, "it leaves a lantern behind")
+    end
+  end
+  $.assert(passed > 150 and r.score >= 3 * (passed - 1), "it takes three on each roof but the first")
+end
+
+for seed in 7 as u32..<10 do
+  plays_itself(seed)
+end
+$.print("it plays itself and takes every lantern")

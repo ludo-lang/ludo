@@ -1,0 +1,97 @@
+-- What a game needs around its rules: `use "nekomata"`, keep an engine, and call it in each frame.
+--
+--     persist engine: !nekomata.Engine = nekomata.start({ size = $.vec2(320.0, 180.0) })
+--
+--     frame(screen: !Target, scratch: !Scratch)
+--       engine!.shake.age_shake(nekomata.zoom_of(engine.settings.size), 1.0 / 60.0)
+--       nekomata.begin(engine, screen!, $.vec2(0.0, 0.0))
+--       -- and draw with ludo's own calls, in the game's own pixels
+--     end
+--
+-- To get it, copy this folder into the `libs` folder beside your game's own file. It is ordinary
+-- ludo with nothing to build. Its names are nekomata's, github.com/nekomata-engine/nekomata.
+--
+-- This file declares all that a game may name. The other files do the work.
+
+library nekomata
+
+use "./picture.ludo"
+use "./sheets.ludo"
+
+pub type Settings = struct
+  size: $.vec2 -- the screen in the game's own pixels, 16 by 9 as the canvas is
+end
+
+-- The one value a game keeps. It is a plain value, so a reload keeps it too.
+pub type Engine = struct
+  settings: Settings
+  shake:    Shake = {}
+end
+
+pub fn start(settings: Settings) -> Engine
+  $.assert(picture.has_the_canvas_shape(settings.size), "nekomata.start: the size is not 16 by 9")
+  return { settings = settings }
+end
+
+-- ---- The small screen -----------------------------------------------------------------------
+
+-- How many canvas units one of the game's pixels takes: 4 for a screen of 320 by 180. The pointer
+-- is on the canvas, so a game divides its position by this.
+pub fn zoom_of(size: $.vec2) -> f32
+  $.assert(picture.has_the_canvas_shape(size), "nekomata.zoom_of: the size is not 16 by 9")
+  picture.zoom_of(size)
+end
+
+-- First thing before a game draws: from here on it draws in its own pixels, from (0, 0) at the top
+-- left. `scroll` is the point of the game that is at the top left instead. Call it again, with no
+-- scroll, for what stands still over a scrolling game. The engine's shake moves both. It sets the
+-- camera, so a game sets none.
+pub fn begin(n: Engine, screen: !Target, scroll: $.vec2)
+  picture.set_up(n, screen!, scroll)
+end
+
+-- ---- The shake ------------------------------------------------------------------------------
+
+-- `x` and `y` are how far it moves the picture in this frame, in whole canvas units, so that
+-- nothing changes size as it shakes.
+pub type Shake = struct
+  left:     f64 = 0.0 -- seconds
+  duration: f64 = 1.0
+  most:     f64 = 0.0 -- how far it went at its start, in the game's pixels
+  x:        f32 = 0.0
+  y:        f32 = 0.0
+  random:   u32 = 2463534242 -- its own, so it changes no other number of the game
+end
+
+-- Shakes the whole picture for so many seconds, by so many of the game's pixels at first and then
+-- evenly less, down to nothing. It does nothing while a stronger one still goes on, as strong as
+-- that one is by then.
+pub fn screen_shake(s: !Shake, seconds: f64, pixels: f64)
+  $.assert(seconds > 0.0, "nekomata.screen_shake: it lasts no time")
+  $.assert(pixels >= 0.0, "nekomata.screen_shake: the pixels are below zero")
+  return if picture.strength(s) > pixels
+  s!.left = seconds
+  s!.duration = seconds
+  s!.most = pixels
+end
+
+-- One frame of `dt` seconds. A game that stands still does not call it, and the shake stands too.
+pub fn age_shake(s: !Shake, zoom: f32, dt: f64)
+  picture.age_shake(s!, zoom, dt)
+end
+
+-- ---- Sprites by number ----------------------------------------------------------------------
+
+-- An image that holds many sprites, all as large as each other. ludo cannot say how large an image
+-- is, so the game does: with a wrong size, a number means another part of it.
+pub type Sheet = struct
+  image: $.graphics.Image
+  size:  $.vec2 -- the whole image's, in its own pixels
+  cell:  $.vec2 -- one sprite's
+end
+
+-- One of its sprites, for ludo's own `fill_sprite`. The first is 1, at the top left, and they count
+-- to the right and then down. A number that the sheet does not have stops the game.
+pub fn sprite(sheet: Sheet, number: usize) -> $.graphics.Image
+  sheets.sprite(sheet, number)
+end

@@ -1266,6 +1266,81 @@ static void check_the_looks_of_mypong(void) {
     check_plays(MYPONG "unseen.ludo", &how);
 }
 
+#define ROOFTOPS "examples/rooftops/"
+
+/* Where the cat is, across the canvas and down, as a sprite of 16 by 16 in the game's pixels. Its
+   image is the first slice that the game takes. */
+#define THE_CAT_AT                                                                                 \
+    "fill_sprite\ttarget=3\timage=2147483648\tposition.x=320 (0x43a00000)\tposition.y="
+
+/* Rooftops (#320) plays itself until J is pressed. Then four jumps are taken where they are
+   planned, one with each device, and the fifth is not. A gamepad starts the next run, which falls
+   off the first roof. Ten frames into a jump the cat is 27.28 of its pixels up, and each is four
+   units. */
+static void check_a_play_of_rooftops(void) {
+    enum { LEFT = 1u << LUDO_POINTER_LEFT, A = 1u << LUDO_BUTTON_ONE };
+    static const ludo_key j[] = {LUDO_KEY_J};
+    static const ludo_key space[] = {LUDO_KEY_SPACE};
+    static const held moves[] = {
+        {.frames = 59},  {.frames = 1, .keys = j, .key_count = 1},
+        {.frames = 68},  {.frames = 45, .keys = space, .key_count = 1},
+        {.frames = 13},  {.frames = 45, .pointer = {.down = LEFT}, .source = LUDO_SOURCE_MOUSE},
+        {.frames = 13},  {.frames = 45, .player = 2, .buttons = A, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 24},  {.frames = 45, .keys = j, .key_count = 1},
+        {.frames = 121}, {.frames = 1, .buttons = A, .source = LUDO_SOURCE_GAMEPAD}};
+    static const char *const shows[] = {
+        "frame 1, slice_image",
+        "frame 59, fill_text\ttarget=3\ttext='click or press J'",
+        "frame 60, fill_text\ttarget=3\ttext='0'",
+        "frame 60, " THE_CAT_AT "488 ",
+        "frame 138, " THE_CAT_AT "378.88",
+        "frame 196, " THE_CAT_AT "382.88",
+        "frame 254, " THE_CAT_AT "382.88",
+        "frame 323, " THE_CAT_AT "426.88",
+        "frame 196, fill_text\ttarget=3\ttext='1'",
+        "frame 445, fill_text\ttarget=3\ttext='9'",
+        "frame 446, fill_text\ttarget=3\ttext='9 lanterns, best 9'",
+        "frame 479, fill_text\ttarget=3\ttext='jump to try again'",
+        "frame 480, fill_text\ttarget=3\ttext='0'",
+        "fill_text\ttarget=3\ttext='0 lanterns, best 9'",
+    };
+    subject program;
+    LUDO_CHECK(subject_open(&program, ROOFTOPS "rooftops.ludo"));
+    const ludo_ast *ast = program.checked != NULL ? &program.checked->ast : NULL;
+    bool *executed =
+        ast != NULL ? calloc(ast->count, sizeof *executed) : NULL; /* ludo-allow-malloc */
+    LUDO_CHECK(executed != NULL);
+    if (executed != NULL) {
+        const play how = {.frames = 640,
+                          .script = moves,
+                          .script_count = sizeof moves / sizeof moves[0],
+                          .shows = shows,
+                          .show_count = sizeof shows / sizeof shows[0],
+                          .on_canvas = true,
+                          .executed = executed};
+        LUDO_CHECK(plays_the_same(&program, &interpreter, &compiled, &how));
+        LUDO_CHECK(functions_that_ran(&program, executed, true) > 0);
+    }
+    free(executed); /* ludo-allow-malloc */
+    subject_close(&program);
+}
+
+/* The rules of Rooftops, by the assertions of programs of its own: no device, no picture. */
+static void check_the_rules_of_rooftops(void) {
+    static const struct {
+        const char *path;
+        const char *shows;
+    } programs[] = {
+        {ROOFTOPS "jumps.ludo", "line='the jumps keep their promises'"},
+        {ROOFTOPS "runs.ludo", "line='the runs keep their promises'"},
+        {ROOFTOPS "itself.ludo", "line='it plays itself and takes every lantern'"},
+    };
+    for (size_t i = 0; i < sizeof programs / sizeof programs[0]; i++) {
+        const play how = {.shows = &programs[i].shows, .show_count = 1};
+        check_plays(programs[i].path, &how);
+    }
+}
+
 /* Each project library's own test program asserts what it promises: the numbers of a seed are
    Python's. A game's own copies are the same files, which tools/check-play.py checks. */
 static void check_the_project_libraries(const char *folder) {
@@ -2015,6 +2090,8 @@ static void check_what_plays(const char *folder) {
     check_the_mouse_of_mypong();
     check_mypong_from_start_to_end();
     check_the_looks_of_mypong();
+    check_the_rules_of_rooftops();
+    check_a_play_of_rooftops();
     check_the_project_libraries(folder);
     check_a_missing_image();
     check_no_memory_is_open_to_both();

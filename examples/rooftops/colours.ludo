@@ -1,0 +1,16 @@
+-- The original's colours, by its names. Functions, as a constant can hold no colour.
+
+pub fn black() -> $.Color        $.rgb8(0, 0, 0) end
+pub fn dark_blue() -> $.Color    $.rgb8(29, 43, 83) end
+pub fn dark_purple() -> $.Color  $.rgb8(126, 37, 83) end
+pub fn white() -> $.Color        $.rgb8(255, 241, 232) end
+pub fn red() -> $.Color          $.rgb8(255, 0, 77) end
+pub fn orange() -> $.Color       $.rgb8(255, 163, 0) end
+pub fn yellow() -> $.Color       $.rgb8(255, 236, 39) end
+pub fn indigo() -> $.Color       $.rgb8(131, 118, 156) end
+pub fn pink() -> $.Color         $.rgb8(255, 119, 168) end
+pub fn peach() -> $.Color        $.rgb8(255, 204, 170) end
+
+-- The light around a lantern and the moon.
+pub fn faint_orange() -> $.Color $.rgba8(255, 163, 0, 64) end
+pub fn faint_peach() -> $.Color  $.rgba8(255, 204, 170, 38) end

@@ -1,0 +1,164 @@
+-- The roofs ahead, and the run that is planned over them.
+
+use "precise"
+use "random"
+use "./tuning.ludo"
+
+pub const WINDOW_ROWS: usize = 5
+pub const LANTERNS:    usize = 3 -- on each roof but the first
+
+-- More than there are at once, with room to spare: a roof is planned when the last one ends less than
+-- 420 pixels ahead. `plan` stops if they are ever too few.
+const MOST_ROOFS: usize = 8
+const MOST_JUMPS: usize = 16
+
+pub type Lantern = struct -- its middle, from the roof's top left
+  x: f64
+  y: f64
+end
+
+pub type Roof = struct -- its top left, as far along as the cat has run
+  x:        f64 = 0.0
+  y:        f64 = 0.0
+  w:        f64 = 0.0
+  windows:  [WINDOW_ROWS]u32 = { [_] = 0 } -- a bit for each column, 1 where there is one
+  lanterns: [LANTERNS]?Lantern = { [_] = none }
+end
+
+pub type Roofs = struct
+  all:        [MOST_ROOFS]Roof = { [_] = {} }
+  count:      usize = 0
+  jumps:      [MOST_JUMPS]f64 = { [_] = 0.0 } -- where the planned run jumps
+  jump_count: usize = 0
+end
+
+pub fn right_of(roof: Roof) -> f64
+  roof.x + roof.w
+end
+
+-- How many columns of windows have room, and where one is from the roof's left.
+pub fn window_columns(roof: Roof) -> usize
+  return 0 if roof.w < 24.0
+  return ((roof.w - 24.0) / 16.0) as usize + 1
+end
+
+pub fn window_x(column: usize) -> f64
+  10.0 + column as f64 * 16.0
+end
+
+-- Seconds a full jump lasts when it lands `drop` pixels lower.
+fn air_time(drop: f64) -> f64
+  up := tuning.JUMP
+  return (up + precise.sqrt(up * up + 2.0 * tuning.GRAVITY * drop)) / tuning.GRAVITY
+end
+
+fn add_roof(r: !Roofs, dice: !random.Generator, roof: Roof)
+  $.assert(r.count < MOST_ROOFS, "there are more roofs than there is room for")
+  new: !Roof = roof
+  columns := window_columns(roof)
+  $.assert(columns <= 32, "a roof has more windows than there is room for")
+  for row in 0..<WINDOW_ROWS do
+    for column in 0..<columns do
+      new!.windows[row] = new.windows[row] | (1 as u32 << column as u32) if dice!.chance(0.45)
+    end
+  end
+  r!.all[r.count] = new
+  r!.count += 1
+end
+
+fn add_jump(r: !Roofs, x: f64)
+  $.assert(r.jump_count < MOST_JUMPS, "there are more jumps than there is room for")
+  r!.jumps[r.jump_count] = x
+  r!.jump_count += 1
+end
+
+pub fn first(dice: !random.Generator) -> Roofs
+  r: !Roofs = {}
+  add_roof(r!, dice!, { x = -10.0, y = tuning.FIRST_ROOF_Y, w = 250.0 })
+  r
+end
+
+-- One after another along a full jump that leaves `from` at this speed, over a roof at `roof_y`.
+fn along_a_jump(from: f64, roof_y: f64, speed: f64) -> [LANTERNS]Lantern
+  times: [LANTERNS]f64 = { 0.24, 0.38, 0.52 }
+  lanterns: ![LANTERNS]Lantern = { [_] = { x = 0.0, y = 0.0 } }
+  for i in 0..<LANTERNS do
+    t := times[i]
+    up := tuning.JUMP * t - tuning.GRAVITY * t * t / 2.0
+    lanterns![i] = { x = from + speed * t + 8.0, y = roof_y - 8.0 - up }
+  end
+  lanterns
+end
+
+-- Adds the next roof and its lanterns. It plans the run first: a full jump off the last roof's edge,
+-- a landing, and sometimes a second jump. The lanterns lie on that path, so one run can take them all.
+fn plan(r: !Roofs, dice: !random.Generator, scroll: f64, speed_now: f64)
+  last    := r.all[r.count - 1]
+  edge    := right_of(last)
+  takeoff := edge - 16.0
+  -- The speed the cat will have there, not the one it has now.
+  far   := precise.max(0.0, takeoff - scroll - tuning.CAT_X)
+  speed := precise.min(precise.sqrt(speed_now * speed_now + 2.0 * tuning.SPEED_UP * far),
+                       tuning.TOP_SPEED)
+  x := edge + speed * dice!.between(0.35, 0.55) as f64
+  y := precise.clamp(last.y + dice!.roll(-24, 24) as f64, 100.0, 145.0)
+  landing := takeoff + speed * air_time(y - last.y)
+  add_jump(r!, takeoff)
+
+  lanterns: ![LANTERNS]Lantern = { [_] = { x = 0.0, y = 0.0 } }
+  path_end: f64 = landing
+  kind := dice!.roll(1, 3)
+  if kind == 1 then -- over the gap
+    lanterns! = along_a_jump(takeoff, last.y, speed)
+  elseif kind == 2 then -- on the roof, after the landing
+    for i in 0..<LANTERNS do
+      path_end = landing + speed * 0.15 * (i + 1) as f64
+      lanterns![i] = { x = path_end + 8.0, y = y - 10.0 }
+    end
+  else -- over the roof, for a second jump
+    again := landing + speed * 0.2
+    lanterns! = along_a_jump(again, y, speed)
+    add_jump(r!, again)
+    path_end = again + speed * air_time(0.0)
+  end
+
+  -- Room to land and get ready for the next jump.
+  w := precise.max(dice!.roll(90, 170) as f64 * speed / tuning.START_SPEED,
+                   path_end + speed * 0.25 + 16.0 - x)
+  roof: !Roof = { x = x, y = y, w = precise.floor(w) }
+  for i in 0..<LANTERNS do
+    roof!.lanterns[i] = { x = lanterns[i].x - x, y = lanterns[i].y - y }
+  end
+  add_roof(r!, dice!, roof)
+end
+
+-- Plans one more when the last one comes near, and forgets the first when it is behind.
+pub fn update(r: !Roofs, dice: !random.Generator, scroll: f64, speed: f64)
+  plan(r!, dice!, scroll, speed) if right_of(r.all[r.count - 1]) < scroll + 420.0
+  return unless right_of(r.all[0]) < scroll - 20.0
+  r!.count -= 1
+  for i in 0..<r.count do
+    r!.all[i] = r.all[i + 1]
+  end
+end
+
+-- Which one holds up a cat at this place, if any: either foot will do.
+pub fn under(r: Roofs, cat: f64) -> ?usize
+  feet: [2]f64 = { cat + 3.0, cat + 11.0 }
+  for foot in feet do
+    for i in 0..<r.count do
+      return i if foot >= r.all[i].x and foot <= right_of(r.all[i])
+    end
+  end
+  none
+end
+
+-- Whether the cat, at this place, has come to the next planned jump, which is then past.
+pub fn reaches_a_jump(r: !Roofs, x: f64) -> bool
+  return false if r.jump_count == 0 or x < r.jumps[0]
+  r!.jump_count -= 1
+  for i in 0..<r.jump_count do
+    r!.jumps[i] = r.jumps[i + 1]
+  end
+  true
+end

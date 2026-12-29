@@ -1,0 +1,37 @@
+-- ludo's drawing calls with the numbers one by one, as a game this small has most of them in its
+-- code. All are in the game's own pixels, which the `nekomata` library makes.
+
+pub fn rect(screen: !Target, x: f64, y: f64, w: f64, h: f64, colour: $.Color)
+  screen!.fill_rect({
+    position = $.vec2(x as f32, y as f32), size = $.vec2(w as f32, h as f32), paint = colour,
+  })
+end
+
+pub fn disc(screen: !Target, x: f64, y: f64, r: f64, colour: $.Color)
+  screen!.fill_ellipse({
+    position = $.vec2((x - r) as f32, (y - r) as f32), size = $.vec2(2.0, 2.0) * r as f32,
+    paint = colour,
+  })
+end
+
+-- A letter takes 6 pixels across and a line 12 down, as in the original.
+const LETTER_W: f64 = 6.0
+const MIDDLE:   f64 = 6.5 -- of a line, from its top
+-- The font's letters leave the lowest row of their eight empty.
+const FONT_MIDDLE: f32 = 3.5 / 8.0
+
+-- `x` and `y` are the top left of the line.
+pub fn write(screen: !Target, text: []u8, x: f64, y: f64, colour: $.Color)
+  screen!.fill_text({
+    text      = text,
+    font      = $.graphics.default_font,
+    font_size = LETTER_W as f32,
+    position  = $.vec2(x as f32, (y + MIDDLE) as f32),
+    anchor    = $.vec2(0.0, FONT_MIDDLE),
+    paint     = colour,
+  })
+end
+
+pub fn centred(screen: !Target, text: []u8, y: f64, colour: $.Color)
+  write(screen!, text, (320.0 - text.len as f64 * LETTER_W) / 2.0, y, colour)
+end
