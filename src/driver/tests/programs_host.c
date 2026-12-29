@@ -357,6 +357,34 @@ static const compiled_program items[] = {
          "  _ = first.write(few)\n"
          "end\n",
      .frames = 4},
+    {.name = "slots are values: passed, returned, chosen and kept, and stay apart",
+     .source =
+         "extern storage first\nextern storage second\n"
+         "type Save = struct\n  slot: $.storage.Slot\n  spare: ?$.storage.Slot = none\nend\n"
+         "persist kept: !$.storage.Slot = other(true)\n"
+         "persist all: !List[$.storage.Slot] = List.from(heap, { first, second })\n"
+         "persist saves: ![2]Save = { { slot = second }, { slot = first, spare = second } }\n"
+         "persist turn: !u8 = 65\n"
+         "fn other(one: bool) -> $.storage.Slot\n  return second if one\n  first\nend\n"
+         "fn show(slot: $.storage.Slot)\n"
+         "  if was := slot.read() then\n    $.print(was)\n  else\n    $.print(\"none\")\n  end\n"
+         "end\n"
+         "fn swap(a: $.storage.Slot, b: $.storage.Slot, byte: u8)\n"
+         "  one: [1]u8 = { byte }\n  two: [2]u8 = { byte, 66 }\n"
+         "  _ = a.write(one)\n  _ = $.storage.write(b, two)\n"
+         "  show(a)\n  show(b)\n"
+         "end\n"
+         "show(first)\n"
+         "frame(screen: !Target, scratch: !Scratch)\n"
+         "  swap(first, second, turn)\n"
+         "  swap(kept, other(turn == 65), turn)\n"
+         "  for s in all do\n    show(s)\n  end\n"
+         "  show(saves[0].slot)\n  show(saves[1].spare or first)\n"
+         "  kept! = first if turn == 66\n"
+         "  saves![0] = { slot = all[0] }\n"
+         "  turn! += 1\n"
+         "end\n",
+     .frames = 4},
 };
 
 const compiled_programs programs_host = {items, sizeof items / sizeof items[0]};

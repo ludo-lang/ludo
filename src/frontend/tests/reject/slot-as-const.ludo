@@ -1,0 +1,7 @@
+-- rejects: ch6 §8.2.4
+-- A slot is no constant.
+-- expect: bootstrap:check-not-constant 7:30-7:33 BEST
+
+extern storage one
+
+const BEST: $.storage.Slot = one

@@ -1,0 +1,12 @@
+-- rejects: ch6 §8.2.5
+-- A slot is read and written, and two of them are not compared, whatever name their type has.
+-- expect: bootstrap:check-operator 11:9-11:19 $.storage.Slot
+-- expect: bootstrap:check-operator 12:11-12:45 Second
+
+extern storage one
+extern storage two
+
+type Second = distinct $.storage.Slot
+
+same := one == two
+before := (one as Second) != (two as Second)

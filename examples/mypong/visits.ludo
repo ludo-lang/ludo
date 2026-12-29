@@ -26,6 +26,34 @@ use "./scenes/pause_menu.ludo"
 use "./scenes/title_rows.ludo"
 use "./sounds/voices.ludo"
 
+extern storage visit
+
+-- It is saved in the slot of this visit, which has nothing yet.
+fn in_the_slot(kept: saved.Saved) -> saved.Saved
+  _ = visit.write("")
+  own: !saved.Saved = kept
+  own!.slot = visit
+  own
+end
+
+fn start(kept: saved.Saved) -> game.Game
+  game.start({}, in_the_slot(kept))
+end
+
+-- Since `in_the_slot`, or the last `was_saved`.
+fn nothing_was_saved() -> bool
+  return true unless bytes := visit.read()
+  bytes.len == 0
+end
+
+-- Whether the slot has just this, for a next visit to find.
+fn was_saved(kept: saved.Saved) -> bool
+  return false unless bytes := visit.read()
+  same := checks.is_text(bytes, saved.to_bytes(kept))
+  _ = visit.write("")
+  same
+end
+
 const SOME_SAVED: saved.Saved = {
   highscore = 70235,
   cpu_level = cpu_levels.ADAPTIVE,
@@ -66,6 +94,15 @@ end
 fn what_was_saved_comes_back()
   bytes := saved.to_bytes(SOME_SAVED)
   $.assert(came_back(saved.from_bytes(bytes)) == 13, "every entry comes back")
+end
+
+fn what_one_visit_saves_the_next_one_loads()
+  $.assert(is_a_first_visit(saved.load(visit)), "an empty slot")
+  saved.save(in_the_slot(SOME_SAVED))
+  next: !saved.Saved = saved.load(visit)
+  $.assert(came_back(next) == 13, "every entry comes back")
+  saved.switch_sound(next!)
+  $.assert(saved.load(visit).sound_on and was_saved(next), "and what changes goes to the same slot")
 end
 
 fn on_a_first_visit_there_are_defaults()
@@ -116,11 +153,11 @@ fn what_no_game_would_save_is_damage()
 end
 
 fn only_more_points_set_a_highscore()
-  kept: !saved.Saved = { highscore = 100 }
+  kept: !saved.Saved = in_the_slot({ highscore = 100 })
   $.assert(not saved.beat_highscore(kept!, none), "no Points to compare")
   $.assert(not saved.beat_highscore(kept!, 95) and not saved.beat_highscore(kept!, 100), "no more than it")
-  $.assert(kept.highscore == 100 and kept.saves == 0, "nothing to save")
-  $.assert(saved.beat_highscore(kept!, 105) and kept.highscore == 105 and kept.saves == 1, "a new one")
+  $.assert(kept.highscore == 100 and nothing_was_saved(), "nothing to save")
+  $.assert(saved.beat_highscore(kept!, 105) and kept.highscore == 105 and was_saved(kept), "a new one")
   first: !saved.Saved = {}
   $.assert(not saved.beat_highscore(first!, 0), "a first Match without Points sets none")
 end
@@ -139,7 +176,7 @@ end
 
 -- On the title, and then in a Match.
 fn in_a_match(kept: saved.Saved, chosen: controls.Choice, happened: !List[events.Event]) -> game.Game
-  g: !game.Game = game.start({}, kept)
+  g: !game.Game = start(kept)
   choose(g!, chosen, happened!)
   $.assert(g.scene == scenes.Scene.play, "a Match")
   g
@@ -179,7 +216,7 @@ end
 fn a_one_player_match_can_set_the_highscore(happened: !List[events.Event])
   g := ended(105, 60, true, happened!)
   $.assert(g.play.new_highscore and g.saved.highscore == 105, "more than it")
-  $.assert(g.saved.saves > 0, "to be written")
+  $.assert(was_saved(g.saved), "for the next visit")
   lost := ended(110, 160, true, happened!)
   $.assert(lost.play.new_highscore and lost.saved.highscore == 110, "the player's Points, lost or won")
   less := ended(95, 60, true, happened!)
@@ -228,7 +265,7 @@ fn the_end_screens_keys_choose_what_is_next(happened: !List[events.Event])
   $.assert(two.scene == scenes.Scene.play and two.play.session.sides[measures.ORANGE] == session.Side.player, "2")
   $.assert(pressed_at_the_end(controls.Choice.title, happened!).scene == scenes.Scene.title, "X")
   level := pressed_at_the_end(controls.Choice.cpu_level, happened!)
-  $.assert(level.scene == scenes.Scene.match_end and level.saved.saves == 0, "D is the title's")
+  $.assert(level.scene == scenes.Scene.match_end and nothing_was_saved(), "D is the title's")
   $.assert(pressed_at_the_end(controls.Choice.mouse, happened!).scene == scenes.Scene.match_end, "and so is 0")
 end
 
@@ -250,7 +287,7 @@ fn the_menus_keys_do_nothing_in_a_match(happened: !List[events.Event])
   end
   frames(g!, 1, { menu = { move = 1, change = 1, confirm = true, choice = controls.Choice.title } }, happened!)
   $.assert(g.scene == scenes.Scene.play and g.play.session.phase == session.Phase.rally, "it goes on")
-  $.assert(g.saved.saves == 0, "with the same settings")
+  $.assert(nothing_was_saved(), "with the same settings")
 end
 
 -- ---- The title ------------------------------------------------------------------------------
@@ -272,7 +309,7 @@ fn mouse_is(g: game.Game, number: u32) -> bool
 end
 
 fn the_game_opens_on_its_title_and_stays_there(happened: !List[events.Event])
-  g: !game.Game = game.start({}, {})
+  g: !game.Game = start({})
   frames(g!, 60, {}, happened!)
   $.assert(g.scene == scenes.Scene.title, "until it is told")
   $.assert(g.grip == mouse.Grip.leave, "with the pointer free")
@@ -283,18 +320,18 @@ fn moving_and_confirming_reaches_all_that_the_keys_do(happened: !List[events.Eve
   rows := title_rows.rows()
   for i in 0..<title_rows.count(rows) do
     if row := rows[i] then
-      moved: !game.Game = game.start({}, {})
-      keyed: !game.Game = game.start({}, {})
+      moved: !game.Game = start({})
       for _ in 0..<i do
         move(moved!, 1, happened!)
       end
       confirm(moved!, happened!)
+      $.assert(moved.scene != scenes.Scene.title or was_saved(moved.saved), "each row does something")
+      keyed: !game.Game = start({})
       choose(keyed!, row.choice, happened!)
       $.assert(moved.scene == keyed.scene, "the same screen")
       $.assert(moved.setup.sides[measures.ORANGE] == keyed.setup.sides[measures.ORANGE], "the same players")
       $.assert(moved.saved.cpu_level == keyed.saved.cpu_level, "the same CPU level")
       $.assert(mouse_is(moved, saved.number_of(keyed.saved.mouse_player)), "the same mouse")
-      $.assert(moved.scene != scenes.Scene.title or moved.saved.saves == 1, "each row does something")
     end
   end
 end
@@ -308,7 +345,7 @@ fn its_keys_choose_who_plays(happened: !List[events.Event])
 end
 
 fn the_menu_goes_round(happened: !List[events.Event])
-  g: !game.Game = game.start({}, {})
+  g: !game.Game = start({})
   move(g!, -1, happened!)
   $.assert(g.title.at == title_rows.count(title_rows.rows()) - 1, "up from the first row to the last")
   move(g!, 1, happened!)
@@ -318,7 +355,7 @@ end
 -- ---- The help, from the title ---------------------------------------------------------------
 
 fn on_the_help(happened: !List[events.Event]) -> game.Game
-  g: !game.Game = game.start({}, {})
+  g: !game.Game = start({})
   frames(g!, 30, {}, happened!)
   choose(g!, controls.Choice.help, happened!)
   $.assert(g.scene == scenes.Scene.help, "H opens the help")
@@ -334,7 +371,7 @@ fn h_opens_the_help_and_each_way_back_leaves_it(happened: !List[events.Event])
     frames(g!, 60, {}, happened!)
     $.assert(g.scene == scenes.Scene.help, "it stays until it is told")
     frames(g!, 1, { menu = way }, happened!)
-    $.assert(g.scene == scenes.Scene.title and g.saved.saves == 0, "Space, X or H")
+    $.assert(g.scene == scenes.Scene.title and nothing_was_saved(), "Space, X or H")
   end
 end
 
@@ -355,7 +392,7 @@ fn the_helps_pages_turn_both_ways_and_round(happened: !List[events.Event])
 end
 
 fn the_pattern_goes_on_between_the_title_and_the_help(happened: !List[events.Event])
-  g: !game.Game = game.start({}, {})
+  g: !game.Game = start({})
   frames(g!, 10, {}, happened!)
   before := g.empty_court.backdrop.arrived
   choose(g!, controls.Choice.help, happened!)
@@ -444,11 +481,11 @@ end
 -- ---- The title's settings -------------------------------------------------------------------
 
 fn the_cpu_level_goes_both_ways_and_round(happened: !List[events.Event])
-  g: !game.Game = game.start({}, { cpu_level = cpu_levels.ROOKIE })
+  g: !game.Game = start({ cpu_level = cpu_levels.ROOKIE })
   choose(g!, controls.Choice.cpu_level, happened!)
-  $.assert(g.saved.cpu_level == cpu_levels.CLUB and g.saved.saves == 1, "one on, and kept")
+  $.assert(g.saved.cpu_level == cpu_levels.CLUB and was_saved(g.saved), "one on, and kept")
   change(g!, -1, happened!)
-  $.assert(g.saved.cpu_level == cpu_levels.ROOKIE and g.saved.saves == 2, "one back, and kept")
+  $.assert(g.saved.cpu_level == cpu_levels.ROOKIE and was_saved(g.saved), "one back, and kept")
   change(g!, -1, happened!)
   $.assert(g.saved.cpu_level == cpu_levels.ADAPTIVE, "from the weakest to Adaptive")
   change(g!, 1, happened!)
@@ -456,14 +493,14 @@ fn the_cpu_level_goes_both_ways_and_round(happened: !List[events.Event])
 end
 
 fn the_mouse_goes_to_each_player_and_to_no_one(happened: !List[events.Event])
-  g: !game.Game = game.start({}, {})
+  g: !game.Game = start({})
   $.assert(mouse_is(g, 0), "no one's at first")
   turns: [3]u32 = { 1, 2, 0 }
   for number in turns do
     choose(g!, controls.Choice.mouse, happened!)
     $.assert(mouse_is(g, number), "player 1, player 2, no one")
+    $.assert(was_saved(g.saved), "each is kept")
   end
-  $.assert(g.saved.saves == 3, "each is kept")
   change(g!, -1, happened!)
   $.assert(mouse_is(g, 2), "and back")
 end
@@ -480,13 +517,13 @@ fn the_mouse_plays_for_the_one_who_has_it(happened: !List[events.Event])
 end
 
 fn left_and_right_do_nothing_where_there_is_nothing_to_change(happened: !List[events.Event])
-  g: !game.Game = game.start({}, {})
+  g: !game.Game = start({})
   change(g!, 1, happened!)
-  $.assert(g.scene == scenes.Scene.title and g.saved.saves == 0, "on One player")
+  $.assert(g.scene == scenes.Scene.title and nothing_was_saved(), "on One player")
 end
 
 fn the_way_back_to_the_title_does_nothing_on_it(happened: !List[events.Event])
-  g: !game.Game = game.start({}, {})
+  g: !game.Game = start({})
   move(g!, 1, happened!)
   choose(g!, controls.Choice.title, happened!)
   $.assert(g.scene == scenes.Scene.title and g.title.at == 1, "X or B")
@@ -549,14 +586,14 @@ fn the_playgrounds_cpu_level_is_the_kept_one(happened: !List[events.Event])
   g: !game.Game = in_the_playground({ cpu_level = cpu_levels.CLUB }, happened!)
   press(g!, { cpu_level = true }, happened!)
   $.assert(news_is(g, "CPU: PRO") and g.play.cpus.cpus[measures.ORANGE].level == cpu_levels.PRO, "at once")
-  $.assert(g.saved.cpu_level == cpu_levels.PRO and g.saved.saves == 1, "and kept")
+  $.assert(g.saved.cpu_level == cpu_levels.PRO and was_saved(g.saved), "and kept")
 end
 
 fn adaptive_plays_as_it_had_learnt_and_learns_nothing_there(happened: !List[events.Event])
   g: !game.Game =
     in_the_playground({ cpu_level = cpu_levels.CHAMPION, learnt = { skill = 2.5 } }, happened!)
   press(g!, { cpu_level = true }, happened!)
-  $.assert(news_is(g, "CPU: ADAPTIVE"), "after Champion")
+  $.assert(news_is(g, "CPU: ADAPTIVE") and was_saved(g.saved), "after Champion")
   press(g!, { cyan_side = true }, happened!)
   for it in g.play.cpus.cpus do
     $.assert(it.adaptive.learnt.skill == 2.5, "on a side given to it later too")
@@ -565,7 +602,7 @@ fn adaptive_plays_as_it_had_learnt_and_learns_nothing_there(happened: !List[even
   $.assert(g.play.session.rally.length > 0, "they play")
   $.assert(g.play.cpus.cpus[measures.ORANGE].adaptive.learnt.skill == 2.5, "it learns nothing")
   $.assert(checks.is_count(g.play.cpus.cpus[measures.ORANGE].adaptive.learnt.plain, 0, 0), "of any shot")
-  $.assert(g.saved.saves == 1, "only the level was kept")
+  $.assert(nothing_was_saved(), "only the level was kept")
   press(g!, { cpu_level = true }, happened!)
   $.assert(news_is(g, "CPU: ROOKIE"), "and round")
 end
@@ -626,7 +663,7 @@ fn nothing_there_changes_the_highscore(happened: !List[events.Event])
     frames(g!, 300, {}, happened!)
   end
   $.assert(g.scene == scenes.Scene.play and not g.play.session.finished, "it has no end")
-  $.assert(g.saved.highscore == 120 and g.saved.saves == 0, "and no Points to keep")
+  $.assert(g.saved.highscore == 120 and nothing_was_saved(), "and no Points to keep")
 end
 
 fn its_controls_do_nothing_in_a_match(happened: !List[events.Event])
@@ -635,7 +672,7 @@ fn its_controls_do_nothing_in_a_match(happened: !List[events.Event])
     cyan_side = true, orange_side = true, serve_again = true, faster = true, cpu_level = true, hitboxes = true,
   }, happened!)
   $.assert(g.play.session.sides[measures.CYAN] == session.Side.player, "the same players")
-  $.assert(g.play.session.rally.steps == 0.0 and g.saved.saves == 0 and not g.hitboxes, "nothing else either")
+  $.assert(g.play.session.rally.steps == 0.0 and nothing_was_saved() and not g.hitboxes, "nothing else either")
 end
 
 -- ---- Attract mode ---------------------------------------------------------------------------
@@ -648,7 +685,7 @@ fn left_alone(g: !game.Game, happened: !List[events.Event])
 end
 
 fn the_title_left_alone_for_ten_seconds_goes_to_attract_mode(happened: !List[events.Event])
-  g: !game.Game = game.start({}, { mouse_player = measures.CYAN })
+  g: !game.Game = start({ mouse_player = measures.CYAN })
   frames(g!, 594, {}, happened!)
   $.assert(g.scene == scenes.Scene.title, "and no sooner")
   frames(g!, 12, {}, happened!)
@@ -660,7 +697,7 @@ fn the_title_left_alone_for_ten_seconds_goes_to_attract_mode(happened: !List[eve
 end
 
 fn anyone_there_starts_the_ten_seconds_again(happened: !List[events.Event])
-  g: !game.Game = game.start({}, {})
+  g: !game.Game = start({})
   for _ in 0 as u32..<2 do
     frames(g!, 540, {}, happened!)
     $.assert(g.scene == scenes.Scene.title, "no one for 9 seconds, and then someone")
@@ -677,7 +714,7 @@ fn a_kind_of_play_starts_from_attract_mode(happened: !List[events.Event])
   for row in title_rows.rows() do
     continue unless it := row
     continue unless setup := title_rows.setup_of(it.choice)
-    g: !game.Game = game.start({}, {})
+    g: !game.Game = start({})
     left_alone(g!, happened!)
     frames(g!, 1, { touched = true, menu = { choice = it.choice } }, happened!)
     $.assert(g.scene == scenes.Scene.play and g.play.session.kind == setup.kind, "by its own key")
@@ -688,7 +725,7 @@ end
 
 -- What a key, a button or the mouse can ask for but that.
 fn all_else_in_attract_mode_goes_back_to_the_title_and_does_nothing_there(happened: !List[events.Event])
-  g: !game.Game = game.start({}, { mouse_player = measures.CYAN })
+  g: !game.Game = start({ mouse_player = measures.CYAN })
   asked: [8]controls.Asked = {
     { touched = true },
     { touched = true, menu = { confirm = true }, fire_pressed = true, inputs = { [_] = { fire = true } } },
@@ -704,7 +741,7 @@ fn all_else_in_attract_mode_goes_back_to_the_title_and_does_nothing_there(happen
     frames(g!, 1, asked[i], happened!)
     $.assert(g.scene == scenes.Scene.title and g.title.at == 0, "at the row it was at")
     $.assert(g.title.age == 0.0 and g.title.alone == 0.0, "as if it had just opened")
-    $.assert(g.saved.saves == 0 and g.voices.count == 0, "with nothing changed, and no sound")
+    $.assert(nothing_was_saved() and g.voices.count == 0, "with nothing changed, and no sound")
     $.assert(g.grip == mouse.Grip.leave, "and the pointer free")
   end
 end
@@ -715,7 +752,7 @@ end
 
 -- From its Opening to its last Serve, with no one there. It has three Serves, to be over sooner.
 fn a_match_of_attract_mode_is_silent_and_keeps_nothing(happened: !List[events.Event])
-  g: !game.Game = game.start({ seed = 7 }, SOME_SAVED)
+  g: !game.Game = game.start({ seed = 7 }, in_the_slot(SOME_SAVED))
   left_alone(g!, happened!)
   g!.play.session.points.serves_left = 3
   cyans   := skill_of(g, measures.CYAN)
@@ -733,7 +770,7 @@ fn a_match_of_attract_mode_is_silent_and_keeps_nothing(happened: !List[events.Ev
   $.assert(last == 0, "all its Serves")
   $.assert(skill_of(g, measures.CYAN) != cyans and skill_of(g, measures.ORANGE) != oranges, "both have learnt")
   the_result_shows_for_two_seconds(g!, happened!)
-  $.assert(came_back(g.saved) == 13 and g.saved.saves == 0, "and nothing of it is kept")
+  $.assert(came_back(g.saved) == 13 and nothing_was_saved(), "and nothing of it is kept")
   left_alone(g!, happened!)
   $.assert(not g.play.session.finished, "it starts over, with another Match")
   if _it := g.play.result then
@@ -791,10 +828,10 @@ fn adaptive_tells_of_its_steps_and_is_kept(happened: !List[events.Event])
   $.assert(news_is(g, "CPU STEPS UP: PRO"), "it steps up")
   $.assert(g.play.feedback.notice.wait > 0.0, "once the Points have been seen")
   $.assert(label_is(g, "CPU ADAPTIVE: PRO 1.6"), "its new label")
-  $.assert(g.saved.learnt.skill == 1.625 and g.saved.saves == 1, "what it learnt is kept at once")
+  $.assert(g.saved.learnt.skill == 1.625 and was_saved(g.saved), "what it learnt is kept at once")
   miss(g!, measures.LEFT, happened!)
   $.assert(news_is(g, "CPU EASES OFF: CLUB"), "it eases off")
-  $.assert(g.saved.learnt.skill == 1.375 and g.saved.saves == 2, "after every Rally")
+  $.assert(g.saved.learnt.skill == 1.375 and was_saved(g.saved), "after every Rally")
   $.assert(label_is(against_adaptive(2.25, happened!), "CPU ADAPTIVE: PRO 2.2"), "a tie, as in the original")
 end
 
@@ -803,7 +840,7 @@ fn a_fixed_level_keeps_what_adaptive_had_learnt(happened: !List[events.Event])
     in_a_match({ cpu_level = cpu_levels.PRO, learnt = { skill = 2.25 } }, controls.Choice.one_player, happened!)
   $.assert(label_is(g, "CPU PRO"), "its label")
   miss(g!, measures.RIGHT, happened!)
-  $.assert(g.play.feedback.notice.text.len == 0 and g.saved.saves == 0, "nothing to tell or to save")
+  $.assert(g.play.feedback.notice.text.len == 0 and nothing_was_saved(), "nothing to tell or to save")
   $.assert(g.saved.learnt.skill == 2.25, "it is still there for Adaptive")
 end
 
@@ -873,7 +910,7 @@ fn a_match_goes_on_from_the_same_step(happened: !List[events.Event])
 end
 
 fn every_screen_can_be_paused(happened: !List[events.Event])
-  g: !game.Game = game.start({}, {})
+  g: !game.Game = start({})
   press_pause(g!, happened!)
   $.assert(g.paused and g.scene == scenes.Scene.title and pause_menu.rows_of(g.pause_menu).count == 5, "the title")
   frames(g!, 1, { menu = { confirm = true } }, happened!)
@@ -897,12 +934,12 @@ fn the_pause_menu_leads_back_to_the_title(happened: !List[events.Event])
     press_pause(g!, happened!)
     pick(g!, pause_menu.Row.title, happened!)
     $.assert(g.scene == scenes.Scene.title and not g.paused, "from a Match and from the Playground")
-    $.assert(g.saved.saves == 0, "and changes nothing that is kept")
+    $.assert(nothing_was_saved(), "and changes nothing that is kept")
   end
 end
 
 fn who_comes_back_from_a_pause_is_there(happened: !List[events.Event])
-  g: !game.Game = game.start({}, {})
+  g: !game.Game = start({})
   g!.title.alone = 9.0
   press_pause(g!, happened!)
   frames(g!, 300, {}, happened!)
@@ -1016,16 +1053,22 @@ fn the_volumes_go_by_steps_and_are_kept(happened: !List[events.Event])
   press_pause(g!, happened!)
   go_to(g!, pause_menu.Row.music, happened!)
   change(g!, 1, happened!)
-  $.assert(volumes_are(g, 10, 10) and g.saved.saves == 0, "no louder than full")
+  $.assert(volumes_are(g, 10, 10) and nothing_was_saved(), "no louder than full")
   for _ in 0..<5 as u32 do
     change(g!, -1, happened!)
+    $.assert(was_saved(g.saved), "each step is kept")
   end
-  $.assert(volumes_are(g, 5, 10) and g.saved.saves == 5, "each step is kept")
+  $.assert(volumes_are(g, 5, 10), "five steps down")
   go_to(g!, pause_menu.Row.effects, happened!)
-  for _ in 0..<12 as u32 do
+  for step in 0..<12 as u32 do
     change(g!, -1, happened!)
+    if step < 10 then
+      $.assert(was_saved(g.saved), "each step of these too")
+    else
+      $.assert(nothing_was_saved(), "down to nothing and no further")
+    end
   end
-  $.assert(volumes_are(g, 5, 0) and g.saved.saves == 15, "down to nothing and no further")
+  $.assert(volumes_are(g, 5, 0), "ten steps down")
   press_pause(g!, happened!)
   frames(g!, 1, {}, happened!)
   $.assert(g.music.voices.volume > 0.0 and g.music.voices.volume < full * 0.5, "the Music is softer")
@@ -1033,10 +1076,10 @@ fn the_volumes_go_by_steps_and_are_kept(happened: !List[events.Event])
 end
 
 fn the_sound_goes_off_and_on_on_any_screen(happened: !List[events.Event])
-  g: !game.Game = game.start({}, { music_volume = 4 })
+  g: !game.Game = start({ music_volume = 4 })
   frames(g!, 30, {}, happened!)
   frames(g!, 1, { sound = true }, happened!)
-  $.assert(not g.saved.sound_on and g.saved.saves == 1, "it is kept")
+  $.assert(not g.saved.sound_on and was_saved(g.saved), "it is kept")
   $.assert(g.music.voices.volume == 0.0 and g.voices.volume == 0.0, "all is silent")
   frames(g!, 60, {}, happened!)
   $.assert(g.music.step > 0, "the song goes on unheard")
@@ -1055,27 +1098,28 @@ fn clearing_asks_once_and_then_it_is_a_first_visit(happened: !List[events.Event]
   g!.hitboxes = true
   press_pause(g!, happened!)
   pick(g!, pause_menu.Row.clear, happened!)
-  $.assert(g.saved.saves == 0 and pause_menu.row_at(g.pause_menu) == pause_menu.Row.keep, "it asks")
+  $.assert(nothing_was_saved() and pause_menu.row_at(g.pause_menu) == pause_menu.Row.keep, "it asks")
   confirm(g!, happened!)
   $.assert(g.paused and came_back(g.saved) == 13 and pause_menu.row_at(g.pause_menu) == pause_menu.Row.clear, "No")
   confirm(g!, happened!)
   press_pause(g!, happened!)
-  $.assert(g.paused and not g.pause_menu.asks and g.saved.saves == 0, "Esc is a no too")
+  $.assert(g.paused and not g.pause_menu.asks and nothing_was_saved(), "Esc is a no too")
   pick(g!, pause_menu.Row.clear, happened!)
   pick(g!, pause_menu.Row.forget, happened!)
-  $.assert(is_a_first_visit(g.saved) and g.saved.saves == 1, "Yes: it is all gone, from the slot too")
+  $.assert(is_a_first_visit(g.saved) and was_saved(g.saved), "Yes: it is all gone, from the slot too")
   $.assert(is_a_first_visit(saved.from_bytes(saved.to_bytes(g.saved))), "and stays so")
   $.assert(not g.paused and g.scene == scenes.Scene.title and g.title.at == 0 and not g.hitboxes, "at the title")
   choose(g!, controls.Choice.one_player, happened!)
   frames(g!, 1, {}, happened!)
   $.assert(g.play.cpus.cpus[measures.ORANGE].level == cpu_levels.CLUB and g.grip == mouse.Grip.leave, "in a Match")
   miss(g!, measures.RIGHT, happened!)
-  $.assert(g.saved.saves == 1, "no CPU opponent from before brings it back")
+  $.assert(nothing_was_saved(), "no CPU opponent from before brings it back")
 end
 
 persist happened: !List[events.Event] = List.from(heap, {})
 
 what_was_saved_comes_back()
+what_one_visit_saves_the_next_one_loads()
 on_a_first_visit_there_are_defaults()
 damage_costs_one_entry()
 what_is_missing_costs_no_other_entry()
