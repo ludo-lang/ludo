@@ -172,6 +172,114 @@ fn a_shake_adds_to_the_scrolling(screen: !Target)
   $.assert(moved > 20, "it shakes")
 end
 
+-- ---------------------------------------------------------------------------
+-- The saves
+-- ---------------------------------------------------------------------------
+
+const THREE: usize = 3 * nekomata.ENTRY_SIZE
+
+-- Entries 0 to 2 as mypong wrote them before there was a library: a save is kept for good.
+const WRITTEN_BY_MYPONG: [THREE]u8 = {
+  91, 18, 1, 0,   0, 0, 0, 0,   119, -- 70235 and 0
+  4, 0, 0, 0,     0, 0, 0, 0,   126,
+  19, 0, 0, 0,    0, 0, 0, 0,   144,
+}
+
+fn is_entry(bytes: []u8, number: usize, first: u32, second: u32) -> bool
+  return false unless numbers := nekomata.entry(bytes, number)
+  numbers[0] == first and numbers[1] == second
+end
+
+fn is_none(bytes: ?[]u8, number: usize) -> bool
+  return true unless _numbers := nekomata.entry(bytes, number)
+  false
+end
+
+fn the_bytes_are_those_that_mypong_wrote()
+  bytes: ![THREE]u8 = { [_] = 0 }
+  nekomata.put_entry(bytes!, 0, 70235, 0)
+  nekomata.put_entry(bytes!, 1, 4, 0)
+  nekomata.put_entry(bytes!, 2, 19, 0)
+  for i in 0..<THREE do
+    $.assert(bytes[i] == WRITTEN_BY_MYPONG[i], "the same bytes")
+  end
+  $.assert(is_entry(WRITTEN_BY_MYPONG, 0, 70235, 0) and is_entry(WRITTEN_BY_MYPONG, 1, 4, 0)
+    and is_entry(WRITTEN_BY_MYPONG, 2, 19, 0), "and they are read")
+end
+the_bytes_are_those_that_mypong_wrote()
+
+-- In no order, with the largest numbers there are.
+fn three_entries() -> [THREE]u8
+  bytes: ![THREE]u8 = { [_] = 0 }
+  nekomata.put_entry(bytes!, 2, 7, 3)
+  nekomata.put_entry(bytes!, 0, 4294967295, 4294967294)
+  nekomata.put_entry(bytes!, 1, 90000, 300)
+  bytes
+end
+
+fn both_numbers_of_an_entry_come_back()
+  bytes := three_entries()
+  $.assert(is_entry(bytes, 0, 4294967295, 4294967294), "the largest")
+  $.assert(is_entry(bytes, 1, 90000, 300) and is_entry(bytes, 2, 7, 3), "each its own")
+end
+both_numbers_of_an_entry_come_back()
+
+-- Whichever of its bytes is damaged, and by whichever bit.
+fn a_damaged_entry_costs_no_other()
+  whole := three_entries()
+  for at in nekomata.ENTRY_SIZE..<2 * nekomata.ENTRY_SIZE do
+    bit: u8 = 1
+    for _ in 0..<8 as u32 do
+      bytes: ![THREE]u8 = whole
+      bytes![at] = bytes[at] ~ bit
+      $.assert(is_none(bytes, 1), "the damaged one is none")
+      $.assert(is_entry(bytes, 0, 4294967295, 4294967294) and is_entry(bytes, 2, 7, 3), "both beside it are kept")
+      bit = bit << 1 if bit < 128
+    end
+  end
+end
+a_damaged_entry_costs_no_other()
+
+fn a_save_that_is_too_short_has_its_first_entries()
+  whole := three_entries()
+  for length in 0..<whole.len + 1 do
+    short := whole[0..<length]
+    $.assert(is_none(short, 0) == (length < 9), "the first ends at its ninth byte")
+    $.assert(is_none(short, 1) == (length < 18), "the second at the eighteenth")
+    $.assert(is_none(short, 2) == (length < 27), "and the third with the last")
+  end
+end
+a_save_that_is_too_short_has_its_first_entries()
+
+fn an_empty_save_has_no_entry()
+  $.assert(is_none("", 0) and is_none("", 12), "a save without a byte")
+  zeros: [THREE]u8 = { [_] = 0 }
+  $.assert(is_none(zeros, 0) and is_none(zeros, 1) and is_none(zeros, 2), "nor is there one in zeros")
+end
+an_empty_save_has_no_entry()
+
+-- What a slot gives that was never written.
+fn no_save_at_all_has_no_entry()
+  $.assert(is_none(none, 0) and is_none(none, 12), "no save")
+end
+no_save_at_all_has_no_entry()
+
+fn an_entry_that_was_never_written_is_none()
+  $.assert(is_none(three_entries(), 3), "one past the last")
+  $.assert(is_none(three_entries(), 18446744073709551615), "and the largest number")
+end
+an_entry_that_was_never_written_is_none()
+
+fn an_entry_in_the_place_of_another_is_damage()
+  whole := three_entries()
+  moved: ![THREE]u8 = whole
+  for i in 0..<nekomata.ENTRY_SIZE do
+    moved![nekomata.ENTRY_SIZE + i] = whole[i]
+  end
+  $.assert(is_none(moved, 1), "the first, copied over the second")
+end
+an_entry_in_the_place_of_another_is_damage()
+
 frame(screen: !Target, scratch: !Scratch)
   the_game_fills_the_canvas(screen!)
   the_game_scrolls(screen!)

@@ -3956,9 +3956,11 @@ static void check_nekomata_library(void) {
          "nekomata.screen_shake: it lasts no time"},
         {WITH_ENGINE "s: !nekomata.Shake = {}\ns!.screen_shake(0.5, -4.0)\n",
          "nekomata.screen_shake: the pixels are below zero"},
+        {WITH_ENGINE "bytes: ![26]u8 = { [_] = 0 }\nnekomata.put_entry(bytes!, 2, 7, 3)\n",
+         "nekomata.put_entry: the save has no room for this entry"},
     };
-    static const char *const files[] = {"libs/nekomata/nekomata.ludo",
-                                        "libs/nekomata/picture.ludo"};
+    static const char *const files[] = {"libs/nekomata/nekomata.ludo", "libs/nekomata/picture.ludo",
+                                        "libs/nekomata/saves.ludo"};
     library with = open_library(files, sizeof files / sizeof files[0]);
     with.draws = true;
     check_library(&with, "src/interp/tests/libraries/nekomata.ludo", mistakes,

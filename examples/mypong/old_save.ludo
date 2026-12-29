@@ -1,0 +1,33 @@
+-- Reads a save that this game wrote before nekomata had its entries, and writes the same bytes.
+-- `make check` runs it with that file in the slot (src/driver/tests/test_compiled.c). A player's
+-- save looks like it, so what is expected here never changes.
+
+use "./checks.ludo"
+use "./rules/cpu_levels.ludo"
+use "./saved.ludo"
+
+extern storage saved_data
+
+fn is_found_again(kept: saved.Saved)
+  learnt := kept.learnt
+  $.assert(kept.highscore == 70235, "the Highscore")
+  $.assert(kept.cpu_level == cpu_levels.ADAPTIVE, "the CPU level")
+  $.assert(learnt.skill == 2.375, "how good the CPU opponent has become")
+  $.assert(checks.is_count(learnt.plain, 90000, 300) and checks.is_count(learnt.smash, 4, 3)
+    and checks.is_count(learnt.place, 2, 0) and checks.is_count(learnt.ricochet, 6, 5), "what it learnt of Shots")
+  $.assert(checks.is_count(learnt.up, 8, 1) and checks.is_count(learnt.down, 7, 3), "and of the two ways")
+  $.assert(saved.number_of(kept.mouse_player) == 2, "who has the mouse")
+  $.assert(kept.music_volume == 3 and kept.effects_volume == 7 and not kept.sound_on, "the sound")
+end
+
+match $.storage.read(saved_data) do
+  none then
+    $.panic("there is no save")
+  end
+  some(bytes) then
+    kept := saved.from_bytes(bytes)
+    is_found_again(kept)
+    $.assert(checks.is_text(bytes, saved.to_bytes(kept)), "it is written as it was")
+    $.print("the old save is found again")
+  end
+end
