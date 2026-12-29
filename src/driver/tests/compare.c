@@ -323,6 +323,11 @@ static ludo_voice_id on_play(void *context, const ludo_voice_desc *desc) {
     add_float(out, "pitch.start_offset", desc->pitch_envelope.start_offset);
     add_float(out, "pitch.time", desc->pitch_envelope.time);
     add_integer(out, "looping", desc->looping);
+    if (desc->has_filter) {
+        add_integer(out, "filter", desc->filter);
+    }
+    add_float(out, "cutoff", desc->cutoff);
+    add_float(out, "resonance", desc->resonance);
     end(out);
     return out->stub.play(out->stub.context, desc);
 }
@@ -331,6 +336,12 @@ static void on_stop(void *context, ludo_voice_id voice) {
     recorder *out = context;
     begin(out, "stop");
     add_integer(out, "voice", voice);
+    end(out);
+}
+
+static void on_stop_all(void *context) {
+    recorder *out = context;
+    begin(out, "stop_all");
     end(out);
 }
 
@@ -346,6 +357,15 @@ static void on_set_voice(void *context, ludo_voice_id voice, const ludo_voice_pa
     }
     if (patch->has_pan) {
         add_float(out, "pan", patch->pan);
+    }
+    if (patch->has_filter) {
+        add_integer(out, "filter", patch->filter);
+    }
+    if (patch->has_cutoff) {
+        add_float(out, "cutoff", patch->cutoff);
+    }
+    if (patch->has_resonance) {
+        add_float(out, "resonance", patch->resonance);
     }
     end(out);
 }
@@ -546,6 +566,7 @@ static void play_once(recorder *out, side on, const play *how) {
                             .slice_image = on_slice_image,
                             .play = on_play,
                             .stop = on_stop,
+                            .stop_all = on_stop_all,
                             .set_voice = on_set_voice,
                             .audio_cursor = on_audio_cursor,
                             .set_render_scale = on_set_render_scale,

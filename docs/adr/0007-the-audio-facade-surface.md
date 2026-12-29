@@ -21,6 +21,10 @@ status: accepted
 > **Amended by [ADR-0033](0033-a-stamp-can-go-stale-and-the-companion-count-is-reconciled.md):**
 > "a clip adds no root name" is **superseded** — `Clip` is a root type, and the type count is
 > six rather than five.
+>
+> **Amended by [ADR-0088](0088-a-voices-filter-is-three-fields-and-stop-all-cuts-a-release.md):** a
+> release segment runs on `stop` and not on `stop_all`; and the filter's bandpass, its ramp, its
+> place before the amplitude and the lower end of its cutoff are settled.
 
 > **Absorbed by [spec ch6 §5](../spec/06-stdlib.md):** the chapter is normative; this ADR
 > keeps the argument.

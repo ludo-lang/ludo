@@ -1525,13 +1525,17 @@ static void record_stroke_sprite(void *context, ludo_target_id target,
 static ludo_voice_id record_play(void *context, const ludo_voice_desc *desc) {
     recorder *out = context;
     char line[256];
-    (void)snprintf(line, sizeof line, "play wave %d %g Hz %g pan %g adsr %g %g %g %g pitch %g %g%s",
-                   (int)desc->waveform, (double)desc->frequency, (double)desc->amplitude,
-                   (double)desc->pan, (double)desc->amplitude_envelope.attack,
-                   (double)desc->amplitude_envelope.decay, (double)desc->amplitude_envelope.sustain,
-                   (double)desc->amplitude_envelope.release,
-                   (double)desc->pitch_envelope.start_offset, (double)desc->pitch_envelope.time,
-                   desc->looping ? " loop" : "");
+    int used = snprintf(
+        line, sizeof line, "play wave %d %g Hz %g pan %g adsr %g %g %g %g pitch %g %g%s",
+        (int)desc->waveform, (double)desc->frequency, (double)desc->amplitude, (double)desc->pan,
+        (double)desc->amplitude_envelope.attack, (double)desc->amplitude_envelope.decay,
+        (double)desc->amplitude_envelope.sustain, (double)desc->amplitude_envelope.release,
+        (double)desc->pitch_envelope.start_offset, (double)desc->pitch_envelope.time,
+        desc->looping ? " loop" : "");
+    if (desc->has_filter) {
+        (void)snprintf(line + used, sizeof line - (size_t)used, " filter %d %g Hz Q %.4f",
+                       (int)desc->filter, (double)desc->cutoff, (double)desc->resonance);
+    }
     record_line(out, line);
     return out->stub.play(out->stub.context, desc);
 }
@@ -1542,6 +1546,8 @@ static void record_stop(void *context, ludo_voice_id voice) {
     record_line(context, line);
 }
 
+static void record_stop_all(void *context) { record_line(context, "stop_all"); }
+
 static void record_set_voice(void *context, ludo_voice_id voice, const ludo_voice_patch *patch) {
     char line[256];
     (void)snprintf(line, sizeof line, "set_voice %u", voice);
@@ -1551,8 +1557,11 @@ static void record_set_voice(void *context, ludo_voice_id voice, const ludo_voic
         float value;
     } fields[] = {{"frequency", patch->has_frequency, patch->frequency},
                   {"amplitude", patch->has_amplitude, patch->amplitude},
-                  {"pan", patch->has_pan, patch->pan}};
-    for (size_t i = 0; i < 3; i++) {
+                  {"pan", patch->has_pan, patch->pan},
+                  {"filter", patch->has_filter, (float)patch->filter},
+                  {"cutoff", patch->has_cutoff, patch->cutoff},
+                  {"resonance", patch->has_resonance, patch->resonance}};
+    for (size_t i = 0; i < sizeof fields / sizeof fields[0]; i++) {
         size_t used = strlen(line);
         if (fields[i].has) {
             (void)snprintf(line + used, sizeof line - used, " %s %g", fields[i].name,
@@ -1647,6 +1656,7 @@ static void recording_host(recorder *out, ludo_stub_state *state, ludo_host *hos
                         .set_camera = record_set_camera,
                         .play = record_play,
                         .stop = record_stop,
+                        .stop_all = record_stop_all,
                         .set_voice = record_set_voice,
                         .audio_cursor = record_audio_cursor,
                         .set_render_scale = record_set_render_scale,
@@ -2487,6 +2497,32 @@ static void check_frames(void) {
          "play wave 0 8 Hz 1 pan 0 adsr 0.5 0.25 0.125 2 pitch -4 3 loop\n"
          "play wave 0 8 Hz 1 pan 0 adsr 0 0.25 1 0 pitch 0 0\n",
          LUDO_FAULT_NONE},
+        /* A filter, with what it leaves out; what a patch changes of it; and an end to them all. */
+        {&ludo_stub_answers_quiet, 1, "",
+         "  v := $.audio.play({ waveform = $.audio.Waveform.noise, frequency = 0.0,\n"
+         "    amplitude = 1.0, pan = 0.0, filter = $.audio.FilterType.bandpass })\n"
+         "  $.audio.set(v, { cutoff = 250.0 })\n"
+         "  $.audio.set(v, { filter = $.audio.FilterType.highpass, resonance = 2.0 })\n"
+         "  desc: $.audio.VoiceDesc = { waveform = $.audio.Waveform.noise, frequency = 0.0,\n"
+         "    amplitude = 1.0, pan = 0.0, filter = $.audio.FilterType.lowpass, cutoff = 23999.0,\n"
+         "    resonance = 4.0 }\n"
+         "  if filter := desc.filter then\n"
+         "    $.print(\"it has one\") if filter == $.audio.FilterType.lowpass\n"
+         "  end\n"
+         "  _ = $.audio.play(desc)\n"
+         "  $.audio.stop_all()\n",
+         "play wave 4 0 Hz 1 pan 0 adsr 0 0 1 0 pitch 0 0 filter 2 1000 Hz Q 0.7071\n"
+         "set_voice 1 cutoff 250\n"
+         "set_voice 1 filter 1 resonance 2\n"
+         "it has one\n"
+         "play wave 4 0 Hz 1 pan 0 adsr 0 0 1 0 pitch 0 0 filter 0 23999 Hz Q 4.0000\n"
+         "stop_all\n",
+         LUDO_FAULT_NONE},
+        /* ch6 5.10.6: half of the stub's 48000 is too much, with a filter or without. */
+        {&ludo_stub_answers_quiet, 1, "",
+         "  _ = $.audio.play({ waveform = $.audio.Waveform.sine, frequency = 1.0,\n"
+         "    amplitude = 1.0, pan = 0.0, cutoff = 24000.0 })\n",
+         "", LUDO_FAULT_ASSERT},
         {&ludo_stub_answers_quiet, 1, "", /* ch6 5.7.8.2 */
          "  _ = $.audio.play({ waveform = $.audio.Waveform.sine, frequency = 1.0,\n"
          "    amplitude = 1.0, pan = 0.0, attack = -0.5 })\n",

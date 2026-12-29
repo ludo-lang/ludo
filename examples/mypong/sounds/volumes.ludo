@@ -20,7 +20,8 @@ end
 -- Silence, at once. The Music and what was held go on when they are next updated, from where they
 -- were, however long that takes.
 pub fn stop_all(effects: !voices.Voices, m: !music.Music)
-  voices.stop_all(effects!)
-  voices.stop_all(m!.voices)
+  $.audio.stop_all()
+  voices.were_stopped(effects!)
+  voices.were_stopped(m!.voices)
   m!.pace = {}
 end

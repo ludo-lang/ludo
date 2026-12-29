@@ -1,7 +1,6 @@
 -- The notes the game plays. ludo starts a voice at once, at one pitch that can slide, and lets it
 -- decay from the start: so a note that comes later, is held or shakes is kept here, and the frame
--- sees to it. It also knows every voice that may still sound, so that a pause can stop them all.
--- This is the only file that plays a voice.
+-- sees to it. This is the only file that plays a voice.
 
 use "../rules/measures.ludo"
 
@@ -30,6 +29,9 @@ pub type Note = struct
   slide:      f64 = 0.0 -- semitones, over `slide_time`, in a straight line of Hz
   slide_time: f64 = 0.0
   shake:      f64 = 0.0 -- semitones up and down, SHAKES times a second; such a note has no hold
+  filter:     ?$.audio.FilterType = none
+  cutoff:     f32 = 1000.0 -- Hz, whatever the note's pitch
+  resonance:  f32 = 0.7
 end
 
 const SHAKES: f64 = 18.0
@@ -41,8 +43,7 @@ const STOPPING: f64 = 1.0 / 60.0 -- what a voice takes to fall silent, once it i
 
 const RETURNS: f64 = 0.04 -- how long a held note takes to swell again after a pause
 
-const FADES:   usize = 24 -- held notes that fade at a time
-const RECENTS: usize = 64 -- voices that decay by themselves, the last ones
+const FADES: usize = 24 -- held notes that fade at a time
 
 pub type Sounding = struct
   note:  Note = {}
@@ -50,8 +51,7 @@ pub type Sounding = struct
   left:  f64 = 0.0             -- until it starts, then until it is let go
 end
 
--- A note that was let go. ludo forgets a voice as it is let go, and what a release leaves of it
--- cannot be stopped: so the frame does the fading.
+-- A note that was let go, which the frame fades. A voice's own release would do as well.
 type Fade = struct
   voice: ?$.audio.Voice = none
   level: f32 = 0.0 -- its amplitude as it was let go
@@ -64,8 +64,6 @@ pub type Voices = struct
   count:   usize = 0
   volume:  f32 = 1.0 -- of all the notes that start from now on
   fades:   [FADES]Fade = { [_] = {} }
-  recents: [RECENTS]?$.audio.Voice = { [_] = none } -- in a ring
-  recent:  usize = 0 -- where the next one goes in it
 end
 
 -- How much higher a pitch is so many semitones up, or down. Between two semitones it is a straight
@@ -119,6 +117,9 @@ fn start(note: Note, volume: f32) -> $.audio.Voice
     sustain      = stays,
     pitch_offset = note.frequency - to,
     pitch_time   = note.slide_time as f32,
+    filter       = note.filter,
+    cutoff       = note.cutoff,
+    resonance    = note.resonance,
   })
 end
 
@@ -176,10 +177,7 @@ fn go_on(v: !Voices, p: !Sounding, dt: f64) -> bool
   begun := start(note, v.volume)
   p!.voice = begun
   p!.left = lasts
-  return true if note.hold > 0.0 or note.shake > 0.0
-  v!.recents[v.recent] = begun
-  v!.recent = (v.recent + 1) % RECENTS
-  false
+  note.hold > 0.0 or note.shake > 0.0
 end
 
 -- Once a frame, after what plays notes in it. What is due starts here.
@@ -227,26 +225,12 @@ fn rest_of(p: Sounding) -> Sounding
   return { note = note }
 end
 
--- Stops every voice at once. The next `update` starts what was held again, at the volume of then, and
--- what waits goes on waiting; what was fading is over.
-pub fn stop_all(v: !Voices)
+-- For when every voice was stopped at once. The next `update` starts what was held again, at the volume
+-- of then, and what waits goes on waiting; what was fading is over.
+pub fn were_stopped(v: !Voices)
   for i in 0..<v.count do
     p := v.playing[i]
-    if voice := p.voice then
-      $.audio.stop(voice)
-      v!.playing[i] = rest_of(p)
-    end
+    v!.playing[i] = rest_of(p) if not is_waiting(v, i)
   end
-  for i in 0..<FADES do
-    if voice := v.fades[i].voice then
-      $.audio.stop(voice)
-    end
-    v!.fades[i] = {}
-  end
-  for i in 0..<RECENTS do
-    if voice := v.recents[i] then
-      $.audio.stop(voice)
-    end
-    v!.recents[i] = none
-  end
+  v!.fades = { [_] = {} }
 end
