@@ -623,6 +623,7 @@ ludo_node_id ludo_check_place_root(const checker *c, ludo_node_id id, bool *mark
 bool ludo_check_report_channel_written(checker *c, ludo_node_id place);
 bool ludo_check_names_const(checker *c, ludo_node_id id);
 bool ludo_check_names_none(checker *c, ludo_node_id id);
+bool ludo_check_calls_some(checker *c, ludo_node_id id);
 ludo_type_id ludo_check_facade_enum(checker *c, ludo_node_id id);
 uint32_t ludo_check_facade_value(const checker *c, ludo_node_id id);
 void ludo_check_report_constant(checker *c, ludo_node_id at_node, ludo_node_id name);

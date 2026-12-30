@@ -319,6 +319,7 @@ complete grammar. It found these gaps by implementing it:
 | [#162](https://github.com/ludo-lang/ludo/issues/162), ADR-0062: a variant inside a payload had no spelling a misspelling could not turn into a binding | §8.2, §8.5, §8.5.1; `QualifiedPattern` |
 | [#129](https://github.com/ludo-lang/ludo/issues/129): a literal is a magnitude, so no spelling reached a signed type's least value | §3.2.1 |
 | [#216](https://github.com/ludo-lang/ludo/issues/216), ADR-0067: no clause said whether a cast is a literal's context | §3.2.2; ch2 §2.9.1's examples |
+| [#343](https://github.com/ludo-lang/ludo/issues/343), ADR-0097: `or` took no `?T` on its right | §7.6; the rule is ch2 §9.8 |
 
 #152 authors a token priority over existing terminals and narrows one target;
 it reverses no clause and moves no budget, so it is repaired in the text

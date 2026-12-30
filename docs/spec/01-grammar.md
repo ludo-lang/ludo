@@ -438,7 +438,7 @@ which requires them to exist.)
 candidate B: Lua's own spellings.)
 
 **7.6** **`or` is also unwrap-or.** Where its left operand is `?T`, `a or b`
-yields the contained value or `b`. The word is `or` and not `??`: it is already
+yields the contained value or `b`, which is a `T` or another `?T` (chapter 2 §9.8). The word is `or` and not `??`: it is already
 Lua's spelling and, with truthiness dead, the left operand's static type selects
 one meaning with no ambiguity. (#9, handling forms.)
 

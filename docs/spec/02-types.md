@@ -752,7 +752,11 @@ gap there).
 **9.8** The handling forms are chapter 1 §6.11–§6.14, §7.6 and §7.11. Their
 typing rules:
 
-- **`a or b`** where `a: ?T` and `b: T` yields `T`. (#9.)
+- **`a or b`** where `a: ?T` yields `T` where `b: T`, and `?T` where `b: ?T`: `a` if it is
+  present, and `b` otherwise. `b` is evaluated only where `a` is `none`. Where `a: ??T` and
+  `b: ?T`, `b` is the type inside `a`, and the first rule holds: the result is a `?T`. `or` groups
+  from the left, so `a or b or 4` with two `?T` is a `T`. `none` and `some(x)` as `b` are a `?T`.
+  (#9; [ADR-0097](../adr/0097-or-joins-two-optionals-and-none-is-never-compared.md) §1.)
 - **`a?.f`** short-circuits and yields `?C` for the **whole chain**, where `C` is
   the type of the final link. It applies to UFCS calls as well as field access.
   (#9.)
@@ -768,6 +772,10 @@ typing rules:
 **9.9** **A bare-`bool` absence predicate — `is_some()`, `is_nil()` — is
 deliberately absent from the language and the standard library.** Every form in
 §9.8 binds. (#9.)
+
+**9.9.1** **`none` is never compared.** A comparison operator with `none` on either side is a
+compile error, whatever the other side is. The diagnostic MUST name a form that reads the
+absence instead: `match`, or a binding condition. (ADR-0097 §2.)
 
 **9.10** A value of type `?T` MUST NOT be used where `T` is required. There is no
 implicit unwrap, and no unchecked unwrap operator. (#9; follows from §9.1.)
@@ -1044,7 +1052,7 @@ variant. Where any variant carries one, `==` and `!=` on that enum are a compile
 error, whichever variants are compared. **No enum has an ordering**: `<`, `<=`,
 `>` and `>=` on one are a compile error. An enum the standard library declares
 follows the same rule, and a `distinct` type over an enum compares as the enum
-does. `?T` is not reached (§9.9). (ADR-0064.)
+does. `?T` is not reached (§9.9, §9.9.1). (ADR-0064.)
 
 **16.3** **`and`, `or` and `not` take `bool` operands**, except for §9.8's
 `or`-as-unwrap, which is selected by the left operand's static type being `?T`.

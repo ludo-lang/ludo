@@ -339,8 +339,7 @@ ludo_type_id ludo_check_call(checker *c, ludo_node_id id, ludo_type_id expected)
                    ? check_fn_call(c, id, callee, decl, (arguments){.rest = args})
                    : check_value_call(c, id, callee, ludo_check_decl_value(c, callee, decl));
     }
-    if (kind_of(c, callee) == LUDO_AST_IDENT && ludo_check_lookup_local(c, callee) == NULL &&
-        ludo_check_lookup_decl(c, callee) == 0 && named(c, callee, "some")) {
+    if (ludo_check_calls_some(c, id)) {
         /* ch2 9.2: the prelude constructor, written explicitly. */
         if (args == 0 || next(c, args) != 0) {
             ludo_check_report(c, id, "bootstrap:check-arity", "`some` takes exactly one value",

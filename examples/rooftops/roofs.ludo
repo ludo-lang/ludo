@@ -142,15 +142,16 @@ pub fn update(r: !Roofs, dice: !random.Generator, scroll: f64, speed: f64)
   end
 end
 
--- Which one holds up a cat at this place, if any: either foot will do.
-pub fn under(r: Roofs, cat: f64) -> ?usize
-  feet: [2]f64 = { cat + 3.0, cat + 11.0 }
-  for foot in feet do
-    for i in 0..<r.count do
-      return i if foot >= r.all[i].x and foot <= right_of(r.all[i])
-    end
+fn roof_at(r: Roofs, x: f64) -> ?usize
+  for i in 0..<r.count do
+    return i if x >= r.all[i].x and x <= right_of(r.all[i])
   end
   none
+end
+
+-- Which one holds up a cat at this place, if any: either foot will do.
+pub fn under(r: Roofs, cat: f64) -> ?usize
+  roof_at(r, cat + 3.0) or roof_at(r, cat + 11.0)
 end
 
 pub type Place = struct -- as far along as the cat has run, and down the screen

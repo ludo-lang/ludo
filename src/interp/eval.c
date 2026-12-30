@@ -2181,7 +2181,8 @@ static flow eval_binary(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *
         if (a.kind == LUDO_VALUE_AGGREGATE) {
             /* ch2 9.8: unwrap-or, selected by the left operand's static type. */
             if (a.tag == 1) {
-                *out = a.items[0];
+                bool whole = in->facts[id].type == in->facts[left].type; /* the right is a ?T too */
+                *out = whole ? a : a.items[0];
                 return FLOW_NORMAL;
             }
             return eval_as(in, f, right, in->facts[id].type, out); /* ch2 9.11 */

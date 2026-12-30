@@ -3450,6 +3450,66 @@ static void check_enum_comparisons(void) {
     }
 }
 
+#define COMPARED "bootstrap:check-none-compared"
+#define TWO "fn f(a: ?i32, b: ?i32)"
+
+static const band3_case absences[] = {
+    /* ch2 9.8: the right side decides what `or` gives */
+    {"", TWO " -> ?i32\n  a or b\nend\n"},
+    {"bootstrap:check-mismatch", TWO " -> i32\n  a or b\nend\n"},
+    {"", TWO " -> i32\n  a or b or 4\nend\n"},
+    {"", TWO " -> i32\n  a or (b or 4)\nend\n"},
+    {"", TWO " -> ?i32\n  a or b or a\nend\n"},
+    {"", TWO " -> i32\n  return v if v := a or b\n  0\nend\n"},
+    {"bootstrap:check-condition", TWO " -> i32\n  return 1 if a or b\n  0\nend\n"},
+    {"bootstrap:check-mismatch", "fn f(a: ?i32, b: ?u8) -> ?i32\n  a or b\nend\n"},
+    {"bootstrap:check-mismatch", "fn f(a: ?i32, b: ??i32) -> ?i32\n  a or b\nend\n"},
+    {"", "fn f[T](a: ?T, b: ?T) -> ?T\n  a or b\nend\n"},
+    {"", "fn f[T](a: ?T, b: ?T, c: T) -> T\n  a or b or c\nend\n"},
+    {"", "fn first[T](xs: []T) -> ?T\n  for x in xs do\n    return x\n  end\n  none\nend\n"
+         "fn f(a: []i32, b: []i32) -> ?i32\n  first(a) or first(b)\nend\n"},
+    /* a ?T on the right of a ??T is the type inside it, which comes first */
+    {"", "fn f(a: ??i32, b: ?i32) -> i32\n  a or b or 4\nend\n"},
+    {"", "fn f(a: ??i32, b: ??i32) -> ??i32\n  a or b\nend\n"},
+    {"bootstrap:check-mismatch", "fn f(a: ??i32, b: ?i32) -> i32\n  a or b\nend\n"},
+    /* what the prelude's constructors build is a ?T */
+    {"", "fn f(a: ?i32) -> ?i32\n  a or some(4)\nend\n"},
+    {"", "fn f(a: ?i32) -> ?i32\n  a or (none)\nend\n"},
+    {"bootstrap:check-mismatch", "fn f(a: ?i32) -> i32\n  a or none\nend\n"},
+    {"", "fn f(a: ??i32) -> i32\n  a or none or 4\nend\n"},
+    /* a list moves out of either side */
+    {"", "fn f(a: ?List[i32], b: ?List[i32]) -> ?List[i32]\n  a or b\nend\n"},
+    {"bootstrap:check-moved", "fn f(a: ?List[i32], b: ?List[i32]) -> ?List[i32]\n"
+                              "  c := a or b\n  _ = c\n  b\nend\n"},
+    /* ch2 9.9.1: a condition, a return, a last expression and a binding */
+    {COMPARED, "fn f(x: ?i32) -> i32\n  return 1 if x == none\n  0\nend\n"},
+    {COMPARED, "fn f(x: ?i32) -> i32\n  if x != none then\n    return 1\n  end\n  0\nend\n"},
+    {COMPARED, "fn f(x: ?i32) -> bool\n  return x == none\nend\n"},
+    {COMPARED, "fn f(x: ?i32) -> bool\n  x != none\nend\n"},
+    {COMPARED, "fn f(x: ?i32) -> bool\n  b := x == none\n  b\nend\n"},
+    {COMPARED, "fn f(x: ?i32) -> bool\n  return none == x\nend\n"},
+    {COMPARED, "fn f(x: ?i32) -> bool\n  none != x\nend\n"},
+    {COMPARED, "fn f(x: ?i32) -> bool\n  x == (none)\nend\n"},
+    {COMPARED, "fn f(x: ??i32) -> bool\n  x == none\nend\n"},
+    {COMPARED, "fn f(x: ?i32) -> bool\n  x < none\nend\n"},
+    {COMPARED, "fn f(x: i32) -> bool\n  x == none\nend\n"},
+    {COMPARED, "fn f() -> bool\n  none == none\nend\n"},
+    {COMPARED, "fn f[T](x: ?T) -> bool\n  x == none\nend\n"},
+    {COMPARED, "const A: ?i32 = none\nconst B: bool = A == none\n"},
+    /* a mistake in the other side is the one reported */
+    {"bootstrap:check-unknown-name", "fn f() -> bool\n  zzz == none\nend\n"},
+    /* what the message says to write */
+    {"", "fn f(x: ?i32) -> bool\n  return true unless v := x\n  v == 0\nend\n"},
+};
+
+/* ch2 9.8, 9.9 (#343) */
+static void check_absences(void) {
+    for (size_t i = 0; i < sizeof absences / sizeof absences[0]; i++) {
+        expect_only(absences[i].body, absences[i].code);
+        expect_whole(absences[i].body, absences[i].code);
+    }
+}
+
 #define JOINED "bootstrap:check-joined-lines"
 
 static const band3_case joined_lines[] = {
@@ -3800,6 +3860,7 @@ LUDO_TEST_MAIN({
     check_pattern_names();
     check_binding_conditions();
     check_enum_comparisons();
+    check_absences();
     check_joined_lines();
     check_reads_before_the_first_frame();
 
