@@ -519,7 +519,7 @@ const PICKED: [2]Shot = { Shot.smash, Shot.place }
 the `x` and `y` of a constant that holds the result are read under §12.2.2. It is the
 only constant of the standard library that folds: `$.graphics.default_font` and
 `$.graphics.debug_image` are handles that the host gives.
-([ADR-0095](../adr/0095-a-constant-may-read-the-canvas-size.md) §1.)
+([ADR-0096](../adr/0096-a-constant-may-read-the-canvas-size.md) §1.)
 
 ```ludo
 const RIGHT:  f32 = $.graphics.canvas_size.x - 40.0

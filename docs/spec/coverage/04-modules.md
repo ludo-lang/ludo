@@ -16,11 +16,11 @@ happened.
 
 ---
 
-**Absorbed here:** ADR-0014, ADR-0021, ADR-0027, ADR-0054, ADR-0065, ADR-0082, ADR-0089, ADR-0095.
+**Absorbed here:** ADR-0014, ADR-0021, ADR-0027, ADR-0054, ADR-0065, ADR-0082, ADR-0089, ADR-0096.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
-without appearing here (ADR-0055 §4). ADR-0054 landed after the chapter and repaired §10 in place, and ADR-0065, ADR-0082, ADR-0089 and ADR-0095 repaired §12.2. ADR-0029 is **not** here: this chapter routes it to chapter 1 §11.
+without appearing here (ADR-0055 §4). ADR-0054 landed after the chapter and repaired §10 in place, and ADR-0065, ADR-0082, ADR-0089 and ADR-0096 repaired §12.2. ADR-0029 is **not** here: this chapter routes it to chapter 1 §11.
 
 ## 0. Source check (#72, #73)
 
@@ -200,7 +200,7 @@ consequences chapter 1 did not need:
 | Source clause | Landed |
 |---|---|
 | §1 Const evaluation ships, at the floor and no further | §12.1 |
-| §1 The evaluable subset: literals, constants, arithmetic, comparison, bitwise, casts | §12.2; array and struct literals at §12.2.1, and reads of a constant at §12.2.2 (ADR-0065); variants and `none` at §12.2.3 (ADR-0082); the canvas's size at §12.2.4 (ADR-0095) |
+| §1 The evaluable subset: literals, constants, arithmetic, comparison, bitwise, casts | §12.2; array and struct literals at §12.2.1, and reads of a constant at §12.2.2 (ADR-0065); variants and `none` at §12.2.3 (ADR-0082); the canvas's size at §12.2.4 (ADR-0096) |
 | §1 No calls, no loops, no recursion, no `if`/`match`, no allocation, no I/O | §12.2 |
 | §1 Non-termination is impossible by construction; no step limit, fuel or timeout | §12.3 |
 | §1 Rejected: pure-function calls, on cost | Rationale. **Explicitly dropped**, see §7 |
@@ -422,7 +422,7 @@ in the same commit and which enumerates every repair this chapter made.
 | [#197](https://github.com/ludo-lang/ludo/issues/197) | §12.2 admits *literals* and never said whether an array or struct literal is one, or whether reading an element of a constant folds | §12.2.1, §12.2.2, §12.3.1, §12.9; chapter 2 §15.2 (ADR-0065) |
 | [#295](https://github.com/ludo-lang/ludo/issues/295) | §12.2 left out an enum's variants and `none`, so an optional field broke every constant of its type; and no clause said whether a cast from `f64` to `f32` that rounds is lossy | §12.2, §12.2.3, §12.9.1; chapter 2 §2.9.8, §15.2 (ADR-0082) |
 | [#302](https://github.com/ludo-lang/ludo/issues/302) | No clause said whether a constant string's `len` or a byte of it folds | §12.2, §12.2.2, §12.9; chapter 2 §15.2, §17.2.2 (ADR-0089) |
-| [#342](https://github.com/ludo-lang/ludo/issues/342) | Chapter 5 §9.2 calls `$.graphics.canvas_size` a constant folded at compile time, and §12.2 did not name it | §12.2, §12.2.1, §12.2.4; chapter 2 §15.2; chapter 5 §9.2 (ADR-0095) |
+| [#342](https://github.com/ludo-lang/ludo/issues/342) | Chapter 5 §9.2 calls `$.graphics.canvas_size` a constant folded at compile time, and §12.2 did not name it | §12.2, §12.2.1, §12.2.4; chapter 2 §15.2; chapter 5 §9.2 (ADR-0096) |
 
 #149 authors a checking rule over existing forms. It reverses no clause and
 moves no budget, so it is repaired in the text (ADR-0044 §6) without an ADR.
@@ -437,4 +437,4 @@ they too are repaired in the text without an ADR.
 
 #302 widens the reads that fold, under ADR-0089. It opened no new hole.
 
-#342 lets a constant read the canvas's size, under ADR-0095. It opened no new hole.
+#342 lets a constant read the canvas's size, under ADR-0096. It opened no new hole.

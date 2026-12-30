@@ -1007,7 +1007,7 @@ generic value arguments (chapter 1 §5.6, §9.5, §10.9).
 `$.graphics.canvas_size`, other constants, reads of their elements, fields and lengths, arithmetic, comparison and bitwise operators, and casts, and
 nothing else** — no calls, no
 loops, no recursion, no `if` or `match` selection, no allocation, no I/O. An
-array or struct literal counts when every value in it is const-evaluable. (ADR-0021 §1; ADR-0065; ADR-0082; ADR-0089; ADR-0095;
+array or struct literal counts when every value in it is const-evaluable. (ADR-0021 §1; ADR-0065; ADR-0082; ADR-0089; ADR-0096;
 chapter 4 §12.2.1–§12.2.4.)
 
 **15.3** An expression in a const position that is not foldable under §15.2 is a
