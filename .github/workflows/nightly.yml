@@ -27,13 +27,12 @@ jobs:
       # (#290); every other build of the suite has them.
       - name: Build the suite unsanitized
         run: make test EXTRA="-mcpu=baseline -DLUDO_UNDER_VALGRIND"
+      # The Makefile's own list of tests, not build/test_*: a test may leave a
+      # folder of that name beside its binary (#338).
       - name: Valgrind over the suite
         run: |
-          set -e
-          for t in build/test_*; do
-            echo "valgrind $t"
-            valgrind --error-exitcode=1 --leak-check=full --errors-for-leak-kinds=definite "$t"
-          done
+          make run-tests EXTRA="-mcpu=baseline -DLUDO_UNDER_VALGRIND" \
+            TEST_RUNNER="valgrind --error-exitcode=1 --leak-check=full --errors-for-leak-kinds=definite"
 
   # The long fuzz run (#131), one job per target: the lexer's (#141) and the
   # parser's (#142). Their committed corpora under src/frontend/tests/corpus/ are
