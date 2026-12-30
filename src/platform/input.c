@@ -238,7 +238,9 @@ static void pointer_event(ludo_platform *p, const SDL_Event *event) {
         p->pointer_inside = false;
     } else if (event->type == SDL_EVENT_WINDOW_FOCUS_LOST) {
         p->pointer_down = 0; /* it may come up over another window, which nobody tells us */
-        ludo_input_free_pointer(p);
+        if (ludo_target_unlocks_on_blur) {
+            ludo_input_free_pointer(p);
+        }
     }
 }
 

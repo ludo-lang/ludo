@@ -48,14 +48,25 @@ SDL_Keycode ludo_target_printed(const SDL_KeyboardEvent *key) {
 
 /* ---- The lock (ch6 6.4.11) ------------------------------------------------------- */
 
+/* When its window or tab loses the keyboard, the browser ends the lock. The page hears of the same
+   when only the page around it takes the keyboard, as claude.ai may from a game in its frame. The
+   player has gone nowhere then, and the browser keeps the lock. */
+const bool ludo_target_unlocks_on_blur = false;
+
 /* The browser's own, and not SDL's relative mode: that asks again by itself at the next click after
    the player took the pointer back, and tells of no movement until then. SDL sees which it is, and
-   sends the motion of either. A refusal comes to nothing: it is no error on the page. */
+   sends the motion of either. A refusal comes to nothing: it is no error on the page.
+   A program may ask in every frame, and the browser hears the next one only once it has answered:
+   Chromium lets go for a moment of a lock that is asked for twice at once. */
 // clang-format off
 EM_JS(void, ask_for_lock, (void), {
+    if (Module["asksForLock"]) return;
+    const answered = () => { Module["asksForLock"] = false; };
+    Module["asksForLock"] = true;
     try {
-        Promise.resolve(Module["canvas"].requestPointerLock()).catch(() => {});
+        Promise.resolve(Module["canvas"].requestPointerLock()).then(answered, answered);
     } catch {
+        answered();
     }
 })
 // clang-format on

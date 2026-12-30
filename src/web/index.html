@@ -39,6 +39,12 @@
   document.getElementById("canvas")
     .addEventListener("contextmenu", (event) => event.preventDefault());
 
+  // The page around a frame can take the keyboard while the game has the pointer. A click under
+  // the lock does not bring it back by itself, as any other click does.
+  document.getElementById("canvas").addEventListener("pointerdown", () => {
+    if (!document.hasFocus()) window.focus();
+  });
+
   // Whatever stops the game arrives here as an exception, and is shown. The first is the
   // reason, and any other comes of it.
   const play = document.getElementById("play");

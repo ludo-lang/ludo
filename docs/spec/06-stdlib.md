@@ -1533,7 +1533,9 @@ that does not change the setting. (Authored by repair —
 **6.4.11.4** **The lock ends when the program releases it, when the window loses the keyboard, when
 the player takes the pointer back, as with Esc in a browser, when a fault pauses the program, when
 it starts again from its beginning, and when it ends.** Only another request brings it
-back. The cursor is also shown while a program is paused, and once it has ended. (Authored by repair —
+back. In a browser, the window is the browser's: where the page around a game's frame takes the
+keyboard, the lock stays. The cursor is also shown while a program is paused, and once it has
+ended. (Authored by repair —
 [#267](https://github.com/ludo-lang/ludo/issues/267).)
 
 **6.4.12** `scroll()` is a `Vec2` delta, and horizontal scroll exists.
