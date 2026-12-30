@@ -1,6 +1,7 @@
 -- What is behind the Net, the Points and the pieces in play: the starfield, the Court's floor and
 -- the Backdrop, whose pattern is another one for each Serve and moves faster as the Rally speeds up.
 
+use "math"
 use "precise"
 use "../rules/session.ludo"
 use "./colours.ludo"
@@ -28,41 +29,40 @@ const COLOURS: [4]colours.Colour = {
 const ALPHA: f32 = 0.2
 
 -- In frames a second, and the Speed steps from which it goes that fast.
-const SLOW:        f64 = 1.0 / 0.32
-const MIDDLE:      f64 = 1.0 / 0.16
-const FAST:        f64 = 1.0 / 0.08
+const SLOW:        f32 = 1.0 / 0.32
+const MIDDLE:      f32 = 1.0 / 0.16
+const FAST:        f32 = 1.0 / 0.08
 const MIDDLE_FROM: f64 = 1.0
 const FAST_FROM:   f64 = 3.0
 
 const FADE_IN: f64 = 1.2 -- how much of a new pattern comes in each second
 
--- How much is left, a frame later, of what something still has to go: e^(-2.5 / 60) as it changes
--- speed, and e^(-4 / 60) as it leaves the end screen.
-const SPEED_LEFT: f64 = 0.9591894571091382
-const SHOWN_LEFT: f64 = 0.9355069850316178
+-- The rates it changes speed at, and leaves the end screen at.
+const SPEED_RATE: f32 = 2.5
+const SHOWN_RATE: f32 = 4.0
 
 pub type Backdrop = struct
   stars:    starfield.Starfield
   pattern:  u32 = 0   -- the one showing, the Session's; 0 before the first
   tile:     f64 = 0.0 -- where it is in its frames
-  rate:     f64 = 0.0 -- frames a second
+  rate:     f32 = 0.0 -- frames a second
   arrived:  f64 = 0.0 -- how much of the pattern has come in, 0 to 1
-  shown:    f64 = 1.0 -- going to 0 once the Match is over
-  strength: f64 = 0.0 -- how strongly it shows, 0 to 1
+  shown:    f32 = 1.0 -- going to 0 once the Match is over
+  strength: f32 = 0.0 -- how strongly it shows, 0 to 1
 end
 
 pub fn start() -> Backdrop
   { stars = starfield.start() }
 end
 
-fn rate_for(s: session.Session) -> f64
+fn rate_for(s: session.Session) -> f32
   return 0.0 if s.phase != session.Phase.rally
   return FAST if s.rally.steps >= FAST_FROM
   return MIDDLE if s.rally.steps >= MIDDLE_FROM
   return SLOW
 end
 
--- One frame of `dt`, a sixtieth of a second. A Serve's new pattern starts still.
+-- `dt` seconds later. A Serve's new pattern starts still.
 pub fn update(b: !Backdrop, s: session.Session, dt: f64)
   go_on(b!, s.backdrop_pattern, rate_for(s), s.finished, dt)
 end
@@ -72,26 +72,26 @@ pub fn go_by(b: !Backdrop, pattern: u32, dt: f64)
   go_on(b!, pattern, SLOW, false, dt)
 end
 
-fn go_on(b: !Backdrop, pattern: u32, rate: f64, fades: bool, dt: f64)
+fn go_on(b: !Backdrop, pattern: u32, rate: f32, fades: bool, dt: f64)
   if b.pattern != pattern then
     b!.pattern = pattern
     b!.tile = 0.0
     b!.rate = 0.0
     b!.arrived = 0.0
   end
-  b!.rate = rate + (b.rate - rate) * SPEED_LEFT
-  b!.tile = (b.tile + b.rate * dt) % FRAMES
+  b!.rate = math.decay(b.rate, rate, SPEED_RATE, dt as f32)
+  b!.tile = (b.tile + b.rate as f64 * dt) % FRAMES
   b!.arrived = precise.min(1.0, b.arrived + FADE_IN * dt)
-  shown: f64 = 1.0
+  shown: f32 = 1.0
   shown = 0.0 if fades
-  b!.shown = shown + (b.shown - shown) * SHOWN_LEFT
-  b!.strength = b.shown * b.arrived * b.arrived
+  b!.shown = math.decay(b.shown, shown, SHOWN_RATE, dt as f32)
+  b!.strength = b.shown * (b.arrived * b.arrived) as f32
 end
 
 -- The pattern's tiles over the Court, laid out from its centre and cut off at its edges.
 fn draw_tiles(b: !Backdrop, screen: !Target)
   row   := b.pattern - 1
-  colour := colours.faint(COLOURS[row as usize], ALPHA * b.strength as f32)
+  colour := colours.faint(COLOURS[row as usize], ALPHA * b.strength)
   for down in 0..<ROWS do
     y := TILES_TOP + down as f32 * TILE_H
     top: f32 = y

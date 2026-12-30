@@ -234,3 +234,9 @@ bool ludo_input_any_pressed(const ludo_frame_input *input) {
     }
     return input->pointer.pressed != 0;
 }
+
+const uint8_t *ludo_input_text(const ludo_frame_input *input, size_t *length) {
+    const bool typed = input != NULL && input->text != NULL;
+    *length = typed ? input->text_length : 0;
+    return typed ? input->text : (const uint8_t *)"";
+}

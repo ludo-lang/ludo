@@ -279,7 +279,7 @@ Per issue [#87](https://github.com/ludo-lang/ludo/issues/87): #8, #15, #25
 | Q19 The loop's lend is exclusive, so structural mutation during iteration is a compile error | §12.2, §17 |
 | Q24 Half-open ranges only; no `..=`; ranges are ordinary `Iter[int]` values | §12.3 |
 | Q19 `for i, x in xs.pairs()` | §12.4 |
-| Q11 Strings immutable UTF-8, not an indexable aggregate; `s.bytes()` / `s.chars()` | **Superseded by ADR-0043** — chapter 2 §17; `bytes()` is deleted by ADR-0043 §8. Recorded, not transcribed — §3.4 |
+| Q11 Strings immutable UTF-8, not an indexable aggregate; `s.bytes()` / `s.chars()` | **Superseded by ADR-0043** — chapter 2 §17; `bytes()` is deleted by ADR-0043 §8, and ADR-0089 gives a `string` an index. Recorded, not transcribed — §3.4 |
 | Q7 Fixed-arity multiple returns, destructured; no first-class tuple; the group has no type | §14.1, §14.2 |
 | Q7 Destructuring must be total; `_` the one greppable discard | §14.3 (spelled at ch1 §6.3) |
 | Q7 #10 rejected multiple returns as the *error channel*, not the mechanism | §14.4 |

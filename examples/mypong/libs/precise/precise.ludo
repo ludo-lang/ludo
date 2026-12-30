@@ -29,6 +29,12 @@ const TWELFTH_TURN_REST: f64 = -5.360408832255455e-17
 const SQRT_3:            f64 = 1.7320508075688772
 const TAN_15:            f64 = 0.2679491924311227 -- the tangent of 15 degrees
 
+-- e to the power of LN_2 is 2. LN_2_HIGH has so few digits that up to 2048 times it is exact, and
+-- LN_2_REST is what it leaves out.
+const LN_2:      f64 = 0.6931471805599453
+const LN_2_HIGH: f64 = 0.6931471803691238
+const LN_2_REST: f64 = 1.9082149292705877e-10
+
 -- From here up, an `f64` has no room for a fraction.
 const WHOLE: f64 = 4503599627370496.0
 
@@ -105,6 +111,44 @@ pub fn hypot(a: f64, b: f64) -> f64
   along  := a / longest
   across := b / longest
   sqrt(along * along + across * across) * longest
+end
+
+-- e to the power of `x`: how much is left, or has grown, at a steady rate. Good to 3 parts in
+-- 10^16. Above 709.78 it is infinity. Below -708.39 it loses digits, and below -745.13 it is 0.
+pub fn exp(x: f64) -> f64
+  return x if x != x
+
+  -- A power of 2, times a small power of e.
+  bounded := clamp(x, -800.0, 800.0)
+  twos    := floor(bounded / LN_2 + 0.5)
+  small   := small_exp(bounded - twos * LN_2_HIGH - twos * LN_2_REST)
+
+  -- In two halves: 2^1024 is no `f64`, and a result with few digits has to be rounded once.
+  half := (twos / 2.0) as i32
+  small * power_of_two(half) * power_of_two(twos as i32 - half)
+end
+
+-- The Taylor series, up to the 14th power of x, for an x within 0.35 of zero.
+fn small_exp(x: f64) -> f64
+  sum: f64 = 1.0
+  for n in 15>..1 as i32 do
+    sum = 1.0 + x / n as f64 * sum
+  end
+  sum
+end
+
+fn power_of_two(power: i32) -> f64
+  factor: f64 = 2.0
+  factor = 0.5 if power < 0
+  left: i32 = power
+  left = -power if power < 0
+  product: f64 = 1.0
+  while left > 0 do
+    product = product * factor if left % 2 == 1
+    factor = factor * factor
+    left = left / 2
+  end
+  product
 end
 
 -- `sin` and `cos` are good to 2e-16, a unit or two in the last digit, for every angle up to

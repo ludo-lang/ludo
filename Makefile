@@ -83,6 +83,7 @@ MIXER_SRC = src/platform/mixer.c
 RELOAD_TEST = $(BUILD)/test_reload
 TESTS = $(BUILD)/test_frontend $(BUILD)/test_parser $(BUILD)/test_check $(BUILD)/test_interp $(BUILD)/test_mixer \
         $(BUILD)/test_turn $(BUILD)/test_compare $(BUILD)/test_compiled $(BUILD)/test_recordings \
+        $(BUILD)/test_patterns \
         $(RELOAD_TEST)
 
 # The lexer's committed token dump (#141). Committed rather than generated so a
@@ -155,6 +156,11 @@ $(BUILD)/test_compiled: src/driver/tests/test_compiled.c $(COMPILED_PROGRAMS) $(
 # plays one alone. The program and the recordings are read when it runs.
 $(BUILD)/test_recordings: src/driver/tests/test_recordings.c $(COMPARE_SRC) src/driver/tests/compare.h $(DRIVER_HEADERS) $(COMPILER_SRC) $(COMPILER_HEADERS) $(LIB_SRC) $(HEADERS) | $(BUILD)
 	$(CC) $(ALL_CFLAGS) -o $@ src/driver/tests/test_recordings.c $(COMPARE_SRC) $(COMPILER_SRC) $(LIB_SRC) $(LDLIBS)
+
+# The programs in the ludo skill's patterns.md, played from the page itself (#308), which is
+# read when it runs.
+$(BUILD)/test_patterns: src/driver/tests/test_patterns.c $(COMPARE_SRC) src/driver/tests/compare.h $(DRIVER_HEADERS) $(COMPILER_SRC) $(COMPILER_HEADERS) $(LIB_SRC) $(HEADERS) | $(BUILD)
+	$(CC) $(ALL_CFLAGS) -o $@ src/driver/tests/test_patterns.c $(COMPARE_SRC) $(COMPILER_SRC) $(LIB_SRC) $(LDLIBS)
 
 $(BUILD)/fuzz_replay: src/frontend/tests/fuzz_replay.c $(FUZZ_SRC) $(FRONTEND_SRC) $(FRONTEND_HEADERS) src/test.h src/test_program.h | $(BUILD)
 	$(CC) $(ALL_CFLAGS) -o $@ src/frontend/tests/fuzz_replay.c $(FUZZ_SRC) $(FRONTEND_SRC) $(LDLIBS)

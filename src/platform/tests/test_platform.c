@@ -2791,6 +2791,10 @@ static void keys_are_named(void) {
         {SDL_SCANCODE_Q, SDLK_A, LUDO_KEY_A},
         {SDL_SCANCODE_0, SDLK_0, LUDO_KEY_DIGIT_0},
         {SDL_SCANCODE_9, SDLK_9, LUDO_KEY_DIGIT_9},
+        {SDL_SCANCODE_EQUALS, SDLK_EQUALS, LUDO_KEY_EQUALS},
+        {SDL_SCANCODE_RIGHTBRACKET, SDLK_PLUS, LUDO_KEY_PLUS}, /* a German one */
+        {SDL_SCANCODE_KP_PLUS, SDLK_KP_PLUS, LUDO_KEY_KEYPAD_ADD},
+        {SDL_SCANCODE_KP_PLUS, SDLK_PLUS, LUDO_KEY_KEYPAD_ADD},
         {SDL_SCANCODE_SPACE, SDLK_SPACE, LUDO_KEY_SPACE},
         {SDL_SCANCODE_SLASH, SDLK_SLASH, LUDO_KEY_SLASH},
         {SDL_SCANCODE_END, SDLK_END, LUDO_KEY_END_KEY},
@@ -2828,6 +2832,57 @@ static void keys_are_named(void) {
     LUDO_CHECK(f.input.keys.down[LUDO_KEY_P]);
     turn(&f);
     LUDO_CHECK(!f.input.keys.down[LUDO_KEY_P]);
+    close_host(&f);
+}
+
+static void type(const char *text) {
+    SDL_Event event = {.type = SDL_EVENT_TEXT_INPUT};
+    event.text.text = text;
+    LUDO_CHECK(SDL_PushEvent(&event));
+}
+
+static bool typed(const fixture *f, const char *want) {
+    const size_t length = SDL_strlen(want);
+    return f->input.text_length == length &&
+           (length == 0 || SDL_memcmp(f->input.text, want, length) == 0);
+}
+
+/* ch6 6.5.6. */
+static void typed_text_reaches_the_latch(void) {
+    fixture f;
+    if (!open_host(&f, 160, 90)) {
+        return;
+    }
+    LUDO_CHECK(!SDL_TextInputActive(f.window));
+    ludo_platform_take_text(f.platform, true);
+    LUDO_CHECK(SDL_TextInputActive(f.window));
+    turn(&f);
+    LUDO_CHECK(typed(&f, ""));
+    type("+");
+    type("\xC3\xA9"); /* e with an acute accent */
+    type("a");
+    turn(&f);
+    LUDO_CHECK(typed(&f, "+\xC3\xA9"
+                         "a"));
+    turn(&f);
+    LUDO_CHECK(typed(&f, ""));
+    type("\r");
+    type("\t");
+    type("\b");
+    type("\x7F");
+    type("b\nc");
+    turn(&f);
+    LUDO_CHECK(typed(&f, "bc"));
+    static char long_text[1001];
+    SDL_memset(long_text, 'x', sizeof long_text - 1);
+    type("<");
+    type(long_text);
+    type(">");
+    turn(&f);
+    LUDO_CHECK(f.input.text_length == 1002 && f.input.text[0] == '<' && f.input.text[1] == 'x' &&
+               f.input.text[1001] == '>');
+    ludo_platform_take_text(f.platform, false);
+    LUDO_CHECK(!SDL_TextInputActive(f.window));
     close_host(&f);
 }
 
@@ -4067,6 +4122,7 @@ int main(int argc, char **argv) {
     each_frame_has_a_first_unsupported_request();
     keys_reach_the_latch();
     keys_are_named();
+    typed_text_reaches_the_latch();
     the_real_pointer_is_read();
     the_pointer_is_in_canvas_points();
     the_pointer_reaches_the_latch();

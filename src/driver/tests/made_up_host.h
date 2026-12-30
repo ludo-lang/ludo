@@ -25,6 +25,7 @@ struct ludo_platform {
     int flushed;
     int freed; /* the pointer */
     int keyboard_player;
+    bool takes_text;
     int open;
     int misused; /* calls that no runner should make */
     uint16_t held;

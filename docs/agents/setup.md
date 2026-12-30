@@ -33,7 +33,8 @@ alone does not reconstruct this locally adapted snapshot.
 A skill this repository writes itself is locked with `"sourceType": "local"`, no hash and
 its own path as `skillPath`: there is no upstream to update from, and the files in
 `.agents/skills/` are the source. `ludo` is the first; its diagnostic table is checked
-against the compiler by `tools/check-error-table.py`, which `make test` runs.
+against the compiler by `tools/check-error-table.py`, and the programs in its `patterns.md`
+are played by `src/driver/tests/test_patterns.c`. `make test` runs both.
 
 ## Agent-specific operations
 

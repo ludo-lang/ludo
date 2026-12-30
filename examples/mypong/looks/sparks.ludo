@@ -1,6 +1,7 @@
 -- Sparks: short-lived bits of light thrown from a point of the Court. They only decorate, and their
 -- random numbers are the looks' own, never the Session's.
 
+use "math"
 use "precise"
 use "../rules/mulberry.ludo"
 use "./colours.ludo"
@@ -9,10 +10,10 @@ use "./view.ludo"
 
 pub const MOST: usize = 220 -- at once: past it the oldest make way
 
-const STREAK:    f32 = 0.022 -- how many seconds of its flight a spark draws behind it
-const FADE:      f32 = 0.4 -- the share of its life a spark fades over
-const SIZE:      f32 = 2.0
-const DRAG_LEFT: f32 = 0.9200444 -- of its speed, a frame later: e^(-5 / 60)
+const STREAK: f32 = 0.022 -- how many seconds of its flight a spark draws behind it
+const FADE:   f32 = 0.4 -- the share of its life a spark fades over
+const SIZE:   f32 = 2.0
+const DRAG:   f32 = 5.0 -- the rate its speed goes down at
 
 -- In pixels, on the screen.
 type Spark = struct
@@ -86,8 +87,9 @@ pub fn throw(s: !Sparks, b: Burst, palette: []colours.Colour, random: !mulberry.
   end
 end
 
--- One frame of `dt`, a sixtieth of a second.
+-- `dt` seconds later.
 pub fn update(s: !Sparks, dt: f32)
+  slowed := math.exp(-DRAG * dt)
   kept: usize = 0
   for i in 0..<s.count do
     spark: !Spark = s.sparks[i]
@@ -95,9 +97,9 @@ pub fn update(s: !Sparks, dt: f32)
     if spark.left > 0.0 then
       spark!.x += spark.vx * dt
       spark!.y += spark.vy * dt
-      spark!.vx = spark.vx * DRAG_LEFT
-      spark!.vy = spark.vy * DRAG_LEFT
-      spark!.speed = spark.speed * DRAG_LEFT
+      spark!.vx = spark.vx * slowed
+      spark!.vy = spark.vy * slowed
+      spark!.speed = spark.speed * slowed
       s!.sparks[kept] = spark
       kept += 1
     end

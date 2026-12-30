@@ -61,6 +61,7 @@ typedef enum support_which {
     SUPPORT_KEY_DOWN,
     SUPPORT_KEY_PRESSED,
     SUPPORT_KEY_RELEASED,
+    SUPPORT_TEXT, /* where to write the support_view */
     SUPPORT_LAST_SOURCE,
     SUPPORT_ANY_PRESSED,
     SUPPORT_POINTER_POSITION, /* where to write the vec2 */
@@ -155,6 +156,7 @@ bool ludo_support_gamepad_present(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_key_down(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_key_pressed(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_key_released(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_text(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_last_source(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_any_pressed(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_pointer_position(ludo_compiled *run, uint64_t *cells);

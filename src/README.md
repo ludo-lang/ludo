@@ -140,6 +140,10 @@ plain_returns` plays one. Without a generator it plays them interpreted only.
 It also runs `unrecorded.ludo`, the rules that no recording shows, `heard.ludo`, what each event
 sounds like and says, and `heard_music.ludo`, what the Music plays and when.
 
+`test_patterns` plays the programs in the ludo skill's `references/patterns.md`
+([#308](https://github.com/ludo-lang/ludo/issues/308)), taken from the page itself, on both engines.
+A program added there needs a row in its table, which says what it must be seen to do.
+
 ## `ludo FILE.ludo` compiles on Linux
 
 Built by [#241](https://github.com/ludo-lang/ludo/issues/241), on Linux on x86-64 only so far, and

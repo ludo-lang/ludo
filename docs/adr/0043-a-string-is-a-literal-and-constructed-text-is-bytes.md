@@ -14,6 +14,9 @@ status: accepted
 > [#101](https://github.com/ludo-lang/ludo/issues/101) (`name![a..<b]`). (Stamp added
 > retroactively while transcribing spec chapter 3, per #72.)
 
+> **Amended by [ADR-0089](0089-a-string-is-read-as-its-bytes-are.md):** §2's widening is no longer the
+> only way to read a `string`: it has a length, items and slices of its own, in bytes.
+
 > **Absorbed by [spec ch2](../spec/02-types.md):** the chapter is normative; this ADR
 > keeps the argument — the string literal view, the constant blob and constructed text as bytes are transcribed there.
 

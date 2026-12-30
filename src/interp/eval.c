@@ -659,10 +659,23 @@ static flow locate(ludo_interp *in, frame *f, ludo_node_id id, ludo_value **out)
         if (result != FLOW_NORMAL) {
             return result;
         }
-        if (index.as.bits >= base->count) {
-            return blame(in, id, out_of_bounds(in, index.as.bits, base->count)); /* ch3 6.11 */
+        size_t count = base->count;
+        const uint8_t *text = NULL;
+        if (base->kind == LUDO_VALUE_STRING) {
+            text = literal_bytes(in, base->as.node, &count);
+            *out = items(in, 1);
+            if (text == NULL || *out == NULL) {
+                return stop(in, LUDO_INTERP_OUT_OF_MEMORY);
+            }
         }
-        *out = &base->items[index.as.bits];
+        if (index.as.bits >= count) {
+            return blame(in, id, out_of_bounds(in, index.as.bits, count)); /* ch3 6.11 */
+        }
+        if (text != NULL) { /* ch2 17.2.2: only read, so a cell of its own will do */
+            **out = integer(LUDO_TYPE_ID_OF(LUDO_TYPE_U8), text[index.as.bits]);
+        } else {
+            *out = &base->items[index.as.bits];
+        }
         return FLOW_NORMAL;
     }
     *out = items(in, 1);
@@ -715,6 +728,14 @@ static flow eval_slice(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *o
     }
     if (result != FLOW_NORMAL) {
         return result;
+    }
+    ludo_value bytes = *base;
+    if (base->kind == LUDO_VALUE_STRING) { /* ch2 17.2.2 */
+        result = widen(in, in->facts[id].type, &bytes);
+        if (result != FLOW_NORMAL) {
+            return result;
+        }
+        base = &bytes;
     }
     uint64_t from = range.items[0].as.bits;
     uint64_t to = range.items[1].as.bits;
@@ -1822,6 +1843,13 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
                         : ludo_input_pointer_released(in->input, button));
         return FLOW_NORMAL;
     }
+    case LUDO_FACADE_TEXT: {
+        if (in->input == NULL) {
+            break;
+        }
+        const uint8_t *bytes = ludo_input_text(in->input, &length);
+        return view_bytes(in, type, bytes, length, out);
+    }
     case LUDO_FACADE_ANY_PRESSED:
         if (in->input == NULL) {
             break;
@@ -2056,9 +2084,13 @@ static flow eval_member(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *
     ludo_value link;
     if (fact->ref == LUDO_REF_LEN) {
         /* A TextBuf's len is what it holds, not its two fields (ch2 17.6). */
+        size_t count = value->count;
+        if (value->kind == LUDO_VALUE_STRING && literal_bytes(in, value->as.node, &count) == NULL) {
+            return stop(in, LUDO_INTERP_OUT_OF_MEMORY);
+        }
         link = tkind(in, value->type) == LUDO_TYPE_TEXTBUF
                    ? value->items[1]
-                   : integer(LUDO_TYPE_ID_OF(LUDO_TYPE_USIZE), (uint64_t)value->count);
+                   : integer(LUDO_TYPE_ID_OF(LUDO_TYPE_USIZE), (uint64_t)count);
     } else if (value->kind != LUDO_VALUE_AGGREGATE || fact->index >= value->count) {
         return stop(in, LUDO_INTERP_UNCHECKED);
     } else if (!copy(in, &value->items[fact->index], &link)) {
@@ -3146,6 +3178,16 @@ ludo_style ludo_program_style(const ludo_checked_program *program) {
         }
     }
     return LUDO_STYLE_CRISP; /* ch6 4.2.2 */
+}
+
+bool ludo_program_reads_text(const ludo_checked_program *program) {
+    for (ludo_node_id it = 1; it < program->ast.count; it++) {
+        const ludo_node_fact *fact = &program->facts[it];
+        if (fact->ref == LUDO_REF_FACADE && fact->index == LUDO_FACADE_TEXT) {
+            return true;
+        }
+    }
+    return false;
 }
 
 static ludo_node_id type_body(ludo_interp *in, const char *type_name, ludo_ast_kind kind) {

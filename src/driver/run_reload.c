@@ -120,6 +120,7 @@ static bool take_over(runner *r, version *next, int *result) {
         r->now = next;
         tell_what_was_lost(r);
         use_images(r);
+        use_text(r);
         go_on(r); /* with the state that the fault left (ch5 6.2.3) */
         return true;
     }

@@ -99,7 +99,7 @@ reported again, so fix these first.
 | `bootstrap:check-not-constant` — a view of a constant is not constant: write the array's type | `const B: []i32 = A`, where `A` is a constant array (ch4 §12.2.2). Running code still lends `A` as a view. | `const B: [2]i32 = A` |
 | `bootstrap:check-not-constant` — this field is left out, and its default is not constant | A struct literal in a `const` takes a default that calls a function (ch4 §12.2.1). | Write the field: `{ n = 1 }` |
 | `bootstrap:check-constant-division` — this constant divides by zero | An integer `/` or `%` by zero in a `const`; it fails the build rather than faulting (ch4 §12.9). | `const N: i32 = 8 / 2` |
-| `bootstrap:check-constant-bounds` — this index is past the end of a constant array | `A[2]` in a `const` or an array length, where `A` holds two; it fails the build rather than faulting (ch4 §12.9). | `const N: i32 = A[1]` |
+| `bootstrap:check-constant-bounds` — this index is past the end of a constant array or string | `A[2]` in a `const` or an array length, where `A` holds two items or bytes; it fails the build rather than faulting (ch4 §12.9). | `const N: i32 = A[1]` |
 | `bootstrap:check-constant-cycle` — this constant depends on itself | Directly, through other constants, or through an array length in a type it is built from (ch4 §12.3.1). Each constant on the cycle is reported. | Give one of them a literal value. |
 | `bootstrap:check-constant-overflow` — this constant overflows its type | An integer operation in a `const` whose result does not fit the type (ch4 §12.9). | `const N: u16 = 200 + 100` |
 
@@ -158,6 +158,7 @@ reported again, so fix these first.
 | `bootstrap:check-misplaced-mark` — the mutation mark belongs on the root, before any other suffix | `r.radius! = 1.0` or `xs[0..<2]!` (ch1 §7.10a). | `r!.radius = 1.0` |
 | `bootstrap:check-immutable` — the mark needs a binding or parameter declared with ! | `r!` where `r` was not declared writable (ch2 §12.2). | `fn f(r: !Rock)` |
 | `bootstrap:check-immutable` — a parameter is never rebound; a ! parameter is written through its mark | `n = 1` on a parameter (ch2 §12.2.1). | Rebind a local copy: `m := n` then `m = 1` |
+| `bootstrap:check-immutable` — the bytes of a `string` are only read: copy them into a buffer to change them | `text![0] = 1`, a writable view of a `string`, or its bytes as a `!` argument (ch2 §17.2.2). | `name: !TextBuf[16] = {}` then `name!.append(text)` |
 | `bootstrap:check-immutable` — only a local binding is rebound | Assignment to a `const` or other non-local name. | `n: i32 = 1` then `n = 2` |
 | `bootstrap:check-not-a-place` — this cannot be assigned to | The left side is a call result or other temporary, such as `g() = 2`. | `n := g()` then `n = 2` |
 
@@ -226,7 +227,7 @@ payload as `on(Shape.point)`, where a misspelling is an error.
 | `bootstrap:check-operator` — a range takes two integers of one type | `a..<b` or `b>..a` over floats, or over two integer types. | `0..<n as usize` |
 | `bootstrap:check-index` — an index is a usize | An index or a slice bound of another integer type (ch2 §2.3). | `xs[i as usize]` |
 | `bootstrap:check-index` — an index is one value | `xs[i, j]`. | `xs[i][j]` |
-| `bootstrap:check-index` — this type has no elements to index | `[…]` after a value that is not an array, a `List` or a view. | `r.radius` |
+| `bootstrap:check-index` — this type has no elements to index | `[…]` after a value that is not an array, a `List`, a view or a `string`. | `r.radius` |
 | `bootstrap:check-index` — a descending range does not slice | `xs[n>..0]`: `>..` drives a loop and never a slice (ch1 §7.7.3). | `xs[0..<n]` |
 | `bootstrap:check-cast` — no cast exists from this type to that one | `as` converts between numbers, a `distinct` type and its base, and `char` to `u32`. A `bool` has no cast (ch2 §2.9). | `return 1 if on` then `0` |
 | `bootstrap:check-cast` — an integer is not always a char: use `char.from_u32`, which yields ?char | `n as char` (ch2 §2.9.6). | `char.from_u32(n)` |
