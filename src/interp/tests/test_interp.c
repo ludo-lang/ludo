@@ -2694,6 +2694,14 @@ static void check_frames(void) {
          "  $.assert($.input.key_released($.input.Key.end_key), \"end\")\n"
          "  $.assert(not $.input.key_down($.input.Key.a), \"a\")\n",
          "", LUDO_FAULT_NONE},
+        /* ch6 6.5.6: the bytes of what was typed. */
+        {&ludo_stub_answers_active, 1, "",
+         "  text := $.input.text()\n"
+         "  $.assert(text.len == 3 and text[0] == 43 and text[2] == 0xA9, \"text\")\n"
+         "  $.print(text)\n",
+         "+\xC3\xA9\n", LUDO_FAULT_NONE},
+        {&ludo_stub_answers_quiet, 1, "", "  $.assert($.input.text().len == 0, \"none\")\n", "",
+         LUDO_FAULT_NONE},
         /* ch6 6.4.9 to 6.4.12, 6.6.3. */
         {&ludo_stub_answers_active, 1, "",
          "  at := $.input.pointer_position()\n"
@@ -3939,6 +3947,10 @@ static void check_math_library(void) {
     static const library_mistake mistakes[] = {
         {"use \"math\"\n_ = math.clamp(5.0, 1.0, 0.0)\n", "math.clamp: low is above high"},
         {"use \"math\"\n_ = math.sqrt(-1.0)\n", "math.sqrt: the value is below zero"},
+        {"use \"math\"\n_ = math.decay(1.0, 0.0, -5.0, 0.1)\n",
+         "math.decay: the rate is below zero"},
+        {"use \"math\"\n_ = math.decay(1.0, 0.0, 5.0, -0.1)\n",
+         "math.decay: the time is below zero"},
     };
     static const char *const files[] = {"libs/math/math.ludo"};
     library with = open_library(files, 1);
@@ -3960,6 +3972,14 @@ static void check_precise_library(void) {
                   sizeof mistakes / sizeof mistakes[0]);
     refuse_with_library(&with, "use \"precise\"\nx: f32 = 90.0\n_ = precise.sin(x)\n",
                         "bootstrap:check-mismatch");
+    close_library(&with);
+}
+
+/* No call of it is a mistake: text that does not fit is cut. */
+static void check_text_library(void) {
+    static const char *const files[] = {"libs/text/text.ludo"};
+    library with = open_library(files, 1);
+    check_library(&with, "src/interp/tests/libraries/text.ludo", NULL, 0);
     close_library(&with);
 }
 
@@ -4141,6 +4161,7 @@ LUDO_TEST_MAIN({
     check_no_frame();
     check_math_library();
     check_precise_library();
+    check_text_library();
     check_random_library();
     check_nekomata_library();
 })

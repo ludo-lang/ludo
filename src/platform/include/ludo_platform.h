@@ -107,6 +107,10 @@ bool ludo_platform_reload_image(ludo_platform *platform, ludo_image_id image, co
    LUDO_HANDLE_NONE only when there is no memory. */
 ludo_storage_id ludo_platform_open_slot(ludo_platform *platform, const char *name);
 
+/* Whether the player's typing is taken as text (ch6 6.5.6). It is not at first: while it is, an
+   input method may keep a key for itself, which then is no Key's. */
+void ludo_platform_take_text(ludo_platform *platform, bool takes);
+
 /* Takes the window's and the devices' events, latches the input and clears the
    canvas to black. Only levels are latched: pressed and released are driver/'s,
    against the frame before (ch6 6.4.2). False once the player has asked to close

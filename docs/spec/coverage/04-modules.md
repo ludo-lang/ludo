@@ -16,11 +16,11 @@ happened.
 
 ---
 
-**Absorbed here:** ADR-0014, ADR-0021, ADR-0027, ADR-0054, ADR-0065, ADR-0082.
+**Absorbed here:** ADR-0014, ADR-0021, ADR-0027, ADR-0054, ADR-0065, ADR-0082, ADR-0089.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
-without appearing here (ADR-0055 §4). ADR-0054 landed after the chapter and repaired §10 in place, and ADR-0065 and ADR-0082 repaired §12.2. ADR-0029 is **not** here: this chapter routes it to chapter 1 §11.
+without appearing here (ADR-0055 §4). ADR-0054 landed after the chapter and repaired §10 in place, and ADR-0065, ADR-0082 and ADR-0089 repaired §12.2. ADR-0029 is **not** here: this chapter routes it to chapter 1 §11.
 
 ## 0. Source check (#72, #73)
 
@@ -421,6 +421,7 @@ in the same commit and which enumerates every repair this chapter made.
 | [#146](https://github.com/ludo-lang/ludo/issues/146) | No clause said whether two modules may `use` each other; §13.2 and §7.5 leave nothing for a cycle to break, and §12.3.1 never said it reaches across modules | §4.5 |
 | [#197](https://github.com/ludo-lang/ludo/issues/197) | §12.2 admits *literals* and never said whether an array or struct literal is one, or whether reading an element of a constant folds | §12.2.1, §12.2.2, §12.3.1, §12.9; chapter 2 §15.2 (ADR-0065) |
 | [#295](https://github.com/ludo-lang/ludo/issues/295) | §12.2 left out an enum's variants and `none`, so an optional field broke every constant of its type; and no clause said whether a cast from `f64` to `f32` that rounds is lossy | §12.2, §12.2.3, §12.9.1; chapter 2 §2.9.8, §15.2 (ADR-0082) |
+| [#302](https://github.com/ludo-lang/ludo/issues/302) | No clause said whether a constant string's `len` or a byte of it folds | §12.2, §12.2.2, §12.9; chapter 2 §15.2, §17.2.2 (ADR-0089) |
 
 #149 authors a checking rule over existing forms. It reverses no clause and
 moves no budget, so it is repaired in the text (ADR-0044 §6) without an ADR.
@@ -432,3 +433,5 @@ they too are repaired in the text without an ADR.
 #197 widens what §12.2 admits, so it has one: ADR-0065. It opened no new hole.
 
 #295 widens it again, under ADR-0082. It opened no new hole.
+
+#302 widens the reads that fold, under ADR-0089. It opened no new hole.

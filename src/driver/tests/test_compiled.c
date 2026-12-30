@@ -189,6 +189,41 @@ static void check_the_pointer(void) {
     subject_close(&program);
 }
 
+/* ch6 6.5.6: a view of what was typed, handed on and added to a name; and + by its own key. */
+static void check_typed_text(void) {
+    static const char source[] =
+        "persist name: !$.input.Key = $.input.Key.plus\n"
+        "persist all: ![8]u8 = { [_] = 0 }\npersist used: !usize = 0\n"
+        "fn show(typed: []u8)\n  $.print(typed)\nend\n" FRAME(
+            "  now := $.input.text()\n"
+            "  for b in now do\n    all![used] = b\n    used! += 1\n  end\n"
+            "  show(now)\n  $.print(all[0..<used])\n"
+            "  $.print(\"none\") if now.len == 0\n"
+            "  $.print(\"plus\") if $.input.key_pressed(name)\n"
+            "  $.print(\"plus is up\") if $.input.key_released($.input.Key.plus)\n");
+    static const ludo_key plus[] = {LUDO_KEY_PLUS};
+    static const held hands[] = {{.frames = 1, .text = "+", .keys = plus, .key_count = 1},
+                                 {.frames = 1},
+                                 {.frames = 1, .text = "\xC3\xA9t"}};
+    static const char *const shows[] = {
+        "frame 1, print\tline='+'",           "frame 1, print\tline='plus'",
+        "frame 2, print\tline='none'",        "frame 2, print\tline='plus is up'",
+        "frame 3, print\tline='\\xc3\\xa9t'", "frame 3, print\tline='+\\xc3\\xa9t'",
+        "frame 4, print\tline='none'"};
+    subject program;
+    LUDO_CHECK(subject_from_source(&program, "text.ludo", source));
+    if (program.checked != NULL) {
+        const play how = {
+            .frames = 4, .script = hands, .script_count = 3, .shows = shows, .show_count = 7};
+        LUDO_CHECK(plays_the_same(&program, &interpreter, &compiled, &how));
+        for (size_t t = 0; t < LUDO_STUB_TABLE_COUNT; t++) {
+            const play table = {.frames = 2, .answers = ludo_stub_tables[t]};
+            LUDO_CHECK(plays_the_same(&program, &interpreter, &compiled, &table));
+        }
+    }
+    subject_close(&program);
+}
+
 /* What one engine saved, the other loads (#248). The count goes on from what was stored. */
 static void check_saves_cross(void) {
     static const char source[] =
@@ -782,13 +817,14 @@ static void check_the_title_with_a_gamepad(void) {
 }
 
 /* The Playground by its keys (#285), which are the title's too: 3 starts it, and 101 frames later
-   it is in play. + has two keys more, and X goes back. */
+   it is in play. + has three keys more, and X goes back. */
 static void check_the_playground_of_mypong(void) {
     static const ludo_key three[] = {LUDO_KEY_DIGIT_3};
     static const ludo_key one[] = {LUDO_KEY_DIGIT_1};
     static const ludo_key two[] = {LUDO_KEY_DIGIT_2};
     static const ludo_key again[] = {LUDO_KEY_R};
     static const ludo_key plus[] = {LUDO_KEY_EQUALS};
+    static const ludo_key own_plus[] = {LUDO_KEY_PLUS};
     static const ludo_key pad_plus[] = {LUDO_KEY_KEYPAD_ADD};
     static const ludo_key right[] = {LUDO_KEY_RIGHT};
     static const ludo_key minus[] = {LUDO_KEY_MINUS};
@@ -803,6 +839,7 @@ static void check_the_playground_of_mypong(void) {
                                  {.frames = 1, .keys = pad_plus, .key_count = 1},
                                  {.frames = 1, .keys = right, .key_count = 1},
                                  {.frames = 1, .keys = minus, .key_count = 1},
+                                 {.frames = 1, .keys = own_plus, .key_count = 1},
                                  {.frames = 1, .keys = level, .key_count = 1},
                                  {.frames = 1, .keys = again, .key_count = 1},
                                  {.frames = 1, .keys = shapes, .key_count = 1},
@@ -818,13 +855,14 @@ static void check_the_playground_of_mypong(void) {
         "frame 106, fill_text\ttarget=3\ttext='SPEED 3: SMASHES STAGGER'",
         "frame 106, fill_text\ttarget=3\ttext='BALL 18.8'",
         "frame 107, fill_text\ttarget=3\ttext='SPEED 2'",
-        "frame 108, fill_text\ttarget=3\ttext='CPU: PRO'",
-        "frame 109, fill_text\ttarget=3\ttext='BALL'",
-        "frame 110, fill_text\ttarget=3\ttext='HITBOXES ON'",
-        "frame 111, fill_text\ttarget=3\ttext='Playground'",
+        "frame 108, fill_text\ttarget=3\ttext='SPEED 3: SMASHES STAGGER'",
+        "frame 109, fill_text\ttarget=3\ttext='CPU: PRO'",
+        "frame 110, fill_text\ttarget=3\ttext='BALL'",
+        "frame 111, fill_text\ttarget=3\ttext='HITBOXES ON'",
+        "frame 112, fill_text\ttarget=3\ttext='Playground'",
     };
     const ludo_stub_answers answers = answers_for_mypong();
-    const play how = {.frames = 111,
+    const play how = {.frames = 112,
                       .answers = &answers,
                       .script = moves,
                       .script_count = sizeof moves / sizeof moves[0],
@@ -1502,6 +1540,7 @@ static void check_the_project_libraries(const char *folder) {
         {.name = "math", .files = {"math.ludo"}},
         {.name = "precise", .files = {"precise.ludo"}},
         {.name = "random", .files = {"random.ludo"}},
+        {.name = "text", .files = {"text.ludo"}},
         {.name = "nekomata",
          .files = {"nekomata.ludo", "picture.ludo", "players.ludo", "saves.ludo", "sheets.ludo",
                    "letters.ludo", "prompts.ludo", "pause.ludo", "pause_look.ludo"},
@@ -1698,7 +1737,6 @@ static const refusal refusals[] = {
     {FRAME("  v: $.audio.VoiceDesc = { waveform = $.audio.Waveform.sine, frequency = 1.0, "
            "amplitude = 1.0, pan = 0.0, seed = 1.0 }\n"),
      "the field `seed`", "seed", "frame"},
-    {FRAME("  word := \"abc\"\n  b := word[0]\n"), "an index into a string", "word[0]", "frame"},
     {FRAME("  n: i32 = 1\n  p := &n\n"), "an address taken with `&`", "&n", "frame"},
     {FRAME("  n: i32 = 1\n  m := n^\n"), "a dereference with `^`", "n^", "frame"},
     {"type Rock = struct\n  r: f32\nend\n" FRAME("  r := Rock.make()\n"),
@@ -2284,6 +2322,7 @@ static void check_what_plays(const char *folder) {
     check_saves_cross();
     check_input();
     check_the_pointer();
+    check_typed_text();
     check_the_rectangle();
     check_the_keyboards_player();
     check_the_lock();

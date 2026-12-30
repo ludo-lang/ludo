@@ -140,6 +140,9 @@ struct ludo_platform {
     ludo_vec2 moved;         /* since the last latch, in the window's units */
     ludo_vec2 scrolled;      /* since the last latch */
     ludo_source last_source; /* ch6 6.6.3 */
+    uint8_t *text;           /* typed since the last latch, which leaves the bytes where they are */
+    size_t text_length;
+    size_t text_capacity;
     bool close_requested;
 
     platform_audio audio;
@@ -160,6 +163,9 @@ bool ludo_target_open_renderer(ludo_platform *p);
 extern const bool ludo_target_needs_opengl_window;
 /* A failure to keep a file that no write reported; false if there is none. */
 bool ludo_target_storage_failure(char *why, size_t capacity);
+
+/* What the key that went down prints with no modifier held (ch6 6.5.2.3). */
+SDL_Keycode ludo_target_printed(const SDL_KeyboardEvent *key);
 
 /* In a browser, for LUDO_EVENT_LOCK to come. */
 void ludo_target_follow_lock(ludo_platform *p);

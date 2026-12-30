@@ -189,6 +189,9 @@ CASES = [
   P + 'fn g(r: !Rock)\nend\nfn f(r: !Rock)\n  g(r)\nend\n', P + 'fn g(r: !Rock)\nend\nfn f(r: !Rock)\n  g(r!)\nend\n'),
  ("bootstrap:check-not-a-place", "this cannot be assigned to",
   'fn g() -> i32\n  1\nend\nfn f()\n  g() = 2\nend\n', 'fn g() -> i32\n  1\nend\nfn f()\n  n := g()\n  n = 2\nend\n'),
+ ("bootstrap:check-immutable", "the bytes of a `string` are only read: copy them into a buffer to change them",
+  'fn f()\n  text: !string = "abc"\n  text![0] = 65\nend\n',
+  'fn f()\n  text: !TextBuf[3] = {}\n  text!.append("abc")\nend\n'),
  ("bootstrap:check-immutable", "only a local binding is rebound",
   'const N: i32 = 1\nfn f()\n  N = 2\nend\n', 'fn f()\n  n: i32 = 1\n  n = 2\nend\n'),
  # --- functions, returns, calls ------------------------------------------
@@ -309,7 +312,7 @@ CASES = [
   'fn f(n: i32) -> i32\n  x: i32 = _\n  x\nend\n', 'fn f(n: i32) -> i32\n  x: i32 = n\n  x\nend\n'),
  ("bootstrap:check-constant-division", "this constant divides by zero",
   'const N: i32 = 8 / 0\n', 'const N: i32 = 8 / 2\n'),
- ("bootstrap:check-constant-bounds", "this index is past the end of a constant array",
+ ("bootstrap:check-constant-bounds", "this index is past the end of a constant array or string",
   'const A: [2]i32 = { 1, 2 }\nconst N: i32 = A[2]\n', 'const A: [2]i32 = { 1, 2 }\nconst N: i32 = A[1]\n'),
  ("bootstrap:check-constant-cycle", "this constant depends on itself",
   'const N: i32 = N + 1\n', 'const N: i32 = 1\n'),

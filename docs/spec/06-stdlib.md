@@ -1435,13 +1435,13 @@ identified by position.** This is one rule. (ADR-0011, *the raw layer*.)
 **6.5.2** `Key` is a **closed enum**, and a key it does not name is **dropped**
 — invisible to the program. (ADR-0011, *the raw layer*.)
 
-**6.5.2.1** Its 107 members are:
+**6.5.2.1** Its 108 members are:
 
 | Keys | Members |
 |---|---|
 | Letters | `a` to `z` |
 | Number row | `digit_0` to `digit_9` |
-| Symbols | `space`, `minus`, `equals`, `left_bracket`, `right_bracket`, `backslash`, `semicolon`, `apostrophe`, `backtick`, `comma`, `period`, `slash` |
+| Symbols | `space`, `minus`, `equals`, `plus`, `left_bracket`, `right_bracket`, `backslash`, `semicolon`, `apostrophe`, `backtick`, `comma`, `period`, `slash` |
 | Editing and moving | `escape`, `enter`, `tab`, `backspace`, `insert`, `delete`, `home`, `end_key`, `page_up`, `page_down`, `up`, `down`, `left`, `right` |
 | Modifiers | `left_shift`, `right_shift`, `left_control`, `right_control`, `left_alt`, `right_alt`, `left_super`, `right_super` |
 | Function and lock keys | `f1` to `f12`, `caps_lock`, `num_lock`, `scroll_lock`, `print_screen`, `pause`, `menu` |
@@ -1451,6 +1451,10 @@ identified by position.** This is one rule. (ADR-0011, *the raw layer*.)
 A digit is `digit_1` and not `one`, which is a `Button` (§6.2.1). The End key is
 `end_key` because `end` is reserved in every position (ch1 §2.3). (Authored by
 repair — [#200](https://github.com/ludo-lang/ludo/issues/200).)
+
+`plus` is the key that prints `+` with no modifier held, as on a German or an Italian
+board. A US board has none: there `+` is Shift and `equals`. The number pad's is
+`keypad_add`. (ADR-0090 §1.)
 
 **6.5.2.2** The letters, the number row and the symbols are the keys that §6.5.1
 identifies by what they print. **Every other member is identified by its position**,
@@ -1479,6 +1483,19 @@ distinguished.** There is **no modifier bitset**. (ADR-0011, *the raw layer*.)
 **`[]u8`** — not `string`, because composed text is not a literal — and the view
 is **runner-owned memory valid until the frame entry returns**. (ADR-0011,
 *`text()` is not an escape hatch*, as stamped by ADR-0043 §11.)
+
+**6.5.6.1** It is UTF-8, in the order it was typed, with dead keys, input methods and
+auto-repeat applied. **What was typed since the frame before is in this frame and in no
+other**, however often it is read, and it is empty when nothing was. A program cannot write
+to the view (ch3 §6.8), and keeps the text by copying it. (ADR-0011, *`text()` is not an escape
+hatch*; ADR-0090.)
+
+**6.5.6.2** **It holds no control characters**: none below U+0020, and not U+007F. Enter, Tab
+and Backspace are therefore never in it, on any host. A program reads them as `Key`s. (ADR-0090 §2.)
+
+**6.5.6.3** **Text is composed only for a program that calls `text()` somewhere in its source.**
+In such a program an input method or a dead key MAY keep a key for itself, and that press is
+then no `Key`'s and no `Button`'s. Any other program is told of every key. (ADR-0090 §3.)
 
 **6.5.7** **There is no general event queue.** Polling is the whole input model,
 and `text()` is the one sequence, scoped to one frame. (ADR-0011, *`text()` is

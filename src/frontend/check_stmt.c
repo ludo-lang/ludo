@@ -235,7 +235,8 @@ static void check_binding(checker *c, ludo_node_id id) {
         if (!ludo_check_assignable(c, got, type)) {
             ludo_check_report(c, init, "bootstrap:check-mismatch",
                               "the initialiser does not have the annotated type", name);
-        } else if (mutable_place && ludo_check_is_view(c, type) && !ludo_check_writable(c, init)) {
+        } else if (mutable_place && ludo_check_is_view(c, type) && !ludo_check_writable(c, init) &&
+                   !ludo_check_report_string_written(c, init)) {
             ludo_check_report(c, init, "bootstrap:check-unmarked-mutation",
                               "a writable view needs the mark after its origin's name", name);
         }
@@ -320,6 +321,8 @@ static ludo_type_id check_target(checker *c, ludo_node_id target) {
         /* A length and a slice are computed, not stored. */
         ludo_check_report(c, target, "bootstrap:check-not-a-place", "this cannot be assigned to",
                           target);
+    } else if (tkind(c, type) != LUDO_TYPE_STRING && ludo_check_report_string_written(c, target)) {
+        return simple(LUDO_TYPE_INVALID);
     } else if (!marked) {
         ludo_check_report(c, target, "bootstrap:check-unmarked-mutation",
                           "writing into a place needs the mark after its root", root);
@@ -346,7 +349,7 @@ static void check_rebind(checker *c, ludo_node_id target, ludo_node_id value) {
     ludo_check_consume(c, value, type, false);
     local *entry = &c->locals[index];
     if (ludo_check_is_view(c, type) && entry->mutable_place && !ludo_check_writable(c, value) &&
-        !soft(c, got)) {
+        !soft(c, got) && !ludo_check_report_string_written(c, value)) {
         ludo_check_report(c, value, "bootstrap:check-unmarked-mutation",
                           "a writable view needs the mark after its origin's name", target);
     }

@@ -20,7 +20,7 @@ types: `$.vec2` is a `$.`-rooted stdlib type, not a facade.
 
 ---
 
-**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079, ADR-0080, ADR-0081, ADR-0084, ADR-0085, ADR-0086, ADR-0088.
+**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079, ADR-0080, ADR-0081, ADR-0084, ADR-0085, ADR-0086, ADR-0088, ADR-0090.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -445,11 +445,11 @@ chapter's commit, owed whether or not the chapter changed the rule. Their
 | Pointer lock is a request that can fail | §6.4.11 |
 | Scroll is a `Vec2`; horizontal exists | §6.4.12 |
 | Keys identified by what they print; position where nothing prints | §6.5.1 |
-| `Key` is closed; unnamed keys are dropped | §6.5.2 |
+| `Key` is closed; unnamed keys are dropped | §6.5.2; **`plus` added by ADR-0090** |
 | International keys in; F13–F24, media, vendor out | §6.5.3 |
 | No `unknown(u32)` variant | §6.5.4 |
 | Modifiers are `Key` members, left/right distinguished; no bitset | §6.5.5 |
-| `text()` returns the frame's composed text | §6.5.6 |
+| `text()` returns the frame's composed text | §6.5.6, §6.5.6.1; **amended by ADR-0090**: no control characters, and only for a program that calls it, §6.5.6.2, §6.5.6.3 |
 | No general event queue | §6.5.7 |
 | `key_label` rejected by name; the same-frame rebind idiom | §6.5.8 |
 | `mapping_for` not mandated | §6.5.9 |
@@ -884,3 +884,17 @@ of the cookbook's bandpasses it is, what ramps, where it stands beside the ampli
 | §6 No #24 delta | Nothing to transcribe: ch8 §9.3.1 already counts `stop_all` and `FilterType` |
 
 The repair opens no new hole. A clip's fields stay open, for [#310](https://github.com/ludo-lang/ludo/issues/310).
+
+**No `Key` was `+` where a key of its own prints it, and `text()` did not say what it leaves out**
+([#300](https://github.com/ludo-lang/ludo/issues/300)). §6.5.2.1 is a closed list and §6.5.6 was one
+sentence. When a host composes text is a choice between two kinds of player, so it has an ADR.
+
+| ADR-0090 clause | Landed |
+|---|---|
+| §1 `Key.plus`, which is the key that prints `+` with no modifier held; none on a US board | §6.5.2.1 |
+| §2 no control characters in `text()` | §6.5.6.2 |
+| §3 text is composed only for a program that calls `text()`; there an input method may keep a key | §6.5.6.3 |
+| §3 the cost, and no on-screen keyboard | Rationale |
+| §4 rejected: keys by their place, control characters in the text, text always on | Rationale |
+
+The repair opens no new hole.

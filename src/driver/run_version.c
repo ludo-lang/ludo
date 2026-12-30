@@ -146,6 +146,10 @@ void use_images(runner *r) {
     }
 }
 
+void use_text(runner *r) {
+    ludo_platform_take_text(r->platform, ludo_program_reads_text(r->now->checked));
+}
+
 /* ---- Its start --------------------------------------------------------------------------- */
 
 int start_program(runner *r) {
@@ -154,6 +158,7 @@ int start_program(runner *r) {
         return exhausted();
     }
     use_images(r);
+    use_text(r);
     /* `smooth` is refused as the window opens, before there is a frame to stop after. */
     const char *unsupported = ludo_platform_unsupported(r->platform);
     if (unsupported != NULL && r->now->frame != 0) {
