@@ -441,6 +441,215 @@ static void a_one_shot_ends_when_it_has_decayed_to_silence(void) {
     LUDO_CHECK(m.count == 1 && left(ROOM - 1) == -1.0f);
 }
 
+/* ---- A delay and a hold (ch6 5.4.9, 5.4.10) --------------------------------------- */
+
+/* 1 all the way, so that every sample is the voice's level. */
+static ludo_voice_desc level(float delay) {
+    ludo_voice_desc desc = voice_of(LUDO_WAVEFORM_SQUARE, 0.0f, 1.0f);
+    desc.delay = delay;
+    return desc;
+}
+
+static ludo_voice_desc held_level(float delay, float hold) {
+    ludo_voice_desc desc = level(delay);
+    desc.has_hold = true;
+    desc.hold = hold;
+    return desc;
+}
+
+static float alone[2 * ROOM];
+
+/* Its silence is whole frames, and the voice after it is the voice, from its first sample. */
+static void a_delay_moves_a_voice_and_changes_nothing_else(void) {
+    static const struct {
+        float seconds;
+        size_t frames;
+    } delays[] = {{0.05f, 2400}, {0.06f, 2880}, {0.0123f, 590}, {0.00001f, 0}, {0.00002f, 1}};
+    for (int waveform = LUDO_WAVEFORM_SINE; waveform <= LUDO_WAVEFORM_NOISE; waveform++) {
+        ludo_voice_desc desc = voice_of((ludo_waveform)waveform, 440.0f, 0.5f);
+        desc.pan = 0.25f;
+        desc.amplitude_envelope = (ludo_adsr){0.01f, 0.03f, 0.5f, 0.02f};
+        desc.pitch_envelope = (ludo_pitch_envelope){200.0f, 0.02f};
+        desc.has_filter = true;
+        desc.cutoff = 2000.0f;
+        desc.resonance = 2.0f;
+        desc.has_hold = true;
+        desc.hold = 0.05f;
+        ludo_mixer m = new_mixer();
+        (void)play(&m, desc);
+        ludo_mixer_render(&m, alone, 10000);
+        LUDO_CHECK(m.count == 0);
+        for (size_t i = 0; i < sizeof delays / sizeof delays[0]; i++) {
+            m = new_mixer();
+            desc.delay = delays[i].seconds;
+            (void)play(&m, desc);
+            render(&m, delays[i].frames + 5000);
+            LUDO_CHECK(silent(0, delays[i].frames));
+            LUDO_CHECK(memcmp(&sound[2 * delays[i].frames], alone, 2 * 4800 * sizeof *alone) == 0);
+        }
+    }
+}
+
+static bool lasts(const ludo_voice_desc *desc, size_t from, size_t to) {
+    ludo_mixer m = new_mixer();
+    (void)play(&m, *desc);
+    render(&m, to + 2 * STEP);
+    /* At its end it falls for one step, whose first sample is still whole. */
+    return silent(0, from) && left(from) == 1.0f && left(to) == 1.0f && left(to + 1) < 1.0f &&
+           fabsf(left(to + STEP / 2) - 0.5f) < 1e-6f && silent(to + STEP, to + 2 * STEP) &&
+           m.count == 0;
+}
+
+static void a_hold_ends_a_voice_at_its_sample(void) {
+    ludo_voice_desc desc = held_level(0.0f, 0.06f);
+    LUDO_CHECK(lasts(&desc, 0, 2880));
+    desc = held_level(0.0f, 0.0123f); /* 590.4 frames: neither is a whole step */
+    LUDO_CHECK(lasts(&desc, 0, 590));
+    desc = held_level(0.0f, 0.0f);
+    LUDO_CHECK(lasts(&desc, 0, 0));
+    /* 590.4 frames of each: they start at 590 and end at 1181, not at 590 + 590. */
+    desc = held_level(0.0123f, 0.0123f);
+    LUDO_CHECK(lasts(&desc, 590, 1181));
+    desc.looping = true;
+    LUDO_CHECK(lasts(&desc, 590, 1181));
+    /* Counted from the end of the attack. */
+    desc = held_level(0.0f, 0.05f);
+    desc.amplitude_envelope.attack = 0.1f;
+    ludo_mixer m = new_mixer();
+    (void)play(&m, desc);
+    render(&m, RATE / 4);
+    LUDO_CHECK(fabsf(left(2400) - 0.5f) < 1e-6f && left(4800) == 1.0f && left(7200) == 1.0f);
+    LUDO_CHECK(left(7201) < 1.0f && silent(7200 + STEP, RATE / 4));
+}
+
+static double want_one_after_the_other(size_t i) {
+    return i < 2880          ? 0.25
+           : i < 2880 + STEP ? 0.25 * (1.0 - ((double)i - 2880.0) / 800.0) + 0.5
+           : i < 5760        ? 0.5
+           : i < 5760 + STEP ? 0.5 * (1.0 - ((double)i - 5760.0) / 800.0)
+                             : 0.0;
+}
+
+/* The second starts on the sample where the first begins to fall. */
+static void two_notes_in_a_row_meet(void) {
+    ludo_mixer m = new_mixer();
+    ludo_voice_desc first = held_level(0.0f, 0.06f);
+    ludo_voice_desc second = held_level(0.06f, 0.06f);
+    first.amplitude = 0.25f;
+    second.amplitude = 0.5f;
+    (void)play(&m, first);
+    (void)play(&m, second);
+    render(&m, 8000);
+    LUDO_CHECK(all_near(0, 8000, 1e-6f, want_one_after_the_other));
+
+    /* At any length, with the times worked out as a program would, in f32: the first to fall and
+       the next to climb do it in the same sample. One earlier or later would show as a sample where
+       only one of the two moves. */
+    static const float lengths[] = {0.0833333f, 0.07f, 0.1f, 0.0181f, 0.3333333f, 0.0213271f};
+    for (size_t i = 0; i < sizeof lengths / sizeof lengths[0]; i++) {
+        m = new_mixer();
+        for (int note = 0; note < 4; note++) {
+            ludo_voice_desc desc = held_level((float)note * lengths[i], lengths[i] - 0.004f);
+            desc.amplitude = 0.25f;
+            desc.amplitude_envelope.attack = 0.004f; /* 192 frames */
+            (void)play(&m, desc);
+        }
+        render(&m, ROOM / 2);
+        size_t met = 0;
+        for (size_t frame = 192; met < 3 && frame < ROOM / 2; frame++) {
+            if (fabsf(left(frame) - 0.25f) > 1e-6f) {
+                LUDO_CHECK(fabs((double)left(frame) - 0.25 * (1.0 + 1.0 / 192.0 - 1.0 / 800.0)) <
+                           1e-6);
+                met++;
+                frame += STEP;
+            }
+        }
+        LUDO_CHECK(met == 3);
+    }
+}
+
+/* ch6 5.4.10.1: what it does there is what `stop` does. */
+static void a_hold_runs_the_release(void) {
+    ludo_mixer m = new_mixer();
+    ludo_voice_desc desc = held_level(0.0f, 0.5f);
+    desc.amplitude_envelope = (ludo_adsr){0.25f, 0.25f, 0.5f, 0.25f};
+    (void)play(&m, desc);
+    render(&m, 2 * RATE);
+    LUDO_CHECK(left(RATE / 4) == 1.0f && left(3 * RATE / 8) == 0.75f && left(RATE / 2) == 0.5f);
+    LUDO_CHECK(left(3 * RATE / 4) == 0.5f && left(7 * RATE / 8) == 0.25f);
+    LUDO_CHECK(silent(RATE, 2 * RATE) && m.count == 0);
+
+    /* In the middle of its decay it goes on from the level it has reached. */
+    desc.hold = 0.125f;
+    (void)play(&m, desc);
+    render(&m, RATE);
+    LUDO_CHECK(left(3 * RATE / 8) == 0.75f && left(RATE / 2) == 0.375f);
+    LUDO_CHECK(silent(5 * RATE / 8, RATE) && m.count == 0);
+
+    /* A one-shot that has decayed to silence has ended (ch6 5.4.3.1), long before its hold. */
+    desc.amplitude_envelope = (ludo_adsr){.decay = 0.125f};
+    desc.hold = 1.0f;
+    const ludo_voice_id gone = play(&m, desc);
+    render(&m, RATE / 4);
+    LUDO_CHECK(m.count == 0 && !ludo_mixer_is_live(&m, gone));
+}
+
+static void a_stop_comes_before_a_hold(void) {
+    ludo_mixer m = new_mixer();
+    ludo_voice_desc desc = held_level(0.0f, 0.5f);
+    desc.amplitude_envelope.release = 1.0f;
+    const ludo_voice_id id = play(&m, desc);
+    render(&m, RATE / 4);
+    ludo_mixer_stop(&m, id);
+    render(&m, RATE);
+    /* The end of its hold, a quarter of a second in, does not start the release again. */
+    LUDO_CHECK(left(RATE / 4) == 0.75f && left(RATE / 2) == 0.5f && left(3 * RATE / 4) == 0.25f);
+    LUDO_CHECK(m.count == 0);
+}
+
+/* ch6 5.4.9.2, 5.2.4. */
+static void a_waiting_voice_is_there_and_can_be_stopped(void) {
+    ludo_mixer m = new_mixer();
+    ludo_voice_desc desc = held_level(0.5f, 0.25f);
+    desc.amplitude_envelope.release = 1.0f; /* which it does not run either */
+    ludo_voice_id id = play(&m, desc);
+    LUDO_CHECK(ludo_mixer_is_live(&m, id) && !ludo_mixer_is_live(&m, id + 1));
+    LUDO_CHECK(!ludo_mixer_is_live(&m, LUDO_HANDLE_NONE));
+    render(&m, RATE / 2 - 1);
+    LUDO_CHECK(silent(0, RATE / 2 - 1) && ludo_mixer_is_live(&m, id));
+    ludo_mixer_stop(&m, id); /* a sample before its start */
+    LUDO_CHECK(!ludo_mixer_is_live(&m, id));
+    render(&m, 2 * RATE);
+    LUDO_CHECK(silent(0, 2 * RATE) && m.count == 0);
+
+    id = play(&m, desc);
+    render(&m, RATE / 2 - 1);
+    ludo_mixer_stop_all(&m);
+    LUDO_CHECK(!ludo_mixer_is_live(&m, id));
+    render(&m, 2 * RATE);
+    LUDO_CHECK(silent(0, 2 * RATE) && m.count == 0);
+
+    /* Its handle is gone from its note-off on, though its release is still heard. */
+    id = play(&m, desc);
+    render(&m, 3 * RATE / 4);
+    LUDO_CHECK(ludo_mixer_is_live(&m, id));
+    render(&m, 1);
+    LUDO_CHECK(!ludo_mixer_is_live(&m, id) && m.count == 1);
+}
+
+static void a_waiting_voice_can_be_changed(void) {
+    ludo_mixer m = new_mixer();
+    ludo_voice_desc desc = level(0.5f);
+    const ludo_voice_id id = play(&m, desc);
+    render(&m, 100);
+    ludo_mixer_set(&m, id,
+                   &(ludo_voice_patch){
+                       .has_amplitude = true, .amplitude = 0.25f, .has_pan = true, .pan = 1.0f});
+    render(&m, RATE);
+    LUDO_CHECK(silent(0, RATE / 2 - 100)); /* and from there on it has arrived */
+    LUDO_CHECK(fabsf(right(RATE / 2 - 100) - 0.25f) < 1e-7f && right(RATE - 1) == right(RATE / 2));
+}
+
 static void a_pitch_envelope_decays_to_the_frequency(void) {
     /* 4800 Hz falling to 0 over 0.1 s: 240 cycles, and then it stands still. */
     ludo_mixer m = new_mixer();
@@ -496,6 +705,9 @@ static void the_sound_does_not_depend_on_how_it_is_cut(void) {
         desc.has_filter = true;
         desc.cutoff = 2000.0f;
         desc.resonance = 2.0f;
+        desc.delay = 0.011f;
+        desc.has_hold = true;
+        desc.hold = 0.05f;
         ludo_voice_id id = play(&m, desc);
         ludo_mixer_set(&m, id,
                        &(ludo_voice_patch){.has_frequency = true,
@@ -532,6 +744,13 @@ LUDO_TEST_MAIN({
     stop_all_cuts_a_release_too();
     every_voice_ends_when_a_program_starts_again();
     a_one_shot_ends_when_it_has_decayed_to_silence();
+    a_delay_moves_a_voice_and_changes_nothing_else();
+    a_hold_ends_a_voice_at_its_sample();
+    two_notes_in_a_row_meet();
+    a_hold_runs_the_release();
+    a_stop_comes_before_a_hold();
+    a_waiting_voice_is_there_and_can_be_stopped();
+    a_waiting_voice_can_be_changed();
     a_pitch_envelope_decays_to_the_frequency();
     a_voice_that_is_not_a_number_is_silent();
     the_sound_does_not_depend_on_how_it_is_cut();

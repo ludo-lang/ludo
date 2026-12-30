@@ -28,6 +28,8 @@ void ludo_mixer_stop(ludo_mixer *mixer, ludo_voice_id voice);
 void ludo_mixer_set(ludo_mixer *mixer, ludo_voice_id voice, const ludo_voice_patch *patch);
 /* Ends every voice over one step, one in its release too (ch6 5.3.5.1). */
 void ludo_mixer_stop_all(ludo_mixer *mixer);
+/* False once it was stopped, or has ended by itself (ch6 5.2.4). */
+bool ludo_mixer_is_live(ludo_mixer *mixer, ludo_voice_id voice);
 
 /* The next frames of sound, two channels interleaved, within -1 and 1. */
 void ludo_mixer_render(ludo_mixer *mixer, float *out, size_t frames);

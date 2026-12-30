@@ -7,15 +7,18 @@ runs, plays every one from this page. The numbers at the top of each are the one
 ## A song in time
 
 Take the beat from `$.audio.cursor()`, which counts what the player has heard. Counting frames
-drifts away from the sound, and a slow frame loses a beat. Here a slow frame plays every note
-that fell due in it, late but none missing. After a longer gap, such as a paused window, the
-song goes on from where it was.
+drifts away from the sound, and a slow frame loses a beat. Here each frame plays the notes that
+fall due soon and gives each the `delay` it still has to wait, so a note starts between two
+frames, where the song has it. A frame longer than `AHEAD` plays the notes it missed at once,
+late but none missing. After a longer gap, such as a paused window, the song goes on from where
+it was.
 
 ```ludo
 $.graphics.set_canvas($.graphics.Style.crisp)
 
 const NOTES: [8]f32 = { 220.0, 261.63, 329.63, 440.0, 392.0, 329.63, 293.66, 246.94 } -- Hz
 const STEP:  f64 = 0.125 -- seconds from one note to the next
+const AHEAD: f64 = 0.05  -- how long before it is due a note is played: more than a frame
 const PAUSE: f64 = 0.5   -- time that goes by in one frame and is no slow frame
 
 persist heard: !$.SampleFrames = $.audio.cursor() -- the sound's time at the last frame
@@ -28,7 +31,9 @@ frame(screen: !Target, scratch: !Scratch)
   heard! = now
   left! -= passed if passed < PAUSE
 
-  while left <= 0.0 do
+  while left <= AHEAD do
+    wait: !f64 = left
+    wait! = 0.0 if wait < 0.0 -- it is late: at once
     _ = $.audio.play({
       waveform  = $.audio.Waveform.triangle,
       frequency = NOTES[next],
@@ -36,15 +41,13 @@ frame(screen: !Target, scratch: !Scratch)
       pan       = 0.0,
       decay     = 0.2,
       sustain   = 0.0,
+      delay     = wait as f32,
     })
     next! = (next + 1) % NOTES.len
     left! += STEP
   end
 end
 ```
-
-A note starts in the frame that plays it: `$.audio.play` takes no start time yet
-([#293](https://github.com/ludo-lang/ludo/issues/293)).
 
 ## A slide by semitones
 

@@ -20,10 +20,11 @@ ludo_host_status ludo_host_check(const ludo_host *host) {
         host->stroke_triangle == NULL || host->stroke_sprite == NULL || host->fill_sprite == NULL ||
         host->measure_text == NULL || host->image_size == NULL || host->slice_image == NULL ||
         host->play == NULL || host->stop == NULL || host->stop_all == NULL ||
-        host->set_voice == NULL || host->audio_cursor == NULL || host->set_render_scale == NULL ||
-        host->set_cursor_visible == NULL || host->request_pointer_lock == NULL ||
-        host->release_pointer_lock == NULL || host->set_keyboard_player == NULL ||
-        host->storage_write == NULL || host->storage_read == NULL || host->print == NULL) {
+        host->voice_is_live == NULL || host->set_voice == NULL || host->audio_cursor == NULL ||
+        host->set_render_scale == NULL || host->set_cursor_visible == NULL ||
+        host->request_pointer_lock == NULL || host->release_pointer_lock == NULL ||
+        host->set_keyboard_player == NULL || host->storage_write == NULL ||
+        host->storage_read == NULL || host->print == NULL) {
         return LUDO_HOST_ERR_INCOMPLETE;
     }
     return LUDO_HOST_OK;

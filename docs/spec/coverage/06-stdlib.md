@@ -20,7 +20,7 @@ types: `$.vec2` is a `$.`-rooted stdlib type, not a facade.
 
 ---
 
-**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079, ADR-0080, ADR-0081, ADR-0084, ADR-0085, ADR-0086, ADR-0087, ADR-0088, ADR-0090.
+**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079, ADR-0080, ADR-0081, ADR-0084, ADR-0085, ADR-0086, ADR-0087, ADR-0088, ADR-0090, ADR-0093.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -242,10 +242,10 @@ chapter's commit, owed whether or not the chapter changed the rule. Their
 | Ramping: linear over one frame, five named parameters | §5.3.1 |
 | Amplitude ramps in amplitude, frequency in Hz | §5.3.2 |
 | Discrete parameters switch at the frame boundary | §5.3.3 |
-| `stop`/`stop_all` ramp to zero over one frame, then free | §5.3.5, §5.3.5.1 |
+| `stop`/`stop_all` ramp to zero over one frame, then free | §5.3.5, §5.3.5.1, §5.4.9.2 |
 | The handle goes gone immediately; the slot frees a frame later | §5.3.6 |
 | A release segment runs instead | §5.3.7 |
-| Amplitude envelope is ADSR | §5.4.1 |
+| Amplitude envelope is ADSR | §5.4.1, §5.4.9, §5.4.10 |
 | Pitch envelope is a two-number decay-to-target, curve linear by mandate | §5.4.2 |
 | A clip is caller-owned `[]f32` + channels + rate, never a path | §5.4.4 |
 | One loop region in sample frames | §5.4.5 |
@@ -910,5 +910,21 @@ sentence. When a host composes text is a choice between two kinds of player, so 
 | §3 text is composed only for a program that calls `text()`; there an input method may keep a key | §6.5.6.3 |
 | §3 the cost, and no on-screen keyboard | Rationale |
 | §4 rejected: keys by their place, control characters in the text, text always on | Rationale |
+
+The repair opens no new hole.
+
+**A voice could not start later or end by itself** ([#293](https://github.com/ludo-lang/ludo/issues/293)).
+Notes in a row had to be started and stopped from the frame, which rounds their times to 1/60 s.
+
+| ADR-0093 clause | Landed |
+|---|---|
+| §1 The two fields, and that no patch has them | §5.2.8, §5.2.8.1, §5.4.9 |
+| §2 What `hold` is counted from, and what the note-off does | §5.4.3.1, §5.4.10, §5.4.10.1 |
+| §3 Which sample | §5.4.9.1, §5.4.10.2, §5.8.1 |
+| §4 A voice that waits | §5.2.4, §5.4.9.2 |
+| §5 The numbers that are bugs | §5.7.8.2 |
+| §6 `get` is built | Nothing to transcribe: §5.2.1 and §5.2.4 have it |
+| §7 The rejected answers | Rationale. **Explicitly dropped** |
+| §8 No #24 delta | Nothing to transcribe: ch8 §9.3.1 already counts `get` |
 
 The repair opens no new hole.

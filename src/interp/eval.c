@@ -821,9 +821,9 @@ static flow empty_text_buffer(ludo_interp *in, ludo_type_id type, ludo_value *ou
 
 /* ch6 5.2.8: what a voice's literal left out leaves the voice alone. */
 static void fill_voice_defaults(ludo_value *made) {
-    static const ludo_facade_field zeros[] = {LUDO_FIELD_ATTACK, LUDO_FIELD_DECAY,
-                                              LUDO_FIELD_RELEASE, LUDO_FIELD_PITCH_OFFSET,
-                                              LUDO_FIELD_PITCH_TIME};
+    static const ludo_facade_field zeros[] = {LUDO_FIELD_ATTACK,     LUDO_FIELD_DECAY,
+                                              LUDO_FIELD_RELEASE,    LUDO_FIELD_PITCH_OFFSET,
+                                              LUDO_FIELD_PITCH_TIME, LUDO_FIELD_DELAY};
     for (size_t i = 0; i < sizeof zeros / sizeof zeros[0]; i++) {
         if (made[zeros[i]].kind == LUDO_VALUE_UNIT) {
             made[zeros[i]] = ludo_value_f32(0.0f);
@@ -837,6 +837,9 @@ static void fill_voice_defaults(ludo_value *made) {
     }
     if (made[LUDO_FIELD_FILTER].kind == LUDO_VALUE_UNIT) {
         made[LUDO_FIELD_FILTER] = (ludo_value){.kind = LUDO_VALUE_AGGREGATE}; /* none */
+    }
+    if (made[LUDO_FIELD_HOLD].kind == LUDO_VALUE_UNIT) {
+        made[LUDO_FIELD_HOLD] = (ludo_value){.kind = LUDO_VALUE_AGGREGATE};
     }
     if (made[LUDO_FIELD_CUTOFF].kind == LUDO_VALUE_UNIT) {
         made[LUDO_FIELD_CUTOFF] = ludo_value_f32(LUDO_DEFAULT_CUTOFF);
@@ -1578,6 +1581,13 @@ static bool filter_of(const ludo_value *fields, ludo_filter_type *out) {
     return there;
 }
 
+/* A ?f32: whether it is there, and its number. */
+static bool present(const ludo_value *fields, ludo_facade_field field, float *number_out) {
+    bool there = fields[field].tag == 1;
+    *number_out = there ? (float)fields[field].items[0].as.number : 0.0f;
+    return there;
+}
+
 static flow play(ludo_interp *in, const ludo_value *fields, ludo_type_id type, ludo_value *out) {
     ludo_voice_desc desc = {
         .waveform = (ludo_waveform)fields[LUDO_FIELD_WAVEFORM].tag,
@@ -1593,8 +1603,10 @@ static flow play(ludo_interp *in, const ludo_value *fields, ludo_type_id type, l
         .looping = fields[LUDO_FIELD_LOOPING].as.boolean,
         .cutoff = host_float(fields, LUDO_FIELD_CUTOFF),
         .resonance = host_float(fields, LUDO_FIELD_RESONANCE),
+        .delay = host_float(fields, LUDO_FIELD_DELAY),
     };
     desc.has_filter = filter_of(fields, &desc.filter);
+    desc.has_hold = present(fields, LUDO_FIELD_HOLD, &desc.hold);
     const char *problem = ludo_voice_problem(&desc, in->constants->sample_rate);
     if (problem != NULL) {
         return refuse(in, problem);
@@ -1603,13 +1615,6 @@ static flow play(ludo_interp *in, const ludo_value *fields, ludo_type_id type, l
                         .type = type,
                         .as.handle = in->host->play(in->host->context, &desc)};
     return FLOW_NORMAL;
-}
-
-/* A patch's ?f32: whether it is there, and its number. */
-static bool present(const ludo_value *fields, ludo_facade_field field, float *number_out) {
-    bool there = fields[field].tag == 1;
-    *number_out = there ? (float)fields[field].items[0].as.number : 0.0f;
-    return there;
 }
 
 static flow set_voice(ludo_interp *in, ludo_voice_id voice, const ludo_value *fields) {
@@ -1738,6 +1743,9 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
     case LUDO_FACADE_STOP_ALL:
         host->stop_all(host->context);
         return FLOW_NORMAL;
+    case LUDO_FACADE_GET_VOICE:
+        return optional(
+            in, type, host->voice_is_live(host->context, args[0].as.handle) ? &args[0] : NULL, out);
     case LUDO_FACADE_SET_VOICE:
         return set_voice(in, args[0].as.handle, args[1].items);
     case LUDO_FACADE_CURSOR:

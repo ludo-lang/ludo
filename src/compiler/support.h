@@ -46,6 +46,7 @@ typedef enum support_which {
     SUPPORT_SET_VOICE,
     SUPPORT_STOP,
     SUPPORT_STOP_ALL,
+    SUPPORT_GET_VOICE, /* the voice, where the `?$.audio.Voice` goes */
     SUPPORT_CURSOR,
     SUPPORT_SAMPLE_RATE,
     SUPPORT_SECONDS,
@@ -142,6 +143,7 @@ bool ludo_support_play(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_set_voice(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_stop(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_stop_all(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_get_voice(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_cursor(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_sample_rate(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_seconds(ludo_compiled *run, uint64_t *cells);
@@ -304,6 +306,16 @@ typedef struct support_maybe_filter { /* a `?$.audio.FilterType` */
     uint8_t value;
 } support_maybe_filter;
 
+typedef struct support_maybe_f32 { /* a `?f32` */
+    bool is_there;
+    float value;
+} support_maybe_f32;
+
+typedef struct support_maybe_voice { /* a `?$.audio.Voice` */
+    bool is_there;
+    uint32_t value;
+} support_maybe_voice;
+
 typedef struct support_voice_desc {
     uint8_t waveform;
     float frequency;
@@ -319,12 +331,9 @@ typedef struct support_voice_desc {
     support_maybe_filter filter;
     float cutoff;
     float resonance;
+    float delay;
+    support_maybe_f32 hold;
 } support_voice_desc;
-
-typedef struct support_maybe_f32 { /* a `?f32` */
-    bool is_there;
-    float value;
-} support_maybe_f32;
 
 typedef struct support_voice_patch {
     support_maybe_f32 frequency;

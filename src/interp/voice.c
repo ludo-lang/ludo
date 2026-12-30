@@ -14,10 +14,11 @@ static const char INAUDIBLE[] =
 
 /* ch6 5.7.8.2. */
 static bool well_shaped(const ludo_voice_desc *desc) {
-    const float lengths_and_level[] = {desc->amplitude_envelope.attack,
-                                       desc->amplitude_envelope.decay,
-                                       desc->amplitude_envelope.sustain,
-                                       desc->amplitude_envelope.release, desc->pitch_envelope.time};
+    const float lengths_and_level[] = {
+        desc->amplitude_envelope.attack,   desc->amplitude_envelope.decay,
+        desc->amplitude_envelope.sustain,  desc->amplitude_envelope.release,
+        desc->pitch_envelope.time,         desc->delay,
+        desc->has_hold ? desc->hold : 0.0f};
     for (size_t i = 0; i < sizeof lengths_and_level / sizeof lengths_and_level[0]; i++) {
         if (!isfinite(lengths_and_level[i]) || lengths_and_level[i] < 0.0f) {
             return false;
@@ -27,7 +28,7 @@ static bool well_shaped(const ludo_voice_desc *desc) {
 }
 
 static const char MISSHAPEN[] =
-    "a voice's attack, decay, sustain, release and pitch_time must be finite and not "
+    "a voice's delay, attack, hold, decay, sustain, release and pitch_time must be finite and not "
     "negative, and its pitch_offset finite";
 
 /* ch6 5.7.8.3, 5.10.6. */

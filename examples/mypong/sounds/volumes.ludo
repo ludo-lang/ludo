@@ -17,11 +17,11 @@ pub fn set(effects: !voices.Voices, m: !music.Music, kept: saved.Saved)
   m!.voices.volume = music.VOLUME * loudness(kept, kept.music_volume)
 end
 
--- Silence, at once. The Music and what was held go on when they are next updated, from where they
--- were, however long that takes.
+-- Silence, at once. When it is next updated, the Music goes on from where it was, however long that
+-- takes: its next notes are heard, and what was held or waited is over.
 pub fn stop_all(effects: !voices.Voices, m: !music.Music)
-  $.audio.stop_all()
-  voices.were_stopped(effects!)
-  voices.were_stopped(m!.voices)
+  voices.silence(effects!)
+  voices.silence(m!.voices)
+  $.audio.stop_all() -- what those let go, and what fades by itself
   m!.pace = {}
 end

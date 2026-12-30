@@ -91,6 +91,7 @@ const ludo_stub_answers ludo_stub_answers_active = {
     .audio_cursor_step = 800u, /* one frame at 48 kHz, near enough */
     .storage_write_status = LUDO_HOST_OK,
     .grants_lock = true,
+    .voices_last = true,
     .storage_bytes = stored,
     .storage_length = sizeof stored,
 };
@@ -105,6 +106,7 @@ const ludo_stub_answers ludo_stub_answers_oversize = {
     .audio_cursor_step = 800u,
     .storage_write_status = LUDO_HOST_ERR_OVERSIZE,
     .grants_lock = true,
+    .voices_last = true,
     .storage_bytes = stored,
     .storage_length = sizeof stored,
 };
@@ -255,6 +257,12 @@ static ludo_voice_id stub_play(void *context, const ludo_voice_desc *desc) {
     }
     state->next_handle++;
     return state->next_handle;
+}
+
+static bool stub_voice_is_live(void *context, ludo_voice_id voice) {
+    const ludo_stub_state *state = state_of(context);
+    (void)voice;
+    return state != NULL && state->answers.voices_last;
 }
 
 /* ch6 5.2.6 makes it SampleFrames; ch6 5.2.7 is what converts it, and takes the
@@ -424,6 +432,7 @@ void ludo_stub_host(ludo_stub_state *state, ludo_host *host, const ludo_stub_ans
     host->play = stub_play;
     host->stop = stub_stop;
     host->stop_all = stub_stop_all;
+    host->voice_is_live = stub_voice_is_live;
     host->set_voice = stub_set_voice;
     host->audio_cursor = stub_audio_cursor;
     host->set_render_scale = stub_set_render_scale;

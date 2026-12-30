@@ -22,7 +22,6 @@ use "./saved.ludo"
 use "./scenes.ludo"
 use "./scenes/match_end.ludo"
 use "./scenes/title_rows.ludo"
-use "./sounds/voices.ludo"
 
 extern storage visit
 
@@ -717,7 +716,7 @@ fn a_kind_of_play_starts_from_attract_mode(happened: !List[events.Event])
     frames(g!, 1, { touched = true, menu = { choice = it.choice } }, happened!)
     $.assert(g.scene == scenes.Scene.play and g.play.session.kind == setup.kind, "by its own key")
     $.assert(g.play.session.sides[measures.ORANGE] == setup.sides[measures.ORANGE], "with its own sides")
-    $.assert(g.voices.count > 0 and not g.play.feedback.silent, "and it is heard")
+    $.assert(g.voices.held_count > 0 and not g.play.feedback.silent, "and it is heard")
   end
 end
 
@@ -739,7 +738,7 @@ fn all_else_in_attract_mode_goes_back_to_the_title_and_does_nothing_there(happen
     frames(g!, 1, asked[i], happened!)
     $.assert(g.scene == scenes.Scene.title and g.title.at == 0, "at the row it was at")
     $.assert(g.title.age == 0.0 and g.title.alone == 0.0, "as if it had just opened")
-    $.assert(nothing_was_saved() and g.voices.count == 0, "with nothing changed, and no sound")
+    $.assert(nothing_was_saved() and g.voices.held_count == 0, "with nothing changed, and no sound")
     $.assert(g.grip == mouse.Grip.leave, "and the pointer free")
   end
 end
@@ -759,7 +758,7 @@ fn a_match_of_attract_mode_is_silent_and_keeps_nothing(happened: !List[events.Ev
   last: u32 = 3
   while not g.play.session.finished do
     frames(g!, 1, {}, happened!)
-    $.assert(g.scene == scenes.Scene.attract and g.voices.count == 0, "it plays on without a sound")
+    $.assert(g.scene == scenes.Scene.attract and g.voices.held_count == 0, "it plays on without a sound")
     $.assert(g.frames < 60 * 1200, "and comes to an end")
     n := g.play.feedback.notice.text.len
     $.assert(n == 0 or g.play.session.finished or news_is(g, "EXTRA SERVE"), "it does not tell who learns")
@@ -863,13 +862,6 @@ fn pick(g: !game.Game, row: nekomata.Row, happened: !List[events.Event])
   confirm(g!, happened!)
 end
 
-fn all_wait(v: voices.Voices) -> bool
-  for i in 0..<v.count do
-    return false if not voices.is_waiting(v, i)
-  end
-  true
-end
-
 fn stand_alike(a: game.Game, b: game.Game) -> bool
   s := a.play.session
   t := b.play.session
@@ -898,7 +890,7 @@ fn a_match_goes_on_from_the_same_step(happened: !List[events.Event])
     later_row, later_step, later_left := song_place(paused)
     $.assert(row == later_row and step == later_step and left == later_left, "nor does the song")
     $.assert(stand_alike(never, paused), "nothing moves while it is paused")
-    $.assert(all_wait(paused.voices) and all_wait(paused.music.voices), "nor sounds")
+    $.assert(paused.voices.held_count == 0 and paused.music.voices.held_count == 0, "nor sounds")
     press_pause(paused!, happened!)
     $.assert(not paused.engine.paused, "the same key goes on")
   end

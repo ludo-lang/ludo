@@ -235,7 +235,8 @@ const ludo_facade_type_row ludo_facade_types[LUDO_FACADE_TYPE_COUNT] = {
                                 .defaulted = FIELD_BIT(ATTACK) | FIELD_BIT(DECAY) |
                                              FIELD_BIT(SUSTAIN) | FIELD_BIT(RELEASE) |
                                              FIELD_BIT(PITCH_OFFSET) | FIELD_BIT(PITCH_TIME) |
-                                             FIELD_BIT(LOOPING) | FILTER_BITS,
+                                             FIELD_BIT(LOOPING) | FILTER_BITS | FIELD_BIT(DELAY) |
+                                             FIELD_BIT(HOLD),
                                 .open = true},
     [LUDO_FACADE_VOICE_PATCH] = {.module = "audio",
                                  .name = "VoicePatch",
@@ -287,6 +288,8 @@ const ludo_facade_field_row ludo_facade_fields[LUDO_FIELD_COUNT] = {
     [LUDO_FIELD_FILTER] = {"filter", {LUDO_TYPE_FACADE, LUDO_FACADE_FILTER_TYPE}},
     [LUDO_FIELD_CUTOFF] = {"cutoff", {LUDO_TYPE_F32, 0}},
     [LUDO_FIELD_RESONANCE] = {"resonance", {LUDO_TYPE_F32, 0}},
+    [LUDO_FIELD_DELAY] = {"delay", {LUDO_TYPE_F32, 0}},
+    [LUDO_FIELD_HOLD] = {"hold", {LUDO_TYPE_F32, 0}},
 };
 
 const facade_value_row ludo_facade_values[] = {
@@ -497,6 +500,13 @@ const facade_call_row ludo_facade_calls[] = {
      .index = LUDO_FACADE_STOP_ALL,
      .result = {LUDO_TYPE_UNIT, 0},
      .count = 0},
+    {.module = "audio",
+     .name = "get",
+     .ref = LUDO_REF_FACADE,
+     .index = LUDO_FACADE_GET_VOICE,
+     .result = {LUDO_TYPE_OPTIONAL, LUDO_TYPE_FACADE},
+     .params = {{LUDO_TYPE_FACADE, LUDO_FACADE_VOICE}},
+     .count = 1},
     {.module = "audio",
      .name = "set",
      .ref = LUDO_REF_FACADE,

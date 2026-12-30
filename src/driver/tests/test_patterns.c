@@ -26,12 +26,14 @@ static const held press[] = {{.frames = 1}, {.frames = 30, .buttons = 1u << LUDO
 
 /* Rows of one heading stand together, in the page's order. */
 static const expected rows[] = {
-    /* Notes are an eighth of a second apart: seven and a half frames. */
+    /* Notes are an eighth of a second apart, seven and a half frames, so every other one is due
+       between two frames. The second is played in frame 6, two and a half frames early. */
     {"A song in time",
-     24,
+     22,
      800,
      false,
-     {NOTE("frame 1", "220"), NOTE("frame 9", "261.630005"), NOTE("frame 24", "440")}},
+     {NOTE("frame 1", "220"), NOTE("frame 6", "261.630005"), "delay=0.0416666",
+      NOTE("frame 21", "440")}},
     /* Each frame is as long as two notes, and no note is lost. */
     {"A song in time",
      5,

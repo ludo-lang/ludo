@@ -58,7 +58,9 @@ struct mixer_voice {
     double pitch_time;
     bool looping;
 
+    double wait;        /* whole frames of silence still to come before note-on (ch6 5.4.9) */
     double age;         /* frames since note-on */
+    double held_until;  /* the age of the note-off its hold brings (ch6 5.4.10), or negative */
     double released_at; /* the age of its note-off, or negative */
     double released_from;
 
@@ -148,6 +150,10 @@ static double filtered(mixer_filter *f, double sample, size_t step) {
     return out;
 }
 
+/* The frame nearest to this time, so that times which add up to another's meet it on one frame
+   (ch6 5.4.9.1). */
+static double nearest_frame(double seconds, double rate) { return floor(seconds * rate + 0.5); }
+
 ludo_voice_id ludo_mixer_play(ludo_mixer *mixer, const ludo_voice_desc *desc) {
     mixer->last_id++;
     if (mixer->last_id == LUDO_HANDLE_NONE) {
@@ -162,6 +168,9 @@ ludo_voice_id ludo_mixer_play(ludo_mixer *mixer, const ludo_voice_desc *desc) {
     const size_t arrived = ludo_mixer_step(mixer);
     const double rate = mixer->rate;
     const ludo_adsr *envelope = &desc->amplitude_envelope;
+    const double note_on = nearest_frame((double)desc->delay, rate);
+    const double note_off =
+        nearest_frame((double)desc->delay + (double)envelope->attack + (double)desc->hold, rate);
     voices[mixer->count++] = (mixer_voice){
         .id = mixer->last_id,
         .waveform = desc->waveform,
@@ -175,6 +184,8 @@ ludo_voice_id ludo_mixer_play(ludo_mixer *mixer, const ludo_voice_desc *desc) {
         .pitch_offset = (double)desc->pitch_envelope.start_offset,
         .pitch_time = (double)desc->pitch_envelope.time * rate,
         .looping = desc->looping,
+        .wait = note_on,
+        .held_until = desc->has_hold ? note_off - note_on : -1.0,
         .released_at = -1.0,
         .noise = NOISE_SEED,
         .filter = {.on = desc->has_filter,
@@ -213,24 +224,40 @@ static double envelope_level(const mixer_voice *v) {
     return v->sustain;
 }
 
-void ludo_mixer_stop(ludo_mixer *mixer, ludo_voice_id voice) {
-    mixer_voice *v = find(mixer, voice);
-    if (v == NULL) {
-        return;
-    }
+/* What waits has nothing to fade from, and is never heard (ch6 5.4.9.2). */
+static void fade_out(mixer_voice *v, size_t step) {
     v->id = LUDO_HANDLE_NONE;
-    if (v->release > 0.0) { /* ch6 5.3.7 */
+    ramp_to(&v->amplitude, 0.0, step);
+    if (v->wait > 0.0) {
+        v->amplitude.at = step;
+    }
+}
+
+/* What `stop` does, and the end of a hold. */
+static void end_note(mixer_voice *v, size_t step) {
+    if (v->release > 0.0 && v->wait <= 0.0) { /* ch6 5.3.7 */
+        v->id = LUDO_HANDLE_NONE;
         v->released_from = envelope_level(v);
         v->released_at = v->age;
     } else {
-        ramp_to(&v->amplitude, 0.0, ludo_mixer_step(mixer));
+        fade_out(v, step);
     }
+}
+
+void ludo_mixer_stop(ludo_mixer *mixer, ludo_voice_id voice) {
+    mixer_voice *v = find(mixer, voice);
+    if (v != NULL) {
+        end_note(v, ludo_mixer_step(mixer));
+    }
+}
+
+bool ludo_mixer_is_live(ludo_mixer *mixer, ludo_voice_id voice) {
+    return find(mixer, voice) != NULL;
 }
 
 void ludo_mixer_stop_all(ludo_mixer *mixer) {
     for (size_t i = 0; i < mixer->count; i++) {
-        mixer->voices[i].id = LUDO_HANDLE_NONE;
-        ramp_to(&mixer->voices[i].amplitude, 0.0, ludo_mixer_step(mixer));
+        fade_out(&mixer->voices[i], ludo_mixer_step(mixer));
     }
 }
 
@@ -287,6 +314,14 @@ static uint32_t xorshift32(uint32_t x) {
     return x;
 }
 
+/* The ramps go on while the voice waits (ch6 5.4.9.2). */
+static void advance_ramps(mixer_voice *v) {
+    v->frequency.at++;
+    v->amplitude.at++;
+    v->pan.at++;
+    v->filter.at++;
+}
+
 static void advance(mixer_voice *v, double rate, size_t step) {
     double frequency = ramp_value(&v->frequency, step);
     if (v->age < v->pitch_time) {
@@ -297,17 +332,22 @@ static void advance(mixer_voice *v, double rate, size_t step) {
         v->cycle += rate;
     }
     v->age += 1.0;
-    v->frequency.at++;
-    v->amplitude.at++;
-    v->pan.at++;
-    v->filter.at++;
+    advance_ramps(v);
 }
 
 static void add_voice(mixer_voice *v, double rate, size_t step, double *sum, size_t frames) {
     double left = 0.0;
     double right = 0.0;
-    for (size_t i = 0; i < frames && !finished(v, step); i++) {
-        if (i == 0 || v->pan.at <= step) {
+    size_t silent = 0; /* of these frames */
+    for (; silent < frames && v->wait > 0.0; silent++) {
+        v->wait -= 1.0;
+        advance_ramps(v);
+    }
+    for (size_t i = silent; i < frames && !finished(v, step); i++) {
+        if (v->id != LUDO_HANDLE_NONE && v->held_until >= 0.0 && v->age >= v->held_until) {
+            end_note(v, step);
+        }
+        if (i == silent || v->pan.at <= step) {
             double theta = (ramp_value(&v->pan, step) + 1.0) * PI / 4.0; /* ch6 5.1.7 */
             left = cos(theta);
             right = sin(theta);

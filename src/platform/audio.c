@@ -132,6 +132,11 @@ static void host_stop_all(void *context) {
     ludo_mixer_stop_all(&p->audio.mixer);
 }
 
+static bool host_voice_is_live(void *context, ludo_voice_id voice) {
+    ludo_platform *p = context;
+    return ludo_mixer_is_live(&p->audio.mixer, voice);
+}
+
 static void host_set_voice(void *context, ludo_voice_id voice, const ludo_voice_patch *patch) {
     ludo_platform *p = context;
     ludo_mixer_set(&p->audio.mixer, voice, patch);
@@ -147,6 +152,7 @@ void ludo_audio_wire(ludo_host *host) {
     host->play = host_play;
     host->stop = host_stop;
     host->stop_all = host_stop_all;
+    host->voice_is_live = host_voice_is_live;
     host->set_voice = host_set_voice;
     host->audio_cursor = host_audio_cursor;
 }

@@ -284,6 +284,9 @@ static void ask_for_the_rest(void) {
     voice.filter = turn_of() ? LUDO_FILTER_HIGHPASS : LUDO_FILTER_LOWPASS;
     voice.cutoff = real(700.0f);
     voice.resonance = real(0.8f);
+    voice.delay = real(0.7f);
+    voice.has_hold = flag(true);
+    voice.hold = real(0.9f);
     (void)host->play(host->context, &voice);
     host->stop(host->context, whole(1));
     ludo_voice_patch patch = {.has_frequency = flag(true)};
@@ -302,6 +305,7 @@ static void ask_for_the_rest(void) {
     if (flag(true)) {
         host->stop_all(host->context);
     }
+    (void)host->voice_is_live(host->context, whole(1));
     if (flag(true)) {
         (void)host->audio_cursor(host->context);
     }
