@@ -171,7 +171,8 @@ test: run-tests $(BUILD)/fuzz_replay $(BUILD)/fuzz_parser_replay tokens-check as
 	@echo "run $(BUILD)/fuzz_replay"; $(BUILD)/fuzz_replay $(FUZZ_INPUTS)
 	@echo "run $(BUILD)/fuzz_parser_replay"; $(BUILD)/fuzz_parser_replay $(PARSER_INPUTS)
 
-# What starts a test binary the host cannot start itself; `wasm-check` sets it.
+# What a test binary is started with, if not by itself: `wasm-check` sets it to Node, and
+# nightly.yml to Valgrind.
 TEST_RUNNER =
 run-tests: $(TESTS)
 	@for t in $(TESTS); do echo "run $$t"; $(TEST_RUNNER) $$t || { echo "FAILED $$t" >&2; exit 1; }; done
