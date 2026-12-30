@@ -20,7 +20,7 @@ types: `$.vec2` is a `$.`-rooted stdlib type, not a facade.
 
 ---
 
-**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079, ADR-0080, ADR-0081, ADR-0084, ADR-0085, ADR-0086, ADR-0087, ADR-0088, ADR-0090, ADR-0093, ADR-0094.
+**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079, ADR-0080, ADR-0081, ADR-0084, ADR-0085, ADR-0086, ADR-0087, ADR-0088, ADR-0090, ADR-0093, ADR-0094, ADR-0098.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -946,3 +946,17 @@ of one size.
 | §9 The #24 delta | ch8 §9.3.1, §9.3.1.5 |
 
 §7.7 and §7.18 speak of the render scale's own target, and now say so. The repair opens no new hole.
+
+**A `Color` could be made and not read** ([#341](https://github.com/ludo-lang/ludo/issues/341)). So a
+function that was given one could not fade or mix it. ADR-0004 gave it no exposed representation, so the
+repair changes a decision and has an ADR.
+
+| ADR-0098 clause | Landed |
+|---|---|
+| §1 The four fields, what they give, and that they are only read | §4.3.7.3, §3.7 |
+| §2 Why | Rationale. **Explicitly dropped** |
+| §3 The rejected answers | Rationale. **Explicitly dropped** |
+| §4 The cost | §4.3.7.3, that `$.rgbf` gives the bytes that are drawn |
+| §5 No #24 delta | Nothing to transcribe: ch8 §9.3.1 counts root names, and a field is none |
+
+The repair opens no new hole. `$.rgbf` still has no signature.

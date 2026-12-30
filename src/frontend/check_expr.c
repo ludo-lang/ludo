@@ -130,6 +130,18 @@ ludo_node_id ludo_check_find_variant(const checker *c, ludo_node_id decl, ludo_n
     return 0;
 }
 
+/* The name is one of a Color's channels (ch6 4.3.7.3). */
+static bool find_channel(const checker *c, ludo_node_id name, uint32_t *index) {
+    static const char *const channels[] = {"r", "g", "b", "a"};
+    for (uint32_t i = 0; i < sizeof channels / sizeof channels[0]; i++) {
+        if (named(c, name, channels[i])) {
+            *index = i;
+            return true;
+        }
+    }
+    return false;
+}
+
 /* Whether select_member has a value for this name that is not a function. */
 bool ludo_check_has_plain_field(checker *c, ludo_node_id name, ludo_type_id receiver) {
     const ludo_type *t = type_at(c, receiver);
@@ -139,6 +151,9 @@ bool ludo_check_has_plain_field(checker *c, ludo_node_id name, ludo_type_id rece
         ludo_node_id field = ludo_check_find_field(c, t->decl, name, &index);
         return field != 0 && !soft(c, c->facts[field].type) &&
                tkind(c, c->facts[field].type) != LUDO_TYPE_FN;
+    }
+    if (is_facade(c, receiver, LUDO_FACADE_COLOR)) {
+        return find_channel(c, name, &index);
     }
     if (t->kind == LUDO_TYPE_FACADE) {
         return ludo_check_find_facade_field(c, t->facade, name, &index, &type);
@@ -200,6 +215,17 @@ static ludo_type_id select_member(checker *c, ludo_node_id id, ludo_type_id rece
         c->facts[id].ref = LUDO_REF_COMPONENT;
         c->facts[id].index = named(c, id, "x") ? 0u : 1u;
         return simple(kind == LUDO_TYPE_VEC2 ? LUDO_TYPE_F32 : LUDO_TYPE_I32);
+    }
+    uint32_t channel = 0;
+    if (is_facade(c, receiver, LUDO_FACADE_COLOR)) {
+        if (!find_channel(c, id, &channel)) {
+            ludo_check_report(c, id, "bootstrap:check-unknown-field",
+                              "the type declares no such field", id);
+            return simple(LUDO_TYPE_INVALID);
+        }
+        c->facts[id].ref = LUDO_REF_CHANNEL;
+        c->facts[id].index = channel;
+        return simple(LUDO_TYPE_U8);
     }
     if (kind == LUDO_TYPE_OPTIONAL) {
         /* ch2 9.10: ?T is never used where T is required. */
@@ -378,6 +404,21 @@ ludo_node_id ludo_check_place_root(const checker *c, ludo_node_id id, bool *mark
         }
         id = first(c, id);
     }
+}
+
+/* ch6 4.3.7.3: the place is a channel of a Color, which is only read: reported, and no mark helps.
+ */
+bool ludo_check_report_channel_written(checker *c, ludo_node_id place) {
+    while (kind_of(c, place) == LUDO_AST_GROUP) {
+        place = first(c, place);
+    }
+    if (c->facts[place].ref != LUDO_REF_CHANNEL) {
+        return false;
+    }
+    ludo_check_report(c, place, "bootstrap:check-immutable",
+                      "a colour's channels are only read: make the changed colour with `$.rgba8`",
+                      place);
+    return true;
 }
 
 /* ch5 2.6 */

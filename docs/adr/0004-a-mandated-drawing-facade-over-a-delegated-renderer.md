@@ -47,6 +47,9 @@ status: accepted
 >
 > **Amended by [ADR-0081](0081-a-colour-with-an-alpha-has-its-own-constructor.md):** `Color` has a
 > third constructor, `$.rgba8`, which takes its alpha.
+>
+> **Amended by [ADR-0098](0098-a-colours-channels-can-be-read.md):** a `Color`'s four channels can be
+> read, each a `u8`, and not written.
 
 > **Absorbed by [spec ch6](../spec/06-stdlib.md):** the chapter is normative; this ADR
 > keeps the argument — the mandated drawing facade over a delegated, unmandated renderer is transcribed there, and the core/full split it names is restated as clauses at ch8 §2.2-§2.3.

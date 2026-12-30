@@ -353,6 +353,7 @@ ch6 3.8     none        a rule for implementations, not programs
 ch6 4.1.2   none        a rule for implementations, not programs
 ch6 4.1.6   none        a rule for implementations, not programs
 ch6 4.2.3   none        a rule for implementations, not programs
+ch6 4.3.7.3 case        colour-channel-written.ludo
 ch6 4.4.1   case        draw-on-unmarked-target.ludo
 ch6 4.5.8   case        descriptor-without-paint.ludo
 ch6 4.7.2   none        a rule for implementations, not programs

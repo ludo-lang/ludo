@@ -141,6 +141,7 @@ bool ludo_lower_names_a_place(const lowering *l, ludo_node_id id) {
         return false;
     }
     return fact->ref == LUDO_REF_LOCAL || fact->ref == LUDO_REF_COMPONENT ||
+           fact->ref == LUDO_REF_CHANNEL ||
            (fact->ref == LUDO_REF_FIELD && ludo_lower_kind(l, id) == LUDO_AST_MEMBER) ||
            is_index(l, id) ||
            (fact->ref == LUDO_REF_DECL && ludo_lower_kind(l, fact->target) != LUDO_AST_FN);
@@ -151,6 +152,9 @@ ir_address ludo_lower_member(lowering *l, ludo_node_id id, typed_place of) {
     const ludo_type *base = ludo_lower_base(l, of.type);
     if (fact->ref == LUDO_REF_COMPONENT) { /* of two, and both take four bytes */
         return ludo_ir_offset(of.at, fact->index * 4);
+    }
+    if (fact->ref == LUDO_REF_CHANNEL) { /* a byte each, as color_of stores them */
+        return ludo_ir_offset(of.at, fact->index);
     }
     return ludo_ir_offset(
         of.at, base->kind == LUDO_TYPE_FACADE
@@ -173,7 +177,8 @@ ir_address ludo_lower_place(lowering *l, ludo_node_id id) {
     if (kind == LUDO_AST_BRACKET) {
         return indexed_place(l, id);
     }
-    if (fact->ref == LUDO_REF_COMPONENT || fact->ref == LUDO_REF_FIELD) {
+    if (fact->ref == LUDO_REF_COMPONENT || fact->ref == LUDO_REF_CHANNEL ||
+        fact->ref == LUDO_REF_FIELD) {
         return ludo_lower_member(l, id, ludo_lower_typed_place(l, ludo_lower_first(l, id)));
     }
     if (ludo_lower_kind(l, fact->target) == LUDO_AST_CONST) {

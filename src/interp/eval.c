@@ -2152,6 +2152,9 @@ static flow eval_member(ludo_interp *in, frame *f, ludo_node_id id, ludo_value *
         link = tkind(in, value->type) == LUDO_TYPE_TEXTBUF
                    ? value->items[1]
                    : integer(LUDO_TYPE_ID_OF(LUDO_TYPE_USIZE), (uint64_t)count);
+    } else if (fact->ref == LUDO_REF_CHANNEL) {
+        link = integer(LUDO_TYPE_ID_OF(LUDO_TYPE_U8),
+                       (value->as.bits >> (8u * fact->index)) & 0xFFu); /* make_color */
     } else if (value->kind != LUDO_VALUE_AGGREGATE || fact->index >= value->count) {
         return stop(in, LUDO_INTERP_UNCHECKED);
     } else if (!copy(in, &value->items[fact->index], &link)) {
