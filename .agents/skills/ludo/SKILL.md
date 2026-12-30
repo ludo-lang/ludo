@@ -51,6 +51,10 @@ the rule it exercises. Most first errors come from these differences from Lua an
 - Satisfaction is declared: `impl Rock: Ranked[Rock]`, discharged by a module-level `fn`
   with each member's name and signature.
 
+Read [`references/patterns.md`](references/patterns.md) before you write music or timed notes,
+a pitch slide over an octave or more, or anything random that should differ between visits: it
+has a whole program for each.
+
 ## Fixes keep the meaning
 
 A fix moves the code toward what it was written to do. Copy every name from the

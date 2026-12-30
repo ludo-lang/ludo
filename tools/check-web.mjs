@@ -592,6 +592,61 @@ async function theProgramReadsTheKeyboard(site) {
   await visit.close();
 }
 
+// What is typed (ch6 6.5.6), and what a key is called on other keyboards (6.5.2.3). Playwright's own
+// keyboard is a US one, so the keys go to Chromium as another layout sends them.
+async function theProgramReadsWhatIsTyped(site) {
+  const named = { plus: "plus", equals: "equals", a: "a", f: "f", one: "digit_1", bracket: "right_bracket" };
+  const address = site.build(await site.program("typed",
+    "frame(screen: !Target, scratch: !Scratch)\n" +
+    "  now := $.input.text()\n" +
+    "  $.print(now) if now.len != 0\n" +
+    Object.entries(named).map(([says, key]) =>
+      `  $.print("${says}") if $.input.key_pressed($.input.Key.${key})\n`).join("") +
+    '  $.print("plus is up") if $.input.key_released($.input.Key.plus)\n' +
+    '  $.print("end") if $.input.key_pressed($.input.Key.escape)\nend\n'));
+  const visit = await site.play(address);
+  await visit.page.waitForFunction(() => document.querySelector("canvas").width > 300);
+  await sleep(300);
+  const session = await visit.context.newCDPSession(visit.page);
+  const press = async (code, key, text = key) => {
+    await session.send("Input.dispatchKeyEvent", { type: "keyDown", code, key, text });
+    await sleep(50);
+    await session.send("Input.dispatchKeyEvent", { type: "keyUp", code, key });
+    await sleep(50);
+  };
+  // What the page printed since the last time, up to the program's own "end".
+  const says = async (want, what) => {
+    await press("Escape", "Escape", "");
+    await visit.heard("end");
+    const got = visit.lines.splice(0).filter((line) => !/ScriptProcessorNode|GL Driver Message/.test(line));
+    check(got.join(" ") === `${want} end`.trim(), what, got.join(" "));
+  };
+  await visit.page.keyboard.press("Shift+Equal");
+  await says("+ equals", "Shift and = on a US keyboard");
+  await press("BracketRight", "+");
+  await says("+ plus plus is up", "the + key of a German keyboard");
+  await press("KeyQ", "a");
+  await says("a a", "the A of a French keyboard");
+  await press("KeyA", "\u0444");
+  await says("\u0444 a", "a Russian letter, which is the US key's");
+  await press("Digit1", "+");
+  await says("+ one", "the 1 of a Czech keyboard");
+  await press("KeyE", "\u00e9"); // as a dead key and then E come out
+  await says("\u00e9", "a letter of two bytes");
+  await press("Enter", "Enter", "\r");
+  await press("Tab", "Tab", "");
+  await press("Backspace", "Backspace", "");
+  await says("", "Enter, Tab and Backspace are no text");
+  const kept = await visit.page.evaluate(() => ["PageDown", "End"].map((code) => {
+    const down = new KeyboardEvent("keydown", { code, key: code, bubbles: true, cancelable: true });
+    window.dispatchEvent(down);
+    return down.defaultPrevented;
+  }));
+  check(kept.every(Boolean), "Page Down and End scroll the page where the program reads text");
+  visit.noError("typing");
+  await visit.close();
+}
+
 // The mouse as Chromium has it, in a tab with bars above and below the canvas and two pixels to
 // each of CSS's. The example draws its mark where it reads the pointer.
 async function theMarkFollowsThePointer(site) {
@@ -1408,6 +1463,7 @@ const CASES = [
   thePictureFillsTheTab,
   theGameDoesNotScrollThePage,
   theProgramReadsTheKeyboard,
+  theProgramReadsWhatIsTyped,
   theMarkFollowsThePointer,
   theProgramReadsThePointer,
   aClickLocksThePointer,

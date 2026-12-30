@@ -30,6 +30,8 @@
   addEventListener("keydown", (event) => {
     if (/^F\d+$/.test(event.code) || event.ctrlKey || event.metaKey || event.altKey) {
       event.preventDefault = () => {};
+    } else if (/^(Page|Home$|End$)/.test(event.code)) {
+      event.preventDefault(); // SDL leaves them to the browser where the game reads text
     }
   }, true);
 

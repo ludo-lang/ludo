@@ -1655,6 +1655,24 @@ static const engine seeing = {.name = "seeing",
                               .report = see_report,
                               .stop = see_stop};
 
+/* ch6 6.5.6.3: as the version that plays has it, also in a function's body and in a restart. */
+static void check_text_is_taken_where_it_is_read(void) {
+    save("main.ludo", FRAME(""));
+    runner *r = play(&seeing);
+    LUDO_CHECK(!host.takes_text);
+    save("main.ludo",
+         "fn typed[T](v: T)\n  _ = v\n  _ = $.input.text()\nend\n" FRAME("  typed(true)\n"));
+    frames(r, NOTICED);
+    LUDO_CHECK(host.takes_text);
+    host.f5 = true;
+    frames(r, 2);
+    LUDO_CHECK(host.restarted == 1 && host.takes_text);
+    save("main.ludo", FRAME(""));
+    frames(r, NOTICED);
+    LUDO_CHECK(!host.takes_text);
+    LUDO_CHECK(finish(r) == 0);
+}
+
 /* A slot opened again would be read from the disk again, and lose what is not there yet. */
 static void check_slots_are_opened_once(void) {
     save("main.ludo", "extern storage best\nextern storage save\n" FRAME(""));
@@ -2273,6 +2291,7 @@ int main(int argc, char **argv) {
     check_a_type_that_changes_while_paused();
     check_text_of_earlier_builds();
     check_old_code_goes();
+    check_text_is_taken_where_it_is_read();
     check_slots_are_opened_once();
     check_a_compiled_slot_after_a_reload();
     check_a_kept_slot_after_a_reload();

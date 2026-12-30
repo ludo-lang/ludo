@@ -115,14 +115,11 @@ ludo_type_id ludo_check_text_method(checker *c, ludo_node_id id, arguments args)
 
 /* ch2 17.5: the literal's holes, `{}` and nothing else. */
 static bool count_holes(checker *c, ludo_node_id literal, size_t *holes) {
-    size_t length = 0;
-    const char *source = text_of(c, literal, &length);
-    uint8_t *text = ludo_arena_alloc(c->arena, length + 1);
+    size_t used = 0;
+    const uint8_t *text = ludo_check_string_bytes(c, literal, &used);
     if (text == NULL) {
-        c->exhausted = true;
         return false;
     }
-    size_t used = ludo_literal_string(source, length, text);
     *holes = 0;
     for (size_t i = 0; ludo_format_hole(text, used, &i); i += 2) {
         ++*holes;

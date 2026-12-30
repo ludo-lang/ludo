@@ -8,6 +8,9 @@ status: accepted
 > **Amended by [ADR-0082](0082-a-constant-may-hold-a-variant-none-and-a-rounded-float.md):** §1's
 > values include a variant without a payload and `none`, written or as a default.
 
+> **Amended by [ADR-0089](0089-a-string-is-read-as-its-bytes-are.md):** §2's reads include a string's
+> length and its bytes.
+
 # A constant may hold an array or a struct literal
 
 [#197](https://github.com/ludo-lang/ludo/issues/197).

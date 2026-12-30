@@ -426,6 +426,11 @@ static inline bool has_elements(const checker *c, ludo_type_id id) {
     return kind == LUDO_TYPE_VIEW || kind == LUDO_TYPE_ARRAY || kind == LUDO_TYPE_LIST;
 }
 
+/* A `string` is read as its bytes are (ch2 17.2.2), and is no container of them. */
+static inline bool reads_items(const checker *c, ludo_type_id id) {
+    return has_elements(c, id) || tkind(c, id) == LUDO_TYPE_STRING;
+}
+
 static inline bool is_facade(const checker *c, ludo_type_id id, ludo_facade_type which) {
     return tkind(c, id) == LUDO_TYPE_FACADE && type_at(c, id)->facade == which;
 }
@@ -528,6 +533,8 @@ origins ludo_check_derive(checker *c, ludo_node_id id);
 origins ludo_check_arenas(checker *c, origins from);
 void ludo_check_scratch_escape(checker *c, ludo_node_id value, ludo_type_id want);
 bool ludo_check_writable(const checker *c, ludo_node_id id);
+bool ludo_check_reads_string(const checker *c, ludo_node_id id);
+bool ludo_check_report_string_written(checker *c, ludo_node_id value);
 void ludo_check_lent(checker *c, ludo_node_id at_node, const local *entry);
 bool ludo_check_marked_parameter(const checker *c, ludo_node_id param);
 void ludo_check_pass_argument(checker *c, ludo_node_id arg, ludo_type_id want, bool marked_param,
@@ -677,6 +684,7 @@ bool ludo_check_holds(checker *c, ludo_node_id name, ludo_type_id type, ludo_typ
 
 ludo_type_id ludo_check_constant(checker *c, ludo_node_id id, ludo_type_id expected);
 folded ludo_check_fold_constant(checker *c, ludo_node_id id, ludo_node_id decl);
+const uint8_t *ludo_check_string_bytes(checker *c, ludo_node_id literal, size_t *count);
 bool ludo_check_foldable(checker *c, ludo_node_id id);
 void ludo_check_default(checker *c, ludo_node_id field, ludo_node_id value);
 ludo_node_id ludo_check_default_taken(const checker *c, ludo_node_id literal, ludo_node_id field);

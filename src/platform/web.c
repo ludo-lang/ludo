@@ -33,6 +33,19 @@ bool ludo_target_storage_failure(char *why, size_t capacity) {
     return browser_failure(why, capacity);
 }
 
+/* ---- What a key prints (ch6 6.5.2.3) ---------------------------------------------- */
+
+/* A browser tells of no layout, only what each press printed. SDL keeps that, but takes a layout it
+   was not told of for one with no Latin letters, and its event has the US key of the place. So the
+   two exceptions are made here, a key at a time: a digit of the number row, and a letter from
+   U+0370 on, where Greek begins and Latin has ended. A key first pressed under Shift is the US key
+   of its place until it was pressed without. */
+SDL_Keycode ludo_target_printed(const SDL_KeyboardEvent *key) {
+    const SDL_Keycode printed = SDL_GetKeyFromScancode(key->scancode, SDL_KMOD_NONE, false);
+    const bool digit = key->scancode >= SDL_SCANCODE_1 && key->scancode <= SDL_SCANCODE_0;
+    return digit || printed >= 0x370 ? key->key : printed;
+}
+
 /* ---- The lock (ch6 6.4.11) ------------------------------------------------------- */
 
 /* The browser's own, and not SDL's relative mode: that asks again by itself at the next click after

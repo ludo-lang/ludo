@@ -207,22 +207,48 @@ void ludo_check_scratch_escape(checker *c, ludo_node_id value, ludo_type_id want
     }
 }
 
+/* What an item or a view was read out of, one step nearer the root, or 0. */
+static ludo_node_id read_from(const checker *c, ludo_node_id id) {
+    ludo_ast_kind kind = kind_of(c, id);
+    if (kind == LUDO_AST_CALL) {
+        return first_argument(call_arguments(c, id));
+    }
+    return kind == LUDO_AST_MEMBER || kind == LUDO_AST_BRACKET || kind == LUDO_AST_GROUP
+               ? first(c, id)
+               : 0;
+}
+
+/* ch2 17.2.2: these are a string's bytes, which nothing writes. */
+bool ludo_check_reads_string(const checker *c, ludo_node_id id) {
+    while (id != 0 && tkind(c, c->facts[id].type) != LUDO_TYPE_STRING) {
+        id = read_from(c, id);
+    }
+    return id != 0;
+}
+
 /* ch3 6.8: a view is writable when the operand it derives from is marked. */
 bool ludo_check_writable(const checker *c, ludo_node_id id) {
-    while (id != 0) {
-        ludo_ast_kind kind = kind_of(c, id);
-        if (kind == LUDO_AST_MARK) {
-            return true;
-        }
-        if (kind == LUDO_AST_CALL) {
-            id = first_argument(call_arguments(c, id));
-        } else if (kind == LUDO_AST_MEMBER || kind == LUDO_AST_BRACKET || kind == LUDO_AST_GROUP) {
-            id = first(c, id);
-        } else {
-            return false;
-        }
+    if (ludo_check_reads_string(c, id)) {
+        return false;
     }
-    return false;
+    while (id != 0 && kind_of(c, id) != LUDO_AST_MARK) {
+        id = read_from(c, id);
+    }
+    return id != 0;
+}
+
+/* The value is a string's bytes, written to or lent to be written: reported, and no mark helps. */
+bool ludo_check_report_string_written(checker *c, ludo_node_id value) {
+    if (!ludo_check_reads_string(c, value)) {
+        return false;
+    }
+    bool marked = false;
+    ludo_node_id root = ludo_check_place_root(c, value, &marked);
+    ludo_check_report(
+        c, value, "bootstrap:check-immutable",
+        "the bytes of a `string` are only read: copy them into a buffer to change them",
+        root != 0 ? root : value);
+    return true;
 }
 
 /* One argument against its parameter. view_source: the call returns a view
@@ -233,9 +259,13 @@ void ludo_check_pass_argument(checker *c, ludo_node_id arg, ludo_type_id want, b
         /* ch1 7.10: a ! parameter is passed a marked place. */
         bool marked = false;
         ludo_node_id root = ludo_check_place_root(c, arg, &marked);
+        /* A whole string is a place for another literal. */
+        bool bytes = tkind(c, want) != LUDO_TYPE_STRING && ludo_check_reads_string(c, arg);
         bool given =
             tkind(c, want) == LUDO_TYPE_VIEW ? ludo_check_writable(c, arg) : root != 0 && marked;
-        if (!given) {
+        if (bytes) {
+            (void)ludo_check_report_string_written(c, arg);
+        } else if (!given) {
             ludo_check_report(c, arg, "bootstrap:check-unmarked-mutation",
                               "a ! parameter takes a marked place: write the mark after the root",
                               arg);

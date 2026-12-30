@@ -166,7 +166,9 @@ uint32_t ludo_lower_held_offset(lowering *l, ludo_type_id type, ludo_node_id nod
 /* ---- Arrays ----------------------------------------------------------------------------- */
 
 ludo_type_id ludo_lower_element(lowering *l, ludo_type_id type) {
-    return ludo_lower_concrete(l, ludo_lower_base(l, type)->inner);
+    const ludo_type *of = ludo_lower_base(l, type);
+    return of->kind == LUDO_TYPE_STRING ? LUDO_TYPE_ID_OF(LUDO_TYPE_U8) /* ch2 17.2.2 */
+                                        : ludo_lower_concrete(l, of->inner);
 }
 
 static layout array_layout(lowering *l, ludo_type_id type, ludo_node_id node) {

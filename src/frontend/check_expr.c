@@ -146,7 +146,7 @@ bool ludo_check_has_plain_field(checker *c, ludo_node_id name, ludo_type_id rece
     if (t->kind == LUDO_TYPE_VEC2 || t->kind == LUDO_TYPE_IVEC2) {
         return named(c, name, "x") || named(c, name, "y");
     }
-    return (has_elements(c, receiver) || t->kind == LUDO_TYPE_TEXTBUF) && named(c, name, "len");
+    return (reads_items(c, receiver) || t->kind == LUDO_TYPE_TEXTBUF) && named(c, name, "len");
 }
 
 /* A facade's struct whose fields read as they are declared. Each of a VoicePatch is optional. */
@@ -191,8 +191,8 @@ static ludo_type_id select_member(checker *c, ludo_node_id id, ludo_type_id rece
                           id);
         return simple(LUDO_TYPE_INVALID);
     }
-    if ((has_elements(c, receiver) || kind == LUDO_TYPE_TEXTBUF) && named(c, id, "len")) {
-        c->facts[id].ref = LUDO_REF_LEN; /* ch3 6.10 */
+    if ((reads_items(c, receiver) || kind == LUDO_TYPE_TEXTBUF) && named(c, id, "len")) {
+        c->facts[id].ref = LUDO_REF_LEN; /* ch3 6.10, ch2 17.2.2 */
         return simple(LUDO_TYPE_USIZE);
     }
     if ((kind == LUDO_TYPE_VEC2 || kind == LUDO_TYPE_IVEC2) &&
@@ -550,11 +550,7 @@ static ludo_type_id check_index(checker *c, ludo_node_id id) {
     if (soft(c, type)) {
         return type;
     }
-    if (tkind(c, type) == LUDO_TYPE_STRING) {
-        return ludo_check_pending(
-            c, id, "an index into a string"); /* comparing text: not in the program */
-    }
-    if (!has_elements(c, type)) {
+    if (!reads_items(c, type)) {
         ludo_check_report_type(c, id, "bootstrap:check-index", "this type has no elements to index",
                                type);
         return simple(LUDO_TYPE_INVALID);
@@ -563,6 +559,7 @@ static ludo_type_id check_index(checker *c, ludo_node_id id) {
         ludo_check_report(c, id, "bootstrap:check-index", "an index is one value", base);
         return simple(LUDO_TYPE_INVALID);
     }
+    ludo_type_id element = has_elements(c, type) ? type_at(c, type)->inner : simple(LUDO_TYPE_U8);
     ludo_type_id place = simple(LUDO_TYPE_USIZE);
     size_t since = c->event_count;
     ludo_type_id got = ludo_check_expr(
@@ -579,7 +576,7 @@ static ludo_type_id check_index(checker *c, ludo_node_id id) {
         return simple(LUDO_TYPE_INVALID);
     }
     if (tkind(c, got) == LUDO_TYPE_RANGE && type_at(c, got)->inner == place) {
-        return ludo_check_wrap(c, LUDO_TYPE_VIEW, type_at(c, type)->inner);
+        return ludo_check_wrap(c, LUDO_TYPE_VIEW, element);
     }
     if (got != place) {
         ludo_check_report_type(c, index, "bootstrap:check-index",
@@ -587,7 +584,7 @@ static ludo_type_id check_index(checker *c, ludo_node_id id) {
                                tkind(c, got) == LUDO_TYPE_RANGE ? type_at(c, got)->inner : got);
         return simple(LUDO_TYPE_INVALID);
     }
-    return type_at(c, type)->inner;
+    return element;
 }
 
 static ludo_type_id check_expr_kind(checker *c, ludo_node_id id, ludo_type_id expected) {

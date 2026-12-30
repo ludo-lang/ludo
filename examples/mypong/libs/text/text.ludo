@@ -1,0 +1,179 @@
+-- Text for a game's screen that `format` has no hole for: `use "text"`, then
+-- `text.fixed(room!, 2.375, 1)`, which is `2.4`.
+--
+-- To get it, copy this folder into the `libs` folder beside your game's own file. It is
+-- ordinary ludo with nothing to build, so it writes the same text everywhere.
+
+library text
+
+-- A number is spelled out in groups of nine digits: 35 before the point, which is more than
+-- the largest `f64` has, and 120 after it, which is more than any has. `ONES` is the group
+-- just before the point.
+const GROUP:  u64 = 1000000000
+const GROUPS: usize = 155
+const ONES:   usize = 34
+const AFTER:  usize = 9 * 120 -- how many digits there are after the point
+
+-- From here up, an `f64` has no room for a fraction.
+const WHOLE: f64 = 4503599627370496.0
+
+-- A step of the arithmetic below: 2 to the 9th. Nine digits more hold what it divides.
+const STEP:   u64 = 512
+const LARGE:  f64 = 2305843009213693952.0 -- 2 to the 61st: a `u64` has room for less than this
+
+-- In UTF-8.
+const MINUS: u8 = 45
+const POINT: u8 = 46
+const ZERO:  u8 = 48
+
+-- 1 where a digit is in its group: the last of the nine first.
+const UNITS: [9]u64 = {
+  1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000,
+}
+
+-- Writes `x` with exactly this many decimals, and gives back what it wrote. With none there
+-- is no point either: `2`, and not `2.`. For an `f32`, write `x as f64`, which is exact.
+--
+-- It rounds the value that `x` really holds, with no error, and a tie goes to the even digit:
+-- 0.125 and 0.375 to two decimals are `0.12` and `0.38`. 0.15 to one is `0.1`, because the
+-- nearest `f64` to 0.15 is a little below it.
+--
+-- What rounds to zero has no sign: -0.04 to one decimal is `0.0`. Infinity and NaN are
+-- `inf`, `-inf` and `nan`, as `format` writes them. Text that does not fit is cut where
+-- `room` ends, as `format` cuts it.
+pub fn fixed(room: ![]u8, x: f64, decimals: usize) -> []u8
+  return format(room!, "{}", x) if x - x != 0.0
+
+  size: f64 = x
+  size = -x if x < 0.0
+  digits: ![GROUPS]u64 = { [_] = 0 }
+  spell(digits!, size)
+  round(digits!, decimals) if decimals < AFTER
+
+  length: usize = 0
+  length = put(room!, length, MINUS) if x < 0.0 and not is_zero(digits, decimals)
+  length = put_whole(room!, length, digits)
+  length = put(room!, length, POINT) if decimals > 0
+  place: usize = 1
+  while place <= decimals and length < room.len do
+    length = put(room!, length, digit_at(digits, place))
+    place += 1
+  end
+  room[0..<length]
+end
+
+-- Every digit of `size`, which is finite and not below zero.
+fn spell(digits: ![]u64, size: f64)
+  -- A whole number that fits a `u64`, and how many times it was multiplied or divided to be
+  -- one. Both only change the exponent of an `f64`, so they are exact.
+  whole: f64 = size
+  multiplied: usize = 0
+  while whole < WHOLE and whole as u64 as f64 != whole do
+    whole = whole * STEP as f64
+    multiplied += 1
+  end
+  divided: usize = 0
+  while whole >= LARGE do
+    whole = whole / STEP as f64
+    divided += 1
+  end
+  n := whole as u64
+  digits![ONES] = n % GROUP
+  digits![ONES - 1] = n / GROUP % GROUP
+  digits![ONES - 2] = n / GROUP / GROUP
+
+  -- The same steps back, on the digits: one or the other, never both.
+  for _ in 0..<divided do
+    carried: u64 = 0
+    for i in ONES + 1>..0 do
+      group := digits[i] * STEP + carried
+      digits![i] = group % GROUP
+      carried = group / GROUP
+    end
+  end
+  for step in 0..<multiplied do
+    left: u64 = 0
+    for i in ONES - 2..<ONES + step + 2 do
+      group := left * GROUP + digits[i]
+      digits![i] = group / STEP
+      left = group % STEP
+    end
+  end
+end
+
+-- The digit `place` places after the point, 0 being the last one before it: its group, and 1
+-- where it is in there.
+fn group_of(place: usize) -> usize
+  ONES + (place + 8) / 9
+end
+
+fn unit_of(place: usize) -> u64
+  UNITS[(place + 8) / 9 * 9 - place]
+end
+
+-- Makes the digit at `last` the nearest one. Those after it are left as they are.
+fn round(digits: ![]u64, last: usize)
+  next := digits[group_of(last + 1)] / unit_of(last + 1) % 10
+  return if next < 5
+  if next == 5 and nothing_after(digits, last + 1) then
+    return if digits[group_of(last)] / unit_of(last) % 2 == 0
+  end
+  i: usize = group_of(last)
+  digits![i] += unit_of(last)
+  while digits[i] >= GROUP do
+    digits![i] -= GROUP
+    i -= 1
+    digits![i] += 1
+  end
+end
+
+fn nothing_after(digits: []u64, place: usize) -> bool
+  group := group_of(place)
+  return false if digits[group] % unit_of(place) != 0
+  for i in group + 1..<GROUPS do
+    return false if digits[i] != 0
+  end
+  true
+end
+
+-- Whether every digit up to the last one that is written is 0.
+fn is_zero(digits: []u64, decimals: usize) -> bool
+  last: usize = decimals
+  last = AFTER if last > AFTER
+  group := group_of(last)
+  for i in 0..<group do
+    return false if digits[i] != 0
+  end
+  digits[group] / unit_of(last) == 0
+end
+
+-- The digits before the point, from the first that is not 0, or one 0.
+fn put_whole(room: ![]u8, length: usize, digits: []u64) -> usize
+  first: usize = 0
+  while first < ONES and digits[first] == 0 do
+    first += 1
+  end
+  written: usize = length
+  begun := false
+  for i in first..<ONES + 1 do
+    for at in UNITS.len>..0 do
+      unit  := UNITS[at]
+      digit := digits[i] / unit % 10
+      begun = begun or digit > 0 or (i == ONES and unit == 1)
+      written = put(room!, written, ZERO + digit as u8) if begun
+    end
+  end
+  written
+end
+
+fn digit_at(digits: []u64, place: usize) -> u8
+  return ZERO if place > AFTER
+  ZERO + (digits[group_of(place)] / unit_of(place) % 10) as u8
+end
+
+-- Writes a byte after the first `length`, if there is room, and gives back how many there are.
+fn put(room: ![]u8, length: usize, byte: u8) -> usize
+  return length if length == room.len
+  room![length] = byte
+  length + 1
+end

@@ -115,6 +115,7 @@ static const printed_key printed_keys[] = {
     {SDLK_SPACE, LUDO_KEY_SPACE},
     {SDLK_MINUS, LUDO_KEY_MINUS},
     {SDLK_EQUALS, LUDO_KEY_EQUALS},
+    {SDLK_PLUS, LUDO_KEY_PLUS},
     {SDLK_LEFTBRACKET, LUDO_KEY_LEFT_BRACKET},
     {SDLK_RIGHTBRACKET, LUDO_KEY_RIGHT_BRACKET},
     {SDLK_BACKSLASH, LUDO_KEY_BACKSLASH},
@@ -126,8 +127,7 @@ static const printed_key printed_keys[] = {
     {SDLK_SLASH, LUDO_KEY_SLASH},
 };
 
-/* LUDO_KEY_COUNT for a key ch6 6.5.2.1 does not name. SDL's keycode is what the key
-   prints with no modifier held, and SDL's defaults are ch6 6.5.2.3's two rules. */
+/* LUDO_KEY_COUNT for a key ch6 6.5.2.1 does not name. */
 static ludo_key name_key(SDL_Scancode place, SDL_Keycode printed) {
     for (size_t i = 0; i < SDL_arraysize(placed_keys); i++) {
         if (placed_keys[i].code == place) {
@@ -259,6 +259,23 @@ static void trigger_moved(ludo_platform *p, int slot, const SDL_GamepadAxisEvent
     p->held_triggers[slot][side] = down;
 }
 
+/* Without the control characters, which not every host sends (ch6 6.5.6.2). */
+static void text_typed(ludo_platform *p, const char *text) {
+    const size_t length = SDL_strlen(text);
+    uint8_t *room = ludo_arena_widen(&p->arena, p->text, p->text_length, length, &p->text_capacity);
+    if (room == NULL) {
+        ludo_platform_log(p, "typed text is lost", "out of memory");
+        return;
+    }
+    p->text = room;
+    for (size_t i = 0; i < length; i++) {
+        const uint8_t byte = (uint8_t)text[i];
+        if (byte >= 0x20 && byte != 0x7F) {
+            p->text[p->text_length++] = byte;
+        }
+    }
+}
+
 void ludo_input_event(ludo_platform *p, const SDL_Event *event) {
     pointer_event(p, event);
     if (event->type == SDL_EVENT_KEY_DOWN || event->type == SDL_EVENT_KEY_UP) {
@@ -266,7 +283,7 @@ void ludo_input_event(ludo_platform *p, const SDL_Event *event) {
         SDL_Scancode key = event->key.scancode;
         if (key < SDL_SCANCODE_COUNT) {
             if (event->key.down && !p->keys[key]) { /* held, it stays the key it was */
-                p->named_keys[key] = name_key(key, event->key.key);
+                p->named_keys[key] = name_key(key, ludo_target_printed(&event->key));
             }
             p->keys[key] = event->key.down;
             p->tapped_keys[key] = p->tapped_keys[key] || (event->key.down && !event->key.repeat);
@@ -275,6 +292,8 @@ void ludo_input_event(ludo_platform *p, const SDL_Event *event) {
                 p->last_source = LUDO_SOURCE_KEYBOARD;
             }
         }
+    } else if (event->type == SDL_EVENT_TEXT_INPUT) {
+        text_typed(p, event->text.text);
     } else if (event->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) {
         int slot = slot_of(p, event->gbutton.which);
         if (slot >= 0 && event->gbutton.button < SDL_GAMEPAD_BUTTON_COUNT) {
@@ -337,6 +356,18 @@ void ludo_input_wire(ludo_host *host) {
     host->set_cursor_visible = host_set_cursor_visible;
     host->request_pointer_lock = host_request_pointer_lock;
     host->release_pointer_lock = host_release_pointer_lock;
+}
+
+/* Asked for once and not at each call of text(), so that no letter is lost before the first call.
+   An on-screen keyboard would then be there from the start, and over the game. */
+void ludo_platform_take_text(ludo_platform *p, bool takes) {
+    if (takes == SDL_TextInputActive(p->window)) {
+        return;
+    }
+    (void)SDL_SetHint(SDL_HINT_ENABLE_SCREEN_KEYBOARD, "0");
+    if (!(takes ? SDL_StartTextInput(p->window) : SDL_StopTextInput(p->window))) {
+        ludo_platform_log(p, "typed text cannot be read", SDL_GetError());
+    }
 }
 
 /* A program that starts anew has had no input (ch6 6.4.8). The gamepads stay. */
@@ -554,6 +585,9 @@ void ludo_input_latch(ludo_platform *p, ludo_frame_input *input) {
             input->keys.down[p->named_keys[i]] = true;
         }
     }
+    input->text = p->text;
+    input->text_length = p->text_length;
+    p->text_length = 0;
     SDL_memset(p->tapped_keys, 0, sizeof p->tapped_keys);
     SDL_memset(p->tapped_buttons, 0, sizeof p->tapped_buttons);
     SDL_memset(p->tapped_triggers, 0, sizeof p->tapped_triggers);

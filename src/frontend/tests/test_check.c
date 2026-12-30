@@ -2171,6 +2171,14 @@ static const band3_case built_cases[] = {
     {"", "const A: [2]?i32 = { 1, 2 }\nconst B: [2][2]bool = { { true, false }, { [_] = 1 < N } }\n"
          "const N: i32 = 4\n"},
     {"", "const A: [2]string = { \"a\", \"b\" }\nconst B: [2]string = (A)\n"},
+    /* 12.2.2 (#302): the length and the bytes of a string fold, and a slice does not */
+    {"", "const A: string = \"\\u{e9}b\"\nconst B: [A.len - 2]u8 = { A[2] }\n"
+         "const C: [\"\\u{e9}\".len - 1]u8 = { \"x\"[B[0] as usize - 98] }\n"},
+    {"bootstrap:check-constant-bounds", "const A: string = \"ab\"\nconst B: u8 = A[A.len]\n"},
+    {"bootstrap:check-constant-bounds", "const A: u8 = \"\"[0]\n"},
+    {"bootstrap:check-not-constant",
+     "fn text() -> string\n  \"a\"\nend\nconst A: usize = text().len\n"},
+    {"bootstrap:check-not-constant", "const A: string = \"ab\"\nconst B: []u8 = A[0..<1]\n"},
     /* only the default a literal takes has to fold, and only in a constant */
     {"", CALC LEVEL "const A: Level = { speed = 2.0 }\nfn f() -> Level\n  {}\nend\n"},
     {"bootstrap:check-not-constant", CALC LEVEL "const A: [1]Level = { { lives = 2 } }\n"},
@@ -2838,6 +2846,32 @@ static const struct {
     {"bootstrap:check-dead-view",
      "fn f(xs: !List[i32])\n  for x in xs! do\n    xs![0] = 1\n    x! = 2\n  end\nend\n"},
     {"", "fn f(xs: !List[i32])\n  for x in xs! do\n    x! = 2\n    xs![0] = 1\n  end\nend\n"},
+    /* ch2 17.2.2 (#302): a string is read as its bytes are, and never written. */
+    {"", "fn f(t: string, i: usize) -> []u8\n  _ = t[i] == t[t.len - 1]\n  t[i..<t.len]\nend\n"},
+    {"", "fn f(_p: []u8) -> []u8\n  t: string = \"ab\"\n  t[0..<1]\nend\n"},
+    {"", "fn set(t: !string)\n  t! = \"b\"\nend\n"
+         "fn f()\n  ts: ![2]string = { \"a\", \"b\" }\n  set(ts![0])\n  ts![1] = \"c\"\nend\n"},
+    {"bootstrap:check-unmarked-mutation", "fn f(ts: ![2]string)\n  ts[1] = \"c\"\nend\n"},
+    {"bootstrap:check-unmarked-mutation", "fn set(t: !string)\n  t! = \"b\"\nend\n"
+                                          "fn f(ts: ![2]string)\n  set(ts[0])\nend\n"},
+    {"bootstrap:check-index", "fn f(t: string, i: i32) -> u8\n  t[i]\nend\n"},
+    {"bootstrap:check-index", "fn f(t: string) -> []u8\n  t[1>..0]\nend\n"},
+    {"bootstrap:check-not-a-place", "fn f(t: !string)\n  t!.len = 1\nend\n"},
+    {"bootstrap:check-not-a-place", "fn f(t: !string)\n  t![0..<1] = \"a\"\nend\n"},
+    {"bootstrap:check-immutable", "fn f(t: string)\n  t[0] = 1\nend\n"},
+    {"bootstrap:check-immutable", "fn f(t: !string)\n  (t![0]) += 1\nend\n"},
+    {"bootstrap:check-immutable", "fn f(t: !string)\n  v: ![]u8 = t![0..<1]\nend\n"},
+    {"bootstrap:check-immutable",
+     "fn f(t: !string, b: ![]u8)\n  v: ![]u8 = b!\n  v = t![0..<1]\nend\n"},
+    {"bootstrap:check-immutable", "fn f(t: !string)\n  v := t![0..<1]\n  v![0] = 1\nend\n"},
+    {"bootstrap:check-immutable", "fn g(b: !u8)\n  b! = 1\nend\n"
+                                  "fn f(ts: ![2]string)\n  g(ts![0][0])\nend\n"},
+    {"bootstrap:check-immutable", "fn g(b: ![]u8)\n  b![0] = 1\nend\n"
+                                  "fn f(t: !string)\n  g(t![0..<1])\nend\n"},
+    {"bootstrap:check-immutable", "fn g(b: ![]u8)\n  b![0] = 1\nend\n"
+                                  "fn f(t: !string)\n  g(t!)\nend\n"},
+    {"bootstrap:check-immutable",
+     "fn f(t: !string)\n  for b in t![0..<1] do\n    b! = 1\n  end\nend\n"},
     /* ch2 17.7: chars yields scalars, of a string or of bytes. */
     {"", "fn f(b: []u8) -> usize\n  n: usize = 0\n  for c in b.chars() do\n    _ = c\n"
          "    n += 1\n  end\n  for c in \"abc\".chars() do\n    _ = c\n  end\n  n\nend\n"},
@@ -3061,6 +3095,19 @@ static const struct {
     {"bootstrap:check-unknown-variant", FRAME("  _ = $.input.key_down($.input.Key.f13)\n")},
     {"bootstrap:check-mismatch", FRAME("  _ = $.input.key_down($.input.Button.one)\n")},
     {"bootstrap:check-arity", FRAME("  _ = $.input.key_down($.input.Key.a, 1)\n")},
+    {"", FRAME("  _ = $.input.key_down($.input.Key.plus)\n")},
+    /* ch6 6.5.6: a view that the program may hand on, and neither write to nor keep. */
+    {"", "fn count(typed: []u8) -> usize\n  typed.len\nend\n"
+         "persist name: !TextBuf[8] = {}\n" FRAME("  now: []u8 = $.input.text()\n  _ = count(now)\n"
+                                                  "  _ = name!.append($.input.text())\n")},
+    {"bootstrap:check-view-return", "fn typed() -> []u8\n  $.input.text()\nend\n"},
+    {"bootstrap:check-arity", FRAME("  _ = $.input.text(0)\n")},
+    {"bootstrap:check-mismatch", FRAME("  s: string = $.input.text()\n  _ = s\n")},
+    {"bootstrap:check-unmarked-mutation", FRAME("  now: ![]u8 = $.input.text()\n  now![0] = 1\n")},
+    {"bootstrap:check-stored-view",
+     "persist kept: !?[]u8 = none\n" FRAME("  kept! = $.input.text()\n")},
+    {"bootstrap:check-stored-view", "type Name = struct\n  text: []u8\nend\n" FRAME(
+                                        "  n: Name = { text = $.input.text() }\n  _ = n\n")},
     /* ch6 6.6.1: the pointer, and what was used last. */
     {"", FRAME("  at: $.vec2 = $.input.pointer_position() + $.input.scroll()\n"
                "  _ = $.input.pointer_over() and $.input.pointer_down($.input.PointerButton.left)\n"
@@ -3414,6 +3461,7 @@ static void check_reads_before_the_first_frame(void) {
                                         "$.input.key_down($.input.Key.a)",
                                         "$.input.key_pressed($.input.Key.a)",
                                         "$.input.key_released($.input.Key.a)",
+                                        "$.input.text()",
                                         "$.input.pointer_position()",
                                         "$.input.pointer_over()",
                                         "$.input.pointer_down($.input.PointerButton.left)",

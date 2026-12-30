@@ -1,0 +1,157 @@
+-- The `text` project library, called as a game calls it. test_interp.c puts this file
+-- beside a copy of libs/text and runs it, and test_compiled.c does so compiled too, so an
+-- assert that fails fails `make check`.
+--
+-- Each expected text is Python's, which rounds the exact value and a tie to the even digit:
+-- `'%.2f' % 0.125` for the line that says `is(0.125, 2, ...)`. Only a zero's sign is not.
+
+use "text"
+
+-- Built where it is used: a function's own arithmetic can divide by zero.
+fn infinity() -> f64
+  zero: f64 = 0.0
+  1.0 / zero
+end
+
+fn same(got: []u8, expected: []u8) -> bool
+  return false if got.len != expected.len
+  for i in 0..<got.len do
+    return false if got[i] != expected[i]
+  end
+  true
+end
+
+fn is(x: f64, decimals: usize, expected: []u8)
+  room: ![128]u8 = { [_] = 0 }
+  $.assert(same(text.fixed(room!, x, decimals), expected), "text.fixed")
+end
+
+-- In a room of so many bytes, and nothing is written past it.
+fn cut_is(x: f64, decimals: usize, size: usize, expected: []u8)
+  room: ![16]u8 = { [_] = 7 }
+  $.assert(same(text.fixed(room![0..<size], x, decimals), expected), "text.fixed, cut")
+  for i in size..<room.len do
+    $.assert(room[i] == 7, "text.fixed, past its room")
+  end
+end
+
+-- a tie goes to the even digit, and what only looks like one does not
+is(0.125, 2, "0.12")
+is(0.375, 2, "0.38")
+is(2.25, 1, "2.2")
+is(2.75, 1, "2.8")
+is(0.5, 0, "0")
+is(1.5, 0, "2")
+is(2.5, 0, "2")
+is(3.5, 0, "4")
+is(-0.125, 2, "-0.12")
+is(-0.375, 2, "-0.38")
+is(0.15, 1, "0.1")
+is(0.25, 1, "0.2")
+is(0.35, 1, "0.3")
+is(1.005, 2, "1.00")
+is(2.675, 2, "2.67")
+is(0.5000000000000001, 0, "1")
+is(0.49999999999999994, 0, "0")
+is(4503599627370495.5, 0, "4503599627370496")
+is(4503599627370494.5, 0, "4503599627370494")
+
+-- the nearest, up and down
+is(2.375, 1, "2.4")
+is(2.34, 1, "2.3")
+is(2.36, 1, "2.4")
+is(7.0, 1, "7.0")
+is(7.0, 0, "7")
+is(7.0, 3, "7.000")
+is(11.96, 1, "12.0")
+is(1234.5678, 2, "1234.57")
+is(-1.75, 3, "-1.750")
+is(-20.06, 1, "-20.1")
+is(0.001, 2, "0.00")
+is(0.006, 2, "0.01")
+is(0.05, 3, "0.050")
+is(0.3333333333333333, 9, "0.333333333")
+is(0.3333333333333333, 10, "0.3333333333")
+is(0.6666666666666666, 18, "0.666666666666666630")
+is(0.6666666666666666, 19, "0.6666666666666666297")
+is(1.0e-9, 9, "0.000000001")
+is(1.0e-10, 9, "0.000000000")
+
+-- a carry, through every digit, across the point and across nine digits
+is(9.96, 1, "10.0")
+is(9.96, 0, "10")
+is(99.996, 2, "100.00")
+is(-9.96, 1, "-10.0")
+is(0.99, 1, "1.0")
+is(0.9999999999999999, 3, "1.000")
+is(999999999.5, 0, "1000000000")
+is(999999999.96, 1, "1000000000.0")
+is(1999999999.75, 0, "2000000000")
+is(0.9999999996, 9, "1.000000000")
+is(1.0000000009999, 12, "1.000000001000")
+
+-- zero, and what rounds to it, has no sign
+is(0.0, 0, "0")
+is(0.0, 1, "0.0")
+is(0.0, 3, "0.000")
+is(-0.0, 1, "0.0")
+is(-0.04, 1, "0.0")
+is(-0.05, 1, "-0.1")
+is(-0.5, 0, "0")
+is(-0.06, 1, "-0.1")
+is(-1.0e-300, 5, "0.00000")
+is(-5.0e-324, 2, "0.00")
+is(-0.0004, 3, "0.000")
+is(-0.0006, 3, "-0.001")
+
+-- numbers with many digits
+is(1000000000.0, 0, "1000000000")
+is(1000000000.25, 2, "1000000000.25")
+is(123456789012345.67, 2, "123456789012345.67")
+is(1000000000000000.0, 1, "1000000000000000.0")
+is(9007199254740991.0, 0, "9007199254740991")
+is(2.305843009213694e18, 0, "2305843009213693952")
+is(2.3058430092136937e18, 1, "2305843009213693696.0")
+is(1.8446744073709552e19, 0, "18446744073709551616")
+is(1.0e22, 2, "10000000000000000000000.00")
+is(1.0e23, 0, "99999999999999991611392")
+is(-1.0e40, 1, "-10000000000000000303786028427003666890752.0")
+is(0.1, 20, "0.10000000000000000555")
+is(0.1, 55, "0.1000000000000000055511151231257827021181583404541015625")
+is(0.1, 60, "0.100000000000000005551115123125782702118158340454101562500000")
+
+-- the largest f64, whose digits these are, and the smallest, whose last one is its 1074th decimal
+fn ends_are(x: f64, decimals: usize, length: usize, first: []u8, last: []u8)
+  room: ![1200]u8 = { [_] = 0 }
+  got := text.fixed(room!, x, decimals)
+  $.assert(got.len == length, "how many digits")
+  $.assert(same(got[0..<first.len], first), "the first ones")
+  $.assert(same(got[got.len - last.len..<got.len], last), "the last ones")
+end
+
+ends_are(1.7976931348623157e308, 0, 309, "17976931348623157081452742373170", "4124858368")
+ends_are(-1.7976931348623157e308, 2, 313, "-17976931348623157081452742373170", "4124858368.00")
+ends_are(5.0e-324, 1074, 1076, "0.000000000", "19718265533447265625")
+ends_are(5.0e-324, 1073, 1075, "0.000000000", "41971826553344726562")
+ends_are(5.0e-324, 1090, 1092, "0.000000000", "56250000000000000000")
+ends_are(2.2250738585072014e-308, 1022, 1024, "0.000000000", "10924625396728515625")
+
+-- infinity and NaN, as format writes them
+is(infinity(), 2, "inf")
+is(-infinity(), 0, "-inf")
+is(infinity() - infinity(), 1, "nan")
+
+-- an f32's own value, which is exact in f64
+quarter: f32 = 0.7
+is(quarter as f64, 1, "0.7")
+is(quarter as f64, 9, "0.699999988")
+
+-- cut where the room ends, wherever that is
+cut_is(-12.375, 2, 0, "")
+cut_is(-12.375, 2, 1, "-")
+cut_is(-12.375, 2, 3, "-12")
+cut_is(-12.375, 2, 4, "-12.")
+cut_is(-12.375, 2, 5, "-12.3")
+cut_is(-12.375, 2, 6, "-12.38")
+cut_is(0.5, 18446744073709551615, 5, "0.500")
+cut_is(infinity(), 1, 2, "in")

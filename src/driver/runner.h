@@ -86,8 +86,9 @@ bool bind_declared(runner *r, version *v);
 /* The binding of an image at this path, or NULL. */
 const ludo_image_binding *bound_to(const version *v, const char *path);
 
-/* Call it when r->now is another version, or was bound again. */
+/* Call each when r->now is another version, or was bound again. */
 void use_images(runner *r);
+void use_text(runner *r);
 
 /* Binds r->now and runs its top level. RAN when the run goes on, paused or not. */
 int start_program(runner *r);
