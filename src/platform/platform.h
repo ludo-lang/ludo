@@ -183,6 +183,9 @@ void ludo_target_follow_lock(ludo_platform *p);
    mouse's: before and after it, SDL counts from different places. */
 void ludo_target_lock(ludo_platform *p);
 void ludo_target_unlock(ludo_platform *p);
+/* Whether the lock is the host's to end when the window loses the keyboard. A browser does that
+   itself, and tells the page of less: see web.c. */
+extern const bool ludo_target_unlocks_on_blur;
 enum { LUDO_EVENT_LOCK = SDL_EVENT_USER };
 
 /* ---- window.c -------------------------------------------------------------------- */

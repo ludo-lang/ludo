@@ -2,6 +2,7 @@
 #include "platform.h"
 
 const bool ludo_target_needs_opengl_window = false;
+const bool ludo_target_unlocks_on_blur = true;
 
 /* SDL's 2D API on SDL_GPU, by name: left to choose, SDL takes its older vulkan
    driver first (ADR-0061). */

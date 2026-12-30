@@ -64,18 +64,19 @@ const TYPES = {
   ".wasm": "application/wasm",
 };
 
-// A page someone put the invaders in, longer than the tab. It is not in the folder.
-const EMBED = `<!doctype html><title>embed</title>
-<body style="margin:0;height:5000px"><iframe src="/invaders/" width="640" height="360"
-style="border:0;display:block"></iframe></body>`;
+// A page someone put a game in, longer than the tab. It is not in the folder. The field is its own.
+const embed = (game) => `<!doctype html><title>embed</title>
+<body style="margin:0;height:5000px"><iframe src="/${game}/" width="640" height="360"
+style="border:0;display:block"></iframe><input></body>`;
 
 // Files and nothing else: no header but the type.
 async function serve(folder) {
   const server = createServer(async (request, response) => {
-    let name = decodeURIComponent(new URL(request.url, "http://site").pathname);
+    const asked = new URL(request.url, "http://site");
+    let name = decodeURIComponent(asked.pathname);
     if (name.endsWith("/")) name += "index.html";
     if (name === "/embed.html") {
-      response.writeHead(200, { "content-type": "text/html" }).end(EMBED);
+      response.writeHead(200, { "content-type": "text/html" }).end(embed(asked.searchParams.get("game") ?? "invaders"));
       return;
     }
     try {
@@ -840,6 +841,55 @@ async function aClickLocksThePointer(site) {
   await visit.close();
 }
 
+// The page around a game takes the keyboard, as claude.ai can: the player still has the lock, and a
+// click brings the keyboard back.
+async function thePageAroundLeavesTheLock(site) {
+  site.build(await site.program("lock", LOCK));
+  const visit = await site.visit("/embed.html?game=lock");
+  const { page } = visit;
+  const frame = page.frames()[1];
+  const hears = async (line, what) => check(await visit.heard(line), what, visit.lines.slice(-20).join("\n"));
+  await visit.play(frame);
+  await hears("begun", "the program does not start in a frame");
+  await page.mouse.move(320, 180);
+  await page.mouse.click(320, 180);
+  await hears("locked", "a click did not get the lock in a frame");
+  await page.locator("input").focus();
+  check(!(await frame.evaluate(() => document.hasFocus())), "the frame kept the keyboard, so this shows nothing");
+  await sleep(300);
+  check(!visit.lines.includes("free") && await isLocked(frame), "the page around the game ends the lock");
+  await page.mouse.click(320, 180);
+  await page.keyboard.press("r");
+  await hears("free", "a click does not bring the keyboard back");
+  visit.noError("the lock in a frame");
+  await visit.close();
+}
+
+// A program that asks in every frame is heard once until the browser has answered, and then again.
+// This browser takes its time, and grants nothing at first.
+async function theLockIsAskedForOneAtATime(site) {
+  const visit = await site.visit(site.build(await site.program("asks", "frame(screen: !Target, scratch: !Scratch)\n" +
+    '  $.input.request_pointer_lock()\n  $.print("locked") if $.input.pointer_locked()\nend\n')));
+  const { page } = visit;
+  await page.evaluate(() => {
+    const ask = HTMLCanvasElement.prototype.requestPointerLock;
+    window.asked = window.waiting = window.most = 0;
+    HTMLCanvasElement.prototype.requestPointerLock = async function () {
+      window.most = Math.max(window.most, ++window.waiting);
+      await new Promise((answer) => setTimeout(answer, 200));
+      window.waiting--;
+      if (++window.asked < 3) throw new Error("made up: not yet");
+      return ask.call(this);
+    };
+  });
+  await visit.play();
+  check(await visit.heard("locked"), "a program that asks in every frame does not get the lock");
+  const most = await page.evaluate(() => window.most);
+  check(most === 1, "the browser is asked again before it has answered", `${most} at once`);
+  visit.noError("asking in every frame");
+  await visit.close();
+}
+
 // The page clicks its own button and presses the game's key, which is no hand of a player's, so
 // Chromium refuses. (Playwright's evaluate would count as one.) Then someone does click. The second
 // visit is refused by a browser of the older kind, which throws.
@@ -1505,6 +1555,8 @@ const CASES = [
   theProgramReadsThePointer,
   aClickLocksThePointer,
   aRefusedLockDoesNoHarm,
+  thePageAroundLeavesTheLock,
+  theLockIsAskedForOneAtATime,
   printingReachesTheConsole,
   theReferenceProgramPlays,
   aGameMayBeInAnyFolder,
