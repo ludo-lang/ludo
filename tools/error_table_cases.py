@@ -576,7 +576,7 @@ CASES = [
  ("bootstrap:check-canvas-site", 'the canvas is set once',
   '$.graphics.set_canvas($.graphics.Style.crisp)\n$.graphics.set_canvas($.graphics.Style.smooth)\n',
   '$.graphics.set_canvas($.graphics.Style.smooth)\n'),
- ("bootstrap:check-before-frame", 'top level runs before the first frame, and this is read in a frame',
+ ("bootstrap:check-before-frame", 'top level runs before the first frame, and this belongs to a frame',
   'fn held() -> bool\n  $.input.key_down($.input.Key.a)\nend\nskip := held()\n',
   'fn held() -> bool\n  $.input.key_down($.input.Key.a)\nend\nframe(screen: !Target, scratch: !Scratch)\n  skip := held()\nend\n'),
  ("bootstrap:check-canvas-style", 'the window opens with this style before top level runs, so write it here',

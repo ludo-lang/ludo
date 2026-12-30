@@ -293,6 +293,14 @@ async function rooftopsPlays(site) {
   const moved = (picture) => row(picture) !== row(first);
   check(moved(await visit.until(moved)), "Rooftops stands still");
   check(!score(first), "Rooftops began by itself");
+  // Each of its 320 by 180 pixels is a square of four by four, and of one colour (#346).
+  const even = ({ at }) => {
+    for (let y = 0; y < 720; y++) {
+      for (let x = 0; x < 1280; x++) if (!same(at(x, y), at(x - (x % 4), y - (y % 4)))) return false;
+    }
+    return true;
+  };
+  check(even(first), "Rooftops has pixels of more than one size");
   await visit.page.keyboard.press("j");
   check(score(await visit.until(score)), "the key did not start a run of Rooftops");
   visit.noError("Rooftops");

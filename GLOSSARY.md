@@ -54,11 +54,17 @@ _Avoid_: renderer, the whole mandated surface
 
 **Draw target**:
 What drawing calls are issued against, spelled `Target`: it carries the frame-wide style and 2D
-transform, is passed rather than ambient, and is delivered by the runner (ADR-0009, ADR-0013).
+transform, is passed rather than ambient, and lasts for one frame. The screen's is delivered by the
+runner, a target image's is asked for (ADR-0009, ADR-0013, ADR-0094).
+
+**Target image**:
+An image that a program makes once, draws into with the drawing calls, and draws as any other
+(ADR-0094). Its pixels are its own, whatever the window's size.
+_Avoid_: offscreen target, render texture, canvas (the 1280×720 space), framebuffer
 
 **Camera**:
 The one way to set a draw target's transform: the world point shown at the centre of the screen,
-a zoom and an angle. It lasts until the next one or the end of the frame (ADR-0074).
+or of a target image, a zoom and an angle. It lasts until the next one or the end of the frame (ADR-0074).
 _Avoid_: view (a slice of memory in ludo), viewport, transform (the maths it stands for)
 
 **World point**:
@@ -189,7 +195,7 @@ descriptions (ADR-0035).
 _Avoid_: sample frame (the audio unit)
 
 **Drawing entry**:
-The frame entry, the only place a `Target` exists; its parameters are exactly the values only the
+The frame entry, outside which no `Target` exists; its parameters are exactly the values only the
 runner can supply (ADR-0035, ADR-0042).
 _Avoid_: render entry, a second entry
 

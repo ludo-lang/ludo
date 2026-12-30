@@ -207,3 +207,16 @@ bool ludo_text_add_value(ludo_text_builder *to, ludo_type_kind kind, uint64_t bi
     const bool is_signed = kind >= LUDO_TYPE_I8 && kind <= LUDO_TYPE_I64;
     return ludo_text_add(to, digits, ludo_text_integer(bits, is_signed, digits));
 }
+
+bool ludo_text_add_words(ludo_text_builder *to, const char *words) {
+    return ludo_text_add(to, (const uint8_t *)words, strlen(words));
+}
+
+bool ludo_text_add_pixels(ludo_text_builder *to, float value) {
+    uint8_t digits[LUDO_TEXT_NUMBER_MAX];
+    size_t count = ludo_text_float((double)value, true, digits);
+    if (count > 2 && memcmp(digits + count - 2, ".0", 2) == 0) {
+        count -= 2;
+    }
+    return ludo_text_add(to, digits, count);
+}

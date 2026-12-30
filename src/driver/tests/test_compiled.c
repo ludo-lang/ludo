@@ -34,7 +34,9 @@ static void check_programs(const compiled_programs *programs) {
             const bool stops = nth != 0 && nth <= it->persist_allocations;
             const play how = {.frames = it->frames,
                               .failing_allocation = nth,
-                              .fault = stops ? "allocation-failure" : it->fault};
+                              .fault = stops ? "allocation-failure" : it->fault,
+                              .shows = &it->says,
+                              .show_count = it->says != NULL && !stops ? 1 : 0};
             LUDO_CHECK(plays_the_same(&program, &interpreter, &compiled, &how));
         }
         subject_close(&program);
@@ -48,8 +50,11 @@ static void check_under_every_host(const compiled_programs *programs) {
         subject program;
         LUDO_CHECK(subject_from_source(&program, it->name, it->source));
         for (size_t t = 0; program.checked != NULL && t < LUDO_STUB_TABLE_COUNT; t++) {
-            const play how = {
-                .frames = it->frames, .answers = ludo_stub_tables[t], .fault = it->fault};
+            const play how = {.frames = it->frames,
+                              .answers = ludo_stub_tables[t],
+                              .fault = it->fault,
+                              .shows = &it->says,
+                              .show_count = it->says != NULL ? 1 : 0};
             LUDO_CHECK(plays_the_same(&program, &interpreter, &compiled, &how));
         }
         subject_close(&program);
@@ -1307,18 +1312,26 @@ static void check_the_looks_of_mypong(void) {
 
 #define ROOFTOPS "examples/rooftops/"
 
+/* The picture that a game of even pixels draws into, and the screen that it is then put on, all
+   over it (#346). */
+#define ON_PAGE "target=1073741824\t"
+#define ON_SCREEN "target=3\t"
+#define PAGE_ON_THE_SCREEN                                                                         \
+    "fill_sprite\t" ON_SCREEN "image=1073741824\tposition.x=640 (0x44200000)\tposition.y=360 "     \
+    "(0x43b40000)\tsize.x=1280 (0x44a00000)\tsize.y=720 (0x44340000)"
+
 /* Where the cat is, across the canvas and down, as a sprite of 16 by 16 in the game's pixels. Its
    image is the first slice that the game takes. */
 #define THE_CAT_AT                                                                                 \
-    "fill_sprite\ttarget=3\timage=2147483648\tposition.x=320 (0x43a00000)\tposition.y="
+    "fill_sprite\t" ON_PAGE "image=2147483648\tposition.x=320 (0x43a00000)\tposition.y="
 
 /* A box over the whole canvas, up to how red it is. */
-#define OVER_THE_CANVAS                                                                            \
-    "fill_rect\ttarget=3\tposition.x=0 (0x00000000)\tposition.y=0 (0x00000000)\tsize.x=1280 "      \
+#define OVER_THE_CANVAS(on)                                                                        \
+    "fill_rect\t" on "position.x=0 (0x00000000)\tposition.y=0 (0x00000000)\tsize.x=1280 "          \
     "(0x44a00000)\tsize.y=720 (0x44340000)\tpaint.r="
 
 /* The fall's colour, which fades. */
-#define RED_OVER_THE_CANVAS OVER_THE_CANVAS "255\tpaint.g=0\tpaint.b=77\tpaint.a="
+#define RED_OVER_THE_CANVAS(on) OVER_THE_CANVAS(on) "255\tpaint.g=0\tpaint.b=77\tpaint.a="
 
 /* A text of 6 pixels on a canvas four times as large, by its place there. */
 #define WRITE(text, x, y)                                                                          \
@@ -1328,9 +1341,9 @@ static void check_the_looks_of_mypong(void) {
    planned, one with each device, and the fifth is not. A gamepad starts the next run, which falls
    off the first roof. Then the pause menu, by the gamepad: the Sound effects a step down, the sound
    off, and the saved data cleared, after which a jump is as loud as at first and the best score is
-   still there. The fall shakes the picture: four frames on, by 7 units across and 11 down of the 16
-   at most, as the shake's own random numbers have it. Ten frames into a jump the cat is 27.28 of
-   its pixels up, and each is four units. */
+   still there. The fall shakes the picture: four frames on, by 2 of its pixels across and 3 down of
+   the 4 at most, as the shake's own random numbers have it. Ten frames into a jump the cat is 27.28
+   of its pixels up, and each is four units. */
 static void check_a_play_of_rooftops(void) {
     enum {
         LEFT = 1u << LUDO_POINTER_LEFT,
@@ -1367,39 +1380,41 @@ static void check_a_play_of_rooftops(void) {
         {.frames = 9, .source = LUDO_SOURCE_GAMEPAD},
         {.frames = 1, .buttons = A, .source = LUDO_SOURCE_GAMEPAD}}; /* 661: a jump */
     static const char *const shows[] = {
+        "before the first frame, create_target_image\twidth=320\theight=180",
         "frame 1, slice_image",
-        "frame 59, fill_text\ttarget=3\ttext='click or press'",
-        "frame 59, fill_text\ttarget=3\ttext='J'",
-        "frame 60, fill_text\ttarget=3\ttext='0'",
+        "frame 1, " PAGE_ON_THE_SCREEN,
+        "frame 59, fill_text\t" ON_PAGE "text='click or press'",
+        "frame 59, fill_text\t" ON_PAGE "text='J'",
+        "frame 60, fill_text\t" ON_PAGE "text='0'",
         "frame 60, " THE_CAT_AT "488 ",
         "frame 138, " THE_CAT_AT "378.88",
         "frame 196, " THE_CAT_AT "382.88",
         "frame 254, " THE_CAT_AT "382.88",
         "frame 323, " THE_CAT_AT "426.88",
-        "frame 196, fill_text\ttarget=3\ttext='1'",
-        "frame 445, fill_text\ttarget=3\ttext='9'",
-        "frame 446, fill_text\ttarget=3\ttext='9 lanterns, best 9'",
-        "frame 450, fill_text\ttarget=3\t" WRITE("jump to try again", "443 (0x43dd8000)",
-                                                 "405 (0x43ca8000)"),
-        "frame 479, fill_text\ttarget=3\t" WRITE("jump to try again", "436 (0x43da0000)",
-                                                 "394 (0x43c50000)"),
-        "frame 480, fill_text\ttarget=3\ttext='0'",
-        "fill_text\ttarget=3\ttext='0 lanterns, best 9'",
+        "frame 196, fill_text\t" ON_PAGE "text='1'",
+        "frame 445, fill_text\t" ON_PAGE "text='9'",
+        "frame 446, fill_text\t" ON_PAGE "text='9 lanterns, best 9'",
+        "frame 450, fill_text\t" ON_PAGE WRITE("jump to try again", "444 (0x43de0000)",
+                                               "406 (0x43cb0000)"),
+        "frame 479, fill_text\t" ON_PAGE WRITE("jump to try again", "436 (0x43da0000)",
+                                               "394 (0x43c50000)"),
+        "frame 480, fill_text\t" ON_PAGE "text='0'",
+        "fill_text\t" ON_PAGE "text='0 lanterns, best 9'",
         /* A jump, the two notes of a lantern, four frames apart, and the fall, which flashes. */
         "frame 129, play\twaveform=1\tfrequency=660 ",
         "frame 196, play\twaveform=2\tfrequency=880 ",
         "frame 200, play\twaveform=2\tfrequency=1318.5 ",
         "frame 446, play\twaveform=1\tfrequency=75 ",
-        "frame 446, " RED_OVER_THE_CANVAS "255",
-        "frame 451, " RED_OVER_THE_CANVAS "43",
-        "frame 641, fill_text\ttarget=3\ttext='PAUSED'",
-        "frame 641, fill_text\ttarget=3\ttext='A'",
+        "frame 446, " RED_OVER_THE_CANVAS(ON_PAGE) "255",
+        "frame 451, " RED_OVER_THE_CANVAS(ON_PAGE) "43",
+        "frame 641, fill_text\t" ON_PAGE "text='PAUSED'",
+        "frame 641, fill_text\t" ON_PAGE "text='A'",
         "frame 643, storage_write",
-        "frame 645, fill_text\ttarget=3\ttext='Off'",
-        "frame 647, fill_text\ttarget=3\ttext='The volume is full again'",
+        "frame 645, fill_text\t" ON_PAGE "text='Off'",
+        "frame 647, fill_text\t" ON_PAGE "text='The volume is full again'",
         "frame 649, storage_write",
-        "frame 650, fill_text\ttarget=3\ttext='0 lanterns, best 9'",
-        "frame 651, fill_text\ttarget=3\ttext='0'",
+        "frame 650, fill_text\t" ON_PAGE "text='0 lanterns, best 9'",
+        "frame 651, fill_text\t" ON_PAGE "text='0'",
         "frame 661, play\twaveform=1\tfrequency=660 (0x44250000)\tamplitude=0.2",
     };
     subject program;
@@ -1435,9 +1450,12 @@ static void check_the_prompts_of_rooftops(void) {
         {.frames = 1, .pointer = {.down = LEFT}, .source = LUDO_SOURCE_MOUSE}, /* 5 */
         {.frames = 1, .source = LUDO_SOURCE_MOUSE}};
     static const char *const shows[] = {
-        "frame 1, fill_text\ttarget=3\ttext='J'",      "frame 2, fill_text\ttarget=3\ttext='A'",
-        "frame 4, fill_text\ttarget=3\ttext='B'",      "frame 5, fill_text\ttarget=3\ttext='Esc'",
-        "frame 6, fill_text\ttarget=3\ttext='PAUSED'", "frame 6, fill_text\ttarget=3\ttext='Space'",
+        "frame 1, fill_text\t" ON_PAGE "text='J'",
+        "frame 2, fill_text\t" ON_PAGE "text='A'",
+        "frame 4, fill_text\t" ON_PAGE "text='B'",
+        "frame 5, fill_text\t" ON_PAGE "text='Esc'",
+        "frame 6, fill_text\t" ON_PAGE "text='PAUSED'",
+        "frame 6, fill_text\t" ON_PAGE "text='Space'",
     };
     const play how = {.frames = 6,
                       .script = moves,
@@ -1484,8 +1502,8 @@ static void check_the_pause_of_rooftops(void) {
         "frame 11, play\twaveform=1\tfrequency=660 (0x44250000)\tamplitude=0.0979999",
         "frame 13, " THE_CAT_AT "450.97",
         "frame 14, " THE_CAT_AT "450.97",
-        "frame 14, fill_text\ttarget=3\ttext='PAUSED'",
-        "frame 14, fill_text\ttarget=3\ttext='Esc'",
+        "frame 14, fill_text\t" ON_PAGE "text='PAUSED'",
+        "frame 14, fill_text\t" ON_PAGE "text='Esc'",
         "frame 35, " THE_CAT_AT "450.97",
         "frame 36, " THE_CAT_AT "441.36",
         "frame 45, " THE_CAT_AT "415.78",
@@ -1574,11 +1592,11 @@ static void check_the_project_libraries(const char *folder) {
                    WRITE("C", "52 (0x42500000)", "426 (0x43d50000)"),
                    WRITE("cheat", "104 (0x42d00000)", "426 (0x43d50000)"),
                    /* A flash as it begins, halfway, and there in another colour. */
-                   RED_OVER_THE_CANVAS "255", RED_OVER_THE_CANVAS "128",
-                   OVER_THE_CANVAS "255\tpaint.g=255\tpaint.b=255\tpaint.a=128",
+                   RED_OVER_THE_CANVAS(ON_SCREEN) "255", RED_OVER_THE_CANVAS(ON_SCREEN) "128",
+                   OVER_THE_CANVAS(ON_SCREEN) "255\tpaint.g=255\tpaint.b=255\tpaint.a=128",
                    /* The pause menu: its veil and its box, its head, the light and the words of the
                       row it is at, and a volume of 3, the third step of it and the fourth. */
-                   OVER_THE_CANVAS "0\tpaint.g=0\tpaint.b=0\tpaint.a=140",
+                   OVER_THE_CANVAS(ON_SCREEN) "0\tpaint.g=0\tpaint.b=0\tpaint.a=140",
                    PUT("136 (0x43080000)", "96 (0x42c00000)", "1008 (0x447c0000)",
                        "528 (0x44040000)") "\tpaint.r=0\tpaint.g=51\tpaint.b=51",
                    "text='PAUSED'\tfont=1\tfont_size=48 (0x42400000)\tposition.x=496 "
@@ -1596,7 +1614,12 @@ static void check_the_project_libraries(const char *folder) {
                    WRITE("No, keep it", "224 (0x43600000)", "438 (0x43db0000)"),
                    /* With seven rows: the last of its own, and a button. */
                    WRITE("Quit", "224 (0x43600000)", "498 (0x43f90000)"),
-                   WRITE("B", "850 (0x44548000)", "662 (0x44258000)")}},
+                   WRITE("B", "850 (0x44548000)", "662 (0x44258000)"),
+                   /* A game of even pixels: the flash and the menu are in its picture, once each,
+                      and that is put on the screen last. */
+                   RED_OVER_THE_CANVAS(ON_PAGE) "255",
+                   OVER_THE_CANVAS(ON_PAGE) "0\tpaint.g=0\tpaint.b=0\tpaint.a=140",
+                   "fill_text\t" ON_PAGE "text='PAUSED'", "frame 1, " PAGE_ON_THE_SCREEN}},
     };
     make_folders(folder, (const char *const[]){"", "/libs"}, 2);
     for (size_t i = 0; i < sizeof libraries / sizeof libraries[0]; i++) {

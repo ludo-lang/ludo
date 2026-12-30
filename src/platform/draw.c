@@ -27,7 +27,8 @@ platform_view ludo_draw_window_view(const ludo_platform *p) {
     float width = (float)p->output_width;
     float height = (float)p->output_height;
     float k = SDL_min(width / LUDO_CANVAS_WIDTH, height / LUDO_CANVAS_HEIGHT);
-    platform_view view = {.scale = {k, k},
+    platform_view view = {.size = {LUDO_CANVAS_WIDTH, LUDO_CANVAS_HEIGHT},
+                          .scale = {k, k},
                           .origin = {roundf((width - k * LUDO_CANVAS_WIDTH) / 2.0f),
                                      roundf((height - k * LUDO_CANVAS_HEIGHT) / 2.0f)}};
     view.left = pixel(view.origin.x, 0, p->output_width);
@@ -44,7 +45,8 @@ static platform_view raster_view(const platform_view *window, float render_scale
     float height = roundf(window->scale.y * render_scale * LUDO_CANVAS_HEIGHT);
     width = SDL_max(width, 1.0f);
     height = SDL_max(height, 1.0f);
-    return (platform_view){.scale = {width / LUDO_CANVAS_WIDTH, height / LUDO_CANVAS_HEIGHT},
+    return (platform_view){.size = window->size,
+                           .scale = {width / LUDO_CANVAS_WIDTH, height / LUDO_CANVAS_HEIGHT},
                            .right = (int)width,
                            .bottom = (int)height};
 }
@@ -54,8 +56,8 @@ static void clip_to(SDL_Renderer *renderer, const platform_view *view) {
     (void)SDL_SetRenderClipRect(renderer, &clip);
 }
 
-static void clear(SDL_Renderer *renderer) {
-    (void)SDL_SetRenderDrawColor(renderer, 0, 0, 0, SDL_ALPHA_OPAQUE);
+static void clear(SDL_Renderer *renderer, uint8_t alpha) {
+    (void)SDL_SetRenderDrawColor(renderer, 0, 0, 0, alpha);
     (void)SDL_RenderClear(renderer);
 }
 
@@ -96,9 +98,9 @@ static void look(ludo_platform *p, const ludo_camera *camera) {
     const double sine = sin((double)camera->angle);
     const double x = (double)camera->position.x;
     const double y = (double)camera->position.y;
-    /* Where ch6 4.2.9.1 has the world's (0, 0), on the canvas. */
-    const double zero_x = (double)LUDO_CANVAS_WIDTH / 2.0 - zoom * (x * cosine + y * sine);
-    const double zero_y = (double)LUDO_CANVAS_HEIGHT / 2.0 - zoom * (y * cosine - x * sine);
+    /* Where ch6 4.2.9.1 has the world's (0, 0), in the target's units. */
+    const double zero_x = (double)view->size.x / 2.0 - zoom * (x * cosine + y * sine);
+    const double zero_y = (double)view->size.y / 2.0 - zoom * (y * cosine - x * sine);
     p->world = (platform_world){.scale_x = (double)view->scale.x * zoom,
                                 .scale_y = (double)view->scale.y * zoom,
                                 .origin_x = (double)view->origin.x + (double)view->scale.x * zero_x,
@@ -107,9 +109,69 @@ static void look(ludo_platform *p, const ludo_camera *camera) {
                                 .sine = sine};
 }
 
+static void look_whole(ludo_platform *p) {
+    const ludo_camera identity = ludo_camera_identity(p->view.size);
+    look(p, &identity); /* ch5 3.8 */
+}
+
+/* ---- Which target drawing goes to ----------------------------------------------------- */
+
+/* The image that is a target, or NULL. */
+static platform_image *target_image(ludo_platform *p, ludo_image_id image) {
+    const bool there = image != LUDO_HANDLE_NONE && image <= p->image_count;
+    platform_image *it = there ? &p->images[image - 1] : NULL;
+    return it != NULL && it->is_target && it->pixels != NULL ? it : NULL;
+}
+
+/* The screen has the first handle, and each image that is a target the one after its own. */
+static ludo_target_id target_of(ludo_image_id image) { return image + LUDO_SCREEN; }
+
+static platform_image *image_of(ludo_platform *p, ludo_target_id target) {
+    return target > LUDO_SCREEN ? target_image(p, target - LUDO_SCREEN) : NULL;
+}
+
+/* Its colour's shape, which is of what it showed before. */
+static void drop_shape(platform_image *image) {
+    SDL_DestroyTexture(image->silhouette);
+    SDL_DestroySurface(image->shape);
+    image->silhouette = NULL;
+    image->shape = NULL;
+}
+
+/* SDL draws into one texture at a time, so a program that goes back and forth switches here, and
+   each target keeps its own camera. False for a target that is not this frame's. */
+static bool aim(ludo_platform *p, ludo_target_id target) {
+    if (target == p->aimed_at) {
+        return true;
+    }
+    platform_image *to = image_of(p, target);
+    if (target != LUDO_SCREEN && (to == NULL || !to->begun)) {
+        return false;
+    }
+    platform_image *from = image_of(p, p->aimed_at);
+    *(from != NULL ? &from->world : &p->screen_world) = p->world;
+    p->aimed_at = target;
+    if (to != NULL) {
+        drop_shape(to);
+        const int width = to->pixels->w;
+        const int height = to->pixels->h;
+        p->view = (platform_view){.size = {(float)width, (float)height},
+                                  .scale = {1.0f, 1.0f},
+                                  .right = width,
+                                  .bottom = height};
+        p->world = to->world;
+    } else {
+        p->view = p->screen_view;
+        p->world = p->screen_world;
+    }
+    (void)SDL_SetRenderTarget(p->renderer, to != NULL ? to->pixels : p->raster.pixels);
+    clip_to(p->renderer, &p->view);
+    return true;
+}
+
 static void host_set_camera(void *context, ludo_target_id target, const ludo_camera *camera) {
     ludo_platform *p = context;
-    if (p->drawing && target == LUDO_SCREEN) {
+    if (p->drawing && aim(p, target)) {
         look(p, camera);
     }
 }
@@ -134,6 +196,11 @@ static SDL_FPoint placed(const platform_world *world, point at) {
 
 void ludo_draw_begin(ludo_platform *p) {
     platform_view window = ludo_draw_window_view(p);
+    (void)SDL_SetRenderTarget(p->renderer, NULL); /* a frame that faulted may have left another */
+    p->aimed_at = LUDO_SCREEN;
+    for (size_t i = 0; i < p->image_count; i++) {
+        p->images[i].begun = false;
+    }
     p->view = window;
     p->render_scale = p->wanted_scale;
     const bool scaled = p->render_scale < LUDO_RENDER_SCALE_MAX;
@@ -148,11 +215,10 @@ void ludo_draw_begin(ludo_platform *p) {
         p->render_scale = p->wanted_scale = LUDO_RENDER_SCALE_MAX;
         p->view = window;
     }
-    clear(p->renderer); /* the bars too (ch5 9.10) */
+    clear(p->renderer, SDL_ALPHA_OPAQUE); /* the bars too (ch5 9.10) */
     clip_to(p->renderer, &p->view);
-    const ludo_camera identity =
-        ludo_camera_identity((ludo_vec2){LUDO_CANVAS_WIDTH, LUDO_CANVAS_HEIGHT});
-    look(p, &identity); /* ch5 3.8 */
+    look_whole(p);
+    p->screen_view = p->view;
     p->drawing = true;
 }
 
@@ -161,12 +227,12 @@ void ludo_draw_begin(ludo_platform *p) {
 static bool show(ludo_platform *p, const platform_picture *picture, const ludo_overlay *overlay) {
     const platform_view window = ludo_draw_window_view(p);
     p->drawing = false;
+    (void)SDL_SetRenderTarget(p->renderer, NULL); /* not a target image, nor the picture */
     if (picture != NULL) {
         const SDL_FRect canvas = {window.origin.x, window.origin.y,
                                   window.scale.x * LUDO_CANVAS_WIDTH,
                                   window.scale.y * LUDO_CANVAS_HEIGHT};
-        (void)SDL_SetRenderTarget(p->renderer, NULL);
-        clear(p->renderer);
+        clear(p->renderer, SDL_ALPHA_OPAQUE);
         clip_to(p->renderer, &window);
         if (picture->pixels != NULL) {
             (void)SDL_RenderTexture(p->renderer, picture->pixels, &picture->canvas, &canvas);
@@ -196,8 +262,6 @@ bool ludo_draw_present_last(ludo_platform *p, const ludo_overlay *overlay) {
     return show(p, &p->last, overlay);
 }
 
-void ludo_draw_forget(ludo_platform *p) { drop(&p->last); }
-
 /* ---- Paint and blend ------------------------------------------------------------- */
 
 void ludo_draw_refuse(ludo_platform *p, const char *what, const char *with) {
@@ -216,8 +280,7 @@ static bool may_draw(ludo_platform *p, ludo_target_id target, const char *call, 
         return false;
     }
     const platform_world *world = &p->world; /* a camera may be too far away, or too near */
-    return p->drawing && target == LUDO_SCREEN && isfinite(world->origin_x) &&
-           isfinite(world->origin_y);
+    return p->drawing && aim(p, target) && isfinite(world->origin_x) && isfinite(world->origin_y);
 }
 
 /* The same for a call whose paint has to be a colour. */
@@ -809,6 +872,19 @@ static void whiten(SDL_Surface *rgba) {
     }
 }
 
+/* What a colour and an outline need of an image. It changes the surface, and keeps it if all goes
+   well. */
+static bool keep_shape(ludo_platform *p, SDL_Surface *rgba, platform_image *out) {
+    whiten(rgba);
+    out->silhouette = texture_of(p, rgba);
+    if (out->silhouette == NULL) {
+        return false;
+    }
+    rgba->refcount++; /* the caller lets go of its own */
+    out->shape = rgba;
+    return true;
+}
+
 /* Takes an RGBA32 surface, which it changes. Both textures are made now: a
    program decides at a call which one it draws, and that is no time to upload. */
 static bool make_image(ludo_platform *p, SDL_Surface *rgba, platform_image *out) {
@@ -817,35 +893,35 @@ static bool make_image(ludo_platform *p, SDL_Surface *rgba, platform_image *out)
     if (out->pixels == NULL) {
         return false;
     }
-    whiten(rgba);
-    out->silhouette = texture_of(p, rgba);
-    if (out->silhouette == NULL) {
+    if (!keep_shape(p, rgba, out)) {
         SDL_DestroyTexture(out->pixels);
         return false;
     }
-    rgba->refcount++; /* the caller lets go of its own */
-    out->shape = rgba;
     return true;
 }
 
 static void drop_image(platform_image *image) {
     SDL_DestroyTexture(image->pixels);
-    SDL_DestroyTexture(image->silhouette);
-    SDL_DestroySurface(image->shape);
+    image->pixels = NULL;
+    drop_shape(image);
 }
 
-static ludo_image_id add_image(ludo_platform *p, SDL_Surface *rgba) {
+/* Room for one more, or NULL. */
+static platform_image *next_image(ludo_platform *p) {
     platform_image *images =
         ludo_arena_grow(&p->arena, p->images, p->image_count, &p->image_capacity, sizeof *images);
     if (images == NULL) {
         (void)SDL_OutOfMemory();
-        return LUDO_HANDLE_NONE;
+        return NULL;
     }
     p->images = images;
-    if (!make_image(p, rgba, &images[p->image_count])) {
-        return LUDO_HANDLE_NONE;
-    }
-    return (ludo_image_id)++p->image_count;
+    return &images[p->image_count];
+}
+
+static ludo_image_id add_image(ludo_platform *p, SDL_Surface *rgba) {
+    platform_image *made = next_image(p);
+    return made != NULL && make_image(p, rgba, made) ? (ludo_image_id)++p->image_count
+                                                     : LUDO_HANDLE_NONE;
 }
 
 /* The picture in a PNG file, or NULL. */
@@ -893,11 +969,14 @@ static bool make_debug_image(ludo_platform *p) {
 }
 
 /* The image itself, or the one it is a slice of. NULL if there is none. */
-static const platform_image *image_behind(const ludo_platform *p, ludo_image_id image,
-                                          const ludo_slice **part) {
+static platform_image *image_behind(const ludo_platform *p, ludo_image_id image,
+                                    const ludo_slice **part) {
     *part = ludo_slice_of(&p->slices, image);
     const ludo_image_id behind = *part != NULL ? (*part)->image : image;
-    return behind != LUDO_HANDLE_NONE && behind <= p->image_count ? &p->images[behind - 1] : NULL;
+    return behind != LUDO_HANDLE_NONE && behind <= p->image_count &&
+                   p->images[behind - 1].pixels != NULL
+               ? &p->images[behind - 1]
+               : NULL;
 }
 
 static ludo_vec2 host_image_size(void *context, ludo_image_id image) {
@@ -914,6 +993,84 @@ static ludo_image_id host_slice_image(void *context, ludo_image_id image, const 
     ludo_platform *p = context;
     return ludo_slices_add(&p->slices, &p->arena, image, region);
 }
+
+/* ---- Target images (ch6 4.12) ---------------------------------------------------------- */
+
+int32_t ludo_draw_largest_target_image(const ludo_platform *p) {
+    static const Sint64 UNTOLD = 16384;
+    const Sint64 most = SDL_GetNumberProperty(SDL_GetRendererProperties(p->renderer),
+                                              SDL_PROP_RENDERER_MAX_TEXTURE_SIZE_NUMBER, 0);
+    return (int32_t)(most > 0 && most < INT32_MAX ? most : UNTOLD);
+}
+
+/* Empty from the start, so that one that is never drawn into shows nothing. */
+static ludo_image_id host_create_target_image(void *context, int32_t width, int32_t height) {
+    ludo_platform *p = context;
+    platform_image *made = next_image(p);
+    SDL_Texture *pixels = made != NULL ? SDL_CreateTexture(p->renderer, SDL_PIXELFORMAT_RGBA32,
+                                                           SDL_TEXTUREACCESS_TARGET, width, height)
+                                       : NULL;
+    if (pixels == NULL) {
+        return LUDO_HANDLE_NONE;
+    }
+    SDL_Texture *before = SDL_GetRenderTarget(p->renderer);
+    (void)SDL_SetTextureScaleMode(pixels, SDL_SCALEMODE_NEAREST);
+    (void)SDL_SetRenderTarget(p->renderer, pixels);
+    clear(p->renderer, SDL_ALPHA_TRANSPARENT);
+    (void)SDL_SetRenderTarget(p->renderer, before);
+    *made = (platform_image){.pixels = pixels, .is_target = true};
+    return (ludo_image_id)++p->image_count;
+}
+
+static ludo_target_id host_draw_into(void *context, ludo_image_id image) {
+    ludo_platform *p = context;
+    platform_image *into = target_image(p, image);
+    if (into == NULL) {
+        return LUDO_HANDLE_NONE;
+    }
+    if (p->drawing && !into->begun) {
+        into->begun = true;
+        (void)aim(p, target_of(image));
+        clear(p->renderer, SDL_ALPHA_TRANSPARENT);
+        look_whole(p);
+    }
+    return target_of(image);
+}
+
+static bool host_draws_itself(void *context, ludo_target_id target, ludo_image_id image) {
+    ludo_platform *p = context;
+    const ludo_slice *part = NULL;
+    const platform_image *behind = image_behind(p, image, &part);
+    return behind != NULL && behind == image_of(p, target);
+}
+
+/* A colour or an outline needs what only the renderer has, so this waits for it to be drawn. */
+static bool shape_ready(ludo_platform *p, platform_image *image) {
+    if (image->shape != NULL) {
+        return true;
+    }
+    SDL_Texture *before = SDL_GetRenderTarget(p->renderer);
+    (void)SDL_SetRenderTarget(p->renderer, image->pixels);
+    SDL_Surface *read = SDL_RenderReadPixels(p->renderer, NULL);
+    (void)SDL_SetRenderTarget(p->renderer, before);
+    SDL_Surface *rgba = read != NULL ? SDL_ConvertSurface(read, SDL_PIXELFORMAT_RGBA32) : NULL;
+    SDL_DestroySurface(read);
+    const bool kept = rgba != NULL && keep_shape(p, rgba, image);
+    SDL_DestroySurface(rgba);
+    return kept;
+}
+
+/* No run reads what the last one made, or drew. A handle of one is then no image. */
+void ludo_draw_forget(ludo_platform *p) {
+    drop(&p->last);
+    for (size_t i = 0; i < p->image_count; i++) {
+        if (p->images[i].is_target) {
+            drop_image(&p->images[i]);
+        }
+    }
+}
+
+/* ---- Sprites ----------------------------------------------------------------------------- */
 
 /* How far inside a part of an image its outermost texels are read, in texels. A pixel centre may
    lie on a sprite's edge, as a flipped or turned one's does, and the texel there is as well the
@@ -938,12 +1095,20 @@ typedef struct sprite_source {
     SDL_Texture *texture;
     ludo_slice region; /* of the image; the whole of it for one that is no slice */
     SDL_FColor tint;
+    SDL_BlendMode blend;
 } sprite_source;
 
-/* A sprite's own image, stretched and not shifted, is its default paint and the
-   ordinary sprite (ch6 4.7.3). A colour paints its silhouette (4.7.4). False: draw nothing. */
+/* A target image's colours are multiplied by their alpha already. */
+static SDL_BlendMode multiplied_mode(ludo_blend blend) {
+    return blend == LUDO_BLEND_ADDITIVE ? SDL_BLENDMODE_ADD_PREMULTIPLIED
+                                        : SDL_BLENDMODE_BLEND_PREMULTIPLIED;
+}
+
+/* outlined: its shape is asked for too. A sprite's own image, stretched and not shifted, is its
+   default paint and the ordinary sprite (ch6 4.7.3). A colour paints its silhouette (4.7.4). False:
+   draw nothing. */
 static bool may_draw_sprite(ludo_platform *p, ludo_target_id target, const char *call,
-                            const ludo_sprite_desc *desc, sprite_source *out) {
+                            const ludo_sprite_desc *desc, bool outlined, sprite_source *out) {
     const ludo_texture *paint = &desc->paint.texture;
     bool silhouette = desc->paint.kind == LUDO_PAINT_COLOR;
     if (!silhouette && paint->image != desc->image) {
@@ -956,10 +1121,13 @@ static bool may_draw_sprite(ludo_platform *p, ludo_target_id target, const char 
         return false;
     }
     const ludo_slice *part = NULL;
-    const platform_image *image = image_behind(p, desc->image, &part);
+    platform_image *image = image_behind(p, desc->image, &part);
     if (!may_draw(p, target, call, desc->blend) || image == NULL || !(desc->size.x > 0.0f) ||
         !(desc->size.y > 0.0f)) {
         return false; /* a negative size is no flip (ch6 4.7.2) */
+    }
+    if ((silhouette || outlined) && !shape_ready(p, image)) {
+        return false;
     }
     SDL_Texture *texture = silhouette ? image->silhouette : image->pixels;
     const ludo_slice all = {.width = texture->w, .height = texture->h};
@@ -973,6 +1141,8 @@ static bool may_draw_sprite(ludo_platform *p, ludo_target_id target, const char 
     *out = (sprite_source){.image = image,
                            .texture = texture,
                            .region = region,
+                           .blend = image->is_target && !silhouette ? multiplied_mode(desc->blend)
+                                                                    : blend_mode(desc->blend),
                            .tint = {(float)color.r / 255.0f, (float)color.g / 255.0f,
                                     (float)color.b / 255.0f, (float)color.a / 255.0f}};
     return true;
@@ -1017,7 +1187,7 @@ static const SDL_FPoint quad_corners[4] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
 static void host_fill_sprite(void *context, ludo_target_id target, const ludo_sprite_desc *desc) {
     ludo_platform *p = context;
     sprite_source from;
-    if (!may_draw_sprite(p, target, "fill_sprite", desc, &from)) {
+    if (!may_draw_sprite(p, target, "fill_sprite", desc, false, &from)) {
         return;
     }
     const sprite_place place = place_of(p, desc);
@@ -1035,7 +1205,7 @@ static void host_fill_sprite(void *context, ludo_target_id target, const ludo_sp
         SDL_FPoint texel = {right ? columns.to : columns.from, bottom ? rows.to : rows.from};
         vertices[i] = (SDL_Vertex){at, from.tint, texel};
     }
-    (void)SDL_SetTextureBlendMode(from.texture, blend_mode(desc->blend));
+    (void)SDL_SetTextureBlendMode(from.texture, from.blend);
     draw_quad(p, from.texture, vertices);
 }
 
@@ -1171,7 +1341,7 @@ static void draw_outline(ludo_platform *p, const outline *it) {
     if (plain) {
         set_color(p->renderer, desc->paint.color, desc->blend);
     } else {
-        (void)SDL_SetTextureBlendMode(it->from->texture, blend_mode(desc->blend));
+        (void)SDL_SetTextureBlendMode(it->from->texture, it->from->blend);
     }
     const int32_t *counters = it->counters;
     for (int y = it->bounds.top; y < it->bounds.bottom; y++) {
@@ -1196,7 +1366,7 @@ static void host_stroke_sprite(void *context, ludo_target_id target,
                                const ludo_sprite_stroke_desc *desc) {
     ludo_platform *p = context;
     sprite_source from;
-    if (!may_draw_sprite(p, target, "stroke_sprite", &desc->sprite, &from) ||
+    if (!may_draw_sprite(p, target, "stroke_sprite", &desc->sprite, true, &from) ||
         !(desc->thickness > 0.0f)) {
         return;
     }
@@ -1435,5 +1605,8 @@ void ludo_draw_wire(ludo_host *host) {
     host->measure_text = host_measure_text;
     host->image_size = host_image_size;
     host->slice_image = host_slice_image;
+    host->create_target_image = host_create_target_image;
+    host->draw_into = host_draw_into;
+    host->draws_itself = host_draws_itself;
     host->set_render_scale = host_set_render_scale;
 }

@@ -1,5 +1,5 @@
--- The one camera: the game's own pixels, its scrolling and the shake. And the flash, which it does not
--- move.
+-- What a game draws on, and the one camera: the game's own pixels, its scrolling and the shake. And the
+-- flash, which that does not move.
 
 use "./nekomata.ludo"
 use "./pause_look.ludo"
@@ -13,25 +13,53 @@ pub fn zoom_of(size: $.vec2) -> f32
   $.graphics.canvas_size.x / size.x
 end
 
--- `size` is the screen's, in the game's pixels.
-pub fn set_up(screen: !Target, size: $.vec2, shake: nekomata.Shake, scroll: $.vec2)
-  zoom := zoom_of(size)
-  screen!.set_camera({
-    position = size * 0.5 + scroll - $.vec2(shake.x / zoom, shake.y / zoom),
+-- How many of the target's units one of the game's pixels takes. A shake goes by these.
+fn grain(settings: nekomata.Settings) -> f32
+  return 1.0 if settings.pixels == nekomata.Pixels.even
+  zoom_of(settings.size)
+end
+
+pub fn made(settings: nekomata.Settings) -> ?$.graphics.Image
+  return none if settings.pixels == nekomata.Pixels.sharp
+  return $.graphics.create_target_image(settings.size)
+end
+
+fn target_of(n: nekomata.Engine, screen: !Target) -> Target
+  return screen unless picture := n.picture
+  into: !$.graphics.Image = picture
+  $.graphics.draw_into(into!)
+end
+
+pub fn begin(n: nekomata.Engine, screen: !Target, scroll: $.vec2) -> Target
+  page: !Target = target_of(n, screen!)
+  look_at(page!, n.settings, n.shake, scroll)
+  page
+end
+
+fn look_at(page: !Target, settings: nekomata.Settings, shake: nekomata.Shake, scroll: $.vec2)
+  zoom := grain(settings)
+  page!.set_camera({
+    position = settings.size * 0.5 + scroll - $.vec2(shake.x / zoom, shake.y / zoom),
     zoom     = zoom,
   })
 end
 
 pub fn finish(n: nekomata.Engine, screen: !Target)
-  set_up(screen!, n.settings.size, {}, $.vec2(0.0, 0.0))
+  page: !Target = target_of(n, screen!)
+  look_at(page!, n.settings, {}, $.vec2(0.0, 0.0))
   alpha := (255.0 * n.flash.left / n.flash.duration + 0.5) as u8
   if alpha > 0 then
-    screen!.fill_rect({
+    page!.fill_rect({
       position = $.vec2(0.0, 0.0), size = n.settings.size,
       paint = $.rgba8(n.flash.r, n.flash.g, n.flash.b, alpha),
     })
   end
-  pause_look.draw(n, screen!) if n.paused
+  pause_look.draw(n, page!) if n.paused
+  if picture := n.picture then
+    canvas := $.graphics.canvas_size
+    screen!.set_camera({})
+    screen!.fill_sprite({ image = picture, position = canvas * 0.5, size = canvas })
+  end
 end
 
 -- One frame of `dt` seconds.
@@ -45,8 +73,8 @@ pub fn strength(s: nekomata.Shake) -> f64
   s.most * s.left / s.duration
 end
 
-pub fn age_shake(s: !nekomata.Shake, zoom: f32, dt: f64)
-  most := strength(s) * zoom as f64
+pub fn age_shake(s: !nekomata.Shake, settings: nekomata.Settings, dt: f64)
+  most := strength(s) * grain(settings) as f64
   s!.x = thrown(s!, most)
   s!.y = thrown(s!, most)
   s!.left = s.left - dt

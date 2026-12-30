@@ -1836,6 +1836,42 @@ static void check_an_edited_image_shows_in_its_slices(void) {
 #undef PART
 }
 
+/* ch6 4.12.2: an image to draw into is its `persist`'s, so a save goes on with the same one, and
+   new code may ask for another before its first frame. */
+static void check_a_target_image_outlives_a_save(void) {
+#define SMALL                                                                                      \
+    "persist small: !$.graphics.Image = $.graphics.create_target_image($.vec2(32.0, 18.0))\n"
+#define LARGE                                                                                      \
+    "persist large: !$.graphics.Image = $.graphics.create_target_image($.vec2(64.0, 36.0))\n"
+#define DRAWN(image, color)                                                                        \
+    "  " image "_page: !Target = $.graphics.draw_into(" image "!)\n"                               \
+    "  " image                                                                                     \
+    "_page!.fill_rect({ position = $.vec2(0.0, 0.0), size = $.vec2(8.0, 8.0), paint = " color      \
+    " })\n" SPRITE(image)
+    ludo_arena kept = {0};
+    save("main.ludo",
+         "persist x: !f32 = 0.0\n" SMALL FRAME(MOVES DRAWN("small", "$.rgb8(1, 2, 3)")));
+    host = (ludo_platform){.now = 5 * SECOND, .shortest = UINT64_MAX, .has_slots = true};
+    host.stub.memory = &kept;
+    runner *r = run_open(at("main.ludo"), 0, RUN_FILES_BY_PATH, &compiled);
+    frames(r, NOTICED);
+    listen();
+    save("main.ludo",
+         "persist x: !f32 = 0.0\n" SMALL FRAME(MOVES DRAWN("small", "$.rgb8(3, 2, 1)")));
+    frames(r, NOTICED);
+    LUDO_CHECK(heard() == 0 && run_reloaded(r).count == 1 && host.stub.target_images.count == 1);
+    save("main.ludo", "persist x: !f32 = 0.0\n" SMALL LARGE FRAME(MOVES DRAWN(
+                          "small", "$.rgb8(3, 2, 1)") DRAWN("large", "$.rgb8(1, 2, 3)")));
+    frames(r, NOTICED);
+    LUDO_CHECK(heard() == 0 && run_reloaded(r).count == 2 && host.stub.target_images.count == 2);
+    LUDO_CHECK(draws("drawn into") && host.sprite_position.x > (float)(2 * NOTICED));
+    LUDO_CHECK(finish(r) == 0);
+    ludo_arena_destroy(&kept);
+#undef DRAWN
+#undef LARGE
+#undef SMALL
+}
+
 #define STAYS "the last good picture stays: made up"
 
 static void check_a_broken_image_keeps_the_last_good_one(void) {
@@ -2299,6 +2335,7 @@ int main(int argc, char **argv) {
     check_f5_is_the_programs_key_too();
     check_an_edited_image_shows();
     check_an_edited_image_shows_in_its_slices();
+    check_a_target_image_outlives_a_save();
     check_a_broken_image_keeps_the_last_good_one();
     check_a_restart_keeps_the_last_good_image();
     check_an_image_that_takes_its_time();

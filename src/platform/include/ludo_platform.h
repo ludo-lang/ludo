@@ -158,8 +158,9 @@ bool ludo_platform_present(ludo_platform *platform, const ludo_overlay *overlay)
 bool ludo_platform_present_last(ludo_platform *platform, const ludo_overlay *overlay);
 
 /* For a program that is about to start again from the beginning: forgets the last picture and
-   ends every voice, and frees the pointer and shows the cursor. Images, storage slots and the
-   render scale stay: they are the process's or the player's. */
+   ends every voice, and frees the pointer and shows the cursor. Declared images, storage slots
+   and the render scale stay: they are the process's or the player's. Target images go, as the
+   program that made them does. */
 void ludo_platform_restart(ludo_platform *platform);
 
 /* The first request since begin_frame, or since the host was opened, that it does not support

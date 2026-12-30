@@ -1495,6 +1495,30 @@ static ludo_image_id record_slice_image(void *context, ludo_image_id image,
     return made;
 }
 
+static ludo_image_id record_create_target_image(void *context, int32_t width, int32_t height) {
+    recorder *out = context;
+    const ludo_image_id made = out->stub.create_target_image(out->stub.context, width, height);
+    char line[128];
+    (void)snprintf(line, sizeof line, "create_target_image %d by %d is %u", (int)width, (int)height,
+                   made);
+    record_line(out, line);
+    return made;
+}
+
+static ludo_target_id record_draw_into(void *context, ludo_image_id image) {
+    recorder *out = context;
+    const ludo_target_id target = out->stub.draw_into(out->stub.context, image);
+    char line[64];
+    (void)snprintf(line, sizeof line, "draw_into %u is %u", image, target);
+    record_line(out, line);
+    return target;
+}
+
+static bool record_draws_itself(void *context, ludo_target_id target, ludo_image_id image) {
+    const recorder *out = context;
+    return out->stub.draws_itself(out->stub.context, target, image);
+}
+
 static void add_sprite(char *line, size_t size, const ludo_sprite_desc *desc) {
     add_vec2(line, size, desc->position);
     add_vec2(line, size, desc->size);
@@ -1667,6 +1691,9 @@ static void recording_host(recorder *out, ludo_stub_state *state, ludo_host *hos
                         .measure_text = record_measure_text,
                         .image_size = record_image_size,
                         .slice_image = record_slice_image,
+                        .create_target_image = record_create_target_image,
+                        .draw_into = record_draw_into,
+                        .draws_itself = record_draws_itself,
                         .set_camera = record_set_camera,
                         .play = record_play,
                         .stop = record_stop,
@@ -2387,6 +2414,13 @@ static void check_the_mappings_undo_each_other(void) {
     "slice_image 2147483648 (48,8) (16,8) is 2147483649\n"                                         \
     "fill_sprite 3 image 2147483649 (1,2) (3,4) (0.5,0.5) (0.5,0.5) 0 image 2147483649 alpha\n"
 
+#define INTO_SMALL                                                                                 \
+    "draw_into 1073741824 is 1073741824\n3.0 4.0\n"                                                \
+    "set_camera 1073741824 (160,90) x2 turned 0\n160.0 92.0\n3.0 4.0\n"                            \
+    "set_camera 3 (0,0) x1 turned 0\n"                                                             \
+    "draw_into 1073741824 is 1073741824\n160.0 91.0\n"                                             \
+    "fill_sprite 3 image 1073741824 (1,2) (3,4) (0.5,0.5) (0.5,0.5) 0 image 1073741824 alpha\n"
+
 static void check_frames(void) {
     static const char target[] = "frame(screen: !Target, scratch: !Scratch)\n";
     static const struct {
@@ -2673,6 +2707,46 @@ static void check_frames(void) {
          "  _ = $.graphics.slice_image($.graphics.debug_image, { position = $.vec2(60.0, 0.0),\n"
          "    size = $.vec2(5.0, 64.0) })\n",
          "slice_image 2 (60,0) (4,64) is 2147483648\n", LUDO_FAULT_ASSERT},
+        /* ch6 4.12: made once, asked for in each frame, and drawn as any image. Each target has a
+           camera of its own, whose centre is the middle of its picture, and which a second
+           `draw_into` in the frame leaves as it is. */
+        {&ludo_stub_answers_quiet, 2,
+         "persist small: !$.graphics.Image = $.graphics.create_target_image($.vec2(320.0, 180.0))\n"
+         "fn told(at: $.vec2)\n  out: ![64]u8 = { [_] = 0 }\n"
+         "  $.print(format(out!, \"{} {}\", at.x, at.y))\nend\n",
+         "  page: !Target = $.graphics.draw_into(small!)\n"
+         "  told(page.to_logical($.vec2(3.0, 4.0)))\n"
+         "  page!.set_camera({ zoom = 2.0 })\n"
+         "  told(page.to_logical($.vec2(160.0, 91.0)))\n"
+         "  told(screen.to_logical($.vec2(3.0, 4.0)))\n"
+         "  screen!.set_camera({ position = $.vec2(0.0, 0.0) })\n"
+         "  again: !Target = $.graphics.draw_into(small!)\n"
+         "  told(again.to_world($.vec2(160.0, 92.0)))\n"
+         "  screen!.fill_sprite({ image = small, position = $.vec2(1.0, 2.0),\n"
+         "    size = $.vec2(3.0, 4.0) })\n",
+         "create_target_image 320 by 180 is 1073741824\n" INTO_SMALL INTO_SMALL, LUDO_FAULT_NONE},
+        /* ch6 4.12.2: only before the first frame. */
+        {&ludo_stub_answers_quiet, 1, "",
+         "  _ = $.graphics.create_target_image($.vec2(320.0, 180.0))\n", "", LUDO_FAULT_ASSERT},
+        /* ch6 4.12.3: no other image, and no part of one. */
+        {&ludo_stub_answers_quiet, 1, "persist sheet: !$.graphics.Image = $.graphics.debug_image\n",
+         "  _ = $.graphics.draw_into(sheet!)\n", "draw_into 2 is 0\n", LUDO_FAULT_ASSERT},
+        {&ludo_stub_answers_quiet, 1,
+         "small: $.graphics.Image = $.graphics.create_target_image($.vec2(8.0, 8.0))\n"
+         "persist part: !$.graphics.Image = small.slice_image({ position = $.vec2(0.0, 0.0),\n"
+         "  size = $.vec2(8.0, 8.0) })\n",
+         "  _ = $.graphics.draw_into(part!)\n",
+         "create_target_image 8 by 8 is 1073741824\n"
+         "slice_image 1073741824 (0,0) (8,8) is 2147483648\ndraw_into 2147483648 is 0\n",
+         LUDO_FAULT_ASSERT},
+        /* ch6 4.12.5: not into itself, whole or in part. */
+        {&ludo_stub_answers_quiet, 1,
+         "persist small: !$.graphics.Image = $.graphics.create_target_image($.vec2(8.0, 8.0))\n",
+         "  page: !Target = $.graphics.draw_into(small!)\n"
+         "  page!.fill_sprite({ image = small, position = $.vec2(1.0, 2.0),\n"
+         "    size = $.vec2(3.0, 4.0) })\n",
+         "create_target_image 8 by 8 is 1073741824\ndraw_into 1073741824 is 1073741824\n",
+         LUDO_FAULT_ASSERT},
         /* ch2 17.2.1: a descriptor's text written as a literal, and replaced. */
         {&ludo_stub_answers_active, 1, "",
          "  desc: !$.graphics.TextDesc = { text = \"hi\", font = $.graphics.default_font,\n"

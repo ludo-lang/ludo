@@ -679,6 +679,13 @@ the declared images and slots, and turn the loop.
   and each engine keeps a copy for `to_world` and `to_logical`, which `interp/camera.c` works out
   for both. A frame begins with the identity in all three. Under a turned camera a rect is drawn a
   row of pixels at a time, as an ellipse and a line always are; under any other it stays one rect.
+- **A target image is a texture that SDL renders to** ([#346](https://github.com/ludo-lang/ludo/issues/346),
+  ch6 §4.12). `aim` in `draw.c` turns the renderer to the target of a call, and takes its view and camera
+  along. What is drawn into a clear texture comes out multiplied by its alpha, so the picture is drawn with
+  SDL's `PREMULTIPLIED` blends. Its silhouette and its outline need its pixels in memory, so the host reads
+  them back when a call first asks, and again after the picture changed: such a call in every frame costs a
+  wait for the GPU. `interp/target.c` holds the messages, the size check and a camera for each target, for
+  both engines. A restart frees them all.
 - **Its sound is mixed here and pushed** ([#173](https://github.com/ludo-lang/ludo/issues/173)).
   `mixer.c` sums the voices and includes no SDL, so `make check` and `make asan` test it.
   `audio.c` queues its output once a turn, two 1/60 s steps ahead of the chunk the device

@@ -10,6 +10,27 @@ const char *ludo_camera_problem(const ludo_camera *camera) {
     return camera->zoom > 0.0f ? NULL : "a camera's zoom must be greater than 0";
 }
 
+bool ludo_camera_is_centred(const ludo_checked_program *program, ludo_node_id call) {
+    const ludo_ast_node *nodes = program->ast.nodes;
+    ludo_node_id desc = 0; /* the last argument, with a receiver or without */
+    for (ludo_node_id it = nodes[call].first_child; it != 0; it = nodes[it].next_sibling) {
+        desc = it;
+    }
+    while (nodes[desc].kind == LUDO_AST_GROUP) {
+        desc = nodes[desc].first_child;
+    }
+    if (nodes[desc].kind != LUDO_AST_AGGREGATE) {
+        return false;
+    }
+    for (ludo_node_id it = nodes[desc].first_child; it != 0; it = nodes[it].next_sibling) {
+        if (nodes[it].kind == LUDO_AST_NAMED_ITEM &&
+            program->facts[it].index == LUDO_FIELD_POSITION) {
+            return false;
+        }
+    }
+    return true;
+}
+
 ludo_camera ludo_camera_identity(ludo_vec2 canvas) {
     return (ludo_camera){.position = {canvas.x / 2.0f, canvas.y / 2.0f}, .zoom = 1.0f};
 }

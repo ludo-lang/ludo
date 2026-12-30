@@ -20,6 +20,16 @@
     "  sheet.slice_image({ position = " position ", size = " size                                  \
     " })\nend\n" FRAME("  _ = cut(" number ")\n")
 
+/* A target image that cannot be made, a call down (ch6 4.12.2). */
+#define PICTURED(size, number)                                                                     \
+    "fn made(x: f32) -> $.graphics.Image\n  $.graphics.create_target_image(" size                  \
+    ")\nend\npersist small: !$.graphics.Image = made(" number ")\n" FRAME("  _ = small\n")
+
+#define PART_OF_SMALL                                                                              \
+    "persist small: !$.graphics.Image = $.graphics.create_target_image($.vec2(8.0, 8.0))\n"        \
+    "persist part: !$.graphics.Image = small.slice_image({ position = $.vec2(0.0, 0.0),\n"         \
+    "  size = $.vec2(4.0, 4.0) })\n"
+
 /* A camera that is a bug, a call down (ch6 4.2.9.4). */
 #define LOOKED(fields)                                                                             \
     "fn look(screen: !Target, zero: f32)\n  screen!.set_camera({ " fields                          \
@@ -208,6 +218,96 @@ static const compiled_program items[] = {
                "})\n" FRAME("  _ = below\n"),
      .frames = 1,
      .fault = "assert"},
+    {.name = "target images: made, kept, drawn into twice a frame, and each with its camera",
+     .source =
+         "persist small: !$.graphics.Image = $.graphics.create_target_image($.vec2(320.0, 180.0))\n"
+         "persist sides: !$.vec2 = $.vec2(64.0, 1.0)\n"
+         "persist other: !$.graphics.Image = $.graphics.create_target_image(sides)\n"
+         "persist view: !$.graphics.CameraDesc = { zoom = 2.0 }\n"
+         "persist turn: !i32 = 0\n"
+         "fn told(at: $.vec2)\n"
+         "  text: ![64]u8 = { [_] = 0 }\n  $.print(format(text!, \"{} {}\", at.x, at.y))\nend\n"
+         "fn page(image: !$.graphics.Image) -> Target\n  $.graphics.draw_into(image!)\nend\n"
+         "fn dot(on: !Target, x: f32)\n"
+         "  on!.fill_rect({ position = $.vec2(x, 1.0), size = $.vec2(1.0, 1.0),\n"
+         "    paint = $.rgb8(1, 2, 3) })\n"
+         "  told(on.to_world($.vec2(x, 9.0)))\n  told(on.to_logical($.vec2(x, 9.0)))\nend\n"
+         "frame(screen: !Target, scratch: !Scratch)\n"
+         "  first: !Target = page(small!)\n  dot(first!, 1.0)\n"
+         "  first!.set_camera({ zoom = 2.0 })\n  dot(first!, 2.0)\n"
+         "  second: !Target = page(other!)\n  dot(second!, 3.0)\n"
+         "  second!.set_camera(view)\n  dot(second!, 4.0)\n"
+         "  second!.set_camera(({}))\n  dot(second!, 5.0)\n"
+         "  second!.fill_sprite({ image = small, position = $.vec2(0.0, 0.0),\n"
+         "    size = $.vec2(8.0, 8.0) })\n"
+         "  screen!.set_camera({ angle = 1.0 as $.Radians })\n  dot(screen!, 6.0)\n"
+         "  if turn % 2 == 0 then\n"
+         "    again: !Target = page(small!)\n    dot(again!, 7.0)\n  end\n"
+         "  corner := other.slice_image({ position = $.vec2(60.0, 0.0), size = $.vec2(4.0, 1.0) "
+         "})\n"
+         "  screen!.fill_sprite({ image = corner, position = $.vec2(0.0, 0.0),\n"
+         "    size = $.vec2(8.0, 8.0) })\n"
+         "  turn! += 1\n"
+         "end\n",
+     .frames = 4},
+    {.name = "a target image made in a frame",
+     .source = FRAME("  _ = $.graphics.create_target_image($.vec2(8.0, 8.0))\n"),
+     .frames = 1,
+     .fault = "assert",
+     .says = "a target image is made before the first frame"},
+    {.name = "a target image of no height",
+     .source = PICTURED("$.vec2(8.0, x)", "0.0"),
+     .frames = 1,
+     .fault = "assert",
+     .says =
+         "a target image of 8 by 0: each side must be a whole number of pixels, from 1 to 4096"},
+    {.name = "a target image of half a pixel more",
+     .source = PICTURED("$.vec2(x, 8.0)", "8.5"),
+     .frames = 1,
+     .fault = "assert",
+     .says = "a target image of 8.5 by 8: each side"},
+    {.name = "a target image that no device holds",
+     .source = PICTURED("$.vec2(x, 8.0)", "1000000.0"),
+     .frames = 1,
+     .fault = "assert",
+     .says = "a target image of 1000000 by 8: each side"},
+    {.name = "a target image of less than nothing",
+     .source = PICTURED("$.vec2(x, 8.0)", "-1.0"),
+     .frames = 1,
+     .fault = "assert",
+     .says = "a target image of -1 by 8: each side"},
+    {.name = "a target image without a size",
+     .source = PICTURED("$.vec2(8.0, x / x)", "0.0"),
+     .frames = 1,
+     .fault = "assert",
+     .says = "a target image of 8 by nan: each side"},
+    {.name = "drawing into an image that is not one",
+     .source =
+         "extern image sheet = \"art/sheet.png\"\n"
+         "persist worn: !$.graphics.Image = sheet\n" FRAME("  _ = $.graphics.draw_into(worn!)\n"),
+     .frames = 1,
+     .fault = "assert",
+     .says = "only an image that `create_target_image` made can be drawn into"},
+    {.name = "drawing into a part of a target image",
+     .source = PART_OF_SMALL FRAME("  _ = $.graphics.draw_into(part!)\n"),
+     .frames = 1,
+     .fault = "assert",
+     .says = "only an image that `create_target_image` made can be drawn into"},
+    {.name = "a target image drawn into itself",
+     .source = PART_OF_SMALL FRAME("  page: !Target = $.graphics.draw_into(small!)\n"
+                                   "  page!.fill_sprite({ image = small,\n"
+                                   "    position = $.vec2(0.0, 0.0), size = $.vec2(1.0, 1.0) })\n"),
+     .frames = 1,
+     .fault = "assert",
+     .says = "a target image, or a slice of it, is drawn into itself"},
+    {.name = "a part of a target image outlined into it",
+     .source = PART_OF_SMALL FRAME("  page: !Target = $.graphics.draw_into(small!)\n"
+                                   "  page!.stroke_sprite({ image = part, thickness = 1.0,\n"
+                                   "    paint = $.rgb8(1, 2, 3), position = $.vec2(0.0, 0.0),\n"
+                                   "    size = $.vec2(1.0, 1.0) })\n"),
+     .frames = 1,
+     .fault = "assert",
+     .says = "a target image, or a slice of it, is drawn into itself"},
     {.name = "text from everywhere it may come from, drawn and measured",
      .source =
          "persist name: !TextBuf[8] = {}\n"

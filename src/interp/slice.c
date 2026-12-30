@@ -20,32 +20,20 @@ bool ludo_slice_fits(ludo_vec2 image, const ludo_rect *region) {
     return inside(image, region) && whole(region->position) && whole(region->size);
 }
 
-static bool add(ludo_text_builder *out, const char *words) {
-    return ludo_text_add(out, (const uint8_t *)words, strlen(words));
-}
-
-/* As `format` writes it, without the `.0` of a whole one. */
-static bool add_number(ludo_text_builder *out, float value) {
-    uint8_t digits[LUDO_TEXT_NUMBER_MAX];
-    size_t count = ludo_text_float((double)value, true, digits);
-    if (count > 2 && memcmp(digits + count - 2, ".0", 2) == 0) {
-        count -= 2;
-    }
-    return ludo_text_add(out, digits, count);
-}
-
 static bool add_pair(ludo_text_builder *out, ludo_vec2 it, const char *between) {
-    return add_number(out, it.x) && add(out, between) && add_number(out, it.y);
+    return ludo_text_add_pixels(out, it.x) && ludo_text_add_words(out, between) &&
+           ludo_text_add_pixels(out, it.y);
 }
 
 const char *ludo_slice_problem(ludo_arena *arena, ludo_vec2 image, const ludo_rect *region) {
     ludo_text_builder out = {.arena = arena};
-    bool made = add(&out, "the region at (") && add_pair(&out, region->position, ", ") &&
-                add(&out, "), ") && add_pair(&out, region->size, " by ");
+    bool made = ludo_text_add_words(&out, "the region at (") &&
+                add_pair(&out, region->position, ", ") && ludo_text_add_words(&out, "), ") &&
+                add_pair(&out, region->size, " by ");
     if (inside(image, region)) {
-        made = made && add(&out, ", is not of whole pixels");
+        made = made && ludo_text_add_words(&out, ", is not of whole pixels");
     } else {
-        made = made && add(&out, ", is not all inside the image, which is ") &&
+        made = made && ludo_text_add_words(&out, ", is not all inside the image, which is ") &&
                add_pair(&out, image, " by ");
     }
     return made && ludo_text_add(&out, (const uint8_t *)"", 1) ? (const char *)out.bytes : NULL;

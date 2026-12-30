@@ -260,6 +260,9 @@ static void ask_for_text_and_sprites(void) {
     ludo_rect region = {.position = vec2(1.0f, 2.0f)};
     region.size = vec2(3.0f, 4.0f);
     (void)host->slice_image(host->context, whole(1), &region);
+    const int32_t width = (int32_t)whole(5);
+    (void)host->create_target_image(host->context, width, (int32_t)whole(6));
+    (void)host->draw_into(host->context, whole(1));
     const ludo_sprite_desc sprite = some_sprite();
     host->fill_sprite(host->context, whole(3), &sprite);
     ludo_sprite_stroke_desc outlined = {.sprite = some_sprite()};

@@ -318,6 +318,9 @@ def rooftops_plays_itself(r):
             while screen.row() == first and time.monotonic() < until:
                 time.sleep(0.05)
             check(screen.row() != first, "Rooftops stands still")
+            for _ in range(5):
+                check(screen.is_even(320), "Rooftops has pixels of more than one size (#346)")
+                time.sleep(0.3)
     finally:
         running.kill()
         said = running.communicate()[1].decode()
@@ -628,6 +631,23 @@ class Screen:
         planes = zip(data[2::4], data[1::4], data[::4])
         return sum(pixel == (red, green, blue) for pixel in planes)
 
+    def is_even(self, pixels):
+        """Whether all of the canvas is squares of one colour, so many to its width (#346)."""
+        width, height = (size(self.display, 0) for size in
+                         (self.x.XDisplayWidth, self.x.XDisplayHeight))
+        across = int(1280 * self.scale())
+        side, down = across // pixels, across * 9 // 16
+        check(side * pixels == across, f"{across} device pixels are no whole number to each of {pixels}")
+        left, data = (width - across) // 2, self.pixels((height - down) // 2, down)
+        for plane in range(3):
+            rows = [data[(y * width + left) * 4 + plane:(y * width + left + across) * 4:4]
+                    for y in range(down)]
+            for top in range(0, down, side):
+                squares = b"".join(bytes([it]) * side for it in rows[top][::side])
+                if rows[top:top + side] != [squares] * side:
+                    return False
+        return True
+
     def press(self, keysym):
         """A key, down for a few frames, as a keyboard sends it."""
         code = self.x.XKeysymToKeycode(self.display, keysym)
@@ -729,6 +749,32 @@ def a_save_changes_the_running_game(r):
     check(len(times) == 2 and len([line for line in lines if line.startswith("{")]) >= 1
           and all(0 < float(it) < 5000 for it in times), "what it said of the saves",
           said.decode())
+
+
+def a_save_of_rooftops_reaches_its_picture(r):
+    """#346: the image that a game draws into was made before its first frame, and is still there."""
+    if not GENERATOR:
+        return
+    indigo, green = (131, 118, 156), (10, 250, 20)
+    shutil.copytree(ROOFTOPS.parent, r.directory / "rooftops")
+    path = r.program("rooftops/rooftops", ROOFTOPS.read_text(encoding="utf-8"))
+    colours = path.parent / "colours.ludo"
+    running = subprocess.Popen([r.ludo, str(path)], stderr=subprocess.PIPE, env=r.environment)
+    try:
+        with Screen() as screen:
+            check(screen.wait_for(indigo) is not None, "Rooftops has no roofs far away")
+            source = colours.read_text(encoding="utf-8")
+            check(source.count(str(indigo)) == 1, "Rooftops' roofs have another colour")
+            saved = time.monotonic()
+            colours.write_text(source.replace(str(indigo), str(green)), encoding="utf-8")
+            check(screen.wait_for(green) is not None, "the edit does not show")
+            took = time.monotonic() - saved
+            check(took < 1, f"a save took {took:.2f} seconds to reach the screen")
+            check(screen.is_even(320), "the picture is not what it was")
+    finally:
+        running.kill()
+        said = running.communicate()[1].decode()
+    check(said == "", "Rooftops said something", said)
 
 
 def png(colour, size):
@@ -903,6 +949,7 @@ def main():
         a_run_has_one_engine(r)
         a_fault_reports_the_same_compiled(r)
         a_save_changes_the_running_game(r)
+        a_save_of_rooftops_reaches_its_picture(r)
         an_edited_image_shows_in_the_reference_program(r)
         a_fault_pauses_the_window(r)
         what_the_host_cannot_draw_pauses_the_window(r)

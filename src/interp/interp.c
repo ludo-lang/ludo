@@ -19,12 +19,13 @@ ludo_host_status ludo_host_check(const ludo_host *host) {
         host->stroke_ellipse == NULL || host->fill_triangle == NULL ||
         host->stroke_triangle == NULL || host->stroke_sprite == NULL || host->fill_sprite == NULL ||
         host->measure_text == NULL || host->image_size == NULL || host->slice_image == NULL ||
-        host->play == NULL || host->stop == NULL || host->stop_all == NULL ||
-        host->voice_is_live == NULL || host->set_voice == NULL || host->audio_cursor == NULL ||
-        host->set_render_scale == NULL || host->set_cursor_visible == NULL ||
-        host->request_pointer_lock == NULL || host->release_pointer_lock == NULL ||
-        host->set_keyboard_player == NULL || host->storage_write == NULL ||
-        host->storage_read == NULL || host->print == NULL) {
+        host->create_target_image == NULL || host->draw_into == NULL ||
+        host->draws_itself == NULL || host->play == NULL || host->stop == NULL ||
+        host->stop_all == NULL || host->voice_is_live == NULL || host->set_voice == NULL ||
+        host->audio_cursor == NULL || host->set_render_scale == NULL ||
+        host->set_cursor_visible == NULL || host->request_pointer_lock == NULL ||
+        host->release_pointer_lock == NULL || host->set_keyboard_player == NULL ||
+        host->storage_write == NULL || host->storage_read == NULL || host->print == NULL) {
         return LUDO_HOST_ERR_INCOMPLETE;
     }
     return LUDO_HOST_OK;
@@ -37,7 +38,7 @@ ludo_host_status ludo_constants_check(const ludo_host_constants *constants) {
     if (constants->screen == LUDO_HANDLE_NONE || constants->default_font == LUDO_HANDLE_NONE) {
         return LUDO_HOST_ERR_INCOMPLETE;
     }
-    if (constants->sample_rate <= 0) {
+    if (constants->sample_rate <= 0 || constants->largest_target_image <= 0) {
         return LUDO_HOST_ERR_INCOMPLETE;
     }
     if ((constants->image_count > 0 && constants->images == NULL) ||

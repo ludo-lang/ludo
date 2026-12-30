@@ -1,5 +1,7 @@
 #include "compare.h"
 
+#include "interp/target.h"
+
 #include "../bindings.h"
 #include "../report.h"
 #include "../turn.h"
@@ -24,8 +26,9 @@ typedef struct recorder {
     size_t printed_length;
     bool on_canvas; /* play.on_canvas */
     ludo_vec2 canvas;
-    ludo_camera camera; /* of this frame, so far */
-    bool turned;        /* one of them was, which on_canvas does not know */
+    ludo_targets targets;    /* of this frame, so far */
+    ludo_target_id drawn_on; /* the last one; what is measured is measured for it */
+    bool turned;             /* one of them was, which on_canvas does not know */
 } recorder;
 
 /* ---- Writing it down --------------------------------------------------------------- */
@@ -88,24 +91,40 @@ static void add_vec2(recorder *out, const char *x, const char *y, ludo_vec2 valu
 
 /* As if the program had multiplied, to the bit: by the zoom before what moves it, and each product
    rounded, which one expression would let a compiler leave out. */
-static float placed(float world, float zoom, float position, float canvas) {
+static float placed(float world, float zoom, float position, float target) {
     const float centre = position * zoom;
     const float from_corner = world * zoom;
-    const float moved = canvas / 2.0f - centre;
+    const float moved = target / 2.0f - centre;
     return from_corner + moved;
+}
+
+static void add_target(recorder *out, ludo_target_id target) {
+    add_integer(out, "target", target);
+    out->drawn_on = target;
+}
+
+/* A picture is taken to be drawn over the whole canvas. */
+static float enlarged(const recorder *out, const ludo_target_view *view) {
+    return out->canvas.x / view->size.x;
 }
 
 static void add_place(recorder *out, const char *x, const char *y, ludo_vec2 value) {
     if (out->on_canvas) {
-        const ludo_camera *by = &out->camera;
-        value.x = placed(value.x, by->zoom, by->position.x, out->canvas.x);
-        value.y = placed(value.y, by->zoom, by->position.y, out->canvas.y);
+        const ludo_target_view *view = ludo_target_of(&out->targets, out->drawn_on);
+        const ludo_camera *by = &view->camera;
+        const float scale = enlarged(out, view);
+        value.x = placed(value.x, by->zoom, by->position.x, view->size.x) * scale;
+        value.y = placed(value.y, by->zoom, by->position.y, view->size.y) * scale;
     }
     add_vec2(out, x, y, value);
 }
 
-static float scaled(const recorder *out, float length) {
-    return out->on_canvas ? length * out->camera.zoom : length;
+static float scaled(recorder *out, float length) {
+    if (!out->on_canvas) {
+        return length;
+    }
+    const ludo_target_view *view = ludo_target_of(&out->targets, out->drawn_on);
+    return length * view->camera.zoom * enlarged(out, view);
 }
 
 static void add_size(recorder *out, ludo_vec2 value) {
@@ -148,19 +167,19 @@ static void add_paint(recorder *out, const ludo_paint *paint, ludo_blend blend) 
 static void on_set_camera(void *context, ludo_target_id target, const ludo_camera *camera) {
     recorder *out = context;
     begin(out, "set_camera");
-    add_integer(out, "target", target);
+    add_target(out, target);
     add_vec2(out, "position.x", "position.y", camera->position);
     add_float(out, "zoom", camera->zoom);
     add_float(out, "angle", camera->angle);
     end(out);
-    out->camera = *camera;
+    ludo_target_of(&out->targets, target)->camera = *camera;
     out->turned = out->turned || camera->angle != 0.0f;
 }
 
 static void on_fill_rect(void *context, ludo_target_id target, const ludo_rect_desc *desc) {
     recorder *out = context;
     begin(out, "fill_rect");
-    add_integer(out, "target", target);
+    add_target(out, target);
     add_place(out, "position.x", "position.y", desc->position);
     add_size(out, desc->size);
     add_paint(out, &desc->paint, desc->blend);
@@ -170,7 +189,7 @@ static void on_fill_rect(void *context, ludo_target_id target, const ludo_rect_d
 static void on_fill_ellipse(void *context, ludo_target_id target, const ludo_ellipse_desc *desc) {
     recorder *out = context;
     begin(out, "fill_ellipse");
-    add_integer(out, "target", target);
+    add_target(out, target);
     add_place(out, "position.x", "position.y", desc->position);
     add_size(out, desc->size);
     add_paint(out, &desc->paint, desc->blend);
@@ -181,7 +200,7 @@ static void on_stroke_rect(void *context, ludo_target_id target,
                            const ludo_rect_stroke_desc *desc) {
     recorder *out = context;
     begin(out, "stroke_rect");
-    add_integer(out, "target", target);
+    add_target(out, target);
     add_place(out, "position.x", "position.y", desc->position);
     add_size(out, desc->size);
     add_float(out, "thickness", scaled(out, desc->thickness));
@@ -192,7 +211,7 @@ static void on_stroke_rect(void *context, ludo_target_id target,
 static void on_stroke_line(void *context, ludo_target_id target, const ludo_line_desc *desc) {
     recorder *out = context;
     begin(out, "stroke_line");
-    add_integer(out, "target", target);
+    add_target(out, target);
     add_place(out, "point_a.x", "point_a.y", desc->point_a);
     add_place(out, "point_b.x", "point_b.y", desc->point_b);
     add_float(out, "thickness", scaled(out, desc->thickness));
@@ -204,7 +223,7 @@ static void on_stroke_ellipse(void *context, ludo_target_id target,
                               const ludo_ellipse_stroke_desc *desc) {
     recorder *out = context;
     begin(out, "stroke_ellipse");
-    add_integer(out, "target", target);
+    add_target(out, target);
     add_place(out, "position.x", "position.y", desc->position);
     add_size(out, desc->size);
     add_float(out, "thickness", scaled(out, desc->thickness));
@@ -215,7 +234,7 @@ static void on_stroke_ellipse(void *context, ludo_target_id target,
 static void on_fill_triangle(void *context, ludo_target_id target, const ludo_triangle_desc *desc) {
     recorder *out = context;
     begin(out, "fill_triangle");
-    add_integer(out, "target", target);
+    add_target(out, target);
     add_place(out, "point_a.x", "point_a.y", desc->point_a);
     add_place(out, "point_b.x", "point_b.y", desc->point_b);
     add_place(out, "point_c.x", "point_c.y", desc->point_c);
@@ -227,7 +246,7 @@ static void on_stroke_triangle(void *context, ludo_target_id target,
                                const ludo_triangle_stroke_desc *desc) {
     recorder *out = context;
     begin(out, "stroke_triangle");
-    add_integer(out, "target", target);
+    add_target(out, target);
     add_place(out, "point_a.x", "point_a.y", desc->point_a);
     add_place(out, "point_b.x", "point_b.y", desc->point_b);
     add_place(out, "point_c.x", "point_c.y", desc->point_c);
@@ -248,7 +267,7 @@ static void add_text_desc(recorder *out, const ludo_text_desc *desc) {
 static void on_fill_text(void *context, ludo_target_id target, const ludo_text_desc *desc) {
     recorder *out = context;
     begin(out, "fill_text");
-    add_integer(out, "target", target);
+    add_target(out, target);
     add_text_desc(out, desc);
     end(out);
 }
@@ -279,6 +298,34 @@ static ludo_image_id on_slice_image(void *context, ludo_image_id image, const lu
     return out->stub.slice_image(out->stub.context, image, region);
 }
 
+static ludo_image_id on_create_target_image(void *context, int32_t width, int32_t height) {
+    recorder *out = context;
+    begin(out, "create_target_image");
+    add_integer(out, "width", (uint64_t)width);
+    add_integer(out, "height", (uint64_t)height);
+    end(out);
+    return out->stub.create_target_image(out->stub.context, width, height);
+}
+
+static ludo_target_id on_draw_into(void *context, ludo_image_id image) {
+    recorder *out = context;
+    begin(out, "draw_into");
+    add_integer(out, "image", image);
+    end(out);
+    const ludo_target_id made = out->stub.draw_into(out->stub.context, image);
+    if (made != LUDO_HANDLE_NONE &&
+        !ludo_targets_add(&out->targets, &out->arena, made,
+                          out->stub.image_size(out->stub.context, image))) {
+        out->out_of_memory = true;
+    }
+    return made;
+}
+
+static bool on_draws_itself(void *context, ludo_target_id target, ludo_image_id image) {
+    recorder *out = context;
+    return out->stub.draws_itself(out->stub.context, target, image);
+}
+
 static void add_sprite_desc(recorder *out, const ludo_sprite_desc *desc) {
     add_integer(out, "image", desc->image);
     add_place(out, "position.x", "position.y", desc->position);
@@ -294,7 +341,7 @@ static void add_sprite_desc(recorder *out, const ludo_sprite_desc *desc) {
 static void on_fill_sprite(void *context, ludo_target_id target, const ludo_sprite_desc *desc) {
     recorder *out = context;
     begin(out, "fill_sprite");
-    add_integer(out, "target", target);
+    add_target(out, target);
     add_sprite_desc(out, desc);
     end(out);
 }
@@ -303,7 +350,7 @@ static void on_stroke_sprite(void *context, ludo_target_id target,
                              const ludo_sprite_stroke_desc *desc) {
     recorder *out = context;
     begin(out, "stroke_sprite");
-    add_integer(out, "target", target);
+    add_target(out, target);
     add_float(out, "thickness", scaled(out, desc->thickness));
     add_sprite_desc(out, &desc->sprite);
     end(out);
@@ -579,6 +626,9 @@ static void play_once(recorder *out, side on, const play *how) {
                             .measure_text = on_measure_text,
                             .image_size = on_image_size,
                             .slice_image = on_slice_image,
+                            .create_target_image = on_create_target_image,
+                            .draw_into = on_draw_into,
+                            .draws_itself = on_draws_itself,
                             .play = on_play,
                             .stop = on_stop,
                             .stop_all = on_stop_all,
@@ -599,6 +649,7 @@ static void play_once(recorder *out, side on, const play *how) {
     constants.failing_allocation = how->failing_allocation;
     out->on_canvas = how->on_canvas;
     out->canvas = constants.canvas_size;
+    ludo_targets_begin(&out->targets, &constants);
     if (!bind_stubbed(on.program->checked, &out->arena, &constants)) {
         out->out_of_memory = true;
         return;
@@ -612,7 +663,8 @@ static void play_once(recorder *out, side on, const play *how) {
     }
     while (out->status == LUDO_INTERP_OK && out->frame < how->frames) {
         out->frame++;
-        out->camera = ludo_camera_identity(out->canvas);
+        ludo_targets_begin(&out->targets, &constants);
+        out->drawn_on = constants.screen;
         const ludo_frame_input input = input_for(out, how, &down);
         out->status = on.engine->frame(run, &input);
         ludo_stub_next_frame(&out->state);

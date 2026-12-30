@@ -159,6 +159,14 @@ bool ludo_support_stroke_triangle(ludo_compiled *run, uint64_t *cells) {
     return true;
 }
 
+/* ch6 4.12.5: raises the fault for an image that is drawn into the picture that it is, or is a
+   part of. */
+static bool refused_in_itself(ludo_compiled *run, uint64_t target, ludo_image_id image,
+                              uint64_t node) {
+    return run->host->draws_itself(run->host->context, (ludo_target_id)target, image) &&
+           !is_a_bug(run, node, ludo_target_into_itself);
+}
+
 bool ludo_support_fill_sprite(ludo_compiled *run, uint64_t *cells) {
     const support_sprite_desc *of = ludo_cell_address(cells[1]);
     const ludo_sprite_desc desc = {.image = of->image,
@@ -171,6 +179,9 @@ bool ludo_support_fill_sprite(ludo_compiled *run, uint64_t *cells) {
                                    .flip_vertical = of->flip_vertical,
                                    .paint = host_paint(of->paint),
                                    .blend = (ludo_blend)of->blend};
+    if (refused_in_itself(run, cells[0], desc.image, cells[2])) {
+        return false;
+    }
     run->host_call = (ludo_node_id)cells[2];
     run->host->fill_sprite(run->host->context, (ludo_target_id)cells[0], &desc);
     run->host_call = 0;
@@ -190,6 +201,9 @@ bool ludo_support_stroke_sprite(ludo_compiled *run, uint64_t *cells) {
                                                      .paint = host_paint(of->paint),
                                                      .blend = (ludo_blend)of->blend},
                                           .thickness = of->thickness};
+    if (refused_in_itself(run, cells[0], desc.sprite.image, cells[2])) {
+        return false;
+    }
     run->host_call = (ludo_node_id)cells[2];
     run->host->stroke_sprite(run->host->context, (ludo_target_id)cells[0], &desc);
     run->host_call = 0;
@@ -224,27 +238,33 @@ bool ludo_support_measure_text(ludo_compiled *run, uint64_t *cells) {
 }
 
 bool ludo_support_set_camera(ludo_compiled *run, uint64_t *cells) {
-    const ludo_camera *camera = ludo_cell_address(cells[1]);
-    const char *problem = ludo_camera_problem(camera);
+    ludo_target_view *view = ludo_target_of(&run->targets, (ludo_target_id)cells[0]);
+    ludo_camera camera = *(const ludo_camera *)ludo_cell_address(cells[1]);
+    if (ludo_camera_is_centred(run->build->list.checked, (ludo_node_id)cells[2])) {
+        camera.position = ludo_camera_identity(view->size).position;
+    }
+    const char *problem = ludo_camera_problem(&camera);
     if (problem != NULL) {
         return is_a_bug(run, cells[2], problem);
     }
-    run->camera = *camera;
-    run->host->set_camera(run->host->context, (ludo_target_id)cells[0], camera);
+    view->camera = camera;
+    run->host->set_camera(run->host->context, view->target, &camera);
     return true;
 }
 
 bool ludo_support_to_world(ludo_compiled *run, uint64_t *cells) {
+    const ludo_target_view *view = ludo_target_of(&run->targets, (ludo_target_id)cells[0]);
     const ludo_vec2 *point = ludo_cell_address(cells[1]);
     *(ludo_vec2 *)ludo_cell_address(cells[2]) =
-        ludo_camera_to_world(&run->camera, run->constants->canvas_size, *point);
+        ludo_camera_to_world(&view->camera, view->size, *point);
     return true;
 }
 
 bool ludo_support_to_logical(ludo_compiled *run, uint64_t *cells) {
+    const ludo_target_view *view = ludo_target_of(&run->targets, (ludo_target_id)cells[0]);
     const ludo_vec2 *point = ludo_cell_address(cells[1]);
     *(ludo_vec2 *)ludo_cell_address(cells[2]) =
-        ludo_camera_to_logical(&run->camera, run->constants->canvas_size, *point);
+        ludo_camera_to_logical(&view->camera, view->size, *point);
     return true;
 }
 
@@ -261,6 +281,42 @@ bool ludo_support_slice_image(ludo_compiled *run, uint64_t *cells) {
         run->status = LUDO_INTERP_OUT_OF_MEMORY;
     }
     return cells[0] != LUDO_HANDLE_NONE;
+}
+
+bool ludo_support_create_target_image(ludo_compiled *run, uint64_t *cells) {
+    const ludo_vec2 size = *(const ludo_vec2 *)ludo_cell_address(cells[0]);
+    const int32_t largest = run->constants->largest_target_image;
+    if (run->input != NULL) {
+        return is_a_bug(run, cells[1], ludo_target_made_in_a_frame);
+    }
+    if (!ludo_target_size_fits(size, largest)) {
+        return is_a_bug(run, cells[1], ludo_target_size_problem(&run->build->arena, size, largest));
+    }
+    cells[0] = run->host->create_target_image(run->host->context, (int32_t)size.x, (int32_t)size.y);
+    if (cells[0] == LUDO_HANDLE_NONE) {
+        run->status = LUDO_INTERP_OUT_OF_MEMORY;
+    }
+    return cells[0] != LUDO_HANDLE_NONE;
+}
+
+bool ludo_support_draw_into(ludo_compiled *run, uint64_t *cells) {
+    const ludo_host *host = run->host;
+    const ludo_image_id image = (ludo_image_id)cells[0];
+    if (run->input == NULL) {
+        ludo_run_refuse(run, (ludo_node_id)cells[1], "a target before the first frame");
+        return false;
+    }
+    const ludo_target_id target = host->draw_into(host->context, image);
+    if (target == LUDO_HANDLE_NONE) {
+        return is_a_bug(run, cells[1], ludo_target_none_behind);
+    }
+    if (!ludo_targets_add(&run->targets, &run->arena, target,
+                          host->image_size(host->context, image))) {
+        run->status = LUDO_INTERP_OUT_OF_MEMORY;
+        return false;
+    }
+    cells[0] = target;
+    return true;
 }
 
 /* ---- Sound (ch6 5) ---------------------------------------------------------------------- */

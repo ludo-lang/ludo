@@ -20,7 +20,7 @@ types: `$.vec2` is a `$.`-rooted stdlib type, not a facade.
 
 ---
 
-**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079, ADR-0080, ADR-0081, ADR-0084, ADR-0085, ADR-0086, ADR-0087, ADR-0088, ADR-0090, ADR-0093.
+**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079, ADR-0080, ADR-0081, ADR-0084, ADR-0085, ADR-0086, ADR-0087, ADR-0088, ADR-0090, ADR-0093, ADR-0094.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -159,7 +159,7 @@ chapter's commit, owed whether or not the chapter changed the rule. Their
 | `crisp` is bit-exact across the backend matrix | **Deleted by ADR-0022 §2.** Replaced by §4.11.2–§4.11.3 |
 | Target carries a 2D transform | §4.2.4 |
 | Caller-declared logical canvas | **Overturned by ADR-0032.** Routed at §4.2.7 |
-| Offscreen-target shape reserved | §4.2.5 |
+| Offscreen-target shape reserved | **Filled by ADR-0094.** §4.2.5, §4.12 |
 | Two normalized anchors, both defaulting to centre | §4.7.1 |
 | The byte-exact blit paragraph | **Deleted by ADR-0034 §1.** §4.11.7 records the deletion |
 | The texel-centre and tie-break convention | **Phantom.** ADR-0034 §4; §4.11.8 states the replacement |
@@ -928,3 +928,21 @@ Notes in a row had to be started and stopped from the frame, which rounds their 
 | §8 No #24 delta | Nothing to transcribe: ch8 §9.3.1 already counts `get` |
 
 The repair opens no new hole.
+
+**Nothing but the screen could be drawn on** ([#346](https://github.com/ludo-lang/ludo/issues/346)).
+§4.2.5 kept a shape for offscreen targets and gave no way to make one, so a game could not have pixels
+of one size.
+
+| ADR-0094 clause | Landed |
+|---|---|
+| §1 The two calls; the image is kept and the target is not | §4.2.5, §4.4.2, §4.12.1, §4.12.4, §4.12.5; ch5 §2.7, §3.7 |
+| §2 When it is empty | §4.12.3; ch5 §3.8 |
+| §3 Made before the first frame, and kept to the end; the slices of it | §4.12.2, §4.12.7, §4.9.9.1 |
+| §4 Why ADR-0031 is not reopened | Rationale; §4.12.4, ch5 §9.14 |
+| §5 The camera's default | §4.2.9.0 |
+| §6 Colours over a see-through part | §4.12.6 |
+| §7 What it costs | §4.12.2 for the reload. The rest is rationale |
+| §8 The rejected answers | Rationale. **Explicitly dropped** |
+| §9 The #24 delta | ch8 §9.3.1, §9.3.1.5 |
+
+§7.7 and §7.18 speak of the render scale's own target, and now say so. The repair opens no new hole.

@@ -227,13 +227,53 @@ static ludo_text_metrics stub_measure_text(void *context, const ludo_text_desc *
     return state->answers.text_metrics;
 }
 
-/* Every whole image is the same size: a program cannot ask, and only a slice that leaves it can
-   tell. */
+/* A target image, whose target has the same number. No declared image has this bit, and a slice
+   has another. */
+#define TARGET_BIT 0x40000000u
+
+static const ludo_vec2 *target_image_of(const ludo_stub_state *state, ludo_image_id image) {
+    const uint32_t index = image & ~TARGET_BIT;
+    return state != NULL && (image & TARGET_BIT) != 0 && index < state->target_images.count
+               ? &state->target_images.sizes[index]
+               : NULL;
+}
+
+static ludo_image_id stub_create_target_image(void *context, int32_t width, int32_t height) {
+    ludo_stub_state *state = state_of(context);
+    ludo_vec2 *sizes =
+        state != NULL && state->memory != NULL
+            ? ludo_arena_grow(state->memory, state->target_images.sizes, state->target_images.count,
+                              &state->target_images.capacity, sizeof *sizes)
+            : NULL;
+    if (sizes == NULL) {
+        return LUDO_HANDLE_NONE;
+    }
+    state->target_images.sizes = sizes;
+    sizes[state->target_images.count] = (ludo_vec2){(float)width, (float)height};
+    return TARGET_BIT | (ludo_image_id)state->target_images.count++;
+}
+
+static ludo_target_id stub_draw_into(void *context, ludo_image_id image) {
+    return target_image_of(state_of(context), image) != NULL ? image : LUDO_HANDLE_NONE;
+}
+
+static bool stub_draws_itself(void *context, ludo_target_id target, ludo_image_id image) {
+    const ludo_stub_state *state = state_of(context);
+    const ludo_slice *part = state != NULL ? ludo_slice_of(&state->slices, image) : NULL;
+    return target == (part != NULL ? part->image : image) && target_image_of(state, target) != NULL;
+}
+
+/* Every other whole image is the same size: a program cannot ask, and only a slice that leaves it
+   can tell. */
 static ludo_vec2 stub_image_size(void *context, ludo_image_id image) {
     const ludo_stub_state *state = state_of(context);
     const ludo_slice *part = state != NULL ? ludo_slice_of(&state->slices, image) : NULL;
     if (part != NULL) {
         return (ludo_vec2){(float)part->width, (float)part->height};
+    }
+    const ludo_vec2 *made = target_image_of(state, image);
+    if (made != NULL) {
+        return *made;
     }
     return state != NULL && state->answers.image_size.x > 0.0f ? state->answers.image_size
                                                                : (ludo_vec2){64.0f, 64.0f};
@@ -410,6 +450,7 @@ void ludo_stub_host(ludo_stub_state *state, ludo_host *host, const ludo_stub_ans
     state->memory = NULL;
     state->slots = NULL;
     state->slices = (ludo_slices){0};
+    state->target_images = (ludo_stub_target_images){0};
 
     /* The list ludo_host_check re-lists and LUDO_HOST_ENTRY_POINT_COUNT
        guards. A member added to the vtable breaks the static assertion, which
@@ -429,6 +470,9 @@ void ludo_stub_host(ludo_stub_state *state, ludo_host *host, const ludo_stub_ans
     host->measure_text = stub_measure_text;
     host->image_size = stub_image_size;
     host->slice_image = stub_slice_image;
+    host->create_target_image = stub_create_target_image;
+    host->draw_into = stub_draw_into;
+    host->draws_itself = stub_draws_itself;
     host->play = stub_play;
     host->stop = stub_stop;
     host->stop_all = stub_stop_all;
@@ -457,6 +501,7 @@ void ludo_stub_constants(ludo_host_constants *constants) {
     constants->debug_image = 2u;
     constants->screen = 3u;
     constants->sample_rate = 48000;
+    constants->largest_target_image = 4096;
     constants->failing_allocation = 0u; /* every one has memory */
 
     /* The caller's, from the program's declarations. */

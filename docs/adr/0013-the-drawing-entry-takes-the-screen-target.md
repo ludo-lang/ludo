@@ -36,6 +36,10 @@ status: accepted
 >
 > **Absorbed by [spec ch5](../spec/05-runner.md):** the chapter is normative; this ADR
 > keeps the argument — the entry, the fresh target and the top-level declaration site are transcribed there.
+>
+> **Amended by [ADR-0094](0094-a-program-draws-into-an-image-that-it-keeps.md):** §3 and §7 — a
+> program keeps the image and not the target, and a frame may ask for a target of an image besides the
+> screen it is given.
 
 # The drawing entry takes the screen target, and the canvas is declared once at top level
 

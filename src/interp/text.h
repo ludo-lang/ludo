@@ -34,6 +34,10 @@ typedef struct ludo_text_builder {
    U+FFFD for what is not UTF-8 (ch2 17.8.1), so that what `format` wrote is. */
 bool ludo_text_add(ludo_text_builder *to, const uint8_t *bytes, size_t count);
 bool ludo_text_add_text(ludo_text_builder *to, const uint8_t *bytes, size_t count);
+/* For a message of the engines' own: a C string, and a count of pixels, as `format` writes it but
+   without the `.0` of a whole one. */
+bool ludo_text_add_words(ludo_text_builder *to, const char *words);
+bool ludo_text_add_pixels(ludo_text_builder *to, float value);
 /* A hole's value that is no text (ch2 17.5.1): number is an f32's or an f64's, and bits any
    other's, an integer's extended by its type's sign. */
 bool ludo_text_add_value(ludo_text_builder *to, ludo_type_kind kind, uint64_t bits, double number);

@@ -3021,6 +3021,35 @@ static const struct {
     {"bootstrap:check-mismatch",
      "extern storage slot\n" FRAME("  _ = $.graphics.slice_image(slot, {"
                                    " position = $.vec2(0.0, 0.0), size = $.vec2(1.0, 1.0) })\n")},
+    /* ch6 4.12: a target image is an Image, kept in a persist, and each frame asks for the Target.
+     */
+    {"", "type Kept = struct\n  picture: ?$.graphics.Image = none\nend\n"
+         "fn kept(size: $.vec2) -> Kept\n"
+         "  return { picture = $.graphics.create_target_image(size) }\nend\n"
+         "persist small: !$.graphics.Image = $.graphics.create_target_image($.vec2(320.0, 180.0))\n"
+         "persist other: !Kept = kept($.vec2(32.0, 18.0))\n"
+         "fn page(k: !Kept, screen: !Target) -> Target\n"
+         "  if picture := k.picture then\n    held: !$.graphics.Image = picture\n"
+         "    return $.graphics.draw_into(held!)\n  end\n  screen\nend\n" FRAME(
+             "  into: !Target = $.graphics.draw_into(small!)\n"
+             "  into!.fill_rect({ position = $.vec2(0.0, 0.0), size = $.vec2(1.0, 1.0),"
+             " paint = $.rgb8(1, 2, 3) })\n"
+             "  into!.set_camera({ zoom = 2.0 })\n"
+             "  again: !Target = page(other!, screen!)\n"
+             "  again!.fill_sprite({ image = small, position = into.to_world($.vec2(0.0, 0.0)),"
+             " size = $.vec2(1.0, 1.0) })\n")},
+    {"bootstrap:check-unmarked-mutation",
+     "persist small: !$.graphics.Image = $.graphics.create_target_image($.vec2(8.0, 8.0))\n" FRAME(
+         "  into: !Target = $.graphics.draw_into(small)\n")},
+    {"bootstrap:check-mismatch", FRAME("  _ = $.graphics.create_target_image(8.0)\n")},
+    {"bootstrap:check-stored-target",
+     "persist small: !$.graphics.Image = $.graphics.create_target_image($.vec2(8.0, 8.0))\n"
+     "persist into: !Target = $.graphics.draw_into(small!)\n" FRAME("  $.print(\"\")\n")},
+    /* ch5 2.7: top level cannot draw, there either. */
+    {"bootstrap:check-before-frame",
+     "persist small: !$.graphics.Image = $.graphics.create_target_image($.vec2(8.0, 8.0))\n"
+     "fn begun(image: !$.graphics.Image) -> i32\n  _ = $.graphics.draw_into(image!)\n  1\nend\n"
+     "n := begun(small!)\n" FRAME("  $.print(\"\")\n")},
     /* ch6 4.2.9: setting the camera writes to the target, and reading it does not. */
     {"", "persist view: !$.graphics.CameraDesc = { zoom = 2.0 }\n"
          "fn aim(screen: Target) -> $.vec2\n"
