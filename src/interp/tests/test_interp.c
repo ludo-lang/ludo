@@ -3893,6 +3893,10 @@ static void check_math_library(void) {
     static const library_mistake mistakes[] = {
         {"use \"math\"\n_ = math.clamp(5.0, 1.0, 0.0)\n", "math.clamp: low is above high"},
         {"use \"math\"\n_ = math.sqrt(-1.0)\n", "math.sqrt: the value is below zero"},
+        {"use \"math\"\n_ = math.decay(1.0, 0.0, -5.0, 0.1)\n",
+         "math.decay: the rate is below zero"},
+        {"use \"math\"\n_ = math.decay(1.0, 0.0, 5.0, -0.1)\n",
+         "math.decay: the time is below zero"},
     };
     test_file library = {.path = "libs/math/math.ludo"};
     char *source = read_text(library.path, &library.length);
@@ -3920,6 +3924,15 @@ static void check_precise_library(void) {
         refuse_with_library(&library, "use \"precise\"\nx: f32 = 90.0\n_ = precise.sin(x)\n",
                             "bootstrap:check-mismatch");
     }
+    free(source); /* ludo-allow-malloc */
+}
+
+/* No call of it is a mistake: text that does not fit is cut. */
+static void check_text_library(void) {
+    test_file library = {.path = "libs/text/text.ludo"};
+    char *source = read_text(library.path, &library.length);
+    library.source = source;
+    check_library(&library, "src/interp/tests/libraries/text.ludo", NULL, 0);
     free(source); /* ludo-allow-malloc */
 }
 
@@ -4039,5 +4052,6 @@ LUDO_TEST_MAIN({
     check_no_frame();
     check_math_library();
     check_precise_library();
+    check_text_library();
     check_random_library();
 })
