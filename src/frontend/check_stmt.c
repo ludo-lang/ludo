@@ -316,6 +316,9 @@ static ludo_type_id check_target(checker *c, ludo_node_id target) {
     if (soft(c, type)) {
         return type;
     }
+    if (ludo_check_report_channel_written(c, target)) {
+        return simple(LUDO_TYPE_INVALID);
+    }
     if (root == 0 || c->facts[target].ref == LUDO_REF_LEN ||
         (kind_of(c, target) == LUDO_AST_BRACKET && ludo_check_carries_view(c, type))) {
         /* A length and a slice are computed, not stored. */

@@ -47,11 +47,12 @@ end
 pub fn finish(n: nekomata.Engine, screen: !Target)
   page: !Target = target_of(n, screen!)
   look_at(page!, n.settings, {}, $.vec2(0.0, 0.0))
-  alpha := (255.0 * n.flash.left / n.flash.duration + 0.5) as u8
+  colour := n.flash.colour
+  alpha := (colour.a as f64 * n.flash.left / n.flash.duration + 0.5) as u8
   if alpha > 0 then
     page!.fill_rect({
       position = $.vec2(0.0, 0.0), size = n.settings.size,
-      paint = $.rgba8(n.flash.r, n.flash.g, n.flash.b, alpha),
+      paint = $.rgba8(colour.r, colour.g, colour.b, alpha),
     })
   end
   pause_look.draw(n, page!) if n.paused

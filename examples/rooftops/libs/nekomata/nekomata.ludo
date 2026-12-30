@@ -132,19 +132,15 @@ end
 pub type Flash = struct
   left:     f64 = 0.0 -- seconds
   duration: f64 = 1.0
-  r:        u8 = 0 -- of its colour. ludo cannot read these from a `$.Color`.
-  g:        u8 = 0
-  b:        u8 = 0
+  colour:   $.Color = $.rgb8(0, 0, 0)
 end
 
--- Lays a colour over the whole picture, in the numbers of `$.rgb8`, which fades evenly to nothing in
--- so many seconds. During another one, the newest colour counts and the longest time: a flash that
--- would end sooner changes the colour alone.
-pub fn flash(n: !Engine, seconds: f64, r: u8, g: u8, b: u8)
+-- Lays a colour over the whole picture, which fades evenly to nothing in so many seconds. A see-through
+-- one starts as faint as it is. During another one, the newest colour counts and the longest time: a
+-- flash that would end sooner changes the colour alone.
+pub fn flash(n: !Engine, seconds: f64, colour: $.Color)
   $.assert(seconds > 0.0, "nekomata.flash: it lasts no time")
-  n!.flash.r = r
-  n!.flash.g = g
-  n!.flash.b = b
+  n!.flash.colour = colour
   if seconds > n.flash.left then
     n!.flash.left = seconds
     n!.flash.duration = seconds

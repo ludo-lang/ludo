@@ -159,6 +159,7 @@ reported again, so fix these first.
 | `bootstrap:check-immutable` — the mark needs a binding or parameter declared with ! | `r!` where `r` was not declared writable (ch2 §12.2). | `fn f(r: !Rock)` |
 | `bootstrap:check-immutable` — a parameter is never rebound; a ! parameter is written through its mark | `n = 1` on a parameter (ch2 §12.2.1). | Rebind a local copy: `m := n` then `m = 1` |
 | `bootstrap:check-immutable` — the bytes of a `string` are only read: copy them into a buffer to change them | `text![0] = 1`, a writable view of a `string`, or its bytes as a `!` argument (ch2 §17.2.2). | `name: !TextBuf[16] = {}` then `name!.append(text)` |
+| `bootstrap:check-immutable` — a colour's channels are only read: make the changed colour with `$.rgba8` | `c!.a = 128`, or a channel as a `!` argument (ch6 §4.3.7.3). | `c = $.rgba8(c.r, c.g, c.b, 128)`; `c! = …` where `c` is a `!` parameter or a `persist` |
 | `bootstrap:check-immutable` — only a local binding is rebound | Assignment to a `const` or other non-local name. | `n: i32 = 1` then `n = 2` |
 | `bootstrap:check-not-a-place` — this cannot be assigned to | The left side is a call result or other temporary, such as `g() = 2`. | `n := g()` then `n = 2` |
 

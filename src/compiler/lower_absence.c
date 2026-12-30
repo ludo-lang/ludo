@@ -113,7 +113,8 @@ bool ludo_lower_is_chained(const lowering *l, ludo_node_id id) {
     const ludo_ast_kind kind = ludo_lower_kind(l, id);
     const ludo_ref_kind ref = l->facts[id].ref;
     return (kind == LUDO_AST_MEMBER || kind == LUDO_AST_OPTIONAL_MEMBER) &&
-           (ref == LUDO_REF_FIELD || ref == LUDO_REF_COMPONENT || ref == LUDO_REF_LEN) &&
+           (ref == LUDO_REF_FIELD || ref == LUDO_REF_COMPONENT || ref == LUDO_REF_CHANNEL ||
+            ref == LUDO_REF_LEN) &&
            ludo_lower_shape(l, l->facts[ludo_lower_first(l, id)].type)->kind == LUDO_TYPE_OPTIONAL;
 }
 

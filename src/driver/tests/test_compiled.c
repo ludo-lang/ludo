@@ -1636,6 +1636,7 @@ static void check_the_project_libraries(const char *folder) {
                    /* A flash as it begins, halfway, and there in another colour. */
                    RED_OVER_THE_CANVAS(ON_SCREEN) "255", RED_OVER_THE_CANVAS(ON_SCREEN) "128",
                    OVER_THE_CANVAS(ON_SCREEN) "255\tpaint.g=255\tpaint.b=255\tpaint.a=128",
+                   OVER_THE_CANVAS(ON_SCREEN) "255\tpaint.g=255\tpaint.b=255\tpaint.a=50",
                    /* The pause menu: its veil and its box, its head, the light and the words of the
                       row it is at, and a volume of 3, the third step of it and the fourth. */
                    OVER_THE_CANVAS(ON_SCREEN) "0\tpaint.g=0\tpaint.b=0\tpaint.a=140",

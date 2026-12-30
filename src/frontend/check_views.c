@@ -263,6 +263,9 @@ void ludo_check_pass_argument(checker *c, ludo_node_id arg, ludo_type_id want, b
         bool bytes = tkind(c, want) != LUDO_TYPE_STRING && ludo_check_reads_string(c, arg);
         bool given =
             tkind(c, want) == LUDO_TYPE_VIEW ? ludo_check_writable(c, arg) : root != 0 && marked;
+        if (ludo_check_report_channel_written(c, arg)) {
+            return;
+        }
         if (bytes) {
             (void)ludo_check_report_string_written(c, arg);
         } else if (!given) {

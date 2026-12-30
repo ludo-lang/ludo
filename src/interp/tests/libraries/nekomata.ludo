@@ -196,7 +196,7 @@ end
 fn a_flash_ends()
   n: !nekomata.Engine = small()
   $.assert(flashes_for(n) == 0, "there is none at first")
-  n!.flash(0.1, 255, 0, 77)
+  n!.flash(0.1, $.rgb8(255, 0, 77))
   $.assert(flashes_for(n) == 6, "it goes on for its time")
   for i in 0..<8 as u32 do
     _ = n!.update({})
@@ -207,23 +207,23 @@ a_flash_ends()
 
 fn of_two_flashes_the_longer_time_counts()
   n: !nekomata.Engine = small()
-  n!.flash(0.5, 255, 0, 77)
-  n!.flash(0.1, 255, 255, 255)
+  n!.flash(0.5, $.rgb8(255, 0, 77))
+  n!.flash(0.1, $.rgb8(255, 255, 255))
   $.assert(flashes_for(n) == 30, "a shorter one does not end it sooner")
-  $.assert(n.flash.g == 255, "but the newest colour is seen")
-  n!.flash(1.0, 255, 0, 77)
+  $.assert(n.flash.colour.g == 255, "but the newest colour is seen")
+  n!.flash(1.0, $.rgb8(255, 0, 77))
   $.assert(flashes_for(n) == 60, "a longer one takes over")
-  $.assert(n.flash.g == 0, "in its colour")
+  $.assert(n.flash.colour.g == 0, "in its colour")
 end
 of_two_flashes_the_longer_time_counts()
 
 -- test_compiled.c looks at the colours: a flash that is whole, then half gone, then of
--- another colour. It lies over all of the canvas, though the game shakes and scrolls.
+-- another colour, and then of a see-through one. It lies over all of the canvas, though the game shakes and scrolls.
 fn a_flash_covers_the_canvas(screen: !Target)
   n: !nekomata.Engine = small()
   n!.shake.screen_shake(0.5, 10.0)
   n!.shake.age_shake(n.settings, DT)
-  n!.flash(0.1, 255, 0, 77)
+  n!.flash(0.1, $.rgb8(255, 0, 77))
   _ = nekomata.begin(n, screen!, $.vec2(100.0, 10.0))
   n.finish(screen!)
   expect_at(screen!, 0.0, 0.0, 0.0, 0.0)
@@ -233,7 +233,9 @@ fn a_flash_covers_the_canvas(screen: !Target)
   end
   _ = nekomata.begin(n, screen!, $.vec2(100.0, 10.0))
   n.finish(screen!)
-  n!.flash(0.01, 255, 255, 255)
+  n!.flash(0.01, $.rgb8(255, 255, 255))
+  n.finish(screen!)
+  n!.flash(0.01, $.rgba8(255, 255, 255, 100))
   n.finish(screen!)
 end
 
@@ -271,7 +273,7 @@ end
 
 -- test_compiled.c looks at what is in the picture, and that the picture is then put on the screen.
 fn an_even_game_is_finished_in_its_picture(n: !nekomata.Engine, screen: !Target)
-  n!.flash(0.1, 255, 0, 77)
+  n!.flash(0.1, $.rgb8(255, 0, 77))
   n!.settings.menu.effects = true
   _ = n!.update({ opens = true })
   n.finish(screen!)
@@ -832,7 +834,7 @@ a_pointer_taken_back_pauses()
 fn a_shake_and_a_flash_stand_still_in_a_pause()
   n: !nekomata.Engine = with_menu(QUIET)
   n!.shake.screen_shake(0.5, 10.0)
-  n!.flash(0.5, 255, 0, 77)
+  n!.flash(0.5, $.rgb8(255, 0, 77))
   $.assert(plays(n!), "a frame of both")
   $.assert(off((n.shake.left * 60.0) as f32, 29.0) < 0.001 and off((n.flash.left * 60.0) as f32, 29.0) < 0.001,
            "a frame less of each")

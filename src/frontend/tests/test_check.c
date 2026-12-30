@@ -2961,6 +2961,16 @@ static const struct {
     {"bootstrap:check-literal-range", FRAME("  _ = $.rgba8(1, 2, 3, 256)\n")},
     {"bootstrap:check-mismatch", FRAME("  _ = $.rgba8(1, 2, 3, 0.5)\n")},
     {"bootstrap:check-arity", FRAME("  _ = $.rgba8(1, 2, 3)\n")},
+    /* ch6 4.3.7.3: a colour's channels are read, each a u8, and never written. */
+    {"", "fn f(c: $.Color, d: ?$.Color) -> u8\n  a: ?u8 = d?.a\n  c.g + c.b + (a or c.r)\nend\n"},
+    {"", "fn f(cs: ![2]$.Color)\n  cs![0] = $.rgba8(cs[1].r, 0, 0, cs[1].a)\nend\n"},
+    {"bootstrap:check-mismatch", "fn f(c: $.Color) -> f32\n  c.r\nend\n"},
+    {"bootstrap:check-unknown-field", "fn f(c: $.Color) -> u8\n  c.x\nend\n"},
+    {"bootstrap:check-immutable", "fn f(c: !$.Color)\n  c!.a = 128\nend\n"},
+    {"bootstrap:check-immutable", "fn f(c: !$.Color)\n  c.a = 128\nend\n"},
+    {"bootstrap:check-immutable", "fn f(cs: ![2]$.Color)\n  (cs![0].g) += 1\nend\n"},
+    {"bootstrap:check-immutable", "fn g(b: !u8)\n  b! = 1\nend\n"
+                                  "fn f(c: !$.Color)\n  g(c!.b)\nend\n"},
     {"bootstrap:check-unknown-variant", FRAME("  _ = $.graphics.Blend.none\n")},
     /* ch6 4.5.3, 4.5.8: a line is its two ends, and only its blend has a default. */
     {"", FRAME("  screen!.stroke_line({ point_a = $.vec2(0.0, 0.0), point_b = $.vec2(9.0, 9.0),"

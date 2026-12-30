@@ -1,0 +1,14 @@
+-- rejects: ch6 §4.3.7.3
+-- A colour's channels are only read, and a mark does not change that.
+-- expect: bootstrap:check-immutable 11:3-11:7 a
+-- expect: bootstrap:check-immutable 12:3-12:6 r
+-- expect: bootstrap:check-immutable 13:9-13:13 g
+
+fn raise(n: !u8)
+  n! += 1
+end
+fn f(c: !$.Color)
+  c!.a = 128
+  c.r += 1
+  raise(c!.g)
+end
