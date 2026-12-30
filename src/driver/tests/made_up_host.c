@@ -137,6 +137,8 @@ ludo_storage_id ludo_platform_open_slot(ludo_platform *p, const char *name) {
     return p->has_slots ? (ludo_storage_id)++p->slots_opened : LUDO_HANDLE_NONE;
 }
 
+void ludo_platform_take_text(ludo_platform *p, bool takes) { p->takes_text = takes; }
+
 bool ludo_platform_begin_frame(ludo_platform *p, ludo_frame_input *input) {
     if (p->entered > 0 && p->now - p->last < p->shortest) {
         p->shortest = p->now - p->last;

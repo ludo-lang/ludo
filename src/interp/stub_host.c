@@ -63,6 +63,8 @@ const ludo_stub_answers ludo_stub_answers_quiet = {
         .keys = {.down = {[LUDO_KEY_SPACE] = true, [LUDO_KEY_INTL_YEN] = true},                    \
                  .pressed = {[LUDO_KEY_SPACE] = true},                                             \
                  .released = {[LUDO_KEY_END_KEY] = true}},                                         \
+        .text = (const uint8_t *)"+\xC3\xA9", /* e with an acute accent */                         \
+        .text_length = 3,                                                                          \
         .pointer = {.position = {.x = 320.5f, .y = -8.0f}, /* in the bar above the canvas */       \
                     .scroll = {.x = -1.0f, .y = 2.5f},                                             \
                     .motion = {.x = 3.25f, .y = -4.0f},                                            \

@@ -40,6 +40,7 @@ const support_row ludo_support[SUPPORT_COUNT] = {
     [SUPPORT_KEY_DOWN] = {"key_down", ludo_support_key_down},
     [SUPPORT_KEY_PRESSED] = {"key_pressed", ludo_support_key_pressed},
     [SUPPORT_KEY_RELEASED] = {"key_released", ludo_support_key_released},
+    [SUPPORT_TEXT] = {"text", ludo_support_text},
     [SUPPORT_LAST_SOURCE] = {"last_source", ludo_support_last_source},
     [SUPPORT_ANY_PRESSED] = {"any_pressed", ludo_support_any_pressed},
     [SUPPORT_POINTER_POSITION] = {"pointer_position", ludo_support_pointer_position},

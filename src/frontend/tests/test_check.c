@@ -3084,6 +3084,19 @@ static const struct {
     {"bootstrap:check-unknown-variant", FRAME("  _ = $.input.key_down($.input.Key.f13)\n")},
     {"bootstrap:check-mismatch", FRAME("  _ = $.input.key_down($.input.Button.one)\n")},
     {"bootstrap:check-arity", FRAME("  _ = $.input.key_down($.input.Key.a, 1)\n")},
+    {"", FRAME("  _ = $.input.key_down($.input.Key.plus)\n")},
+    /* ch6 6.5.6: a view that the program may hand on, and neither write to nor keep. */
+    {"", "fn count(typed: []u8) -> usize\n  typed.len\nend\n"
+         "persist name: !TextBuf[8] = {}\n" FRAME("  now: []u8 = $.input.text()\n  _ = count(now)\n"
+                                                  "  _ = name!.append($.input.text())\n")},
+    {"bootstrap:check-view-return", "fn typed() -> []u8\n  $.input.text()\nend\n"},
+    {"bootstrap:check-arity", FRAME("  _ = $.input.text(0)\n")},
+    {"bootstrap:check-mismatch", FRAME("  s: string = $.input.text()\n  _ = s\n")},
+    {"bootstrap:check-unmarked-mutation", FRAME("  now: ![]u8 = $.input.text()\n  now![0] = 1\n")},
+    {"bootstrap:check-stored-view",
+     "persist kept: !?[]u8 = none\n" FRAME("  kept! = $.input.text()\n")},
+    {"bootstrap:check-stored-view", "type Name = struct\n  text: []u8\nend\n" FRAME(
+                                        "  n: Name = { text = $.input.text() }\n  _ = n\n")},
     /* ch6 6.6.1: the pointer, and what was used last. */
     {"", FRAME("  at: $.vec2 = $.input.pointer_position() + $.input.scroll()\n"
                "  _ = $.input.pointer_over() and $.input.pointer_down($.input.PointerButton.left)\n"
@@ -3437,6 +3450,7 @@ static void check_reads_before_the_first_frame(void) {
                                         "$.input.key_down($.input.Key.a)",
                                         "$.input.key_pressed($.input.Key.a)",
                                         "$.input.key_released($.input.Key.a)",
+                                        "$.input.text()",
                                         "$.input.pointer_position()",
                                         "$.input.pointer_over()",
                                         "$.input.pointer_down($.input.PointerButton.left)",

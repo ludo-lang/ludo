@@ -158,10 +158,13 @@ fn read_menu(pads: [gamepads.SLOTS]gamepads.Gamepad) -> Menu
 end
 
 -- The Playground's own controls. They share their keys with the title's rows, and only the scene knows
--- which of the two counts. A key goes by what it prints, and not every keyboard has one that prints +
--- or - alone: left and right, which play nothing in a Session, do the same.
+-- which of the two counts. A key goes by what it prints: + has a key of its own on some keyboards, and
+-- is on the key of = on others. Some have no key that prints +, = or - alone: left and right, which play
+-- nothing in a Session, do the same.
 fn read_playground() -> playground.Pressed
-  faster: [3]$.input.Key = { $.input.Key.equals, $.input.Key.keypad_add, $.input.Key.right }
+  faster: [4]$.input.Key = {
+    $.input.Key.plus, $.input.Key.equals, $.input.Key.keypad_add, $.input.Key.right,
+  }
   slower: [3]$.input.Key = { $.input.Key.minus, $.input.Key.keypad_subtract, $.input.Key.left }
   return {
     cyan_side   = $.input.key_pressed($.input.Key.digit_1),
