@@ -12,6 +12,9 @@ status: accepted
 > siblings gain an `OutOfMemory` variant, because the calls allocate and allocation is
 > fallible.
 
+> **Amended by [ADR-0100](0100-a-program-reads-any-images-pixels-and-keeps-its-own-pixel-images.md):**
+> `decode_image` decodes into a pixel image that is there, and takes no allocator.
+
 > **Absorbed by [spec ch5](../spec/05-runner.md):** the chapter is normative; this ADR
 > keeps the argument — declared assets, their resolution before top level, the startup fault and live asset reload are transcribed there.
 

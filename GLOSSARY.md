@@ -43,6 +43,11 @@ A named place for bytes that outlives the program, declared with `extern storage
 and passed to the functions that read and write it as a `$.storage.Slot` (ADR-0026, ADR-0086).
 _Avoid_: save file, key
 
+**Tool**:
+A program that declares a folder with `extern folder` and works on the files in it; only `ludo tool`
+starts one, and the person who starts it says which folder (ADR-0099).
+_Avoid_: editor (one part of a tool), toolchain, plugin
+
 **Player preference**:
 A setting the runner owns and the program may read and set; `$.video` holds the two that exist,
 fullscreen and the render scale (ADR-0025, ADR-0038).
@@ -56,6 +61,11 @@ _Avoid_: renderer, the whole mandated surface
 What drawing calls are issued against, spelled `Target`: it carries the frame-wide style and 2D
 transform, is passed rather than ambient, and lasts for one frame. The screen's is delivered by the
 runner, a target image's is asked for (ADR-0009, ADR-0013, ADR-0094).
+
+**Pixel image**:
+An image whose pixels the program writes one by one, or decodes from bytes, and draws as any other
+(ADR-0009, ADR-0100).
+_Avoid_: pixel array (its pixels, not the image), target image
 
 **Target image**:
 An image that a program makes once, draws into with the drawing calls, and draws as any other

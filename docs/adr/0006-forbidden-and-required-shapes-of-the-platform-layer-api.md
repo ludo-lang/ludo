@@ -22,6 +22,9 @@ status: accepted
 > **Amended by [ADR-0066](0066-a-project-library-is-optional-and-a-game-copies-it.md):** the `sin` in
 > the frame entry is a library's or the program's own — nothing under `$.` supplies one.
 
+> **Amended by [ADR-0099](0099-a-tool-declares-the-one-folder-it-works-in.md):**
+> R1 and R7 do not hold for the files of a tool, which are read and written at the call.
+
 > **Absorbed by [spec ch6 §10](../spec/06-stdlib.md):** the chapter is normative; this ADR
 > keeps the argument.
 >
