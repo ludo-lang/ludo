@@ -494,8 +494,8 @@ void ludo_stub_constants(ludo_host_constants *constants) {
         return;
     }
 
-    constants->canvas_size.x = 1280.0f;
-    constants->canvas_size.y = 720.0f;
+    constants->canvas_size.x = LUDO_CANVAS_WIDTH;
+    constants->canvas_size.y = LUDO_CANVAS_HEIGHT;
     constants->style = LUDO_STYLE_CRISP; /* the caller's too: ludo_program_style */
     constants->default_font = 1u;
     constants->debug_image = 2u;

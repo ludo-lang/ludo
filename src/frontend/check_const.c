@@ -8,9 +8,15 @@
    pending: each step is native stack. */
 #define MAX_DEMANDS 128
 
+/* ch4 12.2.4: the one constant of the standard library that folds. The others
+   are the host's handles. */
+static bool names_canvas_size(const checker *c, ludo_node_id id) {
+    return ludo_check_facade_value(c, id) == LUDO_VALUE_CANVAS_SIZE;
+}
+
 /* An element or a field of a constant, at any depth, or a byte of a string as it is written. */
 static bool reads_const(checker *c, ludo_node_id id) {
-    while (!ludo_check_names_const(c, id)) {
+    while (!ludo_check_names_const(c, id) && !names_canvas_size(c, id)) {
         ludo_ast_kind kind = kind_of(c, id);
         if (kind == LUDO_AST_LITERAL) {
             return token_kind(c, id) == LUDO_TOK_STRING;
@@ -37,13 +43,13 @@ static bool names_variant(checker *c, ludo_node_id id) {
            ludo_check_facade_enum(c, receiver) != 0;
 }
 
-/* ch4 12.2's floor, checked structurally: literals, constants, variants, `none`,
-   arithmetic, comparison, bitwise operators, casts, and reads of an element, a
-   field or a length, and nothing else. An array or struct literal is unfolded's:
-   it is no operand, and no length or alignment. */
+/* ch4 12.2's floor, checked structurally: literals, constants, the canvas's
+   size, variants, `none`, arithmetic, comparison, bitwise operators, casts, and
+   reads of an element, a field or a length, and nothing else. An array or struct literal is
+   unfolded's: it is no operand, and no length or alignment. */
 bool ludo_check_foldable(checker *c, ludo_node_id id) {
     ludo_ast_kind kind = kind_of(c, id);
-    if (kind == LUDO_AST_MEMBER && names_variant(c, id)) {
+    if (kind == LUDO_AST_MEMBER && (names_canvas_size(c, id) || names_variant(c, id))) {
         return true;
     }
     if (kind == LUDO_AST_MEMBER) {
@@ -56,7 +62,8 @@ bool ludo_check_foldable(checker *c, ludo_node_id id) {
                              : reads_const(c, id) && ludo_check_foldable(c, receiver) &&
                                    (receives(c, receiver, LUDO_TYPE_STRUCT) ||
                                     receives(c, receiver, LUDO_TYPE_ARRAY) ||
-                                    receives(c, receiver, LUDO_TYPE_STRING));
+                                    receives(c, receiver, LUDO_TYPE_STRING) ||
+                                    receives(c, receiver, LUDO_TYPE_VEC2));
     }
     if (kind == LUDO_AST_BRACKET) {
         ludo_node_id receiver = first(c, id);
@@ -229,7 +236,12 @@ const uint8_t *ludo_check_string_bytes(checker *c, ludo_node_id literal, size_t 
 static folded fold_read(checker *c, ludo_node_id id, ludo_node_id decl) {
     static const folded unknown = {0};
     ludo_node_id receiver = first(c, id);
-    ludo_node_id literal = ludo_check_fold_constant(c, receiver, decl).literal;
+    folded from = ludo_check_fold_constant(c, receiver, decl);
+    if (c->facts[id].ref == LUDO_REF_COMPONENT) {
+        return (folded){.known = from.known,
+                        .number = c->facts[id].index == 0 ? from.number : from.y};
+    }
+    ludo_node_id literal = from.literal;
     const ludo_type *t = type_at(c, c->facts[literal].type);
     ludo_node_id item = first(c, literal);
     const uint8_t *text = NULL;
@@ -269,6 +281,20 @@ static folded fold_read(checker *c, ludo_node_id id, ludo_node_id decl) {
     return c->constants[item];
 }
 
+/* ch2 16.1: `-v`, `v + w`, `v - w` and `v * k`, each component as an f32 of its own. */
+static folded fold_vec2(checker *c, ludo_node_id id, ludo_node_id decl) {
+    ludo_token_kind op = token_kind(c, id);
+    folded left = ludo_check_fold_constant(c, first(c, id), decl);
+    if (kind_of(c, id) == LUDO_AST_UNARY) {
+        return (folded){.known = left.known, .number = -left.number, .y = -left.y};
+    }
+    folded right = ludo_check_fold_constant(c, next(c, first(c, id)), decl);
+    double by = op == LUDO_TOK_STAR ? right.number : right.y;
+    return (folded){.known = left.known && right.known,
+                    .number = ludo_float_op(LUDO_TYPE_F32, op, left.number, right.number),
+                    .y = ludo_float_op(LUDO_TYPE_F32, op, left.y, by)};
+}
+
 /* ch4 12.9: an ill-defined operation fails the build. Folds the numbers and
    reports what does not fold; an operand's failure is found even where the
    result is not a number (`1 / 0 == n`). */
@@ -303,13 +329,18 @@ static folded fold_kind(checker *c, ludo_node_id id, ludo_node_id decl) {
     if (kind == LUDO_AST_LITERAL) {
         return typed && ludo_check_literal_value(c, id, &value.bits) ? value : unknown;
     }
+    if (c->facts[id].ref == LUDO_REF_FACADE_VALUE) {
+        return (folded){.known = c->facts[id].index == LUDO_VALUE_CANVAS_SIZE,
+                        .number = LUDO_CANVAS_WIDTH,
+                        .y = LUDO_CANVAS_HEIGHT};
+    }
     if (kind == LUDO_AST_IDENT || kind == LUDO_AST_MEMBER || kind == LUDO_AST_BRACKET) {
         if (c->facts[id].ref == LUDO_REF_DECL) {
             value = c->constants[c->facts[id].target];
         } else {
             value = kind == LUDO_AST_IDENT ? unknown : fold_read(c, id, decl);
         }
-        value.known = value.known && typed;
+        value.known = value.known && (typed || type == LUDO_TYPE_VEC2);
         return value;
     }
     if (kind == LUDO_AST_NAMED_ITEM || kind == LUDO_AST_KEYED_ITEM) {
@@ -324,6 +355,9 @@ static folded fold_kind(checker *c, ludo_node_id id, ludo_node_id decl) {
     }
     if (kind != LUDO_AST_UNARY && kind != LUDO_AST_BINARY) {
         return unknown;
+    }
+    if (type == LUDO_TYPE_VEC2) {
+        return fold_vec2(c, id, decl);
     }
     ludo_token_kind op = token_kind(c, id);
     folded left = ludo_check_fold_constant(c, first(c, id), decl);

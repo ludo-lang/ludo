@@ -1,0 +1,5 @@
+-- rejects: ch4 §12.2, ch4 §12.2.4
+-- The canvas's size is a constant, and `$.vec2` is a call, also beside it.
+-- expect: bootstrap:check-not-constant 5:22-5:63 PAST
+
+const PAST: $.vec2 = $.graphics.canvas_size + $.vec2(8.0, 8.0)

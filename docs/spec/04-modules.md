@@ -475,7 +475,7 @@ mark functions (chapter 1 §12.2). The asymmetry is deliberate. (ADR-0029 §2.)
 (ADR-0021 §1.)
 
 **12.2 The floor.** The evaluable subset is **literals, variants without a
-payload, `none`, other constants, reads of their elements, fields and lengths, arithmetic,
+payload, `none`, `$.graphics.canvas_size`, other constants, reads of their elements, fields and lengths, arithmetic,
 comparison and bitwise operators, and casts**. Nothing else. In particular there are **no calls** — not even to a function the compiler could
 prove pure — **no loops, no recursion, no `if` or `match` selection**, no
 allocation, no I/O, and no access to anything the running program would have.
@@ -485,7 +485,8 @@ allocation, no I/O, and no access to anything the running program would have.
 const-evaluable**, at any depth. That covers a fill arm's value (chapter 3 §5.10)
 and **the default of each field the literal leaves out** (chapter 1 §5.3); a
 literal that takes a default which does not fold is a compile error naming the
-field. `$.vec2(1.0, 2.0)` is a call, so no constant holds one.
+field. `$.vec2(1.0, 2.0)` is a call, so no constant is built with one; the only
+`$.vec2` that a constant holds comes from §12.2.4.
 ([ADR-0065](../adr/0065-a-constant-may-hold-an-array-or-a-struct-literal.md) §1.)
 
 ```ludo
@@ -511,6 +512,18 @@ no constant holds one.
 
 ```ludo
 const PICKED: [2]Shot = { Shot.smash, Shot.place }
+```
+
+**12.2.4 `$.graphics.canvas_size` is const-evaluable, and so are its `x` and `y`**
+(chapter 5 §9.2). The operators of chapter 2 §16.1 fold on it as on any operand, and
+the `x` and `y` of a constant that holds the result are read under §12.2.2. It is the
+only constant of the standard library that folds: `$.graphics.default_font` and
+`$.graphics.debug_image` are handles that the host gives.
+([ADR-0095](../adr/0095-a-constant-may-read-the-canvas-size.md) §1.)
+
+```ludo
+const RIGHT:  f32 = $.graphics.canvas_size.x - 40.0
+const MIDDLE: $.vec2 = $.graphics.canvas_size * 0.5
 ```
 
 **12.3** With no calls there is no recursion, so **non-termination is impossible

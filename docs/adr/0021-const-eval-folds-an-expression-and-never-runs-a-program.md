@@ -15,6 +15,9 @@ status: accepted
 > subset gains variants without a payload and `none`, and under §5 a cast between float types rounds
 > and is not lossy.
 
+> **Amended by [ADR-0095](0095-a-constant-may-read-the-canvas-size.md):** §1's subset gains
+> `$.graphics.canvas_size` and its components.
+
 > **Absorbed by [spec ch4](../spec/04-modules.md):** the chapter is normative; this ADR
 > keeps the argument — `const`, the folded expression set and the no-calls, no-loops fence are transcribed there.
 
