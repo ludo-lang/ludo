@@ -115,8 +115,8 @@ typedef enum ludo_facade_type {
     LUDO_FACADE_VOICE_PATCH,
     /* A Color is a Paint without a wrapper (ch6 4.3.8.1). */
     LUDO_FACADE_PAINT,
+    LUDO_FACADE_COLOR, /* its channels are read, as LUDO_REF_CHANNEL */
     /* Opaque. */
-    LUDO_FACADE_COLOR,
     LUDO_FACADE_VOICE,
     LUDO_FACADE_SCRATCH,
     /* Quantities (ch6 3.7): these are DISTINCT types with no decl. */
@@ -231,6 +231,7 @@ typedef enum ludo_ref_kind {
     LUDO_REF_BINDS,     /* this node defines a local (a binding ident, a binding pattern) */
     LUDO_REF_FIELD,     /* target: the field node, 0 for a facade struct's; index: its position */
     LUDO_REF_COMPONENT, /* a vec2 or ivec2 component; index: 0 for x, 1 for y */
+    LUDO_REF_CHANNEL,   /* a Color's channel, only read (ch6 4.3.7.3); index: from 0, r g b a */
     LUDO_REF_VARIANT,   /* target: the variant node, 0 for none/some; index: its tag */
     LUDO_REF_GENERIC,   /* target: the generic-param */
     LUDO_REF_VEC2_NEW,  /* $.vec2, the positional constructor (ch6 3.5) */
@@ -326,6 +327,10 @@ typedef enum ludo_facade_call {
     LUDO_FACADE_STORAGE_WRITE,
     LUDO_FACADE_STORAGE_READ
 } ludo_facade_call;
+
+/* ch5 9.1: the one canvas. The checker folds it, and a host is built around it. */
+#define LUDO_CANVAS_WIDTH 1280.0f
+#define LUDO_CANVAS_HEIGHT 720.0f
 
 /* The constants under `$.`, negotiated before the program runs. */
 typedef enum ludo_facade_value {

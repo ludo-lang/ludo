@@ -158,6 +158,50 @@ static const compiled_program items[] = {
                    "    paint = $.rgba8(a, 0, 1, 0), blend = $.graphics.Blend.additive })\n"
                    "  kept! = look.colour\n  a! += 1\n"),
      .frames = 3},
+    {.name = "the channels of a colour, wherever it is",
+     .source =
+         "type Look = struct\n"
+         "  size: f32\n"
+         "  colour: $.Color\n"
+         "end\n"
+         "fn made(n: u8) -> $.Color\n"
+         "  $.rgba8(n, 200, 255, 7)\n"
+         "end\n"
+         "fn faint(c: $.Color, alpha: u8) -> $.Color\n"
+         "  $.rgba8(c.r, c.g, c.b, alpha)\n"
+         "end\n"
+         "fn perhaps(yes: bool) -> ?$.Color\n"
+         "  return none if not yes\n"
+         "  some(made(3))\n"
+         "end\n"
+         "fn is(c: $.Color, r: u8, g: u8, b: u8, a: u8)\n"
+         "  $.assert(c.r == r and c.g == g and c.b == b and c.a == a, \"wrong\")\n"
+         "end\n"
+         "persist kept: !$.Color = $.rgb8(1, 128, 254)\n"
+         "persist n: !u8 = 250\n"
+         "frame(screen: !Target, scratch: !Scratch)\n"
+         "  is(kept, 1, 128, 254, 255)\n"
+         "  is(made(n), n, 200, 255, 7)\n"
+         "  is(faint(kept, n), 1, 128, 254, n)\n"
+         "  $.assert(made(n).r == n and kept.g == 128, \"of a call and a persist\")\n"
+         "  $.assert((perhaps(true)?.b or 0) == 255, \"through ?.\")\n"
+         "  $.assert((perhaps(false)?.b or 0) == 0, \"of none\")\n"
+         "  looks: [2]Look = { { size = 1.0, colour = made(9) }, { size = 2.0, colour = kept } }\n"
+         "  sum: usize = 0\n"
+         "  for look in looks do\n"
+         "    sum += look.colour.r as usize\n"
+         "  end\n"
+         "  $.assert(sum == 10 and looks[1].colour.b == 254, \"of a field\")\n"
+         "  screen!.fill_rect({ position = $.vec2(3.0, 4.0), size = $.vec2(1.0, 2.0),\n"
+         "    paint = $.rgba8(kept.b / 2, looks[0].colour.g, n, kept.a) })\n"
+         "  n! += 1\n"
+         "end\n",
+     .frames = 3},
+    {.name = "a channel overflows as any u8 does",
+     .source =
+         "persist c: !$.Color = $.rgb8(1, 2, 250)\n" FRAME("  c! = $.rgb8(c.r, c.g, c.b + 5)\n"),
+     .frames = 2,
+     .fault = "overflow"},
 };
 
 const compiled_programs programs_numbers = {items, sizeof items / sizeof items[0]};

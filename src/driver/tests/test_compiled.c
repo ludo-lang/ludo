@@ -540,6 +540,47 @@ static void check_every_function_of_the_reference_program(const char *folder) {
     subject_close(&program);
 }
 
+static bool write_file(const char *path, const char *text) {
+    FILE *file = fopen(path, "wb");
+    return file != NULL && (fputs(text, file) != EOF) + (fclose(file) == 0) == 2;
+}
+
+/* ch4 12.2.4: a constant of the entry file and one of a module hold it, a component of it and what
+   is computed from either. A length is what the checker folded, and the rest what each run made. */
+static void check_the_canvas_size_in_constants(const char *folder) {
+    static const char module[] = "pub const CANVAS: $.vec2 = $.graphics.canvas_size\n"
+                                 "pub const HEIGHT: f32 = $.graphics.canvas_size.y\n"
+                                 "pub const MIDDLE: $.vec2 = -(CANVAS * 0.5 - CANVAS)\n"
+                                 "pub const ROWS: usize = HEIGHT as usize / 16\n";
+    static const char source[] =
+        "use \"./sizes.ludo\"\n"
+        "const CANVAS: $.vec2 = $.graphics.canvas_size\n"
+        "const RIGHT: f32 = CANVAS.x - 40.0\n"
+        "const LOW: f32 = sizes.MIDDLE.y / 2.0\n"
+        "const SPOTS: [2]$.vec2 = { sizes.MIDDLE, $.graphics.canvas_size }\n"
+        "rows: [sizes.ROWS]u8 = { [_] = 0 }\n"
+        "wide: [SPOTS[0].x as usize + 1]u8 = { [_] = 0 }\n" FRAME(
+            SHOW("CANVAS.x", "sizes.CANVAS.y") SHOW("RIGHT", "LOW")
+                SAY("rows.len == 45 and wide.len == 641", "lengths")
+                    SAY("CANVAS.x == 1280.0 and CANVAS.y == 720.0", "canvas")
+                        SAY("sizes.HEIGHT == 720.0 and RIGHT == 1240.0", "fields")
+                            SAY("sizes.MIDDLE.x == 640.0 and LOW == 180.0", "computed")
+                                SAY("SPOTS[0].y == 360.0 and SPOTS[1].x == 1280.0", "held"));
+    static const char *const shows[] = {"line='lengths'", "line='canvas'", "line='fields'",
+                                        "line='computed'", "line='held'"};
+    const play how = {.frames = 1, .shows = shows, .show_count = sizeof shows / sizeof shows[0]};
+    char path[512];
+    make_folders(folder, (const char *const[]){""}, 1);
+    (void)snprintf(path, sizeof path, "%s/sizes.ludo", folder);
+    LUDO_CHECK(write_file(path, module));
+    (void)snprintf(path, sizeof path, "%s/canvas.ludo", folder);
+    LUDO_CHECK(write_file(path, source));
+    subject program;
+    LUDO_CHECK(subject_open(&program, path));
+    LUDO_CHECK(program.checked != NULL && plays_the_same(&program, &interpreter, &compiled, &how));
+    subject_close(&program);
+}
+
 #define INVADERS "examples/invaders/invaders.ludo"
 
 /* Two games, on the quiet table: button one is held and the cannon goes from side to side. That
@@ -1609,6 +1650,7 @@ static void check_the_project_libraries(const char *folder) {
                    /* A flash as it begins, halfway, and there in another colour. */
                    RED_OVER_THE_CANVAS(ON_SCREEN) "255", RED_OVER_THE_CANVAS(ON_SCREEN) "128",
                    OVER_THE_CANVAS(ON_SCREEN) "255\tpaint.g=255\tpaint.b=255\tpaint.a=128",
+                   OVER_THE_CANVAS(ON_SCREEN) "255\tpaint.g=255\tpaint.b=255\tpaint.a=50",
                    /* The pause menu: its veil and its box, its head, the light and the words of the
                       row it is at, and a volume of 3, the third step of it and the fourth. */
                    OVER_THE_CANVAS(ON_SCREEN) "0\tpaint.g=0\tpaint.b=0\tpaint.a=140",
@@ -2369,6 +2411,7 @@ static void check_what_plays(const char *folder) {
     check_the_lock_example();
     check_the_reference_program();
     check_every_function_of_the_reference_program(folder);
+    check_the_canvas_size_in_constants(folder);
     check_the_invaders();
     check_the_best_score_of_the_invaders();
     check_the_keys_of_mypong();

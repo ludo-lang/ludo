@@ -190,7 +190,7 @@ are spelled as named functions. The rule is transcribed at **chapter 2 §16.1**
 and is not restated here. (ADR-0016 §3; #99.)
 
 **3.7 The shipped quantity types are `Radians`, `Seconds` and `SampleFrames`.**
-`Color` is a `distinct` type from #28 and is unchanged. Each shipped quantity
+`Color` is a `distinct` type from #28, whose channels can be read (§4.3.7.3). Each shipped quantity
 appears in a `$.` return type; a quantity the stdlib would define and never use
 does not ship. **`PxPerSec`, `PxPerTick` and `Ticks` are not in the set.**
 (ADR-0016 §4.) **Each shipped quantity is a root name in its own right**, and so
@@ -415,6 +415,19 @@ every `Blend`, a colour whose `a` is 0 leaves what is under it as it was, and on
 `(color * a + under * (255 - a)) / 255` for each channel, and `Blend.additive` gives
 `under + color * a / 255`, at most 255. **One call blends each pixel it covers once**, so a stroke has no
 darker corners. (ADR-0081 §1.)
+
+**4.3.7.3 A `Color` has four fields, `r`, `g`, `b` and `a`, each a `u8`, and they are only
+read.** They are the straight sRGB bytes (§4.1.4) that `$.rgba8` took; a colour from `$.rgb8`
+has an `a` of 255. One from `$.rgbf` gives the bytes that are drawn. To assign to one of them,
+or to pass one to a `!` parameter, is a compile error. A changed colour is made anew:
+
+```ludo
+fn faint(c: $.Color, alpha: u8) -> $.Color
+  $.rgba8(c.r, c.g, c.b, alpha)
+end
+```
+
+(ADR-0098 §1.)
 
 **4.3.8** There is **no implicit `Color`-to-`Paint` conversion**. (ADR-0010,
 *`Paint` replaces `Color`*.)

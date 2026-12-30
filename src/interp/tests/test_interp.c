@@ -2480,6 +2480,14 @@ static void check_frames(void) {
          "stroke_line 3 6 (1,2) (1,2) #01020380 additive\n"
          "fill_sprite 3 image 2 (1,2) (1,2) (0.5,0.5) (0.5,0.5) 0 #0102037f alpha\n",
          LUDO_FAULT_NONE},
+        /* ch6 4.3.7.3: each channel reads back what the constructor took. */
+        {&ludo_stub_answers_quiet, 1, "",
+         "  at := $.vec2(1.0, 2.0)\n  c := $.rgba8(1, 128, 254, 7)\n  d := $.rgb8(c.a, c.b, c.g)\n"
+         "  screen!.fill_rect({ position = at, size = at, paint = $.rgba8(c.a, c.b, c.g, c.r) })\n"
+         "  screen!.fill_rect({ position = at, size = at, paint = $.rgba8(d.r, d.g, d.b, d.a) })\n",
+         "fill_rect 3 (1,2) (1,2) #07fe8001 alpha\n"
+         "fill_rect 3 (1,2) (1,2) #07fe80ff alpha\n",
+         LUDO_FAULT_NONE},
         /* An ellipse's outline and the triangles, each point where it was written. */
         {&ludo_stub_answers_quiet, 1, "",
          "  screen!.stroke_ellipse({ position = $.vec2(1.0, 2.0), size = $.vec2(3.0, 4.0),\n"
@@ -4229,7 +4237,7 @@ static void check_nekomata_library(void) {
         {WITH_ENGINE "s: !nekomata.Shake = {}\ns!.screen_shake(0.5, -4.0)\n",
          "nekomata.screen_shake: the pixels are below zero"},
         {WITH_ENGINE "n: !nekomata.Engine = nekomata.start({ size = $.vec2(320.0, 180.0) })\n"
-                     "n!.flash(0.0, 255, 0, 77)\n",
+                     "n!.flash(0.0, $.rgb8(255, 0, 77))\n",
          "nekomata.flash: it lasts no time"},
         {WITH_ENGINE "p: !nekomata.Players = {}\np!.hand_out(p.pads, false, { 1, 1 })\n",
          "nekomata.hand_out: the order does not name each player once"},

@@ -281,10 +281,11 @@ ch4 8.4     case        duplicate-root-name
 ch4 8.8     none        a rule for implementations, not programs
 ch4 9.3     case        library-claims-root.ludo
 ch4 9.4     none        a rule for implementations, not programs
-ch4 12.2    case        const-calls-fn.ludo const-calls-rgb8.ludo const-reads-optional.ludo
+ch4 12.2    case        const-calls-fn.ludo const-calls-rgb8.ludo const-calls-vec2.ludo const-reads-optional.ludo
 ch4 12.2.1  case        const-array-calls.ludo const-calls-rgb8.ludo const-default-calls.ludo
 ch4 12.2.2  case        const-byte-past-end.ludo const-holds-view.ludo const-reads-slice.ludo
 ch4 12.2.3  case        const-holds-payload.ludo
+ch4 12.2.4  case        const-calls-vec2.ludo
 ch4 12.3    none        a rule for implementations, not programs
 ch4 12.3.1  case        const-cycle.ludo const-cycle-through-empty.ludo const-cycle-through-type.ludo constant-cycle-across-modules
 ch4 12.6    case        const-calls-fn.ludo
@@ -353,6 +354,7 @@ ch6 3.8     none        a rule for implementations, not programs
 ch6 4.1.2   none        a rule for implementations, not programs
 ch6 4.1.6   none        a rule for implementations, not programs
 ch6 4.2.3   none        a rule for implementations, not programs
+ch6 4.3.7.3 case        colour-channel-written.ludo
 ch6 4.4.1   case        draw-on-unmarked-target.ludo
 ch6 4.5.8   case        descriptor-without-paint.ludo
 ch6 4.7.2   none        a rule for implementations, not programs

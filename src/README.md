@@ -851,6 +851,10 @@ What is in the folder, and what is refused:
 - **The folder holds only what the program uses**: each module its `use` lines reach, libraries
   included, and each image one of those declares. Notes and drafts beside them stay with you.
   `ludo files FILE` lists what is copied, each path ended by a NUL.
+- **Licences go along.** A file whose name starts with `LICENSE`, `LICENCE` or `COPYING`, in any case,
+  is copied from each folder that something is copied from, and from the folders above it, up to the
+  one that becomes `game/`. A licence kept above that one, or under another name, is yours to add.
+  The browser does not fetch them to play.
 - **Folder names can show.** Files keep their places relative to each other, so a game that reaches
   outside its own folder shows the names of the folders in between. A path that leaves a folder and
   comes back by its name, as `../mygame/rock.png` does, shows that name too. No other folder shows.
@@ -886,8 +890,7 @@ How it plays in the browser:
 <https://ludo-lang.github.io/ludo/mypong/> **and Rooftops** at
 <https://ludo-lang.github.io/ludo/rooftops/> after each push to `main` that changes the web runner or
 one of the three games. `make site` writes what it publishes, `build/site/`: the folder that `make
-play-web` makes of each, and `web/site.html`, a root page with only the links to them. It also puts
-the licences of Rooftops' sprites beside them, because `play-web` copies only what the program uses.
+play-web` makes of each, and `web/site.html`, a root page with only the links to them.
 
 `make web-check` plays games in headless Chromium, with `tools/check-web.mjs`. It needs Node 22 and
 Playwright, found through `NODE_PATH` if it is not in a `node_modules` above the repository:

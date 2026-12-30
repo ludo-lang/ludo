@@ -192,6 +192,8 @@ CASES = [
  ("bootstrap:check-immutable", "the bytes of a `string` are only read: copy them into a buffer to change them",
   'fn f()\n  text: !string = "abc"\n  text![0] = 65\nend\n',
   'fn f()\n  text: !TextBuf[3] = {}\n  text!.append("abc")\nend\n'),
+ ("bootstrap:check-immutable", "a colour's channels are only read: make the changed colour with `$.rgba8`",
+  'fn f(c: !$.Color)\n  c!.a = 128\nend\n', 'fn f(c: !$.Color)\n  c! = $.rgba8(c.r, c.g, c.b, 128)\nend\n'),
  ("bootstrap:check-immutable", "only a local binding is rebound",
   'const N: i32 = 1\nfn f()\n  N = 2\nend\n', 'fn f()\n  n: i32 = 1\n  n = 2\nend\n'),
  # --- functions, returns, calls ------------------------------------------

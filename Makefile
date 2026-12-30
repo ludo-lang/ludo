@@ -171,7 +171,8 @@ test: run-tests $(BUILD)/fuzz_replay $(BUILD)/fuzz_parser_replay tokens-check as
 	@echo "run $(BUILD)/fuzz_replay"; $(BUILD)/fuzz_replay $(FUZZ_INPUTS)
 	@echo "run $(BUILD)/fuzz_parser_replay"; $(BUILD)/fuzz_parser_replay $(PARSER_INPUTS)
 
-# What starts a test binary the host cannot start itself; `wasm-check` sets it.
+# What a test binary is started with, if not by itself: `wasm-check` sets it to Node, and
+# nightly.yml to Valgrind.
 TEST_RUNNER =
 run-tests: $(TESTS)
 	@for t in $(TESTS); do echo "run $$t"; $(TEST_RUNNER) $$t || { echo "FAILED $$t" >&2; exit 1; }; done
@@ -368,14 +369,12 @@ play-web: $(WEB_RUNNER)/ludo.js $(BUILD)/ludo
 	  "$${LUDO_WEB_OUT:-$(BUILD)/web/$$(basename -- "$$LUDO_GAME" .ludo)}"
 
 # What pages.yml publishes at https://ludo-lang.github.io/ludo/ (#231, #287, #323): the folder
-# play-web writes for each game, and a root page that links to them. play-web copies only what the
-# program uses, so the licences of Rooftops' sprites are put beside them here.
+# play-web writes for each game, and a root page that links to them.
 .PHONY: site
 site:
 	$(MAKE) play-web GAME=examples/invaders/invaders.ludo WEB_OUT=$(BUILD)/site/invaders
 	$(MAKE) play-web GAME=examples/mypong/mypong.ludo WEB_OUT=$(BUILD)/site/mypong
 	$(MAKE) play-web GAME=examples/rooftops/rooftops.ludo WEB_OUT=$(BUILD)/site/rooftops
-	cp examples/rooftops/art/LICENSE-MIT examples/rooftops/art/LICENSE-APACHE $(BUILD)/site/rooftops/game/art/
 	cp src/web/site.html $(BUILD)/site/index.html
 
 # Builds the games it plays with play-web, so $(MAKE) and its variables go along.

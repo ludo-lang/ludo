@@ -8,10 +8,6 @@
 
 #include <SDL3/SDL.h>
 
-/* ch5 9.1. */
-#define LUDO_CANVAS_WIDTH 1280.0f
-#define LUDO_CANVAS_HEIGHT 720.0f
-
 /* The handles that are not minted. Declared images follow the debug image. */
 enum { LUDO_SCREEN = 1, LUDO_DEFAULT_FONT = 1, LUDO_DEBUG_IMAGE = 1 };
 

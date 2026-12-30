@@ -2195,6 +2195,26 @@ static const band3_case built_cases[] = {
     {"bootstrap:check-not-constant", "const A: $.Color = $.rgb8(1, 2, 3)\n"},
     {"bootstrap:check-constant-cycle", "type S = enum\n  a\n  b([N.len]u8)\nend\n"
                                        "const N: [2]S = { S.a, S.a }\n"},
+    /* 12.2.4 (#342): the canvas's size, its components, and what is computed from either */
+    {"", "const A: $.vec2 = $.graphics.canvas_size\nconst B = $.graphics.canvas_size\n"
+         "const C: [A.x as usize - 1279]u8 = { 7 }\nconst D: [B.y as usize - 719]u8 = { 7 }\n"
+         "const E: [$.graphics.canvas_size.x as usize - 1279]u8 = { 7 }\n"},
+    {"", "const A: $.vec2 = -($.graphics.canvas_size * 0.5 - B) + B\n"
+         "const B: $.vec2 = $.graphics.canvas_size\n"
+         "fn f(x: [A.x as usize]u8, y: [A.y as usize]u8) -> [1920]u8\n  x\nend\n"
+         "fn g(x: [A.x as usize]u8, y: [A.y as usize]u8) -> [1080]u8\n  y\nend\n"},
+    {"bootstrap:check-mismatch", "const A: f32 = $.graphics.canvas_size.y / 2.0\n"
+                                 "fn f(x: [A as usize]u8) -> [361]u8\n  x\nend\n"},
+    {"", "type Box = struct\n  at: ?$.vec2 = none\n  size: $.vec2 = $.graphics.canvas_size\nend\n"
+         "const A: [2]Box = { {}, { size = $.graphics.canvas_size * 2.0 } }\n"
+         "fn f(x: [A[0].size.x as usize]u8) -> [1280]u8\n  x\nend\n"
+         "fn g(x: [A[1].size.y as usize]u8) -> [1440]u8\n  x\nend\n"},
+    {"bootstrap:check-constant-cast", "const A: i8 = $.graphics.canvas_size.x as i8\n"},
+    {"bootstrap:check-not-constant", "const A: $.vec2 = $.vec2(1.0, 2.0)\n"},
+    {"bootstrap:check-not-constant",
+     "const A: $.vec2 = $.graphics.canvas_size + $.vec2(1.0, 2.0)\n"},
+    {"bootstrap:check-not-constant", "const A: f32 = $.vec2(1.0, 2.0).x\n"},
+    {"bootstrap:check-not-constant", "const A: $.graphics.Font = $.graphics.default_font\n"},
     /* 12.9: a cast between floats rounds, and one too large for f32 is an infinity */
     {"", "const A: f64 = 16777217.0\nconst B: f32 = A as f32\n"
          "const C: [B as usize - 16777215]u8 = { 7 }\n"},
@@ -2941,6 +2961,16 @@ static const struct {
     {"bootstrap:check-literal-range", FRAME("  _ = $.rgba8(1, 2, 3, 256)\n")},
     {"bootstrap:check-mismatch", FRAME("  _ = $.rgba8(1, 2, 3, 0.5)\n")},
     {"bootstrap:check-arity", FRAME("  _ = $.rgba8(1, 2, 3)\n")},
+    /* ch6 4.3.7.3: a colour's channels are read, each a u8, and never written. */
+    {"", "fn f(c: $.Color, d: ?$.Color) -> u8\n  a: ?u8 = d?.a\n  c.g + c.b + (a or c.r)\nend\n"},
+    {"", "fn f(cs: ![2]$.Color)\n  cs![0] = $.rgba8(cs[1].r, 0, 0, cs[1].a)\nend\n"},
+    {"bootstrap:check-mismatch", "fn f(c: $.Color) -> f32\n  c.r\nend\n"},
+    {"bootstrap:check-unknown-field", "fn f(c: $.Color) -> u8\n  c.x\nend\n"},
+    {"bootstrap:check-immutable", "fn f(c: !$.Color)\n  c!.a = 128\nend\n"},
+    {"bootstrap:check-immutable", "fn f(c: !$.Color)\n  c.a = 128\nend\n"},
+    {"bootstrap:check-immutable", "fn f(cs: ![2]$.Color)\n  (cs![0].g) += 1\nend\n"},
+    {"bootstrap:check-immutable", "fn g(b: !u8)\n  b! = 1\nend\n"
+                                  "fn f(c: !$.Color)\n  g(c!.b)\nend\n"},
     {"bootstrap:check-unknown-variant", FRAME("  _ = $.graphics.Blend.none\n")},
     /* ch6 4.5.3, 4.5.8: a line is its two ends, and only its blend has a default. */
     {"", FRAME("  screen!.stroke_line({ point_a = $.vec2(0.0, 0.0), point_b = $.vec2(9.0, 9.0),"

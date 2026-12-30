@@ -316,6 +316,9 @@ static ludo_type_id check_target(checker *c, ludo_node_id target) {
     if (soft(c, type)) {
         return type;
     }
+    if (ludo_check_report_channel_written(c, target)) {
+        return simple(LUDO_TYPE_INVALID);
+    }
     if (root == 0 || c->facts[target].ref == LUDO_REF_LEN ||
         (kind_of(c, target) == LUDO_AST_BRACKET && ludo_check_carries_view(c, type))) {
         /* A length and a slice are computed, not stored. */
@@ -512,7 +515,10 @@ static void check_returned(checker *c, ludo_node_id id, ludo_node_id value) {
     }
     size_t i = 0;
     size_t start = c->event_count;
-    size_t ends[16] = {0}; /* a group has no more (resolve_returns) */
+    /* A group has no more (resolve_returns). A signature that is in error itself takes any
+       number, and what is past these is not asked whether its views are kept. */
+    size_t ends[16] = {0};
+    const size_t most = sizeof ends / sizeof ends[0];
     for (ludo_node_id it = value; it != 0; it = next(c, it), i++) {
         ludo_type_id want = grouped ? type_at(c, c->result)->params[i] : return_hint(c);
         ludo_type_id got = ludo_check_expr(c, it, want);
@@ -524,10 +530,12 @@ static void check_returned(checker *c, ludo_node_id id, ludo_node_id value) {
         }
         check_returned_view(c, it, want);
         ludo_check_consume(c, it, want, true);
-        ends[i] = c->event_count;
+        if (i < most) {
+            ends[i] = c->event_count;
+        }
     }
     i = 0;
-    for (ludo_node_id it = value; it != 0; it = next(c, it), i++) {
+    for (ludo_node_id it = value; it != 0 && i < most; it = next(c, it), i++) {
         if (ends[i] != 0) {
             ludo_check_view_kept(c, it, ends[i]);
         }

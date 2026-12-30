@@ -784,7 +784,8 @@ declared, not configurable and not defaulted: it is a constant of the language.
 (ADR-0032, overturning ADR-0005's caller-declared canvas.)
 
 **9.2** **`$.graphics.canvas_size` is a constant**, not a call, so that no
-program types `1280`. It is folded at compile time and reads no backend state.
+program types `1280`. It is folded at compile time and reads no backend state, so
+a `const` may hold it, a component of it, or what is computed from them (ch4 §12.2.4).
 (ADR-0032 §6; ch6 §4.2.7, which routes the spelling here.)
 
 **9.3** **`$.graphics.set_canvas(<style>)` is a top-level statement** that takes
