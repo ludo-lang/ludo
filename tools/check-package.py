@@ -54,8 +54,9 @@ class Author:
                                str(entry), str(self.out)], capture_output=True, encoding="utf-8",
                               cwd=cwd or self.directory, timeout=120)
 
-    def holds(self, result, entry, files, what):
-        """The folder has these files of the game, and nothing else."""
+    def holds(self, result, entry, files, what, licences=frozenset()):
+        """The folder has these files of the game and these licences, and nothing else. The
+        browser is told of the files alone."""
         check(result.returncode == 0, f"{what}: refused", result.stderr)
         if result.returncode != 0:
             return
@@ -63,7 +64,7 @@ class Author:
         check(listed["entry"] == entry and set(listed["files"]) == files, f"{what}: game.json",
               listed)
         found = files_in(self.out)
-        check(found == RUNNER | {f"game/{name}" for name in files}, f"{what}: the folder",
+        check(found == RUNNER | {f"game/{name}" for name in files | licences}, f"{what}: the folder",
               sorted(found))
 
     def refused(self, result, code, what):
@@ -96,6 +97,45 @@ def only_what_the_program_uses_is_there(a):
     a.holds(a.package("game/main.ludo"), "main.ludo",
             {"main.ludo", "parts/hud.ludo", "parts/dot.png", "art/rock.png",
              "libs/math/math.ludo", "libs/math/more.ludo"}, "a game with strays")
+
+
+def licences_go_along(a):
+    """Those of a folder that something is copied from, and of the folders above it in the game."""
+    a.write({
+        "game/main.ludo": 'use "math-two"\nextern image rock = "art/rocks/rock.png"\n'
+                          'extern image page = "art/rocks/license.png"\n' + FRAME,
+        "game/art/rocks/rock.png": PICTURE,
+        "game/art/rocks/license.png": PICTURE,  # the program's own, so the browser needs it
+        "game/art/rocks/LICENSE-MIT": "beside an image",
+        "game/art/Licence.txt": "above it",
+        "game/COPYING": "at the top",
+        "game/libs/math/math.ludo": "library math_two\n",
+        "game/libs/math/license": "a library's",
+        "LICENSE": "outside the game",
+        "game/art/unused/LICENSE": "of nothing that is copied",
+        "game/libs/unused/unused.ludo": "library unused\n",
+        "game/libs/unused/LICENSE": "of nothing that is copied",
+        "game/art/rocks/LICENSES/MIT.txt": "in a folder with such a name",
+        "game/art/rocks/no-license.txt": "",
+    })
+    a.holds(a.package("game/main.ludo"), "main.ludo",
+            {"main.ludo", "art/rocks/rock.png", "art/rocks/license.png", "libs/math/math.ludo"},
+            "a game with licences",
+            {"art/rocks/LICENSE-MIT", "art/Licence.txt", "COPYING", "libs/math/license"})
+
+
+def a_licence_keeps_its_place_in_a_game_that_reaches_out(a):
+    """Such a game's top is above the folder that has all of its files."""
+    a.write({
+        "shelf/mygame/main.ludo": 'extern image rock = "../mygame/rock.png"\n' + FRAME,
+        "shelf/mygame/rock.png": PICTURE,
+        "shelf/mygame/LICENSE": "",
+        "shelf/COPYING": "",
+        "LICENSE": "outside",
+    })
+    a.holds(a.package("shelf/mygame/main.ludo"), "mygame/main.ludo",
+            {"mygame/main.ludo", "mygame/rock.png"}, "a licence and a path back by name",
+            {"mygame/LICENSE", "COPYING"})
 
 
 def paths_lead_where_they_do_on_disk(a):
@@ -183,6 +223,8 @@ def a_folder_that_is_not_a_game_stays(a):
 
 CASES = [
     only_what_the_program_uses_is_there,
+    licences_go_along,
+    a_licence_keeps_its_place_in_a_game_that_reaches_out,
     paths_lead_where_they_do_on_disk,
     a_path_may_leave_a_folder_and_come_back,
     a_path_from_the_disk_s_root_is_refused,
