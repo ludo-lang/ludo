@@ -38,11 +38,11 @@ frame(screen: !Target, scratch: !Scratch)
   -- Its last row has been played.
   which! = other(which) if not by_hand and before == rows - 1 and heard.row != before
 
-  view.begin(screen!)
+  page: !Target = view.begin(screen!)
   name: string = "TITLE"
   name = "MATCH" if heard.playing == music.Song.rally
   room: ![40]u8 = { [_] = 0 }
-  letters.write(screen!, name, 12.0, 8.0, 2.0, colours.YELLOW)
-  letters.write(screen!, format(room!, "BAR {} OF {}", heard.row * 4 + heard.step / 16 + 1, rows * 4),
+  letters.write(page!, name, 12.0, 8.0, 2.0, colours.YELLOW)
+  letters.write(page!, format(room!, "BAR {} OF {}", heard.row * 4 + heard.step / 16 + 1, rows * 4),
                 12.0, 40.0, 1.0, colours.WALL)
 end

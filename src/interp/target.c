@@ -22,11 +22,11 @@ bool ludo_target_size_fits(ludo_vec2 size, int32_t largest) {
 
 const char *ludo_target_size_problem(ludo_arena *arena, ludo_vec2 size, int32_t largest) {
     ludo_text_builder out = {.arena = arena};
-    const bool made = ludo_text_add_words(&out, "a target image of ") && ludo_text_add_pixels(&out, size.x) &&
-                      ludo_text_add_words(&out, " by ") && ludo_text_add_pixels(&out, size.y) &&
-                      ludo_text_add_words(&out, ": each side must be a whole number of pixels, from 1 to ") &&
-                      ludo_text_add_pixels(&out, (float)largest) &&
-                      ludo_text_add(&out, (const uint8_t *)"", 1);
+    const bool made =
+        ludo_text_add_words(&out, "a target image of ") && ludo_text_add_pixels(&out, size.x) &&
+        ludo_text_add_words(&out, " by ") && ludo_text_add_pixels(&out, size.y) &&
+        ludo_text_add_words(&out, ": each side must be a whole number of pixels, from 1 to ") &&
+        ludo_text_add_pixels(&out, (float)largest) && ludo_text_add(&out, (const uint8_t *)"", 1);
     return made ? (const char *)out.bytes : NULL;
 }
 
@@ -51,8 +51,8 @@ bool ludo_targets_add(ludo_targets *targets, ludo_arena *arena, ludo_target_id t
     if (ludo_target_of(targets, target) != &targets->screen) {
         return true;
     }
-    ludo_target_view *items = ludo_arena_grow(arena, targets->items, targets->count,
-                                              &targets->capacity, sizeof *items);
+    ludo_target_view *items =
+        ludo_arena_grow(arena, targets->items, targets->count, &targets->capacity, sizeof *items);
     if (items == NULL) {
         return false;
     }

@@ -174,9 +174,9 @@ frame(screen: !Target, scratch: !Scratch)
     room: ![24]u8 = { [_] = 0 }
     $.print(format(room!, "someone, {}", touches))
   end
-  view.begin(screen!)
+  page: !Target = view.begin(screen!)
   items: [2]nekomata.Item = {
     nekomata.Item.keys(prompts.or_key(here, prompts.Control.fire)), nekomata.Item.words("play again"),
   }
-  prompt.draw(screen!, items, 20.0, 20.0, colours.WHITE)
+  prompt.draw(page!, items, 20.0, 20.0, colours.WHITE)
 end

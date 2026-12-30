@@ -254,12 +254,12 @@ end
 pub fn draw(g: !Game, screen: !Target)
   g!.engine.shake = {}
   g!.engine.shake = g.play.impact.shake if shows_play(g.scene)
-  nekomata.begin(g.engine, screen!, $.vec2(0.0, 0.0))
-  draw_scene(g!, screen!)
+  page: !Target = nekomata.begin(g.engine, screen!, $.vec2(0.0, 0.0))
+  draw_scene(g!, page!)
   if g.sound_sign > 0.0 and not g.engine.paused then
     words: string = "SOUND OFF"
     words = "SOUND ON" if g.saved.sound_on
-    letters.centred(screen!, words, view.WIDTH / 2.0, 5.0, 1.0, colours.YELLOW)
+    letters.centred(page!, words, view.WIDTH / 2.0, 5.0, 1.0, colours.YELLOW)
   end
   nekomata.finish(g.engine, screen!)
 end

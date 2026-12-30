@@ -115,13 +115,13 @@ frame(screen: !Target, scratch: !Scratch)
 
   time := frames as f64 * tuning.DT
   still := $.vec2(0.0, 0.0)
-  nekomata.begin(engine, screen!, still)
-  sky.draw(screen!, game.stars, game.scroll, time)
+  behind: !Target = nekomata.begin(engine, screen!, still)
+  sky.draw(behind!, game.stars, game.scroll, time)
   from := game.roofs.all[0].x
-  nekomata.begin(engine, screen!, $.vec2((game.scroll - from) as f32, 0.0))
-  street.draw(screen!, game, from, time)
-  nekomata.begin(engine, screen!, still)
-  draw_cat(screen!, game)
-  draw_words(screen!, engine, game)
+  world: !Target = nekomata.begin(engine, screen!, $.vec2((game.scroll - from) as f32, 0.0))
+  street.draw(world!, game, from, time)
+  front: !Target = nekomata.begin(engine, screen!, still)
+  draw_cat(front!, game)
+  draw_words(front!, engine, game)
   nekomata.finish(engine, screen!)
 end

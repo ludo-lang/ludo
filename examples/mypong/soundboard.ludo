@@ -76,14 +76,14 @@ frame(screen: !Target, scratch: !Scratch)
   effects.play(heard!, BOARD[at].effect, BOARD[at].how) if plays
   voices.update(heard!, measures.FRAME)
 
-  view.begin(screen!)
-  letters.write(screen!, "SOUND EFFECTS", 12.0, 8.0, 1.0, colours.WALL)
+  page: !Target = view.begin(screen!)
+  letters.write(page!, "SOUND EFFECTS", 12.0, 8.0, 1.0, colours.WALL)
   for i in 0..<BOARD.len do
     x: f32 = 12.0
     x = 250.0 if i >= COLUMN
     colour: colours.Colour = colours.WALL_DARK
     colour = colours.YELLOW if i == at
-    letters.write(screen!, BOARD[i].name, x, 26.0 + (i % COLUMN) as f32 * LINE, 1.0, colour)
+    letters.write(page!, BOARD[i].name, x, 26.0 + (i % COLUMN) as f32 * LINE, 1.0, colour)
   end
   -- The next one, once this one has been heard.
   at! = (at + 1) % BOARD.len if not by_hand and left == 0

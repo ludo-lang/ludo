@@ -6,8 +6,9 @@ use "nekomata"
 
 const DT: f64 = 1.0 / 60.0
 
+-- Of sharp pixels, and so it draws on the screen itself, whose places are the canvas's.
 fn small() -> nekomata.Engine
-  nekomata.start({ size = $.vec2(480.0, 270.0) })
+  nekomata.start({ size = $.vec2(480.0, 270.0), pixels = nekomata.Pixels.sharp })
 end
 
 fn off(a: f32, b: f32) -> f32
@@ -37,7 +38,7 @@ fn expect_at(screen: !Target, x: f32, y: f32, canvas_x: f32, canvas_y: f32)
 end
 
 fn the_game_fills_the_canvas(screen: !Target)
-  nekomata.begin(small(), screen!, $.vec2(0.0, 0.0))
+  _ = nekomata.begin(small(), screen!, $.vec2(0.0, 0.0))
   expect_at(screen!, 0.0, 0.0, 0.0, 0.0)
   expect_at(screen!, 480.0, 270.0, 1280.0, 720.0)
   expect_at(screen!, 72.0, 45.0, 192.0, 120.0)
@@ -46,10 +47,10 @@ end
 -- A screen of 100 pixels further right and 10 further down, and then what does not scroll.
 fn the_game_scrolls(screen: !Target)
   n := small()
-  nekomata.begin(n, screen!, $.vec2(100.0, 10.0))
+  _ = nekomata.begin(n, screen!, $.vec2(100.0, 10.0))
   expect_at(screen!, 100.0, 10.0, 0.0, 0.0)
   expect_at(screen!, 172.0, 55.0, 192.0, 120.0)
-  nekomata.begin(n, screen!, $.vec2(0.0, 0.0))
+  _ = nekomata.begin(n, screen!, $.vec2(0.0, 0.0))
   expect_at(screen!, 72.0, 45.0, 192.0, 120.0)
 end
 
@@ -164,9 +165,9 @@ fn a_shake_adds_to_the_scrolling(screen: !Target)
     x := n.shake.x
     y := n.shake.y
     moved += 1 if x != 0.0 or y != 0.0
-    nekomata.begin(n, screen!, $.vec2(0.0, 0.0))
+    _ = nekomata.begin(n, screen!, $.vec2(0.0, 0.0))
     expect_at(screen!, 72.0, 45.0, 192.0 + x, 120.0 + y)
-    nekomata.begin(n, screen!, $.vec2(100.0, 10.0))
+    _ = nekomata.begin(n, screen!, $.vec2(100.0, 10.0))
     expect_at(screen!, 172.0, 55.0, 192.0 + x, 120.0 + y)
   end
   $.assert(moved > 20, "it shakes")
@@ -218,16 +219,56 @@ fn a_flash_covers_the_canvas(screen: !Target)
   n!.shake.screen_shake(0.5, 10.0)
   n!.shake.age_shake(nekomata.zoom_of(n.settings.size), DT)
   n!.flash(0.1, 255, 0, 77)
-  nekomata.begin(n, screen!, $.vec2(100.0, 10.0))
+  _ = nekomata.begin(n, screen!, $.vec2(100.0, 10.0))
   n.finish(screen!)
   expect_at(screen!, 0.0, 0.0, 0.0, 0.0)
   expect_at(screen!, 480.0, 270.0, 1280.0, 720.0)
   for i in 0..<3 as u32 do
     _ = n!.update({})
   end
-  nekomata.begin(n, screen!, $.vec2(100.0, 10.0))
+  _ = nekomata.begin(n, screen!, $.vec2(100.0, 10.0))
   n.finish(screen!)
   n!.flash(0.01, 255, 255, 255)
+  n.finish(screen!)
+end
+
+-- ---------------------------------------------------------------------------
+-- Even pixels
+-- ---------------------------------------------------------------------------
+
+persist even: !nekomata.Engine = nekomata.start({ size = $.vec2(320.0, 180.0) })
+
+-- One of the game's pixels is one of the picture's, whatever the canvas is.
+fn an_even_game_draws_on_a_picture_of_its_own_size(n: nekomata.Engine, screen: !Target)
+  page: !Target = nekomata.begin(n, screen!, $.vec2(0.0, 0.0))
+  expect_at(page!, 72.0, 45.0, 72.0, 45.0)
+  scrolled: !Target = nekomata.begin(n, screen!, $.vec2(100.0, 10.0))
+  expect_at(scrolled!, 172.0, 55.0, 72.0, 45.0)
+  expect_at(screen!, 72.0, 45.0, 72.0, 45.0) -- which has no camera of the game's
+end
+
+-- As the engine ages it, so that every pixel stays a whole one.
+fn an_even_game_shakes_by_its_own_pixels(n: !nekomata.Engine, screen: !Target)
+  n!.shake.screen_shake(0.5, 4.0)
+  moved: u32 = 0
+  for i in 0..<FRAMES do
+    _ = n!.update({})
+    x := n.shake.x
+    y := n.shake.y
+    $.assert(is_whole(x) and is_whole(y), "by whole pixels of the game")
+    $.assert(off(x, 0.0) <= 4.0 and off(y, 0.0) <= 4.0, "and no further than it was told")
+    moved += 1 if x != 0.0 or y != 0.0
+    page: !Target = nekomata.begin(n, screen!, $.vec2(0.0, 0.0))
+    expect_at(page!, 72.0, 45.0, 72.0 + x, 45.0 + y)
+  end
+  $.assert(moved > 15, "it shakes")
+end
+
+-- test_compiled.c looks at what is in the picture, and that the picture is then put on the screen.
+fn an_even_game_is_finished_in_its_picture(n: !nekomata.Engine, screen: !Target)
+  n!.flash(0.1, 255, 0, 77)
+  n!.settings.menu.effects = true
+  _ = n!.update({ opens = true })
   n.finish(screen!)
 end
 
@@ -543,7 +584,7 @@ fn the_prompts_are_drawn(screen: !Target)
   }
   white := $.rgb8(255, 255, 255)
   up_and_down := nekomata.two_keys(nekomata.Cap.up, nekomata.Cap.down)
-  nekomata.begin(nekomata.start({ size = $.vec2(320.0, 180.0) }), screen!, $.vec2(0.0, 0.0))
+  _ = nekomata.begin(with_menu({}), screen!, $.vec2(0.0, 0.0))
   nekomata.draw_prompt(screen!, { nekomata.Item.words("words") }, $.vec2(10.0, 20.0), white, look)
   jumping := nekomata.or_key(p.in_use, jump())
   nekomata.draw_prompt(screen!, { nekomata.Item.keys(jumping) }, $.vec2(10.0, 40.0), white, look)
@@ -570,7 +611,7 @@ const WHOLE: nekomata.MenuSetup = {
 }
 
 fn with_menu(menu: nekomata.MenuSetup) -> nekomata.Engine
-  nekomata.start({ size = $.vec2(320.0, 180.0), menu = menu })
+  nekomata.start({ size = $.vec2(320.0, 180.0), pixels = nekomata.Pixels.sharp, menu = menu })
 end
 
 -- One frame in which this is told, and the game stands still.
@@ -815,7 +856,7 @@ fn the_menu_is_drawn(screen: !Target)
   for i in 0..<60 as u32 do
     _ = n!.update({}) -- until the cursor is there
   end
-  nekomata.begin(n, screen!, $.vec2(100.0, 10.0))
+  _ = nekomata.begin(n, screen!, $.vec2(100.0, 10.0))
   n.finish(screen!)
   expect_at(screen!, 72.0, 45.0, 288.0, 180.0)
   go_to(n!, nekomata.Row.clear)
@@ -962,5 +1003,9 @@ frame(screen: !Target, scratch: !Scratch)
   the_sprites_of_a_sheet(screen!)
   the_prompts_are_drawn(screen!)
   the_menu_is_drawn(screen!)
+  screen!.set_camera({})
+  an_even_game_draws_on_a_picture_of_its_own_size(even, screen!)
+  an_even_game_shakes_by_its_own_pixels(even!, screen!)
+  an_even_game_is_finished_in_its_picture(even!, screen!)
   $.print("the library keeps its promises")
 end

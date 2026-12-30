@@ -17,11 +17,11 @@ pub const WIDTH:  f32 = 480.0
 pub const HEIGHT: f32 = 270.0
 
 pub fn settings() -> nekomata.Settings
-  return { size = $.vec2(WIDTH, HEIGHT) }
+  return { size = $.vec2(WIDTH, HEIGHT), pixels = nekomata.Pixels.sharp }
 end
 
--- For a program that only draws, and keeps no engine: first thing before it does.
-pub fn begin(screen: !Target)
+-- For a program that only draws, and keeps no engine: gives what to draw on, first thing.
+pub fn begin(screen: !Target) -> Target
   nekomata.begin(nekomata.start(settings()), screen!, $.vec2(0.0, 0.0))
 end
 

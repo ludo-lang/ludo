@@ -10,8 +10,8 @@
 --       if told.plays then
 --         -- a frame of the game
 --       end
---       nekomata.begin(engine, screen!, $.vec2(0.0, 0.0))
---       -- and draw with ludo's own calls, in the game's own pixels
+--       page: !Target = nekomata.begin(engine, screen!, $.vec2(0.0, 0.0))
+--       -- and draw on `page` with ludo's own calls, in the game's own pixels
 --       nekomata.finish(engine, screen!)
 --     end
 --
@@ -30,15 +30,23 @@ use "./prompts.ludo"
 use "./saves.ludo"
 use "./sheets.ludo"
 
+-- How the game's own pixels look on the screen.
+pub type Pixels = enum
+  even  -- all are as large as each other: a turned sprite, a line and a letter are made of them too
+  sharp -- only what is upright has them: the rest has the screen's own, which are finer
+end
+
 pub type Settings = struct
-  size: $.vec2 -- the screen in the game's own pixels, 16 by 9 as the canvas is
-  menu: MenuSetup = {}
-  look: Look = {} -- the colours of the pause menu
+  size:   $.vec2 -- the screen in the game's own pixels, 16 by 9 as the canvas is
+  pixels: Pixels = Pixels.even -- whole ones then, so a size of whole numbers
+  menu:   MenuSetup = {}
+  look:   Look = {} -- the colours of the pause menu
 end
 
 -- The one value a game keeps. It is a plain value, so a reload keeps it too.
 pub type Engine = struct
   settings: Settings
+  picture:  ?$.graphics.Image = none -- what a game of even pixels draws into
   shake:    Shake = {}
   flash:    Flash = {}
   players:  Players = {}
@@ -49,9 +57,10 @@ pub type Engine = struct
   spent:    [PLAYERS]bool = { [_] = false } -- it ended the pause, and is not let go yet
 end
 
+-- Before the first frame. A game of sharp pixels may start one at any time.
 pub fn start(settings: Settings) -> Engine
   $.assert(picture.has_the_canvas_shape(settings.size), "nekomata.start: the size is not 16 by 9")
-  return { settings = settings }
+  return { settings = settings, picture = picture.made(settings) }
 end
 
 -- Once a frame, after the devices are read and before the game plays. It opens the pause menu and runs
@@ -71,24 +80,26 @@ pub fn zoom_of(size: $.vec2) -> f32
   picture.zoom_of(size)
 end
 
--- First thing before a game draws: from here on it draws in its own pixels, from (0, 0) at the top
--- left. `scroll` is the world point that is at the top left instead. Call it again, with no
--- scroll, for what stands still over a scrolling game. The engine's shake moves both. It sets the
--- camera, so a game sets none.
-pub fn begin(n: Engine, screen: !Target, scroll: $.vec2)
-  picture.set_up(screen!, n.settings.size, n.shake, scroll)
+-- First thing before a game draws: gives what to draw on, in the game's own pixels, from (0, 0) at the
+-- top left. `scroll` is the world point that is at the top left instead. Call it again, with no
+-- scroll, for what stands still over a scrolling game: that goes on with the same picture. The
+-- engine's shake moves both. It sets the camera, so a game sets none. What is drawn on `screen`
+-- itself may end up under the picture.
+pub fn begin(n: Engine, screen: !Target, scroll: $.vec2) -> Target
+  picture.begin(n, screen!, scroll)
 end
 
 -- Last thing in a frame: lays the flash over all that was drawn, and then the pause menu, if it is
--- open. No shake or scrolling moves them. The game's pixels stay as they are without both.
+-- open. No shake or scrolling moves them. The game's pixels stay as they are without both. Then the
+-- picture goes on the screen, all over it.
 pub fn finish(n: Engine, screen: !Target)
   picture.finish(n, screen!)
 end
 
 -- ---- The shake ------------------------------------------------------------------------------
 
--- `x` and `y` are how far it moves the picture in this frame, in whole canvas units, so that
--- nothing changes size as it shakes.
+-- `x` and `y` are how far it moves the picture in this frame, so that nothing changes size as it
+-- shakes: whole pixels of the game where those are even, and whole canvas units where they are sharp.
 pub type Shake = struct
   left:     f64 = 0.0 -- seconds
   duration: f64 = 1.0
@@ -111,7 +122,8 @@ pub fn screen_shake(s: !Shake, seconds: f64, pixels: f64)
 end
 
 -- One frame of `dt` seconds. `update` does this for the engine's own: it is for a shake that a game
--- keeps elsewhere, and puts in the engine before `begin`.
+-- keeps elsewhere, and puts in the engine before `begin`. `zoom` is 1 for a game of even pixels, and
+-- what `zoom_of` says for one of sharp ones.
 pub fn age_shake(s: !Shake, zoom: f32, dt: f64)
   picture.age_shake(s!, zoom, dt)
 end
