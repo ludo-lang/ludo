@@ -1375,7 +1375,6 @@ static const refusal refusals[] = {
     {FRAME("  v: $.audio.VoiceDesc = { waveform = $.audio.Waveform.sine, frequency = 1.0, "
            "amplitude = 1.0, pan = 0.0, seed = 1.0 }\n"),
      "the field `seed`", "seed", "frame"},
-    {FRAME("  word := \"abc\"\n  b := word[0]\n"), "an index into a string", "word[0]", "frame"},
     {FRAME("  n: i32 = 1\n  p := &n\n"), "an address taken with `&`", "&n", "frame"},
     {FRAME("  n: i32 = 1\n  m := n^\n"), "a dereference with `^`", "n^", "frame"},
     {"type Rock = struct\n  r: f32\nend\n" FRAME("  r := Rock.make()\n"),

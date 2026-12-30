@@ -56,12 +56,12 @@ const SIDE:   f32 = 0.44 -- how far left and right the hook is traded
 const OCTAVE: string = "C.D.EF.G.A.B"
 const A4: i32 = 57 -- semitones from C0
 
-fn at(text: []u8, i: usize) -> u8
-  return REST if i >= text.len
-  text[i]
+-- Whether a bar has this character there. It has none past its end, where it rests.
+fn has(bar: string, i: usize, what: u8) -> bool
+  i < bar.len and bar[i] == what
 end
 
-fn place_in(text: []u8, name: u8) -> i32
+fn place_in(text: string, name: u8) -> i32
   for i in 0..<text.len do
     return i as i32 if text[i] == name
   end
@@ -69,9 +69,9 @@ fn place_in(text: []u8, name: u8) -> i32
 end
 
 -- How loud a drum is hit, 0 for a rest.
-fn hit(bar: []u8, i: usize) -> f32
-  c := at(bar, i)
-  return 0.0 if c == REST
+fn hit(bar: string, i: usize) -> f32
+  return 0.0 if i >= bar.len or bar[i] == REST
+  c := bar[i]
   return 1.0 if c == HIT or c == OPEN or c == ROLL
   return (c - ZERO) as f32 / 10.0
 end
@@ -81,25 +81,26 @@ type Cell = struct
   mark:    u8
 end
 
-fn cell(bar: []u8, i: usize) -> ?Cell
-  first := at(bar, i * CELL)
-  return none if first == REST or first == TIE
-  note:  i32 = place_in(OCTAVE, first)
-  after: usize = i * CELL + 1
-  if at(bar, after) == SHARP then
+fn cell(bar: string, i: usize) -> ?Cell
+  start := i * CELL
+  return none if start >= bar.len or bar[start] == REST or bar[start] == TIE
+  note:  i32 = place_in(OCTAVE, bar[start])
+  after: usize = start + 1
+  if bar[after] == SHARP then
     note += 1
     after += 1
   end
-  octave := (at(bar, after) - ZERO) as i32
-  mark: u8 = at(bar, after + 1)
-  mark = SPACE if mark == REST -- the next step's, or past the bar's end
+  octave := (bar[after] - ZERO) as i32
+  mark: u8 = SPACE
+  -- A dot there is the next step's.
+  mark = bar[after + 1] if after + 1 < bar.len and bar[after + 1] != REST
   return { from_a4 = octave * 12 + note - A4, mark = mark }
 end
 
 -- How many steps the note at `i` lasts.
-fn length(bar: []u8, i: usize) -> usize
+fn length(bar: string, i: usize) -> usize
   steps: usize = 1
-  while i + steps < STEPS and at(bar, (i + steps) * CELL) == TIE do
+  while i + steps < STEPS and has(bar, (i + steps) * CELL, TIE) do
     steps += 1
   end
   steps
@@ -111,7 +112,7 @@ fn side_of(mark: u8) -> f32
   0.0
 end
 
-fn tone(bar: []u8, i: usize, up: i32, each: f64) -> ?instruments.Tone
+fn tone(bar: string, i: usize, up: i32, each: f64) -> ?instruments.Tone
   if c := cell(bar, i) then
     volume: f32 = 1.0
     volume = SOFTLY if c.mark == SOFT
@@ -128,14 +129,14 @@ fn play_drums(v: !voices.Voices, row: Row, bar: usize, i: usize, each: f64)
   instruments.kick(v!, kick) if kick > 0.0
   snare := hit(row.snare[bar], i)
   instruments.snare(v!, snare, 0.0) if snare > 0.0
-  if at(row.snare[bar], i) == ROLL then
+  if has(row.snare[bar], i, ROLL) then
     instruments.snare(v!, snare, each / 3.0)
     instruments.snare(v!, snare, each * 2.0 / 3.0)
   end
   rim := hit(row.rim[bar], i)
   instruments.rim(v!, rim) if rim > 0.0
   hat := hit(row.hats[bar], i)
-  if at(row.hats[bar], i) == OPEN then
+  if has(row.hats[bar], i, OPEN) then
     instruments.open_hat(v!, hat)
   elseif hat > 0.0 then
     instruments.hat(v!, hat)
@@ -145,7 +146,7 @@ end
 fn play_pads(v: !voices.Voices, row: Row, bar: usize, each: f64)
   if t := tone(row.pads[bar], 0, 0, each) then
     bars: usize = 1
-    while bar + bars < BARS and at(row.pads[bar + bars], 0) == TIE do
+    while bar + bars < BARS and has(row.pads[bar + bars], 0, TIE) do
       bars += 1
     end
     held: !instruments.Tone = t

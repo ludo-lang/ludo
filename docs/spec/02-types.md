@@ -1004,10 +1004,10 @@ time. The positions requiring one are `const` declarations, array lengths, and
 generic value arguments (chapter 1 §5.6, §9.5, §10.9).
 
 **15.2** The evaluable subset is **literals, variants without a payload, `none`,
-other constants, reads of their elements and fields, arithmetic, comparison and bitwise operators, and casts, and
+other constants, reads of their elements, fields and lengths, arithmetic, comparison and bitwise operators, and casts, and
 nothing else** — no calls, no
 loops, no recursion, no `if` or `match` selection, no allocation, no I/O. An
-array or struct literal counts when every value in it is const-evaluable. (ADR-0021 §1; ADR-0065; ADR-0082;
+array or struct literal counts when every value in it is const-evaluable. (ADR-0021 §1; ADR-0065; ADR-0082; ADR-0089;
 chapter 4 §12.2.1–§12.2.3.)
 
 **15.3** An expression in a const position that is not foldable under §15.2 is a
@@ -1079,6 +1079,21 @@ a `?[]u8`. A binding, a `persist`, an `or` default and a plain assignment are no
 parameter position: `v: []u8 = "abc"` is a compile error, and `v := "abc"` holds a
 `string`, which widens where it is used. (Authored by repair, spec review —
 [#129](https://github.com/ludo-lang/ludo/issues/129).)
+
+**17.2.2 A `string` is read as its bytes are, and never written.** `text.len`,
+`text[i]` and `text[a..<b]` mean what they mean on the `[]u8` it widens to
+(chapter 3 §6.10, §6.11), with the same faults. **They count bytes, never
+characters**: `"é".len` is 2, and `chars()` is what reads characters (§17.7).
+
+- `len` is a `usize` and leaves out the hidden NUL (§17.9). `text[i]` is a `u8`.
+- **A slice of a `string` is a `[]u8`**, because only a literal is a `string`
+  (§17.1). It is a view that derives from the constant blob (chapter 3 §6.7).
+- **Writing to a `string`'s bytes is a compile error**, with a mark or without: by
+  an assignment, through a writable view, or as a `!` argument. A `!string` is a
+  place for another literal.
+
+A `for` does not take a `string` as its subject. What folds is chapter 4 §12.2.2's.
+([ADR-0089](../adr/0089-a-string-is-read-as-its-bytes-are.md) §1.)
 
 **17.3** Because a `string`'s referent outlives every frame, reload and image
 swap, a `string` **may be stored in a struct, `persist`ed, and used as a

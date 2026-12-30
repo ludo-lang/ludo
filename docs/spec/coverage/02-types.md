@@ -16,7 +16,7 @@ happened in each case.
 
 ---
 
-**Absorbed here:** ADR-0017, ADR-0043, ADR-0059, ADR-0062, ADR-0064, ADR-0068, ADR-0075.
+**Absorbed here:** ADR-0017, ADR-0043, ADR-0059, ADR-0062, ADR-0064, ADR-0068, ADR-0075, ADR-0089.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -495,3 +495,16 @@ there is no ADR (ADR-0044 §6), and the repair opens no new hole.
 **§8.3 makes an integer overflow a bug, and does not say whether the remainder of the lowest value
 and -1 is one** ([#262](https://github.com/ludo-lang/ludo/issues/262)). Its quotient is. §8.3.2 says that the
 remainder is 0. It reverses no clause, so there is no ADR, and the repair opens no new hole.
+
+**No clause said whether a `string` has a length, an index or a slice** ([#302](https://github.com/ludo-lang/ludo/issues/302)). §17.2 widens one to
+`[]u8` as an argument only, and §17.9 speaks of its `len`. This one is a decision, so it has an ADR.
+
+| ADR-0089 clause | Landed |
+|---|---|
+| §1 `len`, `[i]` and slices, in bytes; a slice is a `[]u8`; nothing writes to them | §17.2.2; ch3 §6.11 |
+| §2 What folds | §15.2; ch4 §12.2.2, §12.9 |
+| §3 What it reverses in #15 Q11 | Rationale. **Explicitly dropped**; `SOURCES.md` records it |
+| §4 The rejected rules | Rationale. **Explicitly dropped**; that `for` takes no `string` is §17.2.2's |
+| §5 No #24 delta | Nothing to transcribe; ch1 §13 does not move |
+
+The repair opens no new hole.

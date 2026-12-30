@@ -475,7 +475,7 @@ mark functions (chapter 1 §12.2). The asymmetry is deliberate. (ADR-0029 §2.)
 (ADR-0021 §1.)
 
 **12.2 The floor.** The evaluable subset is **literals, variants without a
-payload, `none`, other constants, reads of their elements and fields, arithmetic,
+payload, `none`, other constants, reads of their elements, fields and lengths, arithmetic,
 comparison and bitwise operators, and casts**. Nothing else. In particular there are **no calls** — not even to a function the compiler could
 prove pure — **no loops, no recursion, no `if` or `match` selection**, no
 allocation, no I/O, and no access to anything the running program would have.
@@ -497,6 +497,10 @@ depth, and so is a constant array's `len`: `LEVELS[1].lives`, `[SIZES[0]]u8`. Th
 index MUST be const-evaluable, and one past the end is a compile error under
 §12.9. A view is not const-evaluable, whether it is a slice or a whole array lent
 as one. (ADR-0065 §2.)
+
+**A string's `len` and its bytes are const-evaluable in the same way**, on a
+constant `string`, on one inside a constant, and on a literal as it is written:
+`[NAME.len]u8`, `"é"[0]`. ([ADR-0089](../adr/0089-a-string-is-read-as-its-bytes-are.md) §2.)
 
 **12.2.3 A variant without a payload is const-evaluable, and so is `none`**, at any
 depth and as a default: `Shot.smash`, `$.input.Key.w`. That holds for the program's
@@ -549,7 +553,7 @@ lengths, and generic value arguments (chapter 2 §15.1; chapter 1 §5.6, §9.5,
 `usize` length. (ADR-0045 §1, which reuses this floor verbatim.)
 
 **12.9 Failure is a compile error.** Division by zero, integer overflow, an index
-past the end of a constant array, a negative or over-wide array length, and a lossy cast each **fail the build**, as
+past the end of a constant array or string, a negative or over-wide array length, and a lossy cast each **fail the build**, as
 a `compile`-producer diagnostic with a source location. None is a fault — there
 is no running program to fault — and none wraps or saturates silently.
 (ADR-0021 §5; ADR-0018.)

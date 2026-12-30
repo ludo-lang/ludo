@@ -8,10 +8,13 @@
    pending: each step is native stack. */
 #define MAX_DEMANDS 128
 
-/* An element or a field of a constant, at any depth. */
+/* An element or a field of a constant, at any depth, or a byte of a string as it is written. */
 static bool reads_const(checker *c, ludo_node_id id) {
     while (!ludo_check_names_const(c, id)) {
         ludo_ast_kind kind = kind_of(c, id);
+        if (kind == LUDO_AST_LITERAL) {
+            return token_kind(c, id) == LUDO_TOK_STRING;
+        }
         if (kind != LUDO_AST_BRACKET && kind != LUDO_AST_MEMBER && kind != LUDO_AST_GROUP) {
             return false;
         }
@@ -36,7 +39,7 @@ static bool names_variant(checker *c, ludo_node_id id) {
 
 /* ch4 12.2's floor, checked structurally: literals, constants, variants, `none`,
    arithmetic, comparison, bitwise operators, casts, and reads of an element, a
-   field or an array's length, and nothing else. An array or struct literal is unfolded's:
+   field or a length, and nothing else. An array or struct literal is unfolded's:
    it is no operand, and no length or alignment. */
 bool ludo_check_foldable(checker *c, ludo_node_id id) {
     ludo_ast_kind kind = kind_of(c, id);
@@ -52,14 +55,17 @@ bool ludo_check_foldable(checker *c, ludo_node_id id) {
         return bound != NULL ? decl == 0 || kind_of(c, decl) == LUDO_AST_CONST
                              : reads_const(c, id) && ludo_check_foldable(c, receiver) &&
                                    (receives(c, receiver, LUDO_TYPE_STRUCT) ||
-                                    receives(c, receiver, LUDO_TYPE_ARRAY));
+                                    receives(c, receiver, LUDO_TYPE_ARRAY) ||
+                                    receives(c, receiver, LUDO_TYPE_STRING));
     }
     if (kind == LUDO_AST_BRACKET) {
         ludo_node_id receiver = first(c, id);
         ludo_node_id index = first(c, next(c, receiver));
         return reads_const(c, id) && ludo_check_foldable(c, receiver) &&
-               receives(c, receiver, LUDO_TYPE_ARRAY) && index != 0 && next(c, index) == 0 &&
-               !ludo_check_is_range(c, index) && ludo_check_foldable(c, index);
+               (receives(c, receiver, LUDO_TYPE_ARRAY) ||
+                receives(c, receiver, LUDO_TYPE_STRING)) &&
+               index != 0 && next(c, index) == 0 && !ludo_check_is_range(c, index) &&
+               ludo_check_foldable(c, index);
     }
     if (kind == LUDO_AST_LITERAL || kind == LUDO_AST_ERROR) {
         return true;
@@ -209,6 +215,16 @@ static folded fold_cast(checker *c, ludo_node_id id, ludo_node_id decl) {
     return unknown;
 }
 
+/* The bytes a string literal stands for. NULL when there is no memory. */
+const uint8_t *ludo_check_string_bytes(checker *c, ludo_node_id literal, size_t *count) {
+    size_t length = 0;
+    const char *text = text_of(c, literal, &length);
+    uint8_t *bytes = ludo_arena_alloc(c->arena, length + 1);
+    c->exhausted = c->exhausted || bytes == NULL;
+    *count = bytes != NULL ? ludo_literal_string(text, length, bytes) : 0;
+    return bytes;
+}
+
 /* ch4 12.2.2: what the constant's own literal wrote there, folded when it was. */
 static folded fold_read(checker *c, ludo_node_id id, ludo_node_id decl) {
     static const folded unknown = {0};
@@ -216,10 +232,15 @@ static folded fold_read(checker *c, ludo_node_id id, ludo_node_id decl) {
     ludo_node_id literal = ludo_check_fold_constant(c, receiver, decl).literal;
     const ludo_type *t = type_at(c, c->facts[literal].type);
     ludo_node_id item = first(c, literal);
+    const uint8_t *text = NULL;
+    size_t length = (size_t)t->length;
+    if (t->kind == LUDO_TYPE_STRING) {
+        text = ludo_check_string_bytes(c, literal, &length);
+    }
     if (kind_of(c, id) == LUDO_AST_MEMBER) {
         ludo_node_id field = c->facts[id].target;
         if (c->facts[id].ref == LUDO_REF_LEN && literal != 0) {
-            return (folded){.known = true, .bits = t->length};
+            return (folded){.known = true, .bits = length};
         }
         if (c->facts[id].ref != LUDO_REF_FIELD || t->kind != LUDO_TYPE_STRUCT) {
             return unknown;
@@ -230,13 +251,16 @@ static folded fold_read(checker *c, ludo_node_id id, ludo_node_id decl) {
         return c->constants[item != 0 ? item : next(c, first(c, field))];
     }
     folded index = ludo_check_fold_constant(c, first(c, next(c, receiver)), decl);
-    if (!index.known || t->kind != LUDO_TYPE_ARRAY) {
+    if (!index.known || (t->kind != LUDO_TYPE_ARRAY && text == NULL)) {
         return unknown;
     }
-    if (index.bits >= t->length) {
+    if (index.bits >= length) {
         ludo_check_report(c, id, "bootstrap:check-constant-bounds",
-                          "this index is past the end of a constant array", decl);
+                          "this index is past the end of a constant array or string", decl);
         return unknown;
+    }
+    if (text != NULL) {
+        return (folded){.known = true, .bits = text[index.bits]};
     }
     for (uint64_t i = 0; i < index.bits && item != 0 && kind_of(c, item) != LUDO_AST_KEYED_ITEM;
          i++) {
@@ -272,6 +296,9 @@ static folded fold_kind(checker *c, ludo_node_id id, ludo_node_id decl) {
                                                                 : HUGE_VAL;
         value.number = type == LUDO_TYPE_F32 ? (double)(float)value.number : value.number;
         return value;
+    }
+    if (kind == LUDO_AST_LITERAL && type == LUDO_TYPE_STRING) {
+        return (folded){.literal = id};
     }
     if (kind == LUDO_AST_LITERAL) {
         return typed && ludo_check_literal_value(c, id, &value.bits) ? value : unknown;
