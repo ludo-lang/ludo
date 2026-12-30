@@ -9,6 +9,9 @@ status: accepted
 > **Amended by [ADR-0086](0086-a-storage-slot-has-a-type-that-only-a-declaration-makes.md):**
 > a declared slot has a type, `$.storage.Slot`, so any module's function can take one.
 
+> **Amended by [ADR-0099](0099-a-tool-declares-the-one-folder-it-works-in.md):**
+> a tool names files by path, inside the one folder it declares; a game still names none.
+
 > **Absorbed by [spec ch6 §8](../spec/06-stdlib.md):** the chapter is normative; this ADR
 > keeps the argument.
 

@@ -39,6 +39,9 @@ status: accepted
 > **Amended by [ADR-0095](0095-a-program-asks-how-large-an-image-is.md):** the mandated set gains
 > `image_size(image: Image) -> Vec2`, so a sheet's size is read and not written down.
 
+> **Amended by [ADR-0100](0100-a-program-reads-any-images-pixels-and-keeps-its-own-pixel-images.md):**
+> a pixel image is made before the first frame and can change its size, and a pixel is `0xAARRGGBB`.
+
 > **Absorbed by [spec ch6 §4](../spec/06-stdlib.md):** the chapter is normative; this ADR
 > keeps the argument.
 
