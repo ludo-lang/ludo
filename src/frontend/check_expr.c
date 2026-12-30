@@ -286,20 +286,34 @@ ludo_type_id ludo_check_facade_enum(checker *c, ludo_node_id id) {
     return type != 0 && ludo_facade_types[type_at(c, type)->facade].variants != NULL ? type : 0;
 }
 
+/* The constant `$.graphics.canvas_size` that an expression names, or
+   ludo_facade_value_count. */
+uint32_t ludo_check_facade_value(const checker *c, ludo_node_id id) {
+    ludo_node_id module = first(c, id);
+    uint32_t i = 0;
+    if (kind_of(c, id) != LUDO_AST_MEMBER || kind_of(c, module) != LUDO_AST_MEMBER ||
+        !is_root(c, first(c, module))) {
+        return (uint32_t)ludo_facade_value_count;
+    }
+    while (i < ludo_facade_value_count && !(named(c, module, ludo_facade_values[i].module) &&
+                                            named(c, id, ludo_facade_values[i].name))) {
+        i++;
+    }
+    return i;
+}
+
 /* `$.graphics.Style.crisp`, `$.graphics.canvas_size` and `.x` of either. */
 static ludo_type_id check_facade_value(checker *c, ludo_node_id id) {
     ludo_node_id name = first(c, id);
     ludo_node_id module = first(c, name);
     if (is_root(c, module)) { /* `name` is the module, `id` its member */
-        for (uint32_t i = 0; i < ludo_facade_value_count; i++) {
-            if (named(c, name, ludo_facade_values[i].module) &&
-                named(c, id, ludo_facade_values[i].name)) {
-                c->facts[id].ref = LUDO_REF_FACADE_VALUE;
-                c->facts[id].index = i;
-                return ludo_check_signature_type_of(c, ludo_facade_values[i].type);
-            }
+        uint32_t value = ludo_check_facade_value(c, id);
+        if (value == ludo_facade_value_count) {
+            return ludo_check_pending_path(c, id, "", id);
         }
-        return ludo_check_pending_path(c, id, "", id);
+        c->facts[id].ref = LUDO_REF_FACADE_VALUE;
+        c->facts[id].index = value;
+        return ludo_check_signature_type_of(c, ludo_facade_values[value].type);
     }
     if (kind_of(c, name) != LUDO_AST_MEMBER) {
         return ludo_check_pending_path(c, id, "", id);

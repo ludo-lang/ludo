@@ -326,6 +326,10 @@ typedef enum ludo_facade_call {
     LUDO_FACADE_STORAGE_READ
 } ludo_facade_call;
 
+/* ch5 9.1: the one canvas. The checker folds it, and a host is built around it. */
+#define LUDO_CANVAS_WIDTH 1280.0f
+#define LUDO_CANVAS_HEIGHT 720.0f
+
 /* The constants under `$.`, negotiated before the program runs. */
 typedef enum ludo_facade_value {
     LUDO_VALUE_CANVAS_SIZE,

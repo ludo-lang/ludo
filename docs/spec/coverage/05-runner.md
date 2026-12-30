@@ -317,7 +317,7 @@ here because the target is a *sentence about the corpus* rather than a rule.
 | 0032 §3 pixel art is authored scaled; a game wanting another resolution has no recourse | **Dropped** — costs and workflow. §16 |
 | 0032 §4 the fit survives with constants; ADR-0013 §9 untouched | §9.5, §9.15 |
 | 0032 §5 `set_canvas` shrinks to the style token; the descriptor is removed; the name is kept | §9.3 |
-| 0032 §6 `$.graphics.canvas_size` ships as a constant, not a call; it never engages the admission test | §9.2 |
+| 0032 §6 `$.graphics.canvas_size` ships as a constant, not a call; it never engages the admission test | §9.2; that a `const` reads it is ch4 §12.2.4 (ADR-0096) |
 | 0032 §7 the #24 delta (net) | Chapter 8's ledger. **Routed**, §15 |
 | 0039 §1 what is refused: anisotropic stretch and zoom-and-crop; the fit remains one formula | §9.7 |
 | 0039 §2–§5 the record correction, the tests, the arithmetic, *nobody is asking* | **Dropped** — argument and evidence. §16 |

@@ -2195,6 +2195,26 @@ static const band3_case built_cases[] = {
     {"bootstrap:check-not-constant", "const A: $.Color = $.rgb8(1, 2, 3)\n"},
     {"bootstrap:check-constant-cycle", "type S = enum\n  a\n  b([N.len]u8)\nend\n"
                                        "const N: [2]S = { S.a, S.a }\n"},
+    /* 12.2.4 (#342): the canvas's size, its components, and what is computed from either */
+    {"", "const A: $.vec2 = $.graphics.canvas_size\nconst B = $.graphics.canvas_size\n"
+         "const C: [A.x as usize - 1279]u8 = { 7 }\nconst D: [B.y as usize - 719]u8 = { 7 }\n"
+         "const E: [$.graphics.canvas_size.x as usize - 1279]u8 = { 7 }\n"},
+    {"", "const A: $.vec2 = -($.graphics.canvas_size * 0.5 - B) + B\n"
+         "const B: $.vec2 = $.graphics.canvas_size\n"
+         "fn f(x: [A.x as usize]u8, y: [A.y as usize]u8) -> [1920]u8\n  x\nend\n"
+         "fn g(x: [A.x as usize]u8, y: [A.y as usize]u8) -> [1080]u8\n  y\nend\n"},
+    {"bootstrap:check-mismatch", "const A: f32 = $.graphics.canvas_size.y / 2.0\n"
+                                 "fn f(x: [A as usize]u8) -> [361]u8\n  x\nend\n"},
+    {"", "type Box = struct\n  at: ?$.vec2 = none\n  size: $.vec2 = $.graphics.canvas_size\nend\n"
+         "const A: [2]Box = { {}, { size = $.graphics.canvas_size * 2.0 } }\n"
+         "fn f(x: [A[0].size.x as usize]u8) -> [1280]u8\n  x\nend\n"
+         "fn g(x: [A[1].size.y as usize]u8) -> [1440]u8\n  x\nend\n"},
+    {"bootstrap:check-constant-cast", "const A: i8 = $.graphics.canvas_size.x as i8\n"},
+    {"bootstrap:check-not-constant", "const A: $.vec2 = $.vec2(1.0, 2.0)\n"},
+    {"bootstrap:check-not-constant",
+     "const A: $.vec2 = $.graphics.canvas_size + $.vec2(1.0, 2.0)\n"},
+    {"bootstrap:check-not-constant", "const A: f32 = $.vec2(1.0, 2.0).x\n"},
+    {"bootstrap:check-not-constant", "const A: $.graphics.Font = $.graphics.default_font\n"},
     /* 12.9: a cast between floats rounds, and one too large for f32 is an infinity */
     {"", "const A: f64 = 16777217.0\nconst B: f32 = A as f32\n"
          "const C: [B as usize - 16777215]u8 = { 7 }\n"},

@@ -129,13 +129,14 @@ typedef struct settled {
 } settled;
 
 /* A constant's value, once it folds: bits for an integer, number for a float,
-   and for an array or a struct the literal that builds it. Neither known nor a
-   literal also covers what the fold does not compute: bools, and anything a
-   later band types. */
+   number and y for a vec2, and for an array or a struct the literal that builds it. Neither known
+   nor a literal also covers what the fold does not compute: bools, and anything a later band types.
+ */
 typedef struct folded {
     bool known;
     uint64_t bits;
     double number;
+    double y;
     ludo_node_id literal;
 } folded;
 
@@ -622,6 +623,7 @@ ludo_node_id ludo_check_place_root(const checker *c, ludo_node_id id, bool *mark
 bool ludo_check_names_const(checker *c, ludo_node_id id);
 bool ludo_check_names_none(checker *c, ludo_node_id id);
 ludo_type_id ludo_check_facade_enum(checker *c, ludo_node_id id);
+uint32_t ludo_check_facade_value(const checker *c, ludo_node_id id);
 void ludo_check_report_constant(checker *c, ludo_node_id at_node, ludo_node_id name);
 bool ludo_check_is_range(const checker *c, ludo_node_id id);
 
