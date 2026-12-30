@@ -20,8 +20,8 @@ pub fn write(screen: !Target, text: []u8, x: f32, y: f32, scale: f32, colour: co
   screen!.fill_text({
     text      = text,
     font      = $.graphics.default_font,
-    font_size = LETTER_W * scale * pen.PIXEL,
-    position  = pen.at(x, y + MIDDLE * scale),
+    font_size = LETTER_W * scale,
+    position  = $.vec2(x, y + MIDDLE * scale),
     anchor    = $.vec2(0.0, FONT_MIDDLE),
     paint     = colours.paint(colour),
   })

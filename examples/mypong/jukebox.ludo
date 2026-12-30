@@ -7,6 +7,7 @@
 
 use "./looks/colours.ludo"
 use "./looks/letters.ludo"
+use "./looks/view.ludo"
 use "./sounds/music.ludo"
 use "./sounds/songs/rally.ludo"
 use "./sounds/songs/title.ludo"
@@ -37,6 +38,7 @@ frame(screen: !Target, scratch: !Scratch)
   -- Its last row has been played.
   which! = other(which) if not by_hand and before == rows - 1 and heard.row != before
 
+  view.begin(screen!)
   name: string = "TITLE"
   name = "MATCH" if heard.playing == music.Song.rally
   room: ![40]u8 = { [_] = 0 }

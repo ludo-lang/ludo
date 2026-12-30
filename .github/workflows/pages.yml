@@ -1,7 +1,8 @@
 name: pages
 
-# Publishes Invaders at https://ludo-lang.github.io/ludo/invaders/ (#231) and mypong at
-# https://ludo-lang.github.io/ludo/mypong/ (#287). Only a push to main triggers it, so a
+# Publishes Invaders at https://ludo-lang.github.io/ludo/invaders/ (#231), mypong at
+# https://ludo-lang.github.io/ludo/mypong/ (#287) and Rooftops at
+# https://ludo-lang.github.io/ludo/rooftops/ (#323). Only a push to main triggers it, so a
 # pull request and the merge queue never do; build.yml has already played the games in a
 # browser by then. The filter is on the trigger, unlike build.yml's, because nothing here
 # is a required check.
@@ -15,6 +16,7 @@ on:
       - "!src/**/*.md"
       - "examples/invaders/**"
       - "examples/mypong/**"
+      - "examples/rooftops/**"
       - "Makefile"
       - "tools/build-sdl3.sh"
       - "tools/emscripten.sh"

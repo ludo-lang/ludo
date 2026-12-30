@@ -1,0 +1,115 @@
+-- What a jump and a run promise, played on the first roof by a script: no device is read and nothing
+-- is drawn. test_compiled.c runs it, and an assert that does not hold fails `make check`.
+--
+-- The first roof ends 168 pixels past the cat's place, which it reaches after more than a second.
+
+use "./run.ludo"
+use "./script.ludo"
+
+fn a_run() -> run.Run
+  r: !run.Run = run.start(7)
+  r!.update(script.PRESSED)
+  r
+end
+
+-- How high above its roof the cat gets when the press is held for so many frames.
+fn height_of_a_jump(frames: u32) -> f64
+  r: !run.Run = a_run()
+  ground := r.y
+  top: f64 = ground
+  r!.update(script.PRESSED)
+  for i in 1 as u32..<60 do
+    if i < frames then
+      r!.update(script.HELD)
+    else
+      r!.update(script.LET_GO)
+    end
+    top = r.y if r.y < top
+  end
+  $.assert(r.grounded and r.y == ground, "it comes back to the roof")
+  ground - top
+end
+
+-- 215 pixels a second against 560: 41.3 pixels at most.
+fn holding_goes_higher()
+  tap  := height_of_a_jump(1)
+  some := height_of_a_jump(10)
+  full := height_of_a_jump(60)
+  $.assert(tap > 17.0 and tap < 22.0, "a tap is a small jump")
+  $.assert(some > tap + 5.0, "holding goes higher")
+  $.assert(full > some + 5.0 and full > 38.0 and full < 42.0, "and to the top at most")
+end
+holding_goes_higher()
+
+-- Presses again so many frames before the frame that lands, and says whether it jumps from there.
+fn jumps_when_pressed_before_landing(early: u32) -> bool
+  r: !run.Run = a_run()
+  r!.update(script.PRESSED)
+  air: u32 = 0
+  while not r.grounded do
+    r!.update(script.LET_GO)
+    air += 1
+  end
+  r! = a_run()
+  r!.update(script.PRESSED)
+  for i in 1 as u32..<air + 1 do
+    if i + early == air then
+      r!.update(script.PRESSED)
+    else
+      r!.update(script.LET_GO)
+    end
+  end
+  $.assert(r.grounded, "it lands at the same frame")
+  r!.update(script.LET_GO)
+  not r.grounded
+end
+
+-- 0.15 seconds are 9 frames, and the jump comes a frame after the landing.
+fn a_press_just_before_landing_counts()
+  $.assert(jumps_when_pressed_before_landing(1), "just before")
+  $.assert(jumps_when_pressed_before_landing(7), "0.13 seconds before")
+  $.assert(not jumps_when_pressed_before_landing(10), "too early")
+end
+a_press_just_before_landing_counts()
+
+-- Runs off the first roof and presses so many frames later.
+fn jumps_when_pressed_after_the_edge(late: u32) -> bool
+  r: !run.Run = a_run()
+  while r.grounded do
+    r!.update(script.LET_GO)
+  end
+  for i in 1 as u32..<late do
+    r!.update(script.LET_GO)
+  end
+  fell := r.y
+  r!.update(script.PRESSED)
+  r.y < fell
+end
+
+-- 0.08 seconds are 4.8 frames.
+fn a_press_just_after_the_edge_counts()
+  $.assert(jumps_when_pressed_after_the_edge(1), "just after")
+  $.assert(jumps_when_pressed_after_the_edge(4), "0.07 seconds after")
+  $.assert(not jumps_when_pressed_after_the_edge(6), "too late")
+end
+a_press_just_after_the_edge_counts()
+
+fn there_is_no_second_jump_in_the_air()
+  r: !run.Run = a_run()
+  r!.update(script.PRESSED)
+  for i in 0 as u32..<10 do
+    r!.update(script.HELD)
+  end
+  before := r.y
+  r!.update(script.PRESSED)
+  r!.update(script.HELD)
+  once: !run.Run = a_run()
+  once!.update(script.PRESSED)
+  for i in 0 as u32..<12 do
+    once!.update(script.HELD)
+  end
+  $.assert(r.y == once.y and r.y < before, "the press changes nothing")
+end
+there_is_no_second_jump_in_the_air()
+
+$.print("the jumps keep their promises")

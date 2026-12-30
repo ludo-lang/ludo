@@ -1,0 +1,62 @@
+-- What is far away: the stars, the moon and two rows of roofs, which move slower than the near ones.
+
+use "precise"
+use "random"
+use "./colours.ludo"
+use "./pen.ludo"
+use "./tuning.ludo"
+
+pub type Star = struct
+  x:     f64 = 0.0
+  y:     f64 = 0.0
+  phase: f64 = 0.0 -- when it twinkles
+end
+
+pub type Stars = struct
+  all: [40]Star = { [_] = {} }
+end
+
+pub fn scatter(dice: !random.Generator) -> Stars
+  stars: !Stars = {}
+  for i in 0..<stars.all.len do
+    stars!.all[i] = {
+      x = dice!.roll(0, 319) as f64, y = dice!.roll(0, 90) as f64, phase = dice!.between(0.0, 6.0) as f64,
+    }
+  end
+  stars
+end
+
+-- A row of far-off roofs, `depth` of the way to the horizon, one every `step` pixels.
+fn draw_skyline(screen: !Target, scroll: f64, depth: f64, base: f64, step: f64, colour: $.Color)
+  offset := scroll * depth
+  first  := (offset / step) as u64
+  shown  := precise.ceil(tuning.WIDTH / step) as u64 + 2
+  for i in first..<first + shown do
+    x   := i as f64 * step - offset
+    top := base - (i * 37 % 34) as f64
+    pen.rect(screen!, x, top, step - 6.0, 180.0, colour)
+    screen!.fill_triangle({
+      point_a = $.vec2((x - 4.0) as f32, top as f32),
+      point_b = $.vec2((x + step - 2.0) as f32, top as f32),
+      point_c = $.vec2((x + (step - 6.0) / 2.0) as f32, (top - 12.0) as f32),
+      paint   = colour,
+    })
+  end
+end
+
+-- `time` is how long the game has run, in seconds.
+pub fn draw(screen: !Target, stars: Stars, scroll: f64, time: f64)
+  -- Past the edges, so that a shake uncovers sky.
+  pen.rect(screen!, -8.0, -8.0, tuning.WIDTH + 16.0, tuning.HEIGHT + 16.0, colours.dark_blue())
+  for star in stars.all do
+    colour: $.Color = colours.indigo()
+    colour = colours.white() if precise.sin(2.0 * time + star.phase) > -0.4
+    pen.rect(screen!, star.x, star.y, 1.0, 1.0, colour)
+  end
+  pen.disc(screen!, 232.0, 62.0, 44.0, colours.faint_peach())
+  pen.disc(screen!, 232.0, 62.0, 36.0, colours.peach())
+  pen.disc(screen!, 222.0, 52.0, 6.0, colours.white())
+  pen.disc(screen!, 246.0, 70.0, 9.0, colours.white())
+  draw_skyline(screen!, scroll, 0.15, 118.0, 46.0, colours.indigo())
+  draw_skyline(screen!, scroll, 0.35, 142.0, 62.0, colours.dark_purple())
+end

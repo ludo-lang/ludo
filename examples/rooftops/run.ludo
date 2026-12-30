@@ -1,0 +1,164 @@
+-- The rules of a run. They read no device and draw nothing, so a script can play too.
+
+use "precise"
+use "random"
+use "./roofs.ludo"
+use "./sky.ludo"
+use "./tuning.ludo"
+
+pub type Phase = enum
+  itself -- it plays itself, until someone jumps
+  running
+  over
+end
+
+-- What the player asks for in a frame.
+pub type Jump = struct
+  pressed: bool = false -- in this frame alone
+  held:    bool = false
+end
+
+pub const BURST_TIME: f64 = 0.4 -- seconds
+
+-- A lantern that was just taken, as sparks that fly from where it was.
+pub type Burst = struct
+  x:    f64 = 0.0
+  y:    f64 = 0.0
+  left: f64 = 0.0 -- seconds; none when it is not above 0
+end
+
+-- What there is to hear and see of a frame. All false while the game plays itself, which it does in
+-- silence.
+pub type Happened = struct
+  jumped:  bool = false
+  lantern: bool = false -- one was taken
+  fell:    bool = false
+end
+
+pub type Run = struct
+  dice:       random.Generator
+  phase:      Phase = Phase.itself
+  best:       u32 = 0 -- of this visit
+  score:      u32 = 0
+  scroll:     f64 = 0.0 -- how far the picture has moved along
+  speed:      f64 = tuning.START_SPEED
+  y:          f64 = 0.0 -- the cat's top
+  vy:         f64 = 0.0
+  grounded:   bool = true
+  wants_jump: f64 = 0.0 -- seconds left to act on the last press
+  can_jump:   f64 = 0.0 -- seconds left to jump since the last roof
+  stars:      sky.Stars = {}
+  roofs:      roofs.Roofs = {}
+  bursts:     [6]Burst = { [_] = {} } -- more than are taken in the time of one
+  next_burst: usize = 0
+  happened:   Happened = {} -- in the last frame
+end
+
+-- The game as it opens, playing itself.
+pub fn start(seed: u32) -> Run
+  r: !Run = { dice = random.seeded(seed) }
+  begin(r!, Phase.itself)
+  r
+end
+
+-- All but the best and the dice starts over.
+fn begin(r: !Run, phase: Phase)
+  r! = { dice = r.dice, best = r.best, phase = phase, y = tuning.FIRST_ROOF_Y - tuning.CAT_SIZE }
+  r!.stars = sky.scatter(r!.dice)
+  r!.roofs = roofs.first(r!.dice)
+end
+
+fn hop(r: !Run)
+  r!.vy = -tuning.JUMP
+  r!.grounded = false
+  r!.wants_jump = 0.0
+  r!.can_jump = 0.0
+  r!.happened.jumped = true
+end
+
+fn fly(r: !Run, below: ?usize, held: bool)
+  pull: f64 = tuning.GRAVITY
+  pull = pull * tuning.SHORT if r.vy < 0.0 and not held and r.phase == Phase.running
+  feet := r.y + tuning.CAT_SIZE
+  r!.vy += pull * tuning.DT
+  r!.y += r.vy * tuning.DT
+  return unless i := below
+  top := r.roofs.all[i].y
+  if r.vy >= 0.0 and feet <= top + 5.0 and r.y + tuning.CAT_SIZE >= top then
+    r!.y = top - tuning.CAT_SIZE
+    r!.vy = 0.0
+    r!.grounded = true
+  end
+end
+
+fn take(r: !Run, lantern: roofs.Place)
+  r!.score += 1
+  r!.happened.lantern = true
+  r!.bursts[r.next_burst] = { x = lantern.x, y = lantern.y, left = BURST_TIME }
+  r!.next_burst = (r.next_burst + 1) % r.bursts.len
+end
+
+-- All that are within 15 pixels of the cat's middle.
+fn take_lanterns(r: !Run)
+  x := r.scroll + tuning.CAT_X + 8.0
+  y := r.y + 8.0
+  while lantern := roofs.take_near(r!.roofs, x, y, 15.0) do
+    take(r!, lantern)
+  end
+end
+
+fn age_the_bursts(r: !Run)
+  for i in 0..<r.bursts.len do
+    r!.bursts[i].left -= tuning.DT if r.bursts[i].left > 0.0
+  end
+end
+
+fn fall(r: !Run)
+  if r.phase == Phase.itself then
+    begin(r!, Phase.itself)
+  else
+    r!.phase = Phase.over
+    r!.happened.fell = true
+    r!.best = r.score if r.score > r.best
+  end
+end
+
+fn play(r: !Run, jump: Jump)
+  r!.speed = precise.min(r.speed + tuning.SPEED_UP * tuning.DT, tuning.TOP_SPEED)
+  r!.scroll += r.speed * tuning.DT
+  cat := r.scroll + tuning.CAT_X
+  roofs.update(r!.roofs, r!.dice, r.scroll, r.speed)
+
+  below := roofs.under(r.roofs, cat)
+  r!.wants_jump -= tuning.DT
+  r!.wants_jump = tuning.EARLY if jump.pressed
+  r!.can_jump -= tuning.DT
+  r!.can_jump = tuning.LATE if r.grounded
+  planned := roofs.reaches_a_jump(r!.roofs, cat) and r.phase == Phase.itself
+  if planned or (r.wants_jump > 0.0 and r.can_jump > 0.0) then
+    hop(r!)
+  else
+    match below do
+      some(_) then
+      end
+      none then
+        r!.grounded = false
+      end
+    end
+  end
+  fly(r!, below, jump.held) unless r.grounded
+  take_lanterns(r!)
+  age_the_bursts(r!)
+  fall(r!) if r.y > tuning.HEIGHT + 10.0
+end
+
+-- One frame.
+pub fn update(r: !Run, jump: Jump)
+  r!.happened = {}
+  if jump.pressed and r.phase != Phase.running then
+    begin(r!, Phase.running)
+  elseif r.phase != Phase.over then
+    play(r!, jump)
+  end
+  r!.happened = {} if r.phase == Phase.itself
+end

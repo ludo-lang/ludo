@@ -1,0 +1,7 @@
+-- An entry one past the last that a save of mypong's size has room for: it stops, and says which.
+
+use "nekomata"
+
+bytes: ![13 * nekomata.ENTRY_SIZE]u8 = { [_] = 0 }
+nekomata.put_entry(bytes!, 12, 1, 0)
+nekomata.put_entry(bytes!, 13, 1, 0)

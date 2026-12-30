@@ -1,0 +1,71 @@
+-- The one camera: the game's own pixels, its scrolling and the shake. And the flash, which it does not
+-- move.
+
+use "./nekomata.ludo"
+use "./pause_look.ludo"
+
+pub fn has_the_canvas_shape(size: $.vec2) -> bool
+  canvas := $.graphics.canvas_size
+  size.x > 0.0 and size.x * canvas.y == size.y * canvas.x
+end
+
+pub fn zoom_of(size: $.vec2) -> f32
+  $.graphics.canvas_size.x / size.x
+end
+
+-- `size` is the screen's, in the game's pixels.
+pub fn set_up(screen: !Target, size: $.vec2, shake: nekomata.Shake, scroll: $.vec2)
+  zoom := zoom_of(size)
+  screen!.set_camera({
+    position = size * 0.5 + scroll - $.vec2(shake.x / zoom, shake.y / zoom),
+    zoom     = zoom,
+  })
+end
+
+pub fn finish(n: nekomata.Engine, screen: !Target)
+  set_up(screen!, n.settings.size, {}, $.vec2(0.0, 0.0))
+  alpha := (255.0 * n.flash.left / n.flash.duration + 0.5) as u8
+  if alpha > 0 then
+    screen!.fill_rect({
+      position = $.vec2(0.0, 0.0), size = n.settings.size,
+      paint = $.rgba8(n.flash.r, n.flash.g, n.flash.b, alpha),
+    })
+  end
+  pause_look.draw(n, screen!) if n.paused
+end
+
+-- One frame of `dt` seconds.
+pub fn age_flash(f: !nekomata.Flash, dt: f64)
+  f!.left = f.left - dt
+  f!.left = 0.0 if f.left < 0.0
+end
+
+-- How far a shake goes by now, in the game's pixels.
+pub fn strength(s: nekomata.Shake) -> f64
+  s.most * s.left / s.duration
+end
+
+pub fn age_shake(s: !nekomata.Shake, zoom: f32, dt: f64)
+  most := strength(s) * zoom as f64
+  s!.x = thrown(s!, most)
+  s!.y = thrown(s!, most)
+  s!.left = s.left - dt
+  s!.left = 0.0 if s.left < 0.0
+end
+
+-- Somewhere from -1 to 1 times `most`, and whole.
+fn thrown(s: !nekomata.Shake, most: f64) -> f32
+  far := (next(s!) as f64 / 2147483648.0 - 1.0) * most
+  return (far - 0.5) as i32 as f32 if far < 0.0
+  return (far + 0.5) as i32 as f32
+end
+
+-- Xorshift32.
+fn next(s: !nekomata.Shake) -> u32
+  x: u32 = s.random
+  x = x ~ (x << 13)
+  x = x ~ (x >> 17)
+  x = x ~ (x << 5)
+  s!.random = x
+  x
+end

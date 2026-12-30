@@ -1,11 +1,11 @@
 -- Is anyone there? What Attract mode waits for: a key, a button, the wheel, a stick or the mouse's
 -- movement in this frame, on any device.
 
-use "./gamepads.ludo"
+use "nekomata"
 use "./mouse.ludo"
 
 -- What `any_pressed` leaves out: ludo counts no movement as a press (ch6 6.6.5).
-fn is_anything_moved(hand: mouse.Hand, pads: [gamepads.SLOTS]gamepads.Gamepad) -> bool
+fn is_anything_moved(hand: mouse.Hand, pads: [nekomata.SLOTS]nekomata.Gamepad) -> bool
   for pad in pads do
     return true if pad.pressed -- a stick that was pushed over too
   end
@@ -13,6 +13,6 @@ fn is_anything_moved(hand: mouse.Hand, pads: [gamepads.SLOTS]gamepads.Gamepad) -
   hand.moved or turned.x != 0.0 or turned.y != 0.0
 end
 
-pub fn touched(hand: mouse.Hand, pads: [gamepads.SLOTS]gamepads.Gamepad) -> bool
+pub fn touched(hand: mouse.Hand, pads: [nekomata.SLOTS]nekomata.Gamepad) -> bool
   $.input.any_pressed() or is_anything_moved(hand, pads)
 end

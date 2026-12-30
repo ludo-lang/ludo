@@ -1,98 +1,24 @@
--- Which device plays which side, and which one was used last. It reads no device: each frame it is
--- told what the gamepads did.
---
--- Two players have a gamepad each, a gamepad and the keyboard, or one keyboard. The first gamepad
--- pressed takes orange and the second cyan, and a side with none is played on its own keys.
---
--- A gamepad keeps its side until it is unplugged. Plugged in again, it takes one at its next press.
+-- The players of a Session, as the nekomata library hands them their devices: its first gamepad
+-- takes orange and the second cyan, and a side with none is played on its own keys.
 
+use "nekomata"
 use "../rules/measures.ludo"
 use "../rules/session.ludo"
-use "./gamepads.ludo"
 
-pub type Devices = struct
-  pads:   [gamepads.SLOTS]gamepads.Gamepad = { [_] = {} }
-  owners: [2]?usize = { [_] = none } -- the gamepad that has each player's side
-  in_use: ?usize = none -- the gamepad used last, for prompts, or none: the keyboard
-end
-
--- What plays a side.
-pub type Playing = struct
-  whole_keyboard: bool = false
-  side_keys:      bool = false -- its own on a shared keyboard
-  pads:           [gamepads.SLOTS]bool = { [_] = false }
-end
-
-fn is(a: ?usize, slot: usize) -> bool
-  if it := a then
-    return it == slot
-  end
-  false
-end
-
--- Has no gamepad this side?
-fn is_free(d: Devices, player: usize) -> bool
-  match d.owners[player] do
-    some(_) then return false end
-    none then return true end
-  end
-end
-
--- What an unplugged gamepad had: its side, and the prompts.
-fn give_back(d: !Devices)
-  for player in 0..<d.owners.len do
-    if slot := d.owners[player] then
-      d!.owners[player] = none if not d.pads[slot].joined
-    end
-  end
-  if slot := d.in_use then
-    d!.in_use = none if not d.pads[slot].joined
-  end
-end
-
-fn take_a_side(d: !Devices, slot: usize)
-  order: [2]usize = { measures.ORANGE, measures.CYAN }
-  for player in order do
-    if is_free(d, player) then
-      d!.owners[player] = slot
-      return
-    end
-  end
-end
-
--- One frame. `on_keyboard` is whether that was used last, of all devices.
-pub fn update(d: !Devices, pads: [gamepads.SLOTS]gamepads.Gamepad, on_keyboard: bool, dt: f64)
-  d!.pads = pads
-  give_back(d!)
-  d!.in_use = none if on_keyboard
-  for slot in 0..<gamepads.SLOTS do
-    if pads[slot].pressed then
-      d!.in_use = slot if not on_keyboard
-      has_side := is(d.owners[0], slot) or is(d.owners[1], slot)
-      take_a_side(d!, slot) if not has_side
-    end
-  end
-end
+pub const ORDER: [nekomata.PLAYERS]usize = { measures.ORANGE, measures.CYAN }
 
 pub fn is_lone(sides: [2]session.Side) -> bool
   (sides[0] == session.Side.player) != (sides[1] == session.Side.player)
 end
 
--- A lone player has everything. Of two, one has a gamepad of their own or, with none, their keys.
-pub fn playing(d: Devices, sides: [2]session.Side, player: usize) -> Playing
+-- What plays a side: nothing here, if it is no player's.
+pub fn playing(p: nekomata.Players, sides: [2]session.Side, player: usize) -> nekomata.Playing
   return {} if sides[player] != session.Side.player
-  with: !Playing = {}
-  if is_lone(sides) then
-    with!.whole_keyboard = true
-    for slot in 0..<gamepads.SLOTS do
-      with!.pads[slot] = d.pads[slot].joined
-    end
-    return with
-  end
-  if own := d.owners[player] then
-    with!.pads[own] = true
-  else
-    with!.side_keys = true
-  end
-  with
+  p.playing(player, is_lone(sides))
+end
+
+-- One frame with made-up gamepads, for who_plays.ludo: the game has the real ones handed out in the
+-- same order (controls.ludo). `dt` changes nothing: no time takes a side away.
+pub fn update(p: !nekomata.Players, pads: [nekomata.SLOTS]nekomata.Gamepad, on_keyboard: bool, dt: f64)
+  p!.hand_out(pads, on_keyboard, ORDER)
 end

@@ -31,6 +31,7 @@ ROOT = Path(__file__).resolve().parent.parent
 REFERENCE = ROOT / "docs/spec/reference/reference.ludo"
 INVADERS = ROOT / "examples/invaders"
 MYPONG = ROOT / "examples/mypong"
+ROOFTOPS = ROOT / "examples/rooftops/rooftops.ludo"
 RECTANGLE = ROOT / "examples/rectangle/rectangle.ludo"
 LIBRARIES = ROOT / "libs"
 WINDOWS = os.name == "nt"
@@ -298,6 +299,29 @@ def mypong_follows_the_mouse(r):
         running.kill()
         said = running.communicate()[1].decode()
     check(said == "", "mypong said something", said)
+
+
+def rooftops_plays_itself(r):
+    """#320: the picture goes by while no one touches a thing, and it says nothing."""
+    result = r.run(ROOFTOPS, "--frames", "300")
+    check((result.returncode, result.stdout, result.stderr) == (0, "", ""), "Rooftops stopped",
+          result.stdout + result.stderr)
+    if not GENERATOR:
+        return
+    indigo = (131, 118, 156)
+    running = subprocess.Popen([r.ludo, *r.engine, str(ROOFTOPS)], stderr=subprocess.PIPE,
+                               env=r.environment)
+    try:
+        with Screen() as screen:
+            check(screen.wait_for(indigo) is not None, "Rooftops has no roofs far away")
+            first, until = screen.row(), time.monotonic() + 20
+            while screen.row() == first and time.monotonic() < until:
+                time.sleep(0.05)
+            check(screen.row() != first, "Rooftops stands still")
+    finally:
+        running.kill()
+        said = running.communicate()[1].decode()
+    check(said == "", "Rooftops said something", said)
 
 
 def a_slot_of_a_mebibyte_reads_back(r):
@@ -855,6 +879,7 @@ def main():
             the_reference_program_plays(r)
             the_invaders_play(r)
             mypong_plays_a_match(r)
+            rooftops_plays_itself(r)
             the_rectangle_plays(r)
             a_slot_of_a_mebibyte_reads_back(r)
             a_program_with_no_frame_needs_no_display(r)

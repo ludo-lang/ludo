@@ -9,7 +9,7 @@
 
 #include <string.h>
 
-enum { TEST_PROGRAM_ROOM = 16, TEST_PATH_ROOM = 96 };
+enum { TEST_PROGRAM_ROOM = 32, TEST_PATH_ROOM = 96 };
 
 typedef struct test_file {
     const char *path; /* from the entry file's directory: "libs/geo/geo.ludo" */

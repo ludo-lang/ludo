@@ -1,16 +1,14 @@
 -- How loud the Music and the Sound effects are, as the pause menu sets them (saved.ludo), and all
 -- of them stopped at once.
 
+use "nekomata"
 use "../saved.ludo"
 use "./music.ludo"
 use "./voices.ludo"
 
--- What a volume in steps comes to for an amplitude. The ear hears less difference between two loud
--- sounds than between two soft ones, so the steps grow.
+-- What a volume in steps comes to for an amplitude.
 pub fn loudness(kept: saved.Saved, volume: u32) -> f32
-  return 0.0 if not kept.sound_on
-  part := volume as f32 / saved.FULL_VOLUME as f32
-  part * part
+  nekomata.loudness(saved.volumes_of(kept), volume)
 end
 
 -- Once a frame, before anything plays in it.

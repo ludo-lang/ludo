@@ -1,9 +1,9 @@
 -- What the Playground shows of its own: the Ball's speed, with a mark each time it changes, who plays
 -- each side, and its controls.
 
+use "nekomata"
 use "precise"
 use "text"
-use "../devices/devices.ludo"
 use "../devices/prompts.ludo"
 use "../rules/measures.ludo"
 use "../rules/rally.ludo"
@@ -108,30 +108,30 @@ pub fn draw_on_floor(screen: !Target, h: PlaygroundHud, now: rally.Rally)
                   colours.faint(colour, precise.min(1.0, left * 3.0) as f32))
 end
 
-fn draw_side(screen: !Target, d: devices.Devices, player: usize, who: session.Side)
+fn draw_side(screen: !Target, d: nekomata.Players, player: usize, who: session.Side)
   x := MARGIN
   control := prompts.Control.cyan_side
   if player == measures.ORANGE then
     x = view.WIDTH - MARGIN
     control = prompts.Control.orange_side
   end
-  prompt.centred(screen!, { prompt.Item.keys(prompts.or_key(d, control)) }, x, WHO_Y - 16.0, colours.WHITE)
+  prompt.centred(screen!, { nekomata.Item.keys(prompts.or_key(d, control)) }, x, WHO_Y - 16.0, colours.WHITE)
   letters.centred(screen!, who_of(who), x, WHO_Y + 6.0, 1.0, colours.PADDLES[player])
 end
 
 -- Around the Court: who plays each side beside its end Wall, and the other controls below.
-pub fn draw_around(screen: !Target, sides: [2]session.Side, cpu_level: usize, d: devices.Devices)
+pub fn draw_around(screen: !Target, sides: [2]session.Side, cpu_level: usize, d: nekomata.Players)
   for player, side in sides.pairs() do
     draw_side(screen!, d, player, side)
   end
   pen.rect(screen!, 0.0, CONTROLS_Y - 1.0, view.WIDTH, view.HEIGHT - CONTROLS_Y + 1.0, colours.BLACK)
-  items: [12]prompt.Item = {
-    prompt.Item.keys(prompts.or_key(d, prompts.Control.serve_again)), prompt.Item.words("serve again "),
-    prompt.Item.keys(prompts.or_key(d, prompts.Control.speed)), prompt.Item.words("speed "),
-    prompt.Item.keys(prompts.or_key(d, prompts.Control.cpu_level)),
-    prompt.Item.words("CPU:"), prompt.Item.words(cpu_label.name(cpu_level)), prompt.Item.words(""),
-    prompt.Item.keys(prompts.or_key(d, prompts.Control.hitboxes)), prompt.Item.words("hitboxes "),
-    prompt.Item.keys(prompts.or_key(d, prompts.Control.title)), prompt.Item.words("title"),
+  items: [12]nekomata.Item = {
+    nekomata.Item.keys(prompts.or_key(d, prompts.Control.serve_again)), nekomata.Item.words("serve again "),
+    nekomata.Item.keys(prompts.or_key(d, prompts.Control.speed)), nekomata.Item.words("speed "),
+    nekomata.Item.keys(prompts.or_key(d, prompts.Control.cpu_level)),
+    nekomata.Item.words("CPU:"), nekomata.Item.words(cpu_label.name(cpu_level)), nekomata.Item.words(""),
+    nekomata.Item.keys(prompts.or_key(d, prompts.Control.hitboxes)), nekomata.Item.words("hitboxes "),
+    nekomata.Item.keys(prompts.or_key(d, prompts.Control.title)), nekomata.Item.words("title"),
   }
   prompt.centred(screen!, items, view.WIDTH / 2.0, CONTROLS_Y, colours.WALL)
 end

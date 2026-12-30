@@ -35,7 +35,8 @@ persist kept:     !u64 = 0 -- the seed in the slot
 persist happened: !List[events.Event] = List.from(heap, {})
 
 frame(screen: !Target, scratch: !Scratch)
-  game.update(state!, controls.read(state!.devices, state.play.session.sides), happened!)
+  asked := controls.read(state!.engine.players, state.play.session.sides)
+  game.update(state!, asked, happened!)
   mouse.hold(state.grip)
   if state.chance.seed != kept then
     kept! = state.chance.seed

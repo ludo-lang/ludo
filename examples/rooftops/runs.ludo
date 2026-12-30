@@ -1,0 +1,126 @@
+-- What a run promises from its start to its fall, played by a script that jumps where the run is
+-- planned to: no device is read and nothing is drawn. test_compiled.c runs it, and an assert that does
+-- not hold fails `make check`.
+
+use "./run.ludo"
+use "./script.ludo"
+use "./tuning.ludo"
+
+-- Holds every jump to its end.
+fn as_planned(r: run.Run) -> run.Jump
+  cat := r.scroll + tuning.CAT_X + r.speed * tuning.DT
+  return script.PRESSED if r.roofs.jump_count > 0 and cat >= r.roofs.jumps[0]
+  script.HELD
+end
+
+fn play_until_score(r: !run.Run, score: u32)
+  for i in 0 as u32..<3600 do
+    return if r.score >= score
+    r!.update(as_planned(r))
+    $.assert(r.phase == run.Phase.running, "it goes on")
+  end
+  $.assert(false, "a minute is enough for these lanterns")
+end
+
+fn play_until_it_falls(r: !run.Run)
+  for i in 0 as u32..<600 do
+    return if r.phase == run.Phase.over
+    r!.update(script.LET_GO)
+  end
+  $.assert(false, "who does not jump falls")
+end
+
+fn it_plays_itself_until_a_press()
+  r: !run.Run = run.start(7)
+  for i in 0 as u32..<600 do
+    r!.update(script.LET_GO)
+    $.assert(r.phase == run.Phase.itself, "it plays itself")
+  end
+  $.assert(r.score > 0 and r.scroll > 1000.0, "and gets somewhere")
+  r!.update(script.PRESSED)
+  $.assert(r.phase == run.Phase.running and r.score == 0 and r.scroll == 0.0, "a press starts a run")
+  $.assert(r.grounded, "and is no jump")
+end
+it_plays_itself_until_a_press()
+
+fn lanterns_score_and_the_best_stays()
+  r: !run.Run = run.start(7)
+  r!.update(script.PRESSED)
+  play_until_score(r!, 12)
+  $.assert(r.best == 0, "a run counts when it ends")
+  play_until_it_falls(r!)
+  $.assert(r.score >= 12 and r.best == r.score, "its score is the best")
+
+  first := r.score
+  fell  := r.y
+  $.assert(fell > tuning.HEIGHT + 10.0, "it is out of sight")
+  for i in 0 as u32..<60 do
+    r!.update(script.HELD)
+  end
+  $.assert(r.phase == run.Phase.over and r.y == fell and r.score == first, "nothing moves until a press")
+
+  r!.update(script.PRESSED)
+  $.assert(r.phase == run.Phase.running and r.score == 0, "a press starts the next")
+  play_until_score(r!, 3)
+  play_until_it_falls(r!)
+  $.assert(r.score < first and r.best == first, "a worse run leaves the best")
+end
+lanterns_score_and_the_best_stays()
+
+-- A lantern that is taken is gone, and bursts for 0.4 seconds.
+fn a_lantern_bursts_once()
+  r: !run.Run = run.start(7)
+  r!.update(script.PRESSED)
+  play_until_score(r!, 1)
+  shown: u32 = 0
+  for burst in r.bursts do
+    shown += 1 if burst.left > 0.0
+  end
+  $.assert(shown == 1, "it bursts")
+  play_until_it_falls(r!)
+  after := r.score
+  $.assert(after <= 3, "each counts once")
+end
+a_lantern_bursts_once()
+
+fn a_run_tells_what_happens()
+  r: !run.Run = run.start(7)
+  r!.update(script.PRESSED)
+  $.assert(not r.happened.jumped, "the start is no jump")
+  jumps:    u32 = 0
+  lanterns: u32 = 0
+  for i in 0 as u32..<1200 do
+    flew := not r.grounded
+    r!.update(as_planned(r))
+    if r.happened.jumped then
+      jumps += 1
+      $.assert(not flew and not r.grounded, "a jump, in the frame it begins")
+    end
+    lanterns += 1 if r.happened.lantern
+    $.assert(lanterns == r.score, "each lantern, in the frame it is taken")
+    $.assert(not r.happened.fell, "and no fall")
+  end
+  $.assert(jumps > 5 and lanterns > 10, "it goes well")
+  falls: u32 = 0
+  for i in 0 as u32..<600 do
+    r!.update(script.LET_GO)
+    falls += 1 if r.happened.fell
+  end
+  $.assert(falls == 1 and r.phase == run.Phase.over, "the fall, once, though it lies there")
+end
+a_run_tells_what_happens()
+
+fn it_plays_itself_in_silence()
+  r: !run.Run = run.start(7)
+  for i in 0 as u32..<600 do
+    r!.update(script.LET_GO)
+    $.assert(not r.happened.jumped and not r.happened.lantern, "neither a jump nor a lantern")
+  end
+  r!.y = 1000.0
+  r!.grounded = false
+  r!.update(script.LET_GO)
+  $.assert(r.scroll == 0.0 and not r.happened.fell, "and it starts again without a word")
+end
+it_plays_itself_in_silence()
+
+$.print("the runs keep their promises")

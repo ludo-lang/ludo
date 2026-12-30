@@ -1,0 +1,23 @@
+-- Text in ludo's own font, a small one that lands on the game's pixels at a whole scale.
+
+-- At scale 1.
+pub const LETTER_W: f32 = 6.0
+const MIDDLE: f32 = 6.5 -- how far down in a line a letter's middle is
+-- The font's letters leave the lowest row of their eight empty.
+const FONT_MIDDLE: f32 = 3.5 / 8.0
+
+pub fn width(text: []u8, scale: f32) -> f32
+  text.len as f32 * LETTER_W * scale
+end
+
+-- `x` and `y` are the top left of the line.
+pub fn write(screen: !Target, text: []u8, x: f32, y: f32, scale: f32, colour: $.Color)
+  screen!.fill_text({
+    text      = text,
+    font      = $.graphics.default_font,
+    font_size = LETTER_W * scale,
+    position  = $.vec2(x, y + MIDDLE * scale),
+    anchor    = $.vec2(0.0, FONT_MIDDLE),
+    paint     = colour,
+  })
+end

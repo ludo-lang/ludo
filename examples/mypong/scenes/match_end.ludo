@@ -1,8 +1,8 @@
 -- The end screen: who won the Match and both players' Points, over the Court as it was left. Fire
 -- plays another one like it, 1, 2 and 3 start their kind of play, and X goes back to the title.
 
+use "nekomata"
 use "../devices/controls.ludo"
-use "../devices/devices.ludo"
 use "../devices/prompts.ludo"
 use "../looks/colours.ludo"
 use "../looks/letters.ludo"
@@ -64,7 +64,7 @@ pub fn winner_text(sides: [2]session.Side, result: events.Finished) -> string
 end
 
 -- Over the last frame of the Match, which play.ludo draws.
-pub fn draw(screen: !Target, p: play.Play, d: devices.Devices)
+pub fn draw(screen: !Target, p: play.Play, d: nekomata.Players)
   return unless result := p.result
   winner := colours.PADDLES[result.winner]
   pen.rect(screen!, LEFT, TOP, W, H, colours.faint(colours.BLACK, 0.9))
@@ -76,15 +76,15 @@ pub fn draw(screen: !Target, p: play.Play, d: devices.Devices)
     letters.centred_number(screen!, result.points[paddle.player], X + paddle.side as f32 * 70.0, TOP + 76.0,
                            2.0, colours.PADDLES[paddle.player])
   end
-  again: [4]prompt.Item = {
-    prompt.Item.keys(prompts.or_key(d, prompts.Control.fire)), prompt.Item.words("play again  "),
-    prompt.Item.keys(prompts.or_key(d, prompts.Control.title)), prompt.Item.words("back to title"),
+  again: [4]nekomata.Item = {
+    nekomata.Item.keys(prompts.or_key(d, prompts.Control.fire)), nekomata.Item.words("play again  "),
+    nekomata.Item.keys(prompts.or_key(d, prompts.Control.title)), nekomata.Item.words("back to title"),
   }
   prompt.centred(screen!, again, X, TOP + H - 42.0, colours.WHITE)
-  kinds: [6]prompt.Item = {
-    prompt.Item.keys(prompts.or_key(d, prompts.Control.one_player)), prompt.Item.words("one player  "),
-    prompt.Item.keys(prompts.or_key(d, prompts.Control.two_players)), prompt.Item.words("two players  "),
-    prompt.Item.keys(prompts.or_key(d, prompts.Control.playground)), prompt.Item.words("Playground"),
+  kinds: [6]nekomata.Item = {
+    nekomata.Item.keys(prompts.or_key(d, prompts.Control.one_player)), nekomata.Item.words("one player  "),
+    nekomata.Item.keys(prompts.or_key(d, prompts.Control.two_players)), nekomata.Item.words("two players  "),
+    nekomata.Item.keys(prompts.or_key(d, prompts.Control.playground)), nekomata.Item.words("Playground"),
   }
   prompt.centred(screen!, kinds, X, TOP + H - 22.0, colours.WHITE)
 end

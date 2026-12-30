@@ -874,10 +874,12 @@ How it plays in the browser:
 - **Where the browser refuses storage, the game plays without saves**, and the console has the usual
   warning.
 
-**`pages.yml` publishes Invaders** at <https://ludo-lang.github.io/ludo/invaders/> **and mypong** at
-<https://ludo-lang.github.io/ludo/mypong/> after each push to `main` that changes the web runner or
-one of the two games. `make site` writes what it publishes, `build/site/`: the folder that `make
-play-web` makes of each, and `web/site.html`, a root page with only the links to them.
+**`pages.yml` publishes Invaders** at <https://ludo-lang.github.io/ludo/invaders/>, **mypong** at
+<https://ludo-lang.github.io/ludo/mypong/> **and Rooftops** at
+<https://ludo-lang.github.io/ludo/rooftops/> after each push to `main` that changes the web runner or
+one of the three games. `make site` writes what it publishes, `build/site/`: the folder that `make
+play-web` makes of each, and `web/site.html`, a root page with only the links to them. It also puts
+the licences of Rooftops' sprites beside them, because `play-web` copies only what the program uses.
 
 `make web-check` plays games in headless Chromium, with `tools/check-web.mjs`. It needs Node 22 and
 Playwright, found through `NODE_PATH` if it is not in a `node_modules` above the repository:
@@ -903,7 +905,7 @@ make sdl3       # download, verify and build the pinned SDL3 (Linux; once)
 make play       # build/play/ludo, the CLI that runs a program in a window; builds SDL3 if needed
 make play-windows     # build/windows/ludo.exe, the same for x86-64 Windows (zig cc only)
 make play-web GAME=F.ludo   # build/web/F/, a folder that plays the game in a browser (Emscripten)
-make site             # build/site/, what is published on GitHub Pages: Invaders, mypong and links to them
+make site             # build/site/, what is published on GitHub Pages: Invaders, mypong, Rooftops and links to them
 make web-check        # build games that way and play them in headless Chromium
 make package-check    # what play-web copies and refuses; `make check` runs it too
 make platform-check   # test the SDL3 host and that CLI in a window, under UBSan

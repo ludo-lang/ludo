@@ -612,11 +612,14 @@ static void check_the_best_score_of_the_invaders(void) {
 
 #define MYPONG "examples/mypong/"
 
+/* What it shows is in canvas units, whatever a game draws in. */
 static void check_plays(const char *path, const play *how) {
+    play placed = *how;
+    placed.on_canvas = true;
     subject program;
     LUDO_CHECK(subject_open(&program, path));
     if (program.checked != NULL) {
-        LUDO_CHECK(plays_the_same(&program, &interpreter, &compiled, how));
+        LUDO_CHECK(plays_the_same(&program, &interpreter, &compiled, &placed));
     }
     subject_close(&program);
 }
@@ -1301,30 +1304,351 @@ static void check_the_looks_of_mypong(void) {
     check_plays(MYPONG "unseen.ludo", &how);
 }
 
+#define ROOFTOPS "examples/rooftops/"
+
+/* Where the cat is, across the canvas and down, as a sprite of 16 by 16 in the game's pixels. Its
+   image is the first slice that the game takes. */
+#define THE_CAT_AT                                                                                 \
+    "fill_sprite\ttarget=3\timage=2147483648\tposition.x=320 (0x43a00000)\tposition.y="
+
+/* A box over the whole canvas, up to how red it is. */
+#define OVER_THE_CANVAS                                                                            \
+    "fill_rect\ttarget=3\tposition.x=0 (0x00000000)\tposition.y=0 (0x00000000)\tsize.x=1280 "      \
+    "(0x44a00000)\tsize.y=720 (0x44340000)\tpaint.r="
+
+/* The fall's colour, which fades. */
+#define RED_OVER_THE_CANVAS OVER_THE_CANVAS "255\tpaint.g=0\tpaint.b=77\tpaint.a="
+
+/* A text of 6 pixels on a canvas four times as large, by its place there. */
+#define WRITE(text, x, y)                                                                          \
+    "text='" text "'\tfont=1\tfont_size=24 (0x41c00000)\tposition.x=" x "\tposition.y=" y
+
+/* Rooftops (#320) plays itself until J is pressed. Then four jumps are taken where they are
+   planned, one with each device, and the fifth is not. A gamepad starts the next run, which falls
+   off the first roof. Then the pause menu, by the gamepad: the Sound effects a step down, the sound
+   off, and the saved data cleared, after which a jump is as loud as at first and the best score is
+   still there. The fall shakes the picture: four frames on, by 7 units across and 11 down of the 16
+   at most, as the shake's own random numbers have it. Ten frames into a jump the cat is 27.28 of
+   its pixels up, and each is four units. */
+static void check_a_play_of_rooftops(void) {
+    enum {
+        LEFT = 1u << LUDO_POINTER_LEFT,
+        A = 1u << LUDO_BUTTON_ONE,
+        START = 1u << LUDO_BUTTON_NINE
+    };
+    static const ludo_key j[] = {LUDO_KEY_J};
+    static const ludo_key space[] = {LUDO_KEY_SPACE};
+    static const held moves[] = {
+        {.frames = 59},
+        {.frames = 1, .keys = j, .key_count = 1},
+        {.frames = 68},
+        {.frames = 45, .keys = space, .key_count = 1},
+        {.frames = 13},
+        {.frames = 45, .pointer = {.down = LEFT}, .source = LUDO_SOURCE_MOUSE},
+        {.frames = 13},
+        {.frames = 45, .player = 2, .buttons = A, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 24},
+        {.frames = 45, .keys = j, .key_count = 1},
+        {.frames = 121},
+        {.frames = 1, .buttons = A, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 160, .source = LUDO_SOURCE_GAMEPAD}, /* up to 640, and then the pause */
+        {.frames = 1, .buttons = START, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 1, .direction = {0, 1}, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 1, .direction = {-1, 0}, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 1, .direction = {0, 1}, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 1, .buttons = A, .source = LUDO_SOURCE_GAMEPAD}, /* 645: the sound off */
+        {.frames = 1, .direction = {0, 1}, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 1, .buttons = A, .source = LUDO_SOURCE_GAMEPAD}, /* 647: it asks */
+        {.frames = 1, .direction = {0, 1}, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 1, .buttons = A, .source = LUDO_SOURCE_GAMEPAD}, /* 649: yes */
+        {.frames = 1, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 1, .buttons = A, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 9, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 1, .buttons = A, .source = LUDO_SOURCE_GAMEPAD}}; /* 661: a jump */
+    static const char *const shows[] = {
+        "frame 1, slice_image",
+        "frame 59, fill_text\ttarget=3\ttext='click or press'",
+        "frame 59, fill_text\ttarget=3\ttext='J'",
+        "frame 60, fill_text\ttarget=3\ttext='0'",
+        "frame 60, " THE_CAT_AT "488 ",
+        "frame 138, " THE_CAT_AT "378.88",
+        "frame 196, " THE_CAT_AT "382.88",
+        "frame 254, " THE_CAT_AT "382.88",
+        "frame 323, " THE_CAT_AT "426.88",
+        "frame 196, fill_text\ttarget=3\ttext='1'",
+        "frame 445, fill_text\ttarget=3\ttext='9'",
+        "frame 446, fill_text\ttarget=3\ttext='9 lanterns, best 9'",
+        "frame 450, fill_text\ttarget=3\t" WRITE("jump to try again", "443 (0x43dd8000)",
+                                                 "405 (0x43ca8000)"),
+        "frame 479, fill_text\ttarget=3\t" WRITE("jump to try again", "436 (0x43da0000)",
+                                                 "394 (0x43c50000)"),
+        "frame 480, fill_text\ttarget=3\ttext='0'",
+        "fill_text\ttarget=3\ttext='0 lanterns, best 9'",
+        /* A jump, the two notes of a lantern, four frames apart, and the fall, which flashes. */
+        "frame 129, play\twaveform=1\tfrequency=660 ",
+        "frame 196, play\twaveform=2\tfrequency=880 ",
+        "frame 200, play\twaveform=2\tfrequency=1318.5 ",
+        "frame 446, play\twaveform=1\tfrequency=75 ",
+        "frame 446, " RED_OVER_THE_CANVAS "255",
+        "frame 451, " RED_OVER_THE_CANVAS "43",
+        "frame 641, fill_text\ttarget=3\ttext='PAUSED'",
+        "frame 641, fill_text\ttarget=3\ttext='A'",
+        "frame 643, storage_write",
+        "frame 645, fill_text\ttarget=3\ttext='Off'",
+        "frame 647, fill_text\ttarget=3\ttext='The volume is full again'",
+        "frame 649, storage_write",
+        "frame 650, fill_text\ttarget=3\ttext='0 lanterns, best 9'",
+        "frame 651, fill_text\ttarget=3\ttext='0'",
+        "frame 661, play\twaveform=1\tfrequency=660 (0x44250000)\tamplitude=0.2",
+    };
+    subject program;
+    LUDO_CHECK(subject_open(&program, ROOFTOPS "rooftops.ludo"));
+    const ludo_ast *ast = program.checked != NULL ? &program.checked->ast : NULL;
+    bool *executed =
+        ast != NULL ? calloc(ast->count, sizeof *executed) : NULL; /* ludo-allow-malloc */
+    LUDO_CHECK(executed != NULL);
+    if (executed != NULL) {
+        const play how = {.frames = 661,
+                          .script = moves,
+                          .script_count = sizeof moves / sizeof moves[0],
+                          .shows = shows,
+                          .show_count = sizeof shows / sizeof shows[0],
+                          .on_canvas = true,
+                          .executed = executed};
+        LUDO_CHECK(plays_the_same(&program, &interpreter, &compiled, &how));
+        LUDO_CHECK(functions_that_ran(&program, executed, true) > 0);
+    }
+    free(executed); /* ludo-allow-malloc */
+    subject_close(&program);
+}
+
+/* A click makes the prompts name the keys again (#314), though a gamepad was used last: a stick on
+   the opening screen, then Start for the pause, in whose menu a click does nothing else. */
+static void check_the_prompts_of_rooftops(void) {
+    enum { LEFT = 1u << LUDO_POINTER_LEFT, START = 1u << LUDO_BUTTON_NINE };
+    static const held moves[] = {
+        {.frames = 1},
+        {.frames = 1, .direction = {0, 1}, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 1, .buttons = START, .source = LUDO_SOURCE_GAMEPAD}, /* 3 */
+        {.frames = 1, .source = LUDO_SOURCE_GAMEPAD},
+        {.frames = 1, .pointer = {.down = LEFT}, .source = LUDO_SOURCE_MOUSE}, /* 5 */
+        {.frames = 1, .source = LUDO_SOURCE_MOUSE}};
+    static const char *const shows[] = {
+        "frame 1, fill_text\ttarget=3\ttext='J'",      "frame 2, fill_text\ttarget=3\ttext='A'",
+        "frame 4, fill_text\ttarget=3\ttext='B'",      "frame 5, fill_text\ttarget=3\ttext='Esc'",
+        "frame 6, fill_text\ttarget=3\ttext='PAUSED'", "frame 6, fill_text\ttarget=3\ttext='Space'",
+    };
+    const play how = {.frames = 6,
+                      .script = moves,
+                      .script_count = sizeof moves / sizeof moves[0],
+                      .shows = shows,
+                      .show_count = sizeof shows / sizeof shows[0]};
+    check_plays(ROOFTOPS "rooftops.ludo", &how);
+}
+
+/* Rooftops paused twice in the air (#322), by the keys. A tap of J jumps from the first roof, and
+   three frames up Esc pauses; Space goes on and stays down, which does not lift a jump that was let
+   go. The next one is held, also through a pause in which the Sound effects go three steps down.
+   The cat is where a jump without a pause has it: 215 pixels a second up and 560 back in each,
+   or 2.2 times that while it rises and nothing is held. The run before this one was the first
+   visit, so this one begins at 7 steps of 10, which is 0.49 of a jump's 0.2, and leaves 4. */
+static void check_the_pause_of_rooftops(void) {
+    static const ludo_key j[] = {LUDO_KEY_J};
+    static const ludo_key space[] = {LUDO_KEY_SPACE};
+    static const ludo_key escape[] = {LUDO_KEY_ESCAPE};
+    static const ludo_key pauses[] = {LUDO_KEY_J, LUDO_KEY_ESCAPE};
+    static const ludo_key down[] = {LUDO_KEY_J, LUDO_KEY_DOWN};
+    static const ludo_key left[] = {LUDO_KEY_J, LUDO_KEY_LEFT};
+    static const held moves[] = {
+        {.frames = 1, .keys = j, .key_count = 1},
+        {.frames = 9},
+        {.frames = 1, .keys = j, .key_count = 1}, /* 11: it jumps */
+        {.frames = 2},
+        {.frames = 1, .keys = escape, .key_count = 1}, /* 14: a pause */
+        {.frames = 20},
+        {.frames = 1, .keys = space, .key_count = 1}, /* 35: goes on, but plays no frame */
+        {.frames = 10, .keys = space, .key_count = 1},
+        {.frames = 14},
+        {.frames = 10, .keys = j, .key_count = 1}, /* 60: it jumps again */
+        {.frames = 1, .keys = pauses, .key_count = 2},
+        {.frames = 1, .keys = down, .key_count = 2},
+        {.frames = 1, .keys = left, .key_count = 2}, /* 72 */
+        {.frames = 1, .keys = j, .key_count = 1},
+        {.frames = 1, .keys = left, .key_count = 2},
+        {.frames = 1, .keys = j, .key_count = 1},
+        {.frames = 1, .keys = left, .key_count = 2}, /* 76 */
+        {.frames = 1, .keys = pauses, .key_count = 2},
+        {.frames = 12, .keys = j, .key_count = 1}};
+    static const char *const shows[] = {
+        "frame 11, play\twaveform=1\tfrequency=660 (0x44250000)\tamplitude=0.0979999",
+        "frame 13, " THE_CAT_AT "450.97",
+        "frame 14, " THE_CAT_AT "450.97",
+        "frame 14, fill_text\ttarget=3\ttext='PAUSED'",
+        "frame 14, fill_text\ttarget=3\ttext='Esc'",
+        "frame 35, " THE_CAT_AT "450.97",
+        "frame 36, " THE_CAT_AT "441.36",
+        "frame 45, " THE_CAT_AT "415.78",
+        "frame 60, play\twaveform=1\tfrequency=660 (0x44250000)\tamplitude=0.0979999",
+        "frame 69, " THE_CAT_AT "378.88",
+        "frame 72, storage_write",
+        "frame 76, storage_write",
+        "frame 77, " THE_CAT_AT "378.88",
+        "frame 78, " THE_CAT_AT "371.39",
+        "frame 89, " THE_CAT_AT "330.08",
+    };
+    static const engine *const engines[] = {&interpreter, &compiled};
+    for (size_t i = 0; i < 2; i++) {
+        const play how = {.frames = 89,
+                          .script = moves,
+                          .script_count = sizeof moves / sizeof moves[0],
+                          .stored_by = engines[i],
+                          .shows = shows,
+                          .show_count = sizeof shows / sizeof shows[0]};
+        check_plays(ROOFTOPS "rooftops.ludo", &how);
+    }
+}
+
+/* The rules of Rooftops, by the assertions of programs of its own: no device, no picture. */
+static void check_the_rules_of_rooftops(void) {
+    static const struct {
+        const char *path;
+        const char *shows;
+    } programs[] = {
+        {ROOFTOPS "jumps.ludo", "line='the jumps keep their promises'"},
+        {ROOFTOPS "runs.ludo", "line='the runs keep their promises'"},
+        {ROOFTOPS "itself.ludo", "line='it plays itself and takes every lantern'"},
+        {ROOFTOPS "visits.ludo", "line='the settings keep their promises'"},
+    };
+    for (size_t i = 0; i < sizeof programs / sizeof programs[0]; i++) {
+        const play how = {.shows = &programs[i].shows, .show_count = 1};
+        check_plays(programs[i].path, &how);
+    }
+}
+
+/* A rectangle by its place and size on the canvas. */
+#define PUT(x, y, w, h) "position.x=" x "\tposition.y=" y "\tsize.x=" w "\tsize.y=" h
+
 /* Each project library's own test program asserts what it promises: the numbers of a seed are
    Python's. A game's own copies are the same files, which tools/check-play.py checks. */
 static void check_the_project_libraries(const char *folder) {
-    static const char *const names[] = {"math", "precise", "random", "text"};
-    static const char *const folders[] = {
-        "", "/libs", "/libs/math", "/libs/precise", "/libs/random", "/libs/text"};
-    make_folders(folder, folders, sizeof folders / sizeof folders[0]);
-    for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {
+    static const struct {
+        const char *name;
+        const char *files[12]; /* all it has: without one, the `use` of it does not check */
+        uint64_t frames;
+        const char *shows[60]; /* the rest is NULL */
+    } libraries[] = {
+        {.name = "math", .files = {"math.ludo"}},
+        {.name = "precise", .files = {"precise.ludo"}},
+        {.name = "random", .files = {"random.ludo"}},
+        {.name = "text", .files = {"text.ludo"}},
+        {.name = "nekomata",
+         .files = {"nekomata.ludo", "picture.ludo", "players.ludo", "saves.ludo", "sheets.ludo",
+                   "letters.ludo", "prompts.ludo", "pause.ludo", "pause_look.ludo"},
+         .frames = 1,
+         .shows = {"frame 1, print\tline='the library keeps its promises'",
+                   /* The first and the last sprite of a sheet of 16 by 16, in cells of 8 by 4. */
+                   "position.x=0 (0x00000000)\tposition.y=0 (0x00000000)\tsize.x=8 (0x41000000)\t"
+                   "size.y=4 (0x40800000)",
+                   "position.x=8 (0x41000000)\tposition.y=12 (0x41400000)\tsize.x=8 (0x41000000)\t"
+                   "size.y=4 (0x40800000)",
+                   /* A key: its side, its top and its shine. */
+                   PUT("40 (0x42200000)", "172 (0x432c0000)", "44 (0x42300000)",
+                       "44 (0x42300000)") "\tpaint.r=51\tpaint.g=0\tpaint.b=0",
+                   PUT("40 (0x42200000)", "168 (0x43280000)", "44 (0x42300000)",
+                       "40 (0x42200000)") "\tpaint.r=0\tpaint.g=51\tpaint.b=0",
+                   PUT("44 (0x42300000)", "164 (0x43240000)", "36 (0x42100000)",
+                       "4 (0x40800000)") "\tpaint.r=0\tpaint.g=0\tpaint.b=51",
+                   /* The heads of the arrows: up, down, left and right. */
+                   PUT("56 (0x42600000)", "260 (0x43820000)", "12 (0x41400000)", "4 (0x40800000)"),
+                   PUT("52 (0x42500000)", "264 (0x43840000)", "20 (0x41a00000)", "4 (0x40800000)"),
+                   PUT("108 (0x42d80000)", "268 (0x43860000)", "12 (0x41400000)", "4 (0x40800000)"),
+                   PUT("104 (0x42d00000)", "264 (0x43840000)", "20 (0x41a00000)", "4 (0x40800000)"),
+                   PUT("56 (0x42600000)", "340 (0x43aa0000)", "4 (0x40800000)", "12 (0x41400000)"),
+                   PUT("60 (0x42700000)", "336 (0x43a80000)", "4 (0x40800000)", "20 (0x41a00000)"),
+                   PUT("116 (0x42e80000)", "340 (0x43aa0000)", "4 (0x40800000)", "12 (0x41400000)"),
+                   PUT("112 (0x42e00000)", "336 (0x43a80000)", "4 (0x40800000)", "20 (0x41a00000)"),
+                   /* Words alone, the button and the key of two controls, and words after a key. */
+                   WRITE("words", "40 (0x42200000)", "106 (0x42d40000)"),
+                   WRITE("A", "52 (0x42500000)", "186 (0x433a0000)"),
+                   WRITE("C", "52 (0x42500000)", "426 (0x43d50000)"),
+                   WRITE("cheat", "104 (0x42d00000)", "426 (0x43d50000)"),
+                   /* A flash as it begins, halfway, and there in another colour. */
+                   RED_OVER_THE_CANVAS "255", RED_OVER_THE_CANVAS "128",
+                   OVER_THE_CANVAS "255\tpaint.g=255\tpaint.b=255\tpaint.a=128",
+                   /* The pause menu: its veil and its box, its head, the light and the words of the
+                      row it is at, and a volume of 3, the third step of it and the fourth. */
+                   OVER_THE_CANVAS "0\tpaint.g=0\tpaint.b=0\tpaint.a=140",
+                   PUT("136 (0x43080000)", "96 (0x42c00000)", "1008 (0x447c0000)",
+                       "528 (0x44040000)") "\tpaint.r=0\tpaint.g=51\tpaint.b=51",
+                   "text='PAUSED'\tfont=1\tfont_size=48 (0x42400000)\tposition.x=496 "
+                   "(0x43f80000)\tposition.y=180 (0x43340000)",
+                   PUT("160 (0x43200000)", "320 (0x43a00000)", "960 (0x44700000)",
+                       "60 (0x42700000)"),
+                   WRITE("Sound effects", "224 (0x43600000)", "350 (0x43af0000)"),
+                   PUT("800 (0x44480000)", "336 (0x43a80000)", "20 (0x41a00000)",
+                       "28 (0x41e00000)") "\tpaint.r=51\tpaint.g=0\tpaint.b=51",
+                   PUT("824 (0x444e0000)", "356 (0x43b20000)", "20 (0x41a00000)", "8 (0x41000000)"),
+                   /* Its question. */
+                   "text='CLEAR SAVED DATA?'\tfont=1\tfont_size=48 (0x42400000)\tposition.x=232 "
+                   "(0x43680000)\tposition.y=152 (0x43180000)",
+                   WRITE("The best run is lost.", "388 (0x43c20000)", "238 (0x436e0000)"),
+                   WRITE("No, keep it", "224 (0x43600000)", "438 (0x43db0000)"),
+                   /* With seven rows: the last of its own, and a button. */
+                   WRITE("Quit", "224 (0x43600000)", "498 (0x43f90000)"),
+                   WRITE("B", "850 (0x44548000)", "662 (0x44258000)")}},
+    };
+    make_folders(folder, (const char *const[]){"", "/libs"}, 2);
+    for (size_t i = 0; i < sizeof libraries / sizeof libraries[0]; i++) {
+        const char *const name = libraries[i].name;
+        const size_t most = sizeof libraries[i].files / sizeof libraries[i].files[0];
         char from[512];
         char to[512];
-        const play how = {0};
-        subject program;
-        (void)snprintf(from, sizeof from, "libs/%s/%s.ludo", names[i], names[i]);
-        (void)snprintf(to, sizeof to, "%s/libs/%s/%s.ludo", folder, names[i], names[i]);
-        LUDO_CHECK(copy_file(from, to, NULL, NULL));
-        (void)snprintf(from, sizeof from, "src/interp/tests/libraries/%s.ludo", names[i]);
-        (void)snprintf(to, sizeof to, "%s/plays_%s.ludo", folder, names[i]);
-        LUDO_CHECK(copy_file(from, to, NULL, NULL));
-        LUDO_CHECK(subject_open(&program, to));
-        if (program.checked != NULL) {
-            LUDO_CHECK(plays_the_same(&program, &interpreter, &compiled, &how));
+        (void)snprintf(to, sizeof to, "/libs/%s", name);
+        make_folders(folder, (const char *const[]){to}, 1);
+        for (size_t k = 0; k < most && libraries[i].files[k] != NULL; k++) {
+            (void)snprintf(from, sizeof from, "libs/%s/%s", name, libraries[i].files[k]);
+            (void)snprintf(to, sizeof to, "%s/%s", folder, from);
+            LUDO_CHECK(copy_file(from, to, NULL, NULL));
         }
-        subject_close(&program);
+        (void)snprintf(from, sizeof from, "src/interp/tests/libraries/%s.ludo", name);
+        (void)snprintf(to, sizeof to, "%s/plays_%s.ludo", folder, name);
+        LUDO_CHECK(copy_file(from, to, NULL, NULL));
+        size_t shown = 0;
+        while (shown < sizeof libraries[i].shows / sizeof libraries[i].shows[0] &&
+               libraries[i].shows[shown] != NULL) {
+            shown++;
+        }
+        const play how = {
+            .frames = libraries[i].frames, .shows = libraries[i].shows, .show_count = shown};
+        check_plays(to, &how);
     }
+}
+
+/* The number that an entry of a save may not have is printed, as no assert can say it. The library
+   is where the check above put it. */
+static void check_a_full_save_names_the_entry(const char *folder) {
+    static const char *const shows[] = {
+        "line='nekomata.put_entry: entry 13 is not one of the 13 from 0'"};
+    static const play how = {.shows = shows, .show_count = 1, .fault = "assert"};
+    char to[512];
+    (void)snprintf(to, sizeof to, "%s/full_save.ludo", folder);
+    LUDO_CHECK(copy_file("src/interp/tests/libraries/nekomata_full_save.ludo", to, NULL, NULL));
+    check_plays(to, &how);
+}
+
+/* A save that mypong itself wrote before nekomata had its entries (#316): a player's must be found
+   again, so the file is never made anew. */
+static void check_a_save_from_before_nekomata(void) {
+    static const char *const shows[] = {"line='the old save is found again'"};
+    ludo_arena arena = {0};
+    ludo_stub_answers answers = ludo_stub_answers_quiet;
+    const char *kept = read_file(&arena, "src/driver/tests/saves/mypong_before_nekomata.slot",
+                                 &answers.storage_length);
+    LUDO_CHECK(kept != NULL && answers.storage_length == 117);
+    answers.storage_bytes = (const uint8_t *)kept;
+    const play how = {.answers = &answers, .shows = shows, .show_count = 1};
+    check_plays(MYPONG "old_save.ludo", &how);
+    ludo_arena_destroy(&arena);
 }
 
 /* ch5 8.4: whether or not anything draws it, and before top level says a word. */
@@ -2029,7 +2353,13 @@ static void check_what_plays(const char *folder) {
     check_the_mouse_of_mypong();
     check_mypong_from_start_to_end();
     check_the_looks_of_mypong();
+    check_the_rules_of_rooftops();
+    check_the_prompts_of_rooftops();
+    check_a_play_of_rooftops();
+    check_the_pause_of_rooftops();
     check_the_project_libraries(folder);
+    check_a_full_save_names_the_entry(folder);
+    check_a_save_from_before_nekomata();
     check_a_missing_image();
     check_no_memory_is_open_to_both();
     check_endless_recursion(&compiled, "fn on(xs: [10000000]u64) -> u64\n  on(xs) + 1\nend\n" FRAME(

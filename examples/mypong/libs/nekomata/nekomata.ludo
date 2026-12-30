@@ -1,0 +1,487 @@
+-- What a game needs around its rules: `use "nekomata"`, keep an engine, and call it in each frame.
+--
+--     $.input.set_keyboard_player(none)
+--
+--     persist engine: !nekomata.Engine = nekomata.start({ size = $.vec2(320.0, 180.0) })
+--
+--     frame(screen: !Target, scratch: !Scratch)
+--       engine!.players.read_players({ 0, 1 })
+--       told := engine!.update(nekomata.ask_menu(engine.players))
+--       if told.plays then
+--         -- a frame of the game
+--       end
+--       nekomata.begin(engine, screen!, $.vec2(0.0, 0.0))
+--       -- and draw with ludo's own calls, in the game's own pixels
+--       nekomata.finish(engine, screen!)
+--     end
+--
+-- To get it, copy this folder into the `libs` folder beside your game's own file. It is ordinary
+-- ludo with nothing to build. Its names are nekomata's, github.com/nekomata-engine/nekomata.
+--
+-- This file declares all that a game may name, with what each does. The other files hold the longer
+-- parts of the work.
+
+library nekomata
+
+use "./pause.ludo"
+use "./picture.ludo"
+use "./players.ludo"
+use "./prompts.ludo"
+use "./saves.ludo"
+use "./sheets.ludo"
+
+pub type Settings = struct
+  size: $.vec2 -- the screen in the game's own pixels, 16 by 9 as the canvas is
+  menu: MenuSetup = {}
+  look: Look = {} -- the colours of the pause menu
+end
+
+-- The one value a game keeps. It is a plain value, so a reload keeps it too.
+pub type Engine = struct
+  settings: Settings
+  shake:    Shake = {}
+  flash:    Flash = {}
+  players:  Players = {}
+  volumes:  Volumes = {} -- a game that keeps them between visits puts them here as it starts
+  menu:     PauseMenu = {}
+  paused:   bool = false
+  passed:   [PLAYERS]bool = { [_] = false } -- by `let_through`, and still held
+  spent:    [PLAYERS]bool = { [_] = false } -- it ended the pause, and is not let go yet
+end
+
+pub fn start(settings: Settings) -> Engine
+  $.assert(picture.has_the_canvas_shape(settings.size), "nekomata.start: the size is not 16 by 9")
+  return { settings = settings }
+end
+
+-- Once a frame, after the devices are read and before the game plays. It opens the pause menu and runs
+-- it, and says whether to play this frame of the game: neither the one that opens a pause nor the one
+-- that ends it is played. The shake and the flash go on with the game, and stand still with it. It plays
+-- no sound, but tells what happened.
+pub fn update(n: !Engine, asked: Asked) -> Told
+  pause.update(n!, asked)
+end
+
+-- ---- The small screen -----------------------------------------------------------------------
+
+-- How many canvas units one of the game's pixels takes: 4 for a screen of 320 by 180. The pointer
+-- is on the canvas, so a game divides its position by this.
+pub fn zoom_of(size: $.vec2) -> f32
+  $.assert(picture.has_the_canvas_shape(size), "nekomata.zoom_of: the size is not 16 by 9")
+  picture.zoom_of(size)
+end
+
+-- First thing before a game draws: from here on it draws in its own pixels, from (0, 0) at the top
+-- left. `scroll` is the world point that is at the top left instead. Call it again, with no
+-- scroll, for what stands still over a scrolling game. The engine's shake moves both. It sets the
+-- camera, so a game sets none.
+pub fn begin(n: Engine, screen: !Target, scroll: $.vec2)
+  picture.set_up(screen!, n.settings.size, n.shake, scroll)
+end
+
+-- Last thing in a frame: lays the flash over all that was drawn, and then the pause menu, if it is
+-- open. No shake or scrolling moves them. The game's pixels stay as they are without both.
+pub fn finish(n: Engine, screen: !Target)
+  picture.finish(n, screen!)
+end
+
+-- ---- The shake ------------------------------------------------------------------------------
+
+-- `x` and `y` are how far it moves the picture in this frame, in whole canvas units, so that
+-- nothing changes size as it shakes.
+pub type Shake = struct
+  left:     f64 = 0.0 -- seconds
+  duration: f64 = 1.0
+  most:     f64 = 0.0 -- how far it went at its start, in the game's pixels
+  x:        f32 = 0.0
+  y:        f32 = 0.0
+  random:   u32 = 2463534242 -- its own, so it changes no other number of the game
+end
+
+-- Shakes the whole picture for so many seconds, by so many of the game's pixels at first and then
+-- evenly less, down to nothing. It does nothing while a stronger one still goes on, as strong as
+-- that one is by then. One of the same strength takes over, also when it ends sooner.
+pub fn screen_shake(s: !Shake, seconds: f64, pixels: f64)
+  $.assert(seconds > 0.0, "nekomata.screen_shake: it lasts no time")
+  $.assert(pixels >= 0.0, "nekomata.screen_shake: the pixels are below zero")
+  return if picture.strength(s) > pixels
+  s!.left = seconds
+  s!.duration = seconds
+  s!.most = pixels
+end
+
+-- One frame of `dt` seconds. `update` does this for the engine's own: it is for a shake that a game
+-- keeps elsewhere, and puts in the engine before `begin`.
+pub fn age_shake(s: !Shake, zoom: f32, dt: f64)
+  picture.age_shake(s!, zoom, dt)
+end
+
+-- ---- The flash ------------------------------------------------------------------------------
+
+pub type Flash = struct
+  left:     f64 = 0.0 -- seconds
+  duration: f64 = 1.0
+  r:        u8 = 0 -- of its colour. ludo cannot read these from a `$.Color`.
+  g:        u8 = 0
+  b:        u8 = 0
+end
+
+-- Lays a colour over the whole picture, in the numbers of `$.rgb8`, which fades evenly to nothing in
+-- so many seconds. During another one, the newest colour counts and the longest time: a flash that
+-- would end sooner changes the colour alone.
+pub fn flash(n: !Engine, seconds: f64, r: u8, g: u8, b: u8)
+  $.assert(seconds > 0.0, "nekomata.flash: it lasts no time")
+  n!.flash.r = r
+  n!.flash.g = g
+  n!.flash.b = b
+  if seconds > n.flash.left then
+    n!.flash.left = seconds
+    n!.flash.duration = seconds
+  end
+end
+
+-- ---- The players ----------------------------------------------------------------------------
+--
+-- Which device belongs to which player. A gamepad joins at its first press and takes the first free
+-- place, in an order that the game gives. It keeps the place until it is unplugged; plugged in again,
+-- it takes one at its next press. A player with no gamepad has keys of their own.
+--
+-- What the keys and buttons mean is the game's. It says `$.input.set_keyboard_player(none)` once
+-- before its first frame and reads its keys by name, or the first gamepad would answer for the
+-- keyboard too.
+
+pub const PLAYERS: usize = 2 -- a game with more needs another number here, and no more
+pub const SLOTS: usize = 4 -- for gamepads, as ludo has them
+
+-- What is held on a gamepad, named as on an Xbox one. The stick and the d-pad are the directions.
+pub type Held = struct
+  up:      bool = false
+  down:    bool = false
+  left:    bool = false
+  right:   bool = false
+  a:       bool = false
+  b:       bool = false
+  trigger: bool = false -- the right one
+  start:   bool = false
+  other:   bool = false -- any other button
+end
+
+pub type Gamepad = struct
+  joined:  bool = false -- it was pressed at some time since it was plugged in
+  pressed: bool = false -- something on it, in this frame
+  held:    Held = {}
+  before:  Held = {} -- the frame before
+end
+
+pub type Players = struct
+  pads:   [SLOTS]Gamepad = { [_] = {} }
+  owners: [PLAYERS]?usize = { [_] = none } -- the slot of each player's gamepad
+  in_use: ?usize = none -- the slot of the gamepad used last, or none: the keyboard
+end
+
+-- What plays for a player.
+pub type Playing = struct
+  whole_keyboard: bool = false
+  side_keys:      bool = false -- their own on a shared keyboard
+  pads:           [SLOTS]bool = { [_] = false }
+end
+
+-- Reads the gamepads and hands them out, once a frame: twice, and nothing on them is freshly
+-- pressed. `order` names each player once, the one who gets the first gamepad first.
+pub fn read_players(p: !Players, order: [PLAYERS]usize)
+  on_keyboard := $.input.last_source() == $.input.Source.keyboard
+  p!.hand_out(players.read(p.pads), on_keyboard, order)
+end
+
+-- The same with gamepads from elsewhere, such as a test. `on_keyboard` is whether that was used last,
+-- of all devices.
+pub fn hand_out(p: !Players, pads: [SLOTS]Gamepad, on_keyboard: bool, order: [PLAYERS]usize)
+  $.assert(players.names_each_once(order), "nekomata.hand_out: the order does not name each player once")
+  players.hand_out(p!, pads, on_keyboard, order)
+end
+
+-- What `player` plays with, counted from 0. A `lone` player has every device. Of several, each has a
+-- gamepad of their own or, with none, their keys.
+pub fn playing(p: Players, player: usize, lone: bool) -> Playing
+  $.assert(player < PLAYERS, "nekomata.playing: there is no such player")
+  players.playing(p, player, lone)
+end
+
+-- What was just pressed on these gamepads, as one. Menus go by it.
+pub fn just_pressed(pads: [SLOTS]Gamepad) -> Held
+  players.just_pressed(pads)
+end
+
+-- ---- The prompts ----------------------------------------------------------------------------
+--
+-- What to press, drawn as keys among words. A game says once what each of its controls is called on
+-- a keyboard and on a gamepad, and the prompts go by the device used last.
+--
+--     jump: nekomata.Control = { keyboard = nekomata.key("Space"), gamepad = nekomata.key("A") }
+--     line: [2]nekomata.Item = {
+--       nekomata.Item.keys(nekomata.or_key(engine.players.in_use, jump)), nekomata.Item.words("jump"),
+--     }
+--
+-- For one player's own device, give theirs in place of the one in use: `engine.players.owners[0]` is
+-- the first player's.
+
+-- One key or button.
+pub type Cap = enum
+  up
+  down
+  left
+  right
+  label(string)
+end
+
+-- One of them, or two side by side.
+pub type Keys = struct
+  caps:  [2]Cap
+  count: usize
+end
+
+pub type Control = struct
+  keyboard: Keys
+  gamepad:  ?Keys = none -- none when it only has a key
+end
+
+pub fn key(name: string) -> Keys
+  return { caps = { [_] = Cap.label(name) }, count = 1 }
+end
+
+pub fn two_keys(first: Cap, second: Cap) -> Keys
+  return { caps = { first, second }, count = 2 }
+end
+
+-- One of these keys alone, by number from 0.
+pub fn one_of(keys: Keys, number: usize) -> Keys
+  $.assert(number < keys.count, "nekomata.one_of: there is no such key")
+  return { caps = { [_] = keys.caps[number] }, count = 1 }
+end
+
+-- What to press on the gamepad in this slot, or on the keyboard for none: `Players.in_use`, mostly. It is
+-- none when that is a gamepad and the control only has a key.
+pub fn shown(slot: ?usize, control: Control) -> ?Keys
+  match slot do
+    some(_) then return control.gamepad end
+    none then return control.keyboard end
+  end
+end
+
+-- The same, with the control's key when a gamepad has nothing for it.
+pub fn or_key(slot: ?usize, control: Control) -> Keys
+  shown(slot, control) or control.keyboard
+end
+
+-- What a line is made of.
+pub type Item = enum
+  words(string)
+  keys(Keys)
+end
+
+-- The colours of a key.
+pub type CapLook = struct
+  side:  $.Color -- below its top, so that it stands up
+  top:   $.Color
+  shine: $.Color -- along its upper edge
+  mark:  $.Color -- what is on it
+end
+
+-- Draws a line from `at`, the top left of a line of text 12 pixels high; a key goes 2 below that.
+-- `words` is the colour of its words.
+pub fn draw_prompt(screen: !Target, items: []Item, at: $.vec2, words: $.Color, caps: CapLook)
+  prompts.draw(screen!, items, at, words, caps)
+end
+
+-- How wide a line is in the game's pixels, for a game that centres it.
+pub fn prompt_width(items: []Item) -> f32
+  prompts.width(items)
+end
+
+-- ---- The pause menu -------------------------------------------------------------------------
+--
+-- It has the rows that the game asks for in `Settings.menu`, opens with Enter, Esc, P or Start, and
+-- lies over the game, which stands still. The volumes are only numbers here: a game multiplies what
+-- it plays by `loudness`, and saves them when `Told.kept` says so.
+--
+-- It is 252 of the game's pixels wide, and 72 high with 15 more for each row, or 146 with its question:
+-- a screen of 320 by 180 has room for seven rows.
+--
+--     if told.kept then save(engine.volumes) end
+--     match told.menu do
+--       opened then stop_all_sounds() end
+--       chose_own then to_the_title() end -- told.row says which, when there are several
+--       forgot then clear_the_save() end
+--       _ then end
+--     end
+
+pub const FULL_VOLUME: u32 = 10
+
+pub type Volumes = struct
+  music:    u32 = FULL_VOLUME -- from 0
+  effects:  u32 = FULL_VOLUME
+  sound_on: bool = true -- off, both are silent and keep their volume
+end
+
+-- What a volume comes to for an amplitude, from 0 to 1, and 0 while the sound is off. The ear hears
+-- less difference between two loud sounds than between two soft ones, so the steps grow. A volume above
+-- full stops the game: check what a save has.
+pub fn loudness(v: Volumes, volume: u32) -> f32
+  $.assert(volume <= FULL_VOLUME, "nekomata.loudness: the volume is above full")
+  return 0.0 if not v.sound_on
+  part := volume as f32 / FULL_VOLUME as f32
+  part * part
+end
+
+-- The rows beside "Resume", which is always there.
+pub type MenuSetup = struct
+  music:    bool = false -- its volume
+  effects:  bool = false -- and the sound effects'
+  sound:    bool = false -- the switch for both
+  own:      [3]string = { [_] = "" } -- the words of the game's own rows; "" is none
+  clear:    bool = false -- clears the saved data, once the player has said yes
+  question: [3]string = { [_] = "" } -- up to three lines that say what is lost by it
+end
+
+-- Its colours. It stands on a see-through veil over the whole screen.
+pub type Look = struct
+  words:      $.Color = $.rgb8(255, 255, 255)
+  row:        $.Color = $.rgb8(255, 236, 39) -- the row it is at, and the question
+  head:       $.Color = $.rgb8(255, 255, 255)
+  hints:      $.Color = $.rgb8(194, 195, 199) -- what the keys at its foot do
+  dimmed:     $.Color = $.rgb8(120, 120, 128) -- a volume, while the sound is off
+  edge:       $.Color = $.rgb8(95, 87, 79) -- around it, and a volume's empty steps
+  veil:       $.Color = $.rgba8(0, 0, 0, 140)
+  box:        $.Color = $.rgba8(0, 0, 0, 224)
+  light:      $.Color = $.rgba8(255, 255, 255, 20) -- over the row it is at, between two marks
+  left_mark:  $.Color = $.rgb8(255, 236, 39)
+  right_mark: $.Color = $.rgb8(255, 236, 39)
+  caps:       CapLook = {
+    side = $.rgb8(95, 87, 79), top = $.rgb8(194, 195, 199), shine = $.rgb8(255, 255, 255), mark = $.rgb8(0, 0, 0),
+  }
+end
+
+pub type Row = enum
+  resume
+  music
+  effects
+  sound
+  own_1
+  own_2
+  own_3
+  clear
+  -- Its question's.
+  keep
+  forget
+end
+
+-- What is asked of the menu, all of it in this frame alone but `held`.
+pub type Asked = struct
+  opens:    bool = false
+  leaves:   bool = false -- the menu, or its question
+  confirms: bool = false
+  move:     i32 = 0 -- -1 up, 1 down
+  change:   i32 = 0 -- -1 left, 1 right
+  taken:    bool = false -- the player, or their browser, took a locked pointer back: that pauses too
+  held:     [PLAYERS]bool = { [_] = false } -- does each player hold what `let_through` is asked for?
+end
+
+pub type MenuEvent = enum
+  nothing
+  opened
+  moved     -- to another row, or what a row sets by one
+  chose     -- the sound's switch, or the row that asks a question
+  went_back -- out of the question
+  -- These end the pause.
+  resumed
+  chose_own
+  forgot    -- the game clears its saved data. The volumes here are full again.
+end
+
+pub type Told = struct
+  plays: bool = false -- play this frame of the game?
+  menu:  MenuEvent = MenuEvent.nothing
+  row:   Row = Row.resume -- the one it happened on
+  kept:  bool = false -- a volume or the switch changed: save them
+end
+
+pub type PauseMenu = struct
+  setup:  MenuSetup = {} -- as it was when the menu opened
+  sudden: bool = false -- it opened as the pointer was taken back, and not by a key
+  asks:   bool = false -- whether to clear the saved data
+  at:     usize = 0
+  cursor: f32 = 0.0 -- where it is drawn, on its way to `at`
+  age:    f64 = 0.0
+end
+
+pub fn row_at(m: PauseMenu) -> Row
+  pause.row_at(m)
+end
+
+pub fn row_count(m: PauseMenu) -> usize
+  pause.rows_of(m).count
+end
+
+-- What the usual keys and buttons ask of it: the arrows, W and S, Enter or Space, Esc or P, and on a
+-- gamepad the d-pad or the stick, A, B and Start. In a frame only, after `read_players`.
+pub fn ask_menu(p: Players) -> Asked
+  pause.ask(p)
+end
+
+-- For something that is held to act, such as a jump: whether this player holds it, but for a press that
+-- was the menu's. That one counts for nothing until it is let go. What was held before the pause and all
+-- through it goes on. Once in each frame that is played, and `Asked.held` says the same in all the others.
+-- (Let go in the frame that opens the pause and held again in the next, it counts as held.)
+pub fn let_through(n: !Engine, player: usize, held: bool) -> bool
+  $.assert(player < PLAYERS, "nekomata.let_through: there is no such player")
+  pause.let_through(n!, player, held)
+end
+
+-- ---- Sprites by number ----------------------------------------------------------------------
+
+-- An image that holds many sprites, all as large as each other. ludo cannot say how large an image
+-- is, so the game does: with a wrong size, a number means another part of it.
+pub type Sheet = struct
+  image: $.graphics.Image
+  size:  $.vec2 -- the whole image's, in its own pixels
+  cell:  $.vec2 -- one sprite's
+end
+
+-- One of its sprites, for ludo's own `fill_sprite`. The first is 1, at the top left, and they count
+-- to the right and then down. A number that the sheet does not have stops the game.
+pub fn sprite(sheet: Sheet, number: usize) -> $.graphics.Image
+  sheets.sprite(sheet, number)
+end
+
+-- ---- Saves ----------------------------------------------------------------------------------
+
+-- A save is entries of two whole numbers, by number from 0, in bytes that the game writes to a
+-- storage slot of its own and reads from it. What an entry means is the game's: never change what
+-- a number stands for, because players have it in their slots.
+--
+--     bytes: ![3 * nekomata.ENTRY_SIZE]u8 = { [_] = 0 }
+--     nekomata.put_entry(bytes!, 0, highscore, 0)
+--
+--     if kept := nekomata.entry($.storage.read(slot), 0) then
+--       highscore = kept[0]
+--     end
+
+-- The bytes that one entry takes.
+pub const ENTRY_SIZE: usize = saves.SIZE
+
+pub fn put_entry(bytes: ![]u8, number: usize, first: u32, second: u32)
+  room := saves.room(bytes)
+  if number >= room then
+    told: ![100]u8 = { [_] = 0 }
+    $.print(format(told!, "nekomata.put_entry: entry {} is not one of the {} from 0", number, room))
+  end
+  $.assert(number < room, "nekomata.put_entry: the save has no room for this entry")
+  saves.put(bytes!, number, first, second)
+end
+
+-- Its two numbers, or none if it is missing or damaged, or if there is no save. The other entries
+-- can still be read, so a game gives each a default of its own.
+pub fn entry(bytes: ?[]u8, number: usize) -> ?[2]u32
+  return none unless kept := bytes
+  saves.read(kept, number)
+end

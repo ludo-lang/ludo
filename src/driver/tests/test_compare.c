@@ -438,8 +438,56 @@ static void check_what_a_run_shows(void) {
     subject_close(&up);
 }
 
+/* What a game in pixels of its own draws, where the camera puts it on the canvas: as if it had
+   multiplied. The next frame begins with no camera. */
+static void check_where_a_camera_puts_things(void) {
+    static const char source[] =
+        "persist n: !i32 = 0\n"
+        "frame(screen: !Target, scratch: !Scratch)\n"
+        "  n! += 1\n"
+        "  if n == 1 then\n"
+        "    screen!.set_camera({ position = $.vec2(228.0, 135.0), zoom = 1280.0 / 480.0 })\n"
+        "  end\n"
+        "  screen!.stroke_line({ point_a = $.vec2(72.0, 24.0), point_b = $.vec2(73.0, 27.0),\n"
+        "                        thickness = 3.0, paint = $.rgb8(1, 2, 3) })\n"
+        "  screen!.fill_text({ text = \"up\", font = $.graphics.default_font, font_size = 6.0,\n"
+        "                      position = $.vec2(78.0, 3.0), anchor = $.vec2(0.5, 1.0),\n"
+        "                      paint = $.rgb8(1, 2, 3) })\n"
+        "end\n";
+    static const char *const on_canvas[] = {"frame 1, stroke_line\ttarget=3\tpoint_a.x=224 ",
+                                            "point_a.y=64 (0x42800000)\tpoint_b.x=226.666",
+                                            "\tthickness=8 ",
+                                            "font_size=16 ",
+                                            "position.x=240 ",
+                                            "position.y=8 (0x41000000)\tanchor.x=0.5 ",
+                                            "frame 2, stroke_line\ttarget=3\tpoint_a.x=72 "};
+    static const char *const as_passed[] = {"frame 1, stroke_line\ttarget=3\tpoint_a.x=72 "};
+    subject pixels;
+    char why[WHY] = "";
+    LUDO_CHECK(subject_from_source(&pixels, "pixels.ludo", source));
+    if (pixels.checked != NULL) {
+        LUDO_CHECK(plays_the_same(&pixels, &interpreter, &interpreter,
+                                  &(play){.frames = 2,
+                                          .on_canvas = true,
+                                          .shows = on_canvas,
+                                          .show_count = sizeof on_canvas / sizeof on_canvas[0]}));
+        LUDO_CHECK(plays_the_same(&pixels, &interpreter, &interpreter,
+                                  &(play){.frames = 2, .shows = as_passed, .show_count = 1}));
+    }
+    subject_close(&pixels);
+    LUDO_CHECK(subject_from_source(&pixels, "turned.ludo",
+                                   "frame(screen: !Target, scratch: !Scratch)\n"
+                                   "  screen!.set_camera({ angle = 1.0 as $.Radians })\nend\n"));
+    const side turned = {&interpreter, &pixels};
+    LUDO_CHECK(
+        !compare_runs(turned, turned, &(play){.frames = 1, .on_canvas = true}, why, sizeof why));
+    LUDO_CHECK(strcmp(why, "on_canvas does not know a turned camera") == 0);
+    subject_close(&pixels);
+}
+
 LUDO_TEST_MAIN({
     check_what_a_run_shows();
+    check_where_a_camera_puts_things();
     check_a_drawn_coordinate();
     check_a_printed_line();
     check_a_fault_value();

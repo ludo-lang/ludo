@@ -367,12 +367,15 @@ play-web: $(WEB_RUNNER)/ludo.js $(BUILD)/ludo
 	@python3 tools/package-web.py $(BUILD)/ludo $(WEB_RUNNER) "$$LUDO_GAME" \
 	  "$${LUDO_WEB_OUT:-$(BUILD)/web/$$(basename -- "$$LUDO_GAME" .ludo)}"
 
-# What pages.yml publishes at https://ludo-lang.github.io/ludo/ (#231, #287): the folder play-web
-# writes for each game, and a root page that links to them.
+# What pages.yml publishes at https://ludo-lang.github.io/ludo/ (#231, #287, #323): the folder
+# play-web writes for each game, and a root page that links to them. play-web copies only what the
+# program uses, so the licences of Rooftops' sprites are put beside them here.
 .PHONY: site
 site:
 	$(MAKE) play-web GAME=examples/invaders/invaders.ludo WEB_OUT=$(BUILD)/site/invaders
 	$(MAKE) play-web GAME=examples/mypong/mypong.ludo WEB_OUT=$(BUILD)/site/mypong
+	$(MAKE) play-web GAME=examples/rooftops/rooftops.ludo WEB_OUT=$(BUILD)/site/rooftops
+	cp examples/rooftops/art/LICENSE-MIT examples/rooftops/art/LICENSE-APACHE $(BUILD)/site/rooftops/game/art/
 	cp src/web/site.html $(BUILD)/site/index.html
 
 # Builds the games it plays with play-web, so $(MAKE) and its variables go along.

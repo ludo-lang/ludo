@@ -1,6 +1,6 @@
--- What to press for a control, on the device in use, as looks/prompt.ludo draws it.
+-- What each control is called on a keyboard and on a gamepad, for a prompt or a page of the help.
 
-use "./devices.ludo"
+use "nekomata"
 
 pub type Control = enum
   one_player
@@ -14,7 +14,6 @@ pub type Control = enum
   menu_change
   confirm
   pause
-  back        -- out of the pause menu, or its question
   move
   fire
   trigger     -- a gamepad's other Fire
@@ -25,82 +24,52 @@ pub type Control = enum
   hitboxes
 end
 
--- One key or button.
-pub type Cap = enum
-  up
-  down
-  left
-  right
-  label(string)
+fn only_key(name: string) -> nekomata.Control
+  return { keyboard = nekomata.key(name) }
 end
 
-pub type Keys = struct
-  caps:  [2]Cap
-  count: usize
+fn key_and_button(name: string, button: string) -> nekomata.Control
+  return { keyboard = nekomata.key(name), gamepad = nekomata.key(button) }
 end
 
-pub fn one(name: string) -> Keys
-  return { caps = { [_] = Cap.label(name) }, count = 1 }
-end
-
-fn two(first: Cap, second: Cap) -> Keys
-  return { caps = { first, second }, count = 2 }
-end
-
--- One key of two.
-pub fn one_of(keys: Keys, i: usize) -> Keys
-  return { caps = { [_] = keys.caps[i] }, count = 1 }
-end
-
--- A control that only a gamepad has shows the key that does the same.
-pub fn on_keyboard(control: Control) -> Keys
+-- A control that only a gamepad has goes by the key that does the same. A gamepad's buttons are named as
+-- on an Xbox one: ludo does not tell which kind it is (ch6 6.5.10).
+pub fn called(control: Control) -> nekomata.Control
+  up_down    := nekomata.two_keys(nekomata.Cap.up, nekomata.Cap.down)
+  left_right := nekomata.two_keys(nekomata.Cap.left, nekomata.Cap.right)
   match control do
-    one_player then return one("1") end
-    two_players then return one("2") end
-    playground then return one("3") end
-    cpu_level then return one("D") end
-    mouse then return one("0") end
-    help then return one("H") end
-    title then return one("X") end
-    menu_move then return two(Cap.up, Cap.down) end
-    menu_change then return two(Cap.left, Cap.right) end
-    confirm then return one("Space") end
-    pause then return one("Enter") end
-    back then return one("Esc") end
-    move then return two(Cap.label("W"), Cap.label("S")) end
-    fire then return one("Space") end
-    trigger then return one("Space") end
-    cyan_side then return one("1") end
-    orange_side then return one("2") end
-    serve_again then return one("R") end
-    speed then return two(Cap.label("-"), Cap.label("+")) end
-    hitboxes then return one("H") end
+    one_player then return only_key("1") end
+    two_players then return only_key("2") end
+    playground then return only_key("3") end
+    cpu_level then return only_key("D") end
+    mouse then return only_key("0") end
+    help then return only_key("H") end
+    title then return key_and_button("X", "B") end
+    menu_move then return { keyboard = up_down, gamepad = up_down } end
+    menu_change then return { keyboard = left_right, gamepad = left_right } end
+    confirm then return key_and_button("Space", "A") end
+    pause then return key_and_button("Enter", "Start") end
+    move then
+      return {
+        keyboard = nekomata.two_keys(nekomata.Cap.label("W"), nekomata.Cap.label("S")), gamepad = up_down,
+      }
+    end
+    fire then return key_and_button("Space", "A") end
+    trigger then return key_and_button("Space", "RT") end
+    cyan_side then return only_key("1") end
+    orange_side then return only_key("2") end
+    serve_again then return only_key("R") end
+    speed then return { keyboard = nekomata.two_keys(nekomata.Cap.label("-"), nekomata.Cap.label("+")) } end
+    hitboxes then return only_key("H") end
   end
 end
 
--- On any gamepad, named as on an Xbox one: ludo does not tell which kind it is (ch6 6.5.10). None for a
--- control that only has a key.
-pub fn on_gamepad(control: Control) -> ?Keys
-  if control == Control.move or control == Control.menu_move then
-    return two(Cap.up, Cap.down)
-  end
-  return two(Cap.left, Cap.right) if control == Control.menu_change
-  return one("A") if control == Control.fire or control == Control.confirm
-  return one("Start") if control == Control.pause
-  return one("RT") if control == Control.trigger
-  return one("B") if control == Control.title or control == Control.back
-  none
-end
-
--- None when a gamepad is in use and the control only has a key.
-pub fn shown(d: devices.Devices, control: Control) -> ?Keys
-  match d.in_use do
-    some(_) then return on_gamepad(control) end
-    none then return on_keyboard(control) end
-  end
+-- On the device in use: none when that is a gamepad and the control only has a key.
+pub fn shown(d: nekomata.Players, control: Control) -> ?nekomata.Keys
+  nekomata.shown(d.in_use, called(control))
 end
 
 -- The same, with the control's key when a gamepad has nothing for it.
-pub fn or_key(d: devices.Devices, control: Control) -> Keys
-  shown(d, control) or on_keyboard(control)
+pub fn or_key(d: nekomata.Players, control: Control) -> nekomata.Keys
+  nekomata.or_key(d.in_use, called(control))
 end

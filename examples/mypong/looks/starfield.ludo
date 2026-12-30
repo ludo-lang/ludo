@@ -4,7 +4,6 @@
 use "precise"
 use "../rules/mulberry.ludo"
 use "./colours.ludo"
-use "./pen.ludo"
 use "./view.ludo"
 
 const COUNT:         usize = 260
@@ -80,7 +79,7 @@ fn look_at(star: Star, time: f64) -> Shown
   size: f32 = 1.0
   size = 2.0 if star.brightness >= LARGE_FROM
   return {
-    position = pen.at(x, star.y), size = pen.at(size, size),
+    position = $.vec2(x, star.y), size = $.vec2(size, size),
     colour = colours.faint(star.colour, alpha),
   }
 end

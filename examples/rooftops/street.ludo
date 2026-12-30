@@ -1,0 +1,65 @@
+-- What scrolls: the roofs, their lanterns and the sparks. It is drawn along with the run, and the
+-- library's camera moves it. `from` is where it counts from, so that the numbers stay small in a long
+-- run.
+
+use "precise"
+use "./colours.ludo"
+use "./pen.ludo"
+use "./roofs.ludo"
+use "./run.ludo"
+
+fn draw_windows(screen: !Target, roof: roofs.Roof, x: f64)
+  for row in 0..<roofs.WINDOW_ROWS do
+    y := roof.y + (row + 1) as f64 * 20.0
+    for column in 0..<roofs.window_columns(roof) do
+      if roof.windows[row] & (1 as u32 << column as u32) != 0 then
+        left := x + roofs.window_x(column)
+        pen.rect(screen!, left, y, 6.0, 9.0, colours.orange())
+        pen.rect(screen!, left, y, 6.0, 4.0, colours.yellow())
+      end
+    end
+  end
+end
+
+fn draw_lantern(screen: !Target, x: f64, y: f64)
+  pen.disc(screen!, x, y, 9.0, colours.faint_orange())
+  pen.rect(screen!, x - 2.0, y - 6.0, 4.0, 12.0, colours.dark_purple())
+  pen.disc(screen!, x, y, 5.0, colours.orange())
+  pen.rect(screen!, x - 1.0, y - 3.0, 3.0, 6.0, colours.yellow())
+end
+
+fn draw_roof(screen: !Target, roof: roofs.Roof, x: f64, time: f64)
+  pen.rect(screen!, x + 4.0, roof.y, roof.w - 8.0, 180.0, colours.black())
+  draw_windows(screen!, roof, x)
+  pen.rect(screen!, x, roof.y, roof.w, 3.0, colours.pink())
+  pen.rect(screen!, x, roof.y + 3.0, roof.w, 6.0, colours.red())
+  for tile in 0..<((roof.w - 8.0) / 8.0) as usize + 1 do
+    pen.rect(screen!, x + 4.0 + tile as f64 * 8.0, roof.y + 5.0, 2.0, 6.0, colours.dark_purple())
+  end
+  for lit in roof.lanterns do
+    if lantern := lit then
+      bob := 2.0 * precise.sin(3.0 * time + lantern.x)
+      draw_lantern(screen!, x + lantern.x, roof.y + lantern.y + bob)
+    end
+  end
+end
+
+-- Eight sparks fly from where the lantern was, 50 pixels a second.
+fn draw_burst(screen: !Target, burst: run.Burst, x: f64)
+  far := 50.0 * (run.BURST_TIME - burst.left)
+  for i in 0 as u32..<8 do
+    angle := i as f64 * precise.PI / 4.0
+    pen.rect(screen!, x + far * precise.cos(angle), burst.y + far * precise.sin(angle), 2.0, 2.0,
+             colours.yellow())
+  end
+end
+
+pub fn draw(screen: !Target, r: run.Run, from: f64, time: f64)
+  for i in 0..<r.roofs.count do
+    roof := r.roofs.all[i]
+    draw_roof(screen!, roof, roof.x - from, time)
+  end
+  for burst in r.bursts do
+    draw_burst(screen!, burst, burst.x - from) if burst.left > 0.0
+  end
+end

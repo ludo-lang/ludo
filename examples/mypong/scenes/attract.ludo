@@ -2,9 +2,9 @@
 -- and 3 start their kind of play and anything else goes back to the title. The title goes there when
 -- it is left alone.
 
+use "nekomata"
 use "precise"
 use "../devices/controls.ludo"
-use "../devices/devices.ludo"
 use "../devices/prompts.ludo"
 use "../looks/colours.ludo"
 use "../looks/notice.ludo"
@@ -65,20 +65,20 @@ pub fn update(a: !Attract, p: !play.Play, asked: controls.Asked, touched: bool,
 end
 
 -- The keys of all that can be played, over the Court that play.ludo draws.
-pub fn draw(screen: !Target, d: devices.Devices)
-  items: ![ITEMS]prompt.Item = { [_] = prompt.Item.words("to play  ") }
+pub fn draw(screen: !Target, d: nekomata.Players)
+  items: ![ITEMS]nekomata.Item = { [_] = nekomata.Item.words("to play  ") }
   n: usize = 0
   for row in title_rows.rows() do
     if it := row then
       if _setup := title_rows.setup_of(it.choice) then
-        items![n] = prompt.Item.keys(prompts.or_key(d, it.control))
+        items![n] = nekomata.Item.keys(prompts.or_key(d, it.control))
         n += 1
       end
     end
   end
-  items![n + 1] = prompt.Item.words("any other key for the title")
+  items![n + 1] = nekomata.Item.words("any other key for the title")
   line := items[0..<n + WORDS]
-  w := prompt.width(line)
+  w := nekomata.prompt_width(line)
   x, y := view.to_screen(0.0, PROMPT_Z)
   left := precise.floor((x - w / 2.0 + 0.5) as f64) as f32 -- for sharp letters
   top := y - PROMPT_H / 2.0

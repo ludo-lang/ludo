@@ -4,6 +4,7 @@ build/
 .claude/worktrees/
 .worktrees/
 .deps/
+__pycache__/
 # what `make cross` leaves at the root
 /*.o
 /*.obj

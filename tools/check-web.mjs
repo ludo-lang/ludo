@@ -29,6 +29,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const INVADERS = path.join(ROOT, "examples/invaders/invaders.ludo");
 const MYPONG = path.join(ROOT, "examples/mypong/mypong.ludo");
 const MYPONG_THROUGH = path.join(ROOT, "examples/mypong/play_through.ludo");
+const ROOFTOPS = path.join(ROOT, "examples/rooftops/rooftops.ludo");
 const POINTER = path.join(ROOT, "examples/pointer/pointer.ludo");
 const REFERENCE = path.join(ROOT, "docs/spec/reference/reference.ludo");
 const ROCK = path.join(ROOT, "docs/spec/reference/art/rock.png");
@@ -268,6 +269,33 @@ async function invadersPlays(site) {
   const game = await visit.until((picture) => shows(picture, SHIELD));
   check(shows(game, SHIELD) && !shows(game, TITLE), "the key did not start the game");
   visit.noError("invaders");
+  await visit.close();
+}
+
+// Rooftops (#323) plays itself: the row is of its roofs far away, right of the cat and under the
+// stars, so it changes only as the picture goes by. A jump begins a run, whose score is at the top left.
+async function rooftopsPlays(site) {
+  const visit = await site.play(site.build(ROOFTOPS));
+  const row = (picture) => {
+    const colours = [];
+    for (let x = 400; x < 1280; x += 4) colours.push(picture.at(x, 500).join());
+    return colours.join(" ");
+  };
+  const roofs = (picture) => row(picture).includes("131,118,156") && row(picture).includes("126,37,83");
+  const score = (picture) => {
+    for (let y = 24; y < 72; y++) {
+      for (let x = 32; x < 56; x++) if (same(picture.at(x, y), [255, 236, 39])) return true;
+    }
+    return false;
+  };
+  const first = await visit.until(roofs);
+  check(roofs(first), "Rooftops has no roofs far away", visit.errors.join("\n"));
+  const moved = (picture) => row(picture) !== row(first);
+  check(moved(await visit.until(moved)), "Rooftops stands still");
+  check(!score(first), "Rooftops began by itself");
+  await visit.page.keyboard.press("j");
+  check(score(await visit.until(score)), "the key did not start a run of Rooftops");
+  visit.noError("Rooftops");
   await visit.close();
 }
 
@@ -1453,6 +1481,7 @@ async function refusedStorageIsOneWarning(site) {
 const CASES = [
   nothingRunsBeforeTheClick,
   invadersPlays,
+  rooftopsPlays,
   aPadStartsTheGame,
   theProgramKnowsWhenAPadIsUnplugged,
   mypongPlaysWithTwoPlayers,
