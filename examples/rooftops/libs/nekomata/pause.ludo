@@ -178,7 +178,7 @@ pub fn update(n: !nekomata.Engine, asked: nekomata.Asked) -> nekomata.Told
     n!.menu = { setup = n.settings.menu, sudden = not asked.opens }
     return { menu = nekomata.MenuEvent.opened }
   end
-  n!.shake.age_shake(picture.grain(n.settings), FRAME)
+  n!.shake.age_shake(n.settings, FRAME)
   picture.age_flash(n!.flash, FRAME)
   return { plays = true }
 end

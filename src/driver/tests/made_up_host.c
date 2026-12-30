@@ -100,8 +100,6 @@ void ludo_platform_wire(ludo_platform *p, ludo_host *vtable, ludo_host_constants
     p->stub.slots = before.slots;
     p->stub.slices = before.slices;
     p->stub.target_images = before.target_images;
-    p->stub.target_image_count = before.target_image_count;
-    p->stub.target_image_capacity = before.target_image_capacity;
     ludo_stub_constants(constants);
     stub_draw_into = vtable->draw_into;
     vtable->print = host_print;

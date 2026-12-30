@@ -60,9 +60,14 @@ end
 
 const FRAMES: usize = 30 -- of the shakes below, which last half a second
 
+-- One of this game's pixels is 4 canvas units.
+fn sharp() -> nekomata.Settings
+  { size = $.vec2(320.0, 180.0), pixels = nekomata.Pixels.sharp }
+end
+
 -- Ages it by a frame. It moved by whole canvas units, `most` at most.
-fn shake_on(s: !nekomata.Shake, zoom: f32, most: f64)
-  s!.age_shake(zoom, DT)
+fn shake_on(s: !nekomata.Shake, most: f64)
+  s!.age_shake(sharp(), DT)
   $.assert(is_whole(s.x) and is_whole(s.y), "a shake moves by whole canvas units")
   $.assert(off(s.x, 0.0) as f64 <= most + 0.5 and off(s.y, 0.0) as f64 <= most + 0.5, "it goes no further")
 end
@@ -74,10 +79,10 @@ fn a_shake_weakens_evenly_and_ends()
   for turn in 0..<20 as u32 do -- each has other numbers
     s!.screen_shake(0.5, 10.0)
     for i in 0..<FRAMES do
-      shake_on(s!, 4.0, 40.0 * (FRAMES - i) as f64 / FRAMES as f64)
+      shake_on(s!, 40.0 * (FRAMES - i) as f64 / FRAMES as f64)
       furthest = off(s.x, 0.0) if off(s.x, 0.0) > furthest
     end
-    s!.age_shake(4.0, DT)
+    s!.age_shake(sharp(), DT)
     $.assert(s.x == 0.0 and s.y == 0.0, "nothing is left of it")
   end
   $.assert(furthest > 30.0, "it goes about as far as it says")
@@ -93,7 +98,7 @@ fn a_shake_goes_every_way()
   apart: u32 = 0
   s!.screen_shake(0.5, 10.0)
   for i in 0..<FRAMES do
-    s!.age_shake(4.0, DT)
+    s!.age_shake(sharp(), DT)
     left += 1 if s.x < 0.0
     right += 1 if s.x > 0.0
     up += 1 if s.y < 0.0
@@ -108,7 +113,7 @@ a_shake_goes_every_way()
 fn no_shake_moves_nothing()
   s: !nekomata.Shake = {}
   for i in 0..<FRAMES do
-    s!.age_shake(4.0, DT)
+    s!.age_shake(sharp(), DT)
     $.assert(s.x == 0.0 and s.y == 0.0, "nothing shakes")
   end
 end
@@ -119,7 +124,7 @@ fn frames_left(shaking: nekomata.Shake) -> u32
   s: !nekomata.Shake = shaking
   count: u32 = 0
   while s.left > 0.001 do
-    s!.age_shake(4.0, DT)
+    s!.age_shake(sharp(), DT)
     count += 1
   end
   count
@@ -134,7 +139,7 @@ fn a_weaker_shake_does_not_cut_a_stronger_one_short()
   $.assert(frames_left(s) == 30, "nor does a longer one take over")
   -- 20 frames on, a third of the stronger one is left, and that is weaker.
   for i in 0..<20 as u32 do
-    s!.age_shake(4.0, DT)
+    s!.age_shake(sharp(), DT)
   end
   s!.screen_shake(0.1, 4.0)
   $.assert(frames_left(s) == 6, "until it is the weaker one")
@@ -148,7 +153,7 @@ fn a_stronger_shake_takes_over()
   $.assert(frames_left(s) == 30, "the stronger one, though it is shorter")
   furthest: f32 = 0.0
   for i in 0..<10 as u32 do
-    s!.age_shake(4.0, DT)
+    s!.age_shake(sharp(), DT)
     furthest = off(s.x, 0.0) if off(s.x, 0.0) > furthest
   end
   $.assert(furthest > 16.0, "and as far as it goes")
@@ -161,7 +166,7 @@ fn a_shake_adds_to_the_scrolling(screen: !Target)
   n!.shake.screen_shake(0.5, 4.5)
   moved: u32 = 0
   for i in 0..<FRAMES do
-    n!.shake.age_shake(nekomata.zoom_of(n.settings.size), DT)
+    n!.shake.age_shake(n.settings, DT)
     x := n.shake.x
     y := n.shake.y
     moved += 1 if x != 0.0 or y != 0.0
@@ -217,7 +222,7 @@ of_two_flashes_the_longer_time_counts()
 fn a_flash_covers_the_canvas(screen: !Target)
   n: !nekomata.Engine = small()
   n!.shake.screen_shake(0.5, 10.0)
-  n!.shake.age_shake(nekomata.zoom_of(n.settings.size), DT)
+  n!.shake.age_shake(n.settings, DT)
   n!.flash(0.1, 255, 0, 77)
   _ = nekomata.begin(n, screen!, $.vec2(100.0, 10.0))
   n.finish(screen!)

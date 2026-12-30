@@ -11,6 +11,8 @@ typedef struct compiled_program {
     const char *source;
     uint64_t frames;   /* 0 for one that is only top level */
     const char *fault; /* the kind it must end in, or NULL */
+    const char *says;  /* a part of the record that both runs must have, as the fault's message; or
+                          NULL */
 
     /* How many calls allocate in those frames. The program is played once more for each of them,
        with that one failing. Those of `persist` initialisers come first, and each is a fault. */

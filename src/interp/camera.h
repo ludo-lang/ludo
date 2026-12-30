@@ -10,7 +10,7 @@
 const char *ludo_camera_problem(const ludo_camera *camera);
 
 /* Whether this call of `set_camera` is handed a literal that leaves `position` out: that is the
-   middle of the target itself (ch6 4.2.9), which a CameraDesc on its own cannot know. */
+   middle of the target itself (ch6 4.2.9.0), which a CameraDesc on its own cannot know. */
 bool ludo_camera_is_centred(const ludo_checked_program *program, ludo_node_id call);
 
 #endif

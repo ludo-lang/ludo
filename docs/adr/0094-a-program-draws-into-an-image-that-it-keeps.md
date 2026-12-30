@@ -79,8 +79,10 @@ at all breaks each `set_camera({})`.
 **They come out as if the same things had been drawn on the screen, one over the other.** The usual way to
 draw a half-clear colour into an empty picture, and that picture on the screen, uses the alpha twice and
 gives dark edges. An implementation has to keep the picture's colours multiplied by their alpha, or
-something that comes to the same. There are 256 steps to a channel and one more rounding on the way, so a
-value may be off by two of them.
+something that comes to the same. There are 256 steps to a channel, and each thing that is laid down
+rounds to one, so a few layers come out within two of them. Forty faint ones over one pixel were seen to be
+off by seven. A picture with more bits to a channel would not be, and would take twice the memory and
+bandwidth of every game for a case that none has shown.
 
 ## 7. What it costs
 

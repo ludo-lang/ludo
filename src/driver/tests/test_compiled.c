@@ -34,7 +34,9 @@ static void check_programs(const compiled_programs *programs) {
             const bool stops = nth != 0 && nth <= it->persist_allocations;
             const play how = {.frames = it->frames,
                               .failing_allocation = nth,
-                              .fault = stops ? "allocation-failure" : it->fault};
+                              .fault = stops ? "allocation-failure" : it->fault,
+                              .shows = &it->says,
+                              .show_count = it->says != NULL && !stops ? 1 : 0};
             LUDO_CHECK(plays_the_same(&program, &interpreter, &compiled, &how));
         }
         subject_close(&program);
@@ -48,8 +50,11 @@ static void check_under_every_host(const compiled_programs *programs) {
         subject program;
         LUDO_CHECK(subject_from_source(&program, it->name, it->source));
         for (size_t t = 0; program.checked != NULL && t < LUDO_STUB_TABLE_COUNT; t++) {
-            const play how = {
-                .frames = it->frames, .answers = ludo_stub_tables[t], .fault = it->fault};
+            const play how = {.frames = it->frames,
+                              .answers = ludo_stub_tables[t],
+                              .fault = it->fault,
+                              .shows = &it->says,
+                              .show_count = it->says != NULL ? 1 : 0};
             LUDO_CHECK(plays_the_same(&program, &interpreter, &compiled, &how));
         }
         subject_close(&program);

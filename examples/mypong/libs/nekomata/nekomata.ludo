@@ -122,10 +122,9 @@ pub fn screen_shake(s: !Shake, seconds: f64, pixels: f64)
 end
 
 -- One frame of `dt` seconds. `update` does this for the engine's own: it is for a shake that a game
--- keeps elsewhere, and puts in the engine before `begin`. `zoom` is 1 for a game of even pixels, and
--- what `zoom_of` says for one of sharp ones.
-pub fn age_shake(s: !Shake, zoom: f32, dt: f64)
-  picture.age_shake(s!, zoom, dt)
+-- keeps elsewhere, and puts in the engine before `begin`. The settings are the engine's.
+pub fn age_shake(s: !Shake, settings: Settings, dt: f64)
+  picture.age_shake(s!, settings, dt)
 end
 
 -- ---- The flash ------------------------------------------------------------------------------

@@ -877,8 +877,9 @@ whole or a slice of it. (ADR-0094 §1.)
 
 **4.12.6 See-through parts come out as if there were no picture between.** Things drawn into a
 target image, and the image then drawn on something, give the colours that the same things give when
-they are drawn there directly, one over the other with `Blend.alpha`. An implementation MAY be off
-by 2 of 255 in a channel, for the rounding on the way. (ADR-0094 §6.)
+they are drawn there directly, one over the other with `Blend.alpha`. An implementation MAY round
+to 1 of 255 for each thing that is laid down and once more for the picture, so dozens of faint
+layers over one pixel can differ by several. (ADR-0094 §6.)
 
 **4.12.7** Each bug of this section faults as `$.assert` does. (ADR-0094 §3.)
 
@@ -1728,8 +1729,8 @@ or not**, each that those name in turn, and each constant and field default that
 uses. **Named cost: a top-level binding cannot hold a function that reads input.**
 ([ADR-0078](../adr/0078-top-level-reads-no-input-and-no-render-scale.md).)
 
-**6.8.3** §6.8.1 does not extend to `Target`, which is delivered at the entry
-(§4.2.6). (ADR-0011, *how input reaches the frame*; the conflict it raised
+**6.8.3** §6.8.1 does not extend to the screen's `Target`, which is delivered at the
+entry (§4.2.6). (ADR-0011, *how input reaches the frame*; the conflict it raised
 resolved by ADR-0013.)
 
 ---

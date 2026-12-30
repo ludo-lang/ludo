@@ -209,7 +209,7 @@ end
 pub fn update(i: !Impact, dt: f64)
   sparks.update(i!.sparks, dt as f32)
   ripples.update(i!.ripples, dt)
-  i!.shake.age_shake(view.zoom(), dt)
+  i!.shake.age_shake(view.settings(), dt)
   for player in 0..<i.paddles.len do
     i!.paddles[player].squash = precise.max(0.0, i.paddles[player].squash - dt / SQUASH_T)
     i!.paddles[player].give = precise.max(0.0, i.paddles[player].give - dt / GIVE_T)

@@ -1859,11 +1859,11 @@ static void check_a_target_image_outlives_a_save(void) {
     save("main.ludo",
          "persist x: !f32 = 0.0\n" SMALL FRAME(MOVES DRAWN("small", "$.rgb8(3, 2, 1)")));
     frames(r, NOTICED);
-    LUDO_CHECK(heard() == 0 && run_reloaded(r).count == 1 && host.stub.target_image_count == 1);
+    LUDO_CHECK(heard() == 0 && run_reloaded(r).count == 1 && host.stub.target_images.count == 1);
     save("main.ludo", "persist x: !f32 = 0.0\n" SMALL LARGE FRAME(MOVES DRAWN(
                           "small", "$.rgb8(3, 2, 1)") DRAWN("large", "$.rgb8(1, 2, 3)")));
     frames(r, NOTICED);
-    LUDO_CHECK(heard() == 0 && run_reloaded(r).count == 2 && host.stub.target_image_count == 2);
+    LUDO_CHECK(heard() == 0 && run_reloaded(r).count == 2 && host.stub.target_images.count == 2);
     LUDO_CHECK(draws("drawn into") && host.sprite_position.x > (float)(2 * NOTICED));
     LUDO_CHECK(finish(r) == 0);
     ludo_arena_destroy(&kept);

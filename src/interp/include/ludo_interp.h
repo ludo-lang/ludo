@@ -637,12 +637,12 @@ typedef struct ludo_host {
     ludo_vec2 (*image_size)(void *context, ludo_image_id image);
     ludo_image_id (*slice_image)(void *context, ludo_image_id image, const ludo_rect *region);
 
-    /* ch6 4.12. create_target_image: an image to draw into, which stays for as long as a declared
-       one; LUDO_HANDLE_NONE when there is no memory. The evaluator has checked the size, and that
-       no frame runs. draw_into: the target that draws into it, for this frame, or LUDO_HANDLE_NONE
-       for an image that is none of those. The first in a frame empties the picture, and gives
-       the target the identity as its camera. draws_itself: whether the image is what this target
-       draws into, or a part of it. */
+    /* ch6 4.12. create_target_image: an image to draw into, which stays until the program ends,
+       and through a reload of it; LUDO_HANDLE_NONE when there is no memory. The evaluator has
+       checked the size, and that no frame runs. draw_into: the target that draws into it, for this
+       frame, or LUDO_HANDLE_NONE for an image that is none of those. The first in a frame empties
+       the picture, and gives the target the identity as its camera. draws_itself: whether the image
+       is what this target draws into, or a part of it. */
     ludo_image_id (*create_target_image)(void *context, int32_t width, int32_t height);
     ludo_target_id (*draw_into)(void *context, ludo_image_id image);
     bool (*draws_itself)(void *context, ludo_target_id target, ludo_image_id image);
@@ -834,6 +834,13 @@ extern const ludo_stub_answers *const ludo_stub_tables[LUDO_STUB_TABLE_COUNT];
 
 typedef struct ludo_stub_slot ludo_stub_slot;
 
+/* The size of each target image that was made. */
+typedef struct {
+    ludo_vec2 *sizes;
+    size_t count;
+    size_t capacity;
+} ludo_stub_target_images;
+
 /* The stub's own state. Stateless answers, with what a spec clause forces. Two
    counters: ch6 5.1's play returns a Voice and ch6 5.1.3 leaves no cap to exhaust,
    so something must mint; and the cursor advances (ch6 5.2.6, 5.2.7), so
@@ -854,9 +861,7 @@ typedef struct {
     ludo_arena *memory;
     ludo_stub_slot *slots;
     ludo_slices slices;
-    ludo_vec2 *target_images; /* the size of each that was made */
-    size_t target_image_count;
-    size_t target_image_capacity;
+    ludo_stub_target_images target_images;
 } ludo_stub_state;
 
 /* Wires state and host together from a table. The host's context is the state,

@@ -1,6 +1,6 @@
 /* Target images (ch6 4.12): which there are, and what each target of a frame shows. The engines
    assert here before the host hears, whichever way the program runs. Private to src/interp/ and
-   src/compiler/. */
+   src/compiler/, and to the recorder of their tests (driver/tests/compare.c). */
 #ifndef LUDO_TARGET_H
 #define LUDO_TARGET_H
 

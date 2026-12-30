@@ -33,13 +33,14 @@ typedef enum support_which {
     SUPPORT_STROKE_ELLIPSE,
     SUPPORT_FILL_TRIANGLE,
     SUPPORT_STROKE_TRIANGLE,
+    /* These two may be a bug as well (ch6 4.12.5). */
     SUPPORT_FILL_SPRITE,
     SUPPORT_STROKE_SPRITE,
     SUPPORT_FILL_TEXT,
     SUPPORT_MEASURE_TEXT, /* and where to write a support_text_metrics */
     SUPPORT_TO_WORLD,     /* the target, the address of a vec2, where to write the other */
     SUPPORT_TO_LOGICAL,
-    /* The six that may be a bug (ch6 4.2.9.4, 4.9.8.1, 4.12.2, 4.12.3, 5.7.8) take the call's node
+    /* Six more that may be a bug (ch6 4.2.9.4, 4.9.8.1, 4.12.2, 4.12.3, 5.7.8) take the call's node
        last. */
     SUPPORT_SET_CAMERA,          /* the target, the address of a ludo_camera */
     SUPPORT_SLICE_IMAGE,         /* the image, the address of a ludo_rect */

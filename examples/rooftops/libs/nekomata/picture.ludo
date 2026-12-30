@@ -14,7 +14,7 @@ pub fn zoom_of(size: $.vec2) -> f32
 end
 
 -- How many of the target's units one of the game's pixels takes. A shake goes by these.
-pub fn grain(settings: nekomata.Settings) -> f32
+fn grain(settings: nekomata.Settings) -> f32
   return 1.0 if settings.pixels == nekomata.Pixels.even
   zoom_of(settings.size)
 end
@@ -73,8 +73,8 @@ pub fn strength(s: nekomata.Shake) -> f64
   s.most * s.left / s.duration
 end
 
-pub fn age_shake(s: !nekomata.Shake, zoom: f32, dt: f64)
-  most := strength(s) * zoom as f64
+pub fn age_shake(s: !nekomata.Shake, settings: nekomata.Settings, dt: f64)
+  most := strength(s) * grain(settings) as f64
   s!.x = thrown(s!, most)
   s!.y = thrown(s!, most)
   s!.left = s.left - dt

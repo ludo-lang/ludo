@@ -159,9 +159,10 @@ bool ludo_support_stroke_triangle(ludo_compiled *run, uint64_t *cells) {
     return true;
 }
 
-/* ch6 4.12.5: into the picture that it is, or is a part of. */
-static bool is_into_itself(ludo_compiled *run, uint64_t target, ludo_image_id image,
-                           uint64_t node) {
+/* ch6 4.12.5: raises the fault for an image that is drawn into the picture that it is, or is a
+   part of. */
+static bool refused_in_itself(ludo_compiled *run, uint64_t target, ludo_image_id image,
+                              uint64_t node) {
     return run->host->draws_itself(run->host->context, (ludo_target_id)target, image) &&
            !is_a_bug(run, node, ludo_target_into_itself);
 }
@@ -178,7 +179,7 @@ bool ludo_support_fill_sprite(ludo_compiled *run, uint64_t *cells) {
                                    .flip_vertical = of->flip_vertical,
                                    .paint = host_paint(of->paint),
                                    .blend = (ludo_blend)of->blend};
-    if (is_into_itself(run, cells[0], desc.image, cells[2])) {
+    if (refused_in_itself(run, cells[0], desc.image, cells[2])) {
         return false;
     }
     run->host_call = (ludo_node_id)cells[2];
@@ -200,7 +201,7 @@ bool ludo_support_stroke_sprite(ludo_compiled *run, uint64_t *cells) {
                                                      .paint = host_paint(of->paint),
                                                      .blend = (ludo_blend)of->blend},
                                           .thickness = of->thickness};
-    if (is_into_itself(run, cells[0], desc.sprite.image, cells[2])) {
+    if (refused_in_itself(run, cells[0], desc.sprite.image, cells[2])) {
         return false;
     }
     run->host_call = (ludo_node_id)cells[2];

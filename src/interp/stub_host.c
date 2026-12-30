@@ -233,8 +233,8 @@ static ludo_text_metrics stub_measure_text(void *context, const ludo_text_desc *
 
 static const ludo_vec2 *target_image_of(const ludo_stub_state *state, ludo_image_id image) {
     const uint32_t index = image & ~TARGET_BIT;
-    return state != NULL && (image & TARGET_BIT) != 0 && index < state->target_image_count
-               ? &state->target_images[index]
+    return state != NULL && (image & TARGET_BIT) != 0 && index < state->target_images.count
+               ? &state->target_images.sizes[index]
                : NULL;
 }
 
@@ -242,15 +242,15 @@ static ludo_image_id stub_create_target_image(void *context, int32_t width, int3
     ludo_stub_state *state = state_of(context);
     ludo_vec2 *sizes =
         state != NULL && state->memory != NULL
-            ? ludo_arena_grow(state->memory, state->target_images, state->target_image_count,
-                              &state->target_image_capacity, sizeof *sizes)
+            ? ludo_arena_grow(state->memory, state->target_images.sizes, state->target_images.count,
+                              &state->target_images.capacity, sizeof *sizes)
             : NULL;
     if (sizes == NULL) {
         return LUDO_HANDLE_NONE;
     }
-    state->target_images = sizes;
-    sizes[state->target_image_count] = (ludo_vec2){(float)width, (float)height};
-    return TARGET_BIT | (ludo_image_id)state->target_image_count++;
+    state->target_images.sizes = sizes;
+    sizes[state->target_images.count] = (ludo_vec2){(float)width, (float)height};
+    return TARGET_BIT | (ludo_image_id)state->target_images.count++;
 }
 
 static ludo_target_id stub_draw_into(void *context, ludo_image_id image) {
@@ -450,9 +450,7 @@ void ludo_stub_host(ludo_stub_state *state, ludo_host *host, const ludo_stub_ans
     state->memory = NULL;
     state->slots = NULL;
     state->slices = (ludo_slices){0};
-    state->target_images = NULL;
-    state->target_image_count = 0u;
-    state->target_image_capacity = 0u;
+    state->target_images = (ludo_stub_target_images){0};
 
     /* The list ludo_host_check re-lists and LUDO_HOST_ENTRY_POINT_COUNT
        guards. A member added to the vtable breaks the static assertion, which

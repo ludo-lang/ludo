@@ -872,6 +872,19 @@ static void whiten(SDL_Surface *rgba) {
     }
 }
 
+/* What a colour and an outline need of an image. It changes the surface, and keeps it if all goes
+   well. */
+static bool keep_shape(ludo_platform *p, SDL_Surface *rgba, platform_image *out) {
+    whiten(rgba);
+    out->silhouette = texture_of(p, rgba);
+    if (out->silhouette == NULL) {
+        return false;
+    }
+    rgba->refcount++; /* the caller lets go of its own */
+    out->shape = rgba;
+    return true;
+}
+
 /* Takes an RGBA32 surface, which it changes. Both textures are made now: a
    program decides at a call which one it draws, and that is no time to upload. */
 static bool make_image(ludo_platform *p, SDL_Surface *rgba, platform_image *out) {
@@ -880,14 +893,10 @@ static bool make_image(ludo_platform *p, SDL_Surface *rgba, platform_image *out)
     if (out->pixels == NULL) {
         return false;
     }
-    whiten(rgba);
-    out->silhouette = texture_of(p, rgba);
-    if (out->silhouette == NULL) {
+    if (!keep_shape(p, rgba, out)) {
         SDL_DestroyTexture(out->pixels);
         return false;
     }
-    rgba->refcount++; /* the caller lets go of its own */
-    out->shape = rgba;
     return true;
 }
 
@@ -1046,17 +1055,9 @@ static bool shape_ready(ludo_platform *p, platform_image *image) {
     (void)SDL_SetRenderTarget(p->renderer, before);
     SDL_Surface *rgba = read != NULL ? SDL_ConvertSurface(read, SDL_PIXELFORMAT_RGBA32) : NULL;
     SDL_DestroySurface(read);
-    if (rgba == NULL) {
-        return false;
-    }
-    whiten(rgba);
-    image->silhouette = texture_of(p, rgba);
-    if (image->silhouette == NULL) {
-        SDL_DestroySurface(rgba);
-        return false;
-    }
-    image->shape = rgba;
-    return true;
+    const bool kept = rgba != NULL && keep_shape(p, rgba, image);
+    SDL_DestroySurface(rgba);
+    return kept;
 }
 
 /* No run reads what the last one made, or drew. A handle of one is then no image. */
