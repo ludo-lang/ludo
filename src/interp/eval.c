@@ -1082,6 +1082,8 @@ static const ludo_type_id *instance_args(ludo_interp *in, const frame *f, ludo_n
     return in->instances.failed ? NULL : args;
 }
 
+static const uint8_t *bytes_of(ludo_interp *in, const ludo_value *text, size_t *count);
+
 /* $.assert and $.panic (ch6 12.2): the report carries the message, and an
    assert's its condition too (ch5 6.5.1). */
 static flow declare_bug(ludo_interp *in, ludo_node_id args_node, const ludo_value *args,
@@ -1091,7 +1093,16 @@ static flow declare_bug(ludo_interp *in, ludo_node_id args_node, const ludo_valu
         return FLOW_NORMAL;
     }
     const ludo_value *message = &args[count - 1];
-    in->fault.message = message->kind == LUDO_VALUE_STRING ? message->as.node : 0;
+    if (message->kind == LUDO_VALUE_STRING) {
+        in->fault.message = message->as.node;
+    } else {
+        size_t length = 0;
+        const uint8_t *bytes = bytes_of(in, message, &length);
+        if (bytes == NULL) {
+            return stop(in, LUDO_INTERP_OUT_OF_MEMORY);
+        }
+        ludo_fault_keep_text(&in->fault, bytes, length);
+    }
     flow result = fault(in, count == 2 ? LUDO_FAULT_ASSERT : LUDO_FAULT_PANIC);
     return count == 2 ? blame(in, args_node, result) : result;
 }

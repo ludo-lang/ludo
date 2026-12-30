@@ -353,7 +353,7 @@ static bool write_changed(const subject *program, const char *folder, const char
     return written && changes == 1;
 }
 
-/* A rule with one line changed, and where that must be said to show first. */
+/* A rule with one line changed, and what the fault must say of where that shows first. */
 typedef struct changed_rule {
     const char *recording;
     const char *from;
@@ -364,42 +364,42 @@ typedef struct changed_rule {
 static const changed_rule changed_rules[] = {
     /* How things stand. */
     {"plain_returns", "SPEED:     f64 = 15.0", "SPEED: f64 = 15.5",
-     "line='plain_returns, step 374: cyan.vz: expected -15.0, got -15.5'"},
+     "\"text\":\"plain_returns, step 374: cyan.vz: expected -15.0, got -15.5\""},
     /* A field of an event. */
     {"plain_returns", "ACE_BONUS:             u32 = 50", "ACE_BONUS: u32 = 60",
-     "line='plain_returns, step 632: ace's orange.earned: expected 50.0, got 60.0'"},
+     "\"text\":\"plain_returns, step 632: ace's orange.earned: expected 50.0, got 60.0\""},
     /* An event that did not come, and one that came too early. */
     {"plain_returns", "SERVE_POP:   f64 = 0.22", "SERVE_POP: f64 = 0.3",
-     "line='plain_returns, step 122: event 1: expected serves_in, got none'"},
+     "\"text\":\"plain_returns, step 122: event 1: expected serves_in, got none\""},
     {"plain_returns", "SERVE_POP:   f64 = 0.22", "SERVE_POP: f64 = 0.2",
-     "line='plain_returns, step 119: event 1: expected none, got serves_in'"},
+     "\"text\":\"plain_returns, step 119: event 1: expected none, got serves_in\""},
     /* The Rally's top speed, and the one set by hand in the Playground: lower and higher. */
     {"playground_top_speed", "MAX_DX:               f64 = 120.0", "MAX_DX: f64 = 119.5",
-     "line='playground_top_speed, step 1669: ball.vx: expected 120.0, got 119.5'"},
+     "\"text\":\"playground_top_speed, step 1669: ball.vx: expected 120.0, got 119.5\""},
     {"playground_top_speed", "MAX_DX:               f64 = 120.0", "MAX_DX: f64 = 120.5",
-     "line='playground_top_speed, step 1669: ball.vx: expected 120.0, got 120.5'"},
+     "\"text\":\"playground_top_speed, step 1669: ball.vx: expected 120.0, got 120.5\""},
     {"playground_top_speed", "MAX_STEPS: f64 = 20.0", "MAX_STEPS: f64 = 19.5",
-     "line='playground_top_speed, step 470: ball.vx: expected 82.5, got 80.625'"},
+     "\"text\":\"playground_top_speed, step 470: ball.vx: expected 82.5, got 80.625\""},
     {"playground_top_speed", "MAX_STEPS: f64 = 20.0", "MAX_STEPS: f64 = 20.5",
-     "line='playground_top_speed, step 470: ball.vx: expected 82.5, got 84.375'"},
+     "\"text\":\"playground_top_speed, step 470: ball.vx: expected 82.5, got 84.375\""},
     /* What a CPU opponent decides, before it leads to anything; and one asked in a hitstop. */
     {"cpu_rookie", "hustle = 0.55", "hustle = 0.5",
-     "line='cpu_rookie, step 576: in2.hustle: expected 0.55, got 0.5'"},
+     "\"text\":\"cpu_rookie, step 576: in2.hustle: expected 0.55, got 0.5\""},
     {"playground_by_hand", "return all if s.hitstop > 0.0", "",
-     "line='playground_by_hand, step 971: in2.dir: expected 0.0, got -1.0'"},
+     "\"text\":\"playground_by_hand, step 971: in2.dir: expected 0.0, got -1.0\""},
     /* What Adaptive learns: its steps, its counts, and what it does with them. */
     {"cpu_adaptive", "ACE_WEIGHT: f64 = 1.5", "ACE_WEIGHT: f64 = 1.0",
-     "line='cpu_adaptive, step 632: cpu.skill: expected 1.025, got 1.15'"},
+     "\"text\":\"cpu_adaptive, step 632: cpu.skill: expected 1.025, got 1.15\""},
     {"cpu_adaptive", "count(a!.learnt, last, 0, 1) unless lost or ace",
      "count(a!.learnt, last, 0, 1) unless ace",
-     "line='cpu_adaptive, step 1832: cpu.down.misses: expected 2.0, got 3.0'"},
+     "\"text\":\"cpu_adaptive, step 1832: cpu.down.misses: expected 2.0, got 3.0\""},
     {"cpu_adaptive", "return -more_down * 0.6 if side < 0.0", "",
-     "line='cpu_adaptive, step 6296: in2.dir: expected 0.0, got -1.0'"},
+     "\"text\":\"cpu_adaptive, step 6296: in2.dir: expected 0.0, got -1.0\""},
     {"cpu_adaptive", "/ (sum / 4.0), 0.5, 2.0)", "/ (sum / 4.0), 1.0, 1.0)",
-     "line='cpu_adaptive, step 4352: in2.dir: expected 0.0, got 1.0'"},
+     "\"text\":\"cpu_adaptive, step 4352: in2.dir: expected 0.0, got 1.0\""},
     {"attract_mode", "cpus = { cyan, orange }", "cpus = { orange, cyan }",
-     "line='attract_mode, step 0: cyan.skill: expected 0.1851975687313825, got "
-     "1.0289740241132677'"},
+     "\"text\":\"attract_mode, step 0: cyan.skill: expected 0.1851975687313825, got "
+     "1.0289740241132677\""},
 };
 
 static void check_changed_rules(const char *folder) {

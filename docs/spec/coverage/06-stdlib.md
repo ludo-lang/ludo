@@ -20,7 +20,7 @@ types: `$.vec2` is a `$.`-rooted stdlib type, not a facade.
 
 ---
 
-**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079, ADR-0080, ADR-0081, ADR-0084, ADR-0085, ADR-0086, ADR-0088, ADR-0090.
+**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079, ADR-0080, ADR-0081, ADR-0084, ADR-0085, ADR-0086, ADR-0087, ADR-0088, ADR-0090.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -866,6 +866,20 @@ the root's modules, so it has an ADR.
 | §3 No comparison | §8.2.5 |
 | §4 The rejected answers | Rationale. **Explicitly dropped** |
 | §5 The companion count | ch8 §9.3.1, §9.3.1.4 |
+
+The repair opens no new hole.
+
+**A message could hold no value** ([#301](https://github.com/ludo-lang/ludo/issues/301)). §12.2.8 told an
+author to write the values of a comparison into `message`, and §12.2.1 typed it so that only a literal
+fits. The repair changes a signature, so it has an ADR.
+
+| ADR-0087 clause | Landed |
+|---|---|
+| §1 `message` is `[]u8` | §12.2.1, §12.2.8 |
+| §2 The copy, its 512 bytes, U+FFFD and the zero byte | §12.2.9; ch5 §6.5.1 |
+| §3 Evaluated each time | §12.2.10 |
+| §4 The rejected answers | Rationale. **Explicitly dropped** |
+| §5 No #24 delta | Nothing to transcribe; ch8 §9.3.1 does not move |
 
 The repair opens no new hole.
 

@@ -59,12 +59,15 @@
   const reports = [];
   function readable(line) {
     if (!line.startsWith("{")) return line;
-    const { severity, primary, message } = JSON.parse(line);
+    const { severity, primary, message, fault } = JSON.parse(line);
+    // An assert's and a panic's own text is whole in the report, and may be cut in the message.
+    const said = fault?.text === undefined ? message
+      : `${fault.expression === undefined ? "panic" : "assert failed"}: ${fault.text}`;
     // The place is in bytes, and a person counts lines and characters.
     const before = new TextDecoder().decode(Module.FS.readFile(primary.name).subarray(0, primary.offset));
     const lines = before.split("\n");
     const place = `${primary.name.replace(/^\/game\//, "")}:${lines.length}:${[...lines.at(-1)].length + 1}`;
-    return `${place}: ${severity === "warning" ? "warning: " : ""}${message}`;
+    return `${place}: ${severity === "warning" ? "warning: " : ""}${said}`;
   }
 
   // Emscripten's own object: what the page and the web runner know of each other.

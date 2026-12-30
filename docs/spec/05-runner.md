@@ -645,7 +645,7 @@ harness may assert about the presentation of a dump. (#18 §7, which routes it.)
 - the **source location** of the faulting operation;
 - **the concrete values that made it a fault** — index *and* length; both
   operands *and* the operation, for overflow; the asserted expression's source
-  text *and* its message. A bare *index out of range* is non-conforming;
+  text *and* its message, which chapter 6 §12.2.9 cuts at 512 bytes. A bare *index out of range* is non-conforming;
 - the **call chain** to the frame entry, one source location per level;
 - the **frame number**;
 - the **names and types of the entry file's `persist` declarations**.

@@ -43,6 +43,28 @@ static const compiled_program items[] = {
     ENDS_IN("an empty message", "panic", FRAME("  $.panic(\"\")\n")),
     ENDS_IN("a message with a zero in it", "panic",
             "fn why() -> string\n  \"a\\u{0}b\"\nend\n" FRAME("  $.panic(why())\n")),
+    ENDS_IN("a message built in a buffer of the function that faults", "assert",
+            "persist n: !i32 = 2\n"
+            "fn check(n: i32)\n  room: ![40]u8 = { [_] = 0 }\n"
+            "  $.assert(n > 0, format(room!, \"expected more than {}, got {}\", 0 as i32, n))\n"
+            "end\n" FRAME("  n! -= 1\n  check(n)\n")),
+    ENDS_IN("a message built at top level", "panic",
+            "room: ![40]u8 = { [_] = 0 }\n$.panic(format(room!, \"{}\", 1.5 as f32))\n" FRAME("")),
+    {.name = "a built message is evaluated also when the assert holds",
+     .source = "fn said(room: ![]u8) -> []u8\n  $.print(\"said\")\n  format(room!, \"no\")\nend\n"
+               "frame(screen: !Target, scratch: !Scratch)\n  room: ![4]u8 = { [_] = 0 }\n"
+               "  $.assert(true, said(room!))\n  $.print(room![0..<2])\nend\n",
+     .frames = 2},
+    ENDS_IN("a message as long as a report keeps", "panic",
+            FRAME("  room: [512]u8 = { [_] = 97 }\n  $.panic(room)\n")),
+    ENDS_IN("a message whose cut falls inside a character", "panic",
+            FRAME("  room: ![513]u8 = { [_] = 97 }\n  room![511] = 195\n  room![512] = 169\n"
+                  "  $.panic(room)\n")),
+    ENDS_IN("a message in a List, with bytes that are no text", "panic",
+            FRAME("  bytes: !List[u8] = List.from(scratch!, { 97, 255, 226, 130, 98, 195 }) "
+                  "rescue return\n  $.panic(bytes)\n")),
+    ENDS_IN("an empty view as a message", "panic",
+            FRAME("  room: [4]u8 = { [_] = 97 }\n  $.panic(room[0..<0])\n")),
     ENDS_IN("a fault in an assert's condition is its own", "divide-by-zero",
             "persist n: !i32 = 0\n" FRAME("  $.assert(4 / n == 0, \"never\")\n")),
     ENDS_IN("a panic is where a function ends", "panic",

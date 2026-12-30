@@ -21,8 +21,6 @@ extern storage recorded
 -- passes that on. A changed rule shows far above this.
 const TOLERANCE: f64 = 1.0e-9
 
-const DIFFERENT: string = "the recorded Match plays differently"
-
 const STEPS_A_FRAME: u32 = 120
 
 type Replay = struct
@@ -315,10 +313,9 @@ fn differs(name: []u8, place: Place, what: usize, got: recording.Value, wanted: 
   wanted_room: ![48]u8 = { [_] = 0 }
   got_room:    ![48]u8 = { [_] = 0 }
   said:        ![200]u8 = { [_] = 0 }
-  $.print(format(said!, "{}, step {}: {}{}: expected {}, got {}", name, place.step,
+  $.panic(format(said!, "{}, step {}: {}{}: expected {}, got {}", name, place.step,
                  show_event(event_room!, place.event), names.text_of(what),
                  show(wanted_room!, wanted), show(got_room!, got)))
-  $.panic(DIFFERENT)
 end
 
 fn same(what: usize, got: recording.Value, wanted: recording.Value) -> bool
@@ -372,9 +369,8 @@ end
 
 fn wrong_event(r: !recording.Recording, index: usize, got: usize, wanted: usize)
   said: ![160]u8 = { [_] = 0 }
-  $.print(format(said!, "{}, step {}: event {}: expected {}, got {}", r.name.view(), r.at,
+  $.panic(format(said!, "{}, step {}: event {}: expected {}, got {}", r.name.view(), r.at,
                  index + 1, names.text_of(wanted), names.text_of(got)))
-  $.panic(DIFFERENT)
 end
 
 -- Each CPU opponent's decision, before it leads to anything. In a Smash's hitstop there is none.
