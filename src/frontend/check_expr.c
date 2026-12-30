@@ -43,8 +43,17 @@ ludo_type_id ludo_check_decl_value(checker *c, ludo_node_id id, ludo_node_id dec
 
 /* The prelude's `none` (ch2 9.2), where no nearer name hides it. */
 bool ludo_check_names_none(checker *c, ludo_node_id id) {
-    return named(c, id, "none") && ludo_check_lookup_local(c, id) == NULL &&
-           ludo_check_lookup_decl(c, id) == 0 && ludo_check_lookup_binding(c, id) == NULL;
+    return kind_of(c, id) == LUDO_AST_IDENT && named(c, id, "none") &&
+           ludo_check_lookup_local(c, id) == NULL && ludo_check_lookup_decl(c, id) == 0 &&
+           ludo_check_lookup_binding(c, id) == NULL;
+}
+
+/* `some(x)`, by the prelude's `some` (ch2 9.2), known before the call is checked. */
+bool ludo_check_calls_some(checker *c, ludo_node_id id) {
+    ludo_node_id callee = first(c, id);
+    return kind_of(c, id) == LUDO_AST_CALL && kind_of(c, callee) == LUDO_AST_IDENT &&
+           named(c, callee, "some") && ludo_check_lookup_local(c, callee) == NULL &&
+           ludo_check_lookup_decl(c, callee) == 0;
 }
 
 static ludo_type_id check_ident(checker *c, ludo_node_id id, ludo_type_id expected) {

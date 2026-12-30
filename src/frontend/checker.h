@@ -621,6 +621,7 @@ bool ludo_check_rooted(const checker *c, ludo_node_id id);
 ludo_node_id ludo_check_place_root(const checker *c, ludo_node_id id, bool *marked);
 bool ludo_check_names_const(checker *c, ludo_node_id id);
 bool ludo_check_names_none(checker *c, ludo_node_id id);
+bool ludo_check_calls_some(checker *c, ludo_node_id id);
 ludo_type_id ludo_check_facade_enum(checker *c, ludo_node_id id);
 void ludo_check_report_constant(checker *c, ludo_node_id at_node, ludo_node_id name);
 bool ludo_check_is_range(const checker *c, ludo_node_id id);

@@ -16,7 +16,7 @@ happened in each case.
 
 ---
 
-**Absorbed here:** ADR-0017, ADR-0043, ADR-0059, ADR-0062, ADR-0064, ADR-0068, ADR-0075, ADR-0089.
+**Absorbed here:** ADR-0017, ADR-0043, ADR-0059, ADR-0062, ADR-0064, ADR-0068, ADR-0075, ADR-0089, ADR-0097.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -68,7 +68,7 @@ ADR-0043 and ADR-0017.
 | A missing key reads as `?V`; no panicking indexing variant; no by-layer difference | §9.7 |
 | A stale handle *is* an optional | §9.7, §8.4 |
 | `has(k) -> bool` on containers only | §9.7 (signature routed to chapter 3) |
-| `or` is unwrap-or | §9.8, §16.3 |
+| `or` is unwrap-or | §9.8, §16.3; a `?T` on the right too since ADR-0097 |
 | `?.` short-circuits, yields `?C`, works for UFCS calls | §9.8, §13.6 |
 | `:=`-in-condition is its own production; the check is the bind; not in `for` | §9.8 (spelled at ch1 §6.11) |
 | No `guard` keyword; the statement modifier covers it; binds into the enclosing scope | §9.8 (spelled at ch1 §6.13) |
@@ -505,6 +505,19 @@ remainder is 0. It reverses no clause, so there is no ADR, and the repair opens 
 | §2 What folds | §15.2; ch4 §12.2.2, §12.9 |
 | §3 What it reverses in #15 Q11 | Rationale. **Explicitly dropped**; `SOURCES.md` records it |
 | §4 The rejected rules | Rationale. **Explicitly dropped**; that `for` takes no `string` is §17.2.2's |
+| §5 No #24 delta | Nothing to transcribe; ch1 §13 does not move |
+
+The repair opens no new hole.
+
+**§9.8 gave `a or b` a `b` that is there, and no clause said what `x == none` is** ([#343](https://github.com/ludo-lang/ludo/issues/343)).
+§9.9 leaves out the predicates and does not speak of `==`. Both are decisions, so they have an ADR.
+
+| ADR-0097 clause | Landed |
+|---|---|
+| §1 A `?T` on the right of `or` gives a `?T`; `??T`, chains, `none` and `some(x)` | §9.8; ch1 §7.6 |
+| §2 `none` is never compared, and the message says what to write | §9.9.1, §16.2.1 |
+| §3 The rejected rules | Rationale. **Explicitly dropped** |
+| §4 The cost | Rationale. **Explicitly dropped** |
 | §5 No #24 delta | Nothing to transcribe; ch1 §13 does not move |
 
 The repair opens no new hole.

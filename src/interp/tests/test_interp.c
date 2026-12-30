@@ -826,6 +826,21 @@ static const behaviour behaviours[] = {
                       "  outer: ??i32 = none\n"
                       "  return ((outer or 3) or 4) == 3 and ((bad() rescue 5) or 4) == 5\n"
                       "end\n"},
+    /* ch2 9.8 (#343): a ?T on the right gives a ?T, and runs only where the left is none. */
+    {LUDO_FAULT_NONE, "fn found(n: i32) -> ?i32\n"
+                      "  $.assert(n != 9, \"the right side ran\")\n"
+                      "  return none if n < 0\n"
+                      "  n\n"
+                      "end\n"
+                      "fn t() -> bool\n"
+                      "  a := found(1) or found(9)\n"
+                      "  b := found(-1) or found(2)\n"
+                      "  c := found(-1) or found(-2)\n"
+                      "  d := found(-1) or found(-2) or 3\n"
+                      "  e := found(-1) or found(4) or found(9)\n"
+                      "  return (a or 0) == 1 and (b or 0) == 2 and (c or 7) == 7 and d == 3 and\n"
+                      "         (e or 0) == 4\n"
+                      "end\n"},
     /* ch2 5.5.1: the constraint's argument is a type that the parameter makes. */
     {LUDO_FAULT_NONE, "type Rock = struct\n"
                       "  size: i32\n"

@@ -184,6 +184,53 @@ static void operands(checker *c, ludo_node_id left, ludo_node_id right, ludo_typ
     *rt = ludo_check_expr(c, right, op == LUDO_TOK_STAR ? ludo_check_scalar_of(c, *lt) : *lt);
 }
 
+static ludo_node_id ungrouped(const checker *c, ludo_node_id id) {
+    while (kind_of(c, id) == LUDO_AST_GROUP) {
+        id = first(c, id);
+    }
+    return id;
+}
+
+/* ch2 9.9.1: every form that reads an absence binds, so nothing compares one with `none`. False
+   where neither side is `none`, and nothing was decided. */
+static bool check_none_comparison(checker *c, ludo_node_id id, ludo_node_id left,
+                                  ludo_node_id right) {
+    bool on_left = ludo_check_names_none(c, ungrouped(c, left));
+    if (!on_left && !ludo_check_names_none(c, ungrouped(c, right))) {
+        return false;
+    }
+    ludo_node_id other = on_left ? right : left;
+    if (!ludo_check_names_none(c, ungrouped(c, other)) &&
+        tkind(c, ludo_check_expr(c, other, 0)) == LUDO_TYPE_INVALID) {
+        return true; /* reported */
+    }
+    ludo_check_report(c, id, "bootstrap:check-none-compared",
+                      "nothing is compared with `none`: read a ?T with `match`, or bind it, as in "
+                      "`return true unless v := x`",
+                      id);
+    return true;
+}
+
+/* ch2 9.8: a or b with a: ?T yields T where b is a T, and ?T where b is a ?T. The first wins where
+   b is both, which only an a: ??T allows. */
+static ludo_type_id check_fallback(checker *c, ludo_node_id right, ludo_type_id optional) {
+    ludo_type_id inner = type_at(c, optional)->inner;
+    ludo_node_id plain = ungrouped(c, right);
+    bool constructs = ludo_check_names_none(c, plain) || ludo_check_calls_some(c, plain);
+    bool wants_whole = constructs && tkind(c, inner) != LUDO_TYPE_OPTIONAL;
+    ludo_type_id type = ludo_check_expr(c, right, wants_whole ? optional : inner);
+    if (ludo_check_assignable(c, type, inner)) {
+        return inner;
+    }
+    if (type == optional) {
+        return optional;
+    }
+    ludo_check_report(
+        c, right, "bootstrap:check-mismatch",
+        "the right side of `or` must have the left side's type, or the type inside it", right);
+    return inner;
+}
+
 ludo_type_id ludo_check_binary(checker *c, ludo_node_id id, ludo_type_id expected) {
     ludo_node_id left = first(c, id);
     ludo_node_id right = next(c, left);
@@ -203,6 +250,9 @@ ludo_type_id ludo_check_binary(checker *c, ludo_node_id id, ludo_type_id expecte
     }
     if (op == LUDO_TOK_EQ_EQ || op == LUDO_TOK_BANG_EQ || op == LUDO_TOK_LT ||
         op == LUDO_TOK_LT_EQ || op == LUDO_TOK_GT || op == LUDO_TOK_GT_EQ) {
+        if (check_none_comparison(c, id, left, right)) {
+            return simple(LUDO_TYPE_BOOL);
+        }
         operands(c, left, right, 0, op, &lt, &rt);
         if (soft(c, lt) || soft(c, rt)) {
             return simple(LUDO_TYPE_BOOL);
@@ -249,15 +299,7 @@ ludo_type_id ludo_check_binary(checker *c, ludo_node_id id, ludo_type_id expecte
             return simple(LUDO_TYPE_INVALID);
         }
         if (tkind(c, lt) == LUDO_TYPE_OPTIONAL) {
-            /* ch2 9.8: a or b with a: ?T and b: T yields T. */
-            ludo_type_id inner = type_at(c, lt)->inner;
-            rt = ludo_check_expr(c, right, inner);
-            if (!ludo_check_assignable(c, rt, inner)) {
-                ludo_check_report(c, right, "bootstrap:check-mismatch",
-                                  "the fallback of `or` must have the optional's inner type",
-                                  right);
-            }
-            return inner;
+            return check_fallback(c, right, lt);
         }
         rt = ludo_check_expr(c, right, simple(LUDO_TYPE_BOOL));
         if (tkind(c, lt) != LUDO_TYPE_BOOL ||

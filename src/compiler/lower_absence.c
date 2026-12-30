@@ -64,6 +64,19 @@ static bool leaves(lowering *l, ludo_node_id tail, typed_place error) {
     return true;
 }
 
+/* `a or b` where b is a ?T too: what is kept is all of a, with its tag. */
+static ir_temp either(lowering *l, typed_place whole, ludo_node_id tail, ir_address to) {
+    const ir_label otherwise = ludo_lower_label(l);
+    const ir_label done = ludo_lower_label(l);
+    ludo_lower_jump(l, IR_JUMP_UNLESS, read_tag(l, whole.at), otherwise);
+    ludo_lower_copy(l, whole.type, to, whole.at, tail);
+    ludo_lower_jump(l, IR_JUMP, 0, done);
+    ludo_lower_place_label(l, otherwise);
+    ludo_lower_into(l, tail, whole.type, to);
+    ludo_lower_place_label(l, done);
+    return 0;
+}
+
 ir_temp ludo_lower_fallback(lowering *l, ludo_node_id id, ir_address to) {
     const bool rescues = ludo_lower_kind(l, id) == LUDO_AST_RESCUE;
     const ludo_node_id operand = ludo_lower_first(l, id);
@@ -71,6 +84,9 @@ ir_temp ludo_lower_fallback(lowering *l, ludo_node_id id, ir_address to) {
     const ludo_type_id inner = ludo_lower_type_of(l, id);
     const layout of = ludo_lower_layout(l, inner, id);
     const typed_place whole = ludo_lower_typed_place(l, operand);
+    if (inner == whole.type) {
+        return either(l, whole, tail, to);
+    }
     const ir_address held = held_in(l, whole, id);
     const ir_label otherwise = ludo_lower_label(l);
     const ir_label done = ludo_lower_label(l);

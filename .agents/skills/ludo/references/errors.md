@@ -127,7 +127,8 @@ reported again, so fix these first.
 |---|---|---|
 | `bootstrap:check-optional-as-value` — this is ?T: handle the absence with `?.`, `or` or a bind | A `?T` used where a `T` is needed (ch2 §9.10). | `x?.radius or 0.0` |
 | `bootstrap:check-mismatch` — `?.` needs a ?T on its left | `?.` on a value that is not optional. | `x.radius` |
-| `bootstrap:check-mismatch` — the fallback of `or` must have the optional's inner type | The right side of `or` is not the `T` of the `?T`. | `x or 0` |
+| `bootstrap:check-mismatch` — the right side of `or` must have the left side's type, or the type inside it | With `x: ?T`, the right side of `x or ..` is neither a `T` nor a `?T` (ch2 §9.8). | `x or 0`, or `x or y` with `y: ?T` for a `?T` |
+| `bootstrap:check-none-compared` — nothing is compared with `none`: read a ?T with `match`, or bind it, as in `return true unless v := x` | `x == none`, `x != none`, or the same turned round: every form that reads an absence binds what is there (ch2 §9.9.1). | `return true unless v := x`, `if v := x then`, or a `match` with a `none` arm |
 | `bootstrap:check-ambiguous-none` — nothing here fixes which ?T this is | A bare `none` with no expected type. | `x: ?i32 = none` |
 | `bootstrap:check-arity` — `some` takes exactly one value | `some(a, b)`. | `some(1)` |
 
