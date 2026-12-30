@@ -882,9 +882,10 @@ end
 -- test_compiled.c looks at which part of the sheet each one is. In 2 columns and 4 rows, they are the
 -- first, the last of the first row, the first of the second and the last of all.
 fn the_sprites_of_a_sheet(screen: !Target)
-  sheet: nekomata.Sheet = {
-    image = $.graphics.debug_image, size = $.vec2(16.0, 16.0), cell = $.vec2(8.0, 4.0),
-  }
+  picture := $.graphics.slice_image($.graphics.debug_image, {
+    position = $.vec2(0.0, 0.0), size = $.vec2(16.0, 16.0),
+  })
+  sheet: nekomata.Sheet = { image = picture, cell = $.vec2(8.0, 4.0) }
   numbers: [4]usize = { 1, 2, 3, 8 }
   for number in numbers do
     screen!.fill_sprite({

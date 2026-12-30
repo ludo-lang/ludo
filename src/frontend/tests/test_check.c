@@ -3051,6 +3051,14 @@ static const struct {
     {"bootstrap:check-mismatch",
      "extern storage slot\n" FRAME("  _ = $.graphics.slice_image(slot, {"
                                    " position = $.vec2(0.0, 0.0), size = $.vec2(1.0, 1.0) })\n")},
+    /* ch6 4.9.12: at top level too, and a call, not a field. */
+    {"", "extern image sheet = \"sheet.png\"\n"
+         "whole: $.vec2 = $.graphics.image_size(sheet)\n"
+         "persist wide: !f32 = $.graphics.image_size($.graphics.debug_image).x\n" FRAME(
+             "  wide! = whole.y + sheet.image_size().x\n")},
+    {"bootstrap:check-arity", FRAME("  _ = $.graphics.image_size()\n")},
+    {"bootstrap:check-mismatch",
+     "extern storage slot\n" FRAME("  _ = $.graphics.image_size(slot)\n")},
     /* ch6 4.12: a target image is an Image, kept in a persist, and each frame asks for the Target.
      */
     {"", "type Kept = struct\n  picture: ?$.graphics.Image = none\nend\n"

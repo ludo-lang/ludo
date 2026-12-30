@@ -24,6 +24,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import zlib
 
@@ -832,6 +833,32 @@ def an_edited_image_shows_in_the_reference_program(r):
           and json.loads(lines[0])["entity"] == "rock", "what it said of the broken image", said)
 
 
+def an_edited_image_has_its_new_size(r):
+    """#340: a program that goes on asks again, and has the size of the file as it is now."""
+    if not GENERATOR:
+        return
+    path = r.program("size", 'extern image rock = "size.png"\npersist last: !f32 = 0.0\n' + FRAME
+                     + "  size := rock.image_size()\n  return if size.x == last\n"
+                     "  last! = size.x\n  text: ![32]u8 = { [_] = 0 }\n"
+                     '  $.print(format(text!, "{} {}", size.x, size.y))\nend\n')
+    picture = path.with_suffix(".png")
+    picture.write_bytes(png((10, 250, 20), 3))
+    running = subprocess.Popen([r.ludo, str(path)], stdout=subprocess.PIPE,
+                               stderr=subprocess.DEVNULL, env=r.environment)
+    stop = threading.Timer(30, running.kill)
+    stop.start()
+    try:
+        first = running.stdout.readline()
+        picture.write_bytes(png((10, 250, 20), 200))
+        second = running.stdout.readline()
+        check((first, second) == (b"3.0 3.0\n", b"200.0 200.0\n"),
+              "the size of an edited image", f"{first} {second}")
+    finally:
+        stop.cancel()
+        running.kill()
+        running.communicate()
+
+
 def a_fault_pauses_the_window(r):
     """#250: the report over the last picture, a fix that goes on from there, F5, and closing."""
     if not GENERATOR:
@@ -951,6 +978,7 @@ def main():
         a_save_changes_the_running_game(r)
         a_save_of_rooftops_reaches_its_picture(r)
         an_edited_image_shows_in_the_reference_program(r)
+        an_edited_image_has_its_new_size(r)
         a_fault_pauses_the_window(r)
         what_the_host_cannot_draw_pauses_the_window(r)
         if WINDOWS:

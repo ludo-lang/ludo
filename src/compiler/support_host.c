@@ -268,6 +268,12 @@ bool ludo_support_to_logical(ludo_compiled *run, uint64_t *cells) {
     return true;
 }
 
+bool ludo_support_image_size(ludo_compiled *run, uint64_t *cells) {
+    *(ludo_vec2 *)ludo_cell_address(cells[1]) =
+        run->host->image_size(run->host->context, (ludo_image_id)cells[0]);
+    return true;
+}
+
 bool ludo_support_slice_image(ludo_compiled *run, uint64_t *cells) {
     const ludo_host *host = run->host;
     const ludo_rect *region = ludo_cell_address(cells[1]);

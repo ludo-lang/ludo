@@ -40,6 +40,7 @@ typedef enum support_which {
     SUPPORT_MEASURE_TEXT, /* and where to write a support_text_metrics */
     SUPPORT_TO_WORLD,     /* the target, the address of a vec2, where to write the other */
     SUPPORT_TO_LOGICAL,
+    SUPPORT_IMAGE_SIZE, /* the image, where to write the vec2 */
     /* Six more that may be a bug (ch6 4.2.9.4, 4.9.8.1, 4.12.2, 4.12.3, 5.7.8) take the call's node
        last. */
     SUPPORT_SET_CAMERA,          /* the target, the address of a ludo_camera */
@@ -142,6 +143,7 @@ bool ludo_support_measure_text(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_to_world(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_to_logical(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_set_camera(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_image_size(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_slice_image(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_create_target_image(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_draw_into(ludo_compiled *run, uint64_t *cells);

@@ -672,7 +672,8 @@ the declared images and slots, and turn the loop.
 - **A slice is an id of the host's** ([#268](https://github.com/ludo-lang/ludo/issues/268), ch6
   §4.9.8). `interp/slice.c` keeps the image and the region behind it, each once, so a program may ask
   for its slices again in every frame; they are never forgotten, and take 28 bytes or so each. The
-  engines check the region with `image_size` before the host is asked. A part is read 1/512 of a
+  engines check the region with the host's `image_size`, which `$.graphics.image_size` answers from too,
+  before the host is asked. A part is read 1/512 of a
   pixel inside its edges, because a renderer may take the neighbour for a pixel centre on the edge.
 - **The camera is taken in where a shape becomes pixels** (`look` in `draw.c`,
   [#269](https://github.com/ludo-lang/ludo/issues/269), ch6 §4.2.9). `set_camera` reaches the host,

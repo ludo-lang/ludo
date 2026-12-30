@@ -36,6 +36,9 @@ status: accepted
 > **Amended by [ADR-0063](0063-a-lines-two-ends-are-point-a-and-point-b.md):** `LineDesc`'s
 > `start` and `end` are `point_a` and `point_b`, because `end` is a keyword.
 
+> **Amended by [ADR-0095](0095-a-program-asks-how-large-an-image-is.md):** the mandated set gains
+> `image_size(image: Image) -> Vec2`, so a sheet's size is read and not written down.
+
 > **Absorbed by [spec ch6 §4](../spec/06-stdlib.md):** the chapter is normative; this ADR
 > keeps the argument.
 

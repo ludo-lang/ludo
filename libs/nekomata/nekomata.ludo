@@ -446,12 +446,10 @@ end
 
 -- ---- Sprites by number ----------------------------------------------------------------------
 
--- An image that holds many sprites, all as large as each other. ludo cannot say how large an image
--- is, so the game does: with a wrong size, a number means another part of it.
+-- An image that holds many sprites, all as large as each other.
 pub type Sheet = struct
   image: $.graphics.Image
-  size:  $.vec2 -- the whole image's, in its own pixels
-  cell:  $.vec2 -- one sprite's
+  cell:  $.vec2 -- one sprite's size, in the image's own pixels
 end
 
 -- One of its sprites, for ludo's own `fill_sprite`. The first is 1, at the top left, and they count

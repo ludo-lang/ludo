@@ -44,6 +44,18 @@ static void host_fill_rect(void *context, ludo_target_id target, const ludo_rect
     host.rect = *desc;
 }
 
+static ludo_vec2 (*stub_image_size)(void *context, ludo_image_id image);
+
+/* A picture that says "48x16" is of that size, and any other of the stub's. */
+static ludo_vec2 host_image_size(void *context, ludo_image_id image) {
+    int width = 0;
+    int height = 0;
+    const bool declared = image != LUDO_HANDLE_NONE && image <= (ludo_image_id)host.image_count;
+    return declared && sscanf(host.images[image - 1], "%dx%d", &width, &height) == 2
+               ? (ludo_vec2){(float)width, (float)height}
+               : stub_image_size(context, image);
+}
+
 static ludo_target_id (*stub_draw_into)(void *context, ludo_image_id image);
 
 static void host_fill_sprite(void *context, ludo_target_id target, const ludo_sprite_desc *desc) {
@@ -102,6 +114,8 @@ void ludo_platform_wire(ludo_platform *p, ludo_host *vtable, ludo_host_constants
     p->stub.target_images = before.target_images;
     ludo_stub_constants(constants);
     stub_draw_into = vtable->draw_into;
+    stub_image_size = vtable->image_size;
+    vtable->image_size = host_image_size;
     vtable->print = host_print;
     vtable->fill_rect = host_fill_rect;
     vtable->fill_sprite = host_fill_sprite;

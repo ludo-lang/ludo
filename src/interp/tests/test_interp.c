@@ -2723,6 +2723,25 @@ static void check_frames(void) {
          "  screen!.fill_sprite({ image = tile, position = $.vec2(1.0, 2.0),\n"
          "    size = $.vec2(3.0, 4.0) })\n",
          SLICES SLICES, LUDO_FAULT_NONE},
+        /* ch6 4.9.12: of a whole image, a slice, a slice of that, an empty one and a target image.
+         */
+        {&ludo_stub_answers_quiet, 1,
+         "persist small: !$.graphics.Image = $.graphics.create_target_image($.vec2(320.0, 180.0))\n"
+         "fn part(of: $.graphics.Image, x: f32, y: f32, w: f32, h: f32) -> $.graphics.Image\n"
+         "  of.slice_image({ position = $.vec2(x, y), size = $.vec2(w, h) })\nend\n"
+         "fn told(image: $.graphics.Image)\n  out: ![64]u8 = { [_] = 0 }\n"
+         "  size := $.graphics.image_size(image)\n"
+         "  $.print(format(out!, \"{} {}\", size.x, size.y))\nend\n",
+         "  whole := $.graphics.debug_image\n  row := part(whole, 0.0, 32.0, 64.0, 16.0)\n"
+         "  told(whole)\n  told(row)\n  told(part(row, 48.0, 8.0, 5.0, 8.0))\n"
+         "  told(part(row, 64.0, 0.0, 0.0, 3.0))\n  told(small)\n"
+         "  told(part(small, 300.0, 0.0, 20.0, 180.0))\n",
+         "create_target_image 320 by 180 is 1073741824\n"
+         "slice_image 2 (0,32) (64,16) is 2147483648\n64.0 64.0\n64.0 16.0\n"
+         "slice_image 2147483648 (48,8) (5,8) is 2147483649\n5.0 8.0\n"
+         "slice_image 2147483648 (64,0) (0,3) is 2147483650\n0.0 3.0\n320.0 180.0\n"
+         "slice_image 1073741824 (300,0) (20,180) is 2147483651\n20.0 180.0\n",
+         LUDO_FAULT_NONE},
         /* ch6 4.9.8.1 */
         {&ludo_stub_answers_quiet, 1, "",
          "  _ = $.graphics.slice_image($.graphics.debug_image, { position = $.vec2(60.0, 0.0),\n"
@@ -4214,10 +4233,11 @@ static void check_random_library(void) {
 
 #define WITH_ENGINE "use \"nekomata\"\n"
 
-/* A sheet of 16 by 16 has 8 cells of 8 by 4. */
+/* A sheet of 18 by 19 has 8 cells of 8 by 4, and what is left over is none. */
 #define WITH_SHEET                                                                                 \
-    WITH_ENGINE "sheet: nekomata.Sheet = { image = $.graphics.debug_image, "                       \
-                "size = $.vec2(16.0, 16.0), cell = $.vec2(8.0, 4.0) }\n"
+    WITH_ENGINE "picture := $.graphics.slice_image($.graphics.debug_image, { "                     \
+                "position = $.vec2(0.0, 0.0), size = $.vec2(18.0, 19.0) })\n"                      \
+                "sheet: nekomata.Sheet = { image = picture, cell = $.vec2(8.0, 4.0) }\n"
 
 static void check_nekomata_library(void) {
     static const library_mistake mistakes[] = {
@@ -4248,7 +4268,7 @@ static void check_nekomata_library(void) {
         {WITH_ENGINE "_ = nekomata.key(\"A\").one_of(1)\n",
          "nekomata.one_of: there is no such key"},
         {WITH_ENGINE "_ = nekomata.sprite({ image = $.graphics.debug_image, "
-                     "size = $.vec2(16.0, 16.0), cell = $.vec2(8.0, 0.0) }, 1)\n",
+                     "cell = $.vec2(8.0, 0.0) }, 1)\n",
          "nekomata.sprite: a cell has no size"},
         {WITH_ENGINE "bytes: ![26]u8 = { [_] = 0 }\nnekomata.put_entry(bytes!, 2, 7, 3)\n",
          "nekomata.put_entry: there is no entry 2, as the save has room for 2 from 0"},

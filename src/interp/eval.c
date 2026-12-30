@@ -1775,6 +1775,11 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
             result = measured(in, type, &metrics, out);
         }
         return result;
+    case LUDO_FACADE_IMAGE_SIZE: {
+        const ludo_vec2 size = host->image_size(host->context, args[0].as.handle);
+        return make_vec2(in, size.x, size.y, out) ? FLOW_NORMAL
+                                                  : stop(in, LUDO_INTERP_OUT_OF_MEMORY);
+    }
     case LUDO_FACADE_SLICE_IMAGE:
         return slice_image(in, args, type, out);
     case LUDO_FACADE_CREATE_TARGET_IMAGE:

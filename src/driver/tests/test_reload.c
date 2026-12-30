@@ -1836,6 +1836,37 @@ static void check_an_edited_image_shows_in_its_slices(void) {
 #undef PART
 }
 
+/* ch6 4.9.12.1: a program that goes on asks again and has the new size, and a slice keeps its
+   region's. What it kept from before is the old number. A broken file changes nothing. */
+static void check_an_edited_image_has_its_new_size(void) {
+#define TOLD(size) "  $.print(format(text!, \"{} {}\", " size ".x, " size ".y))\n"
+    ludo_arena kept = {0};
+    save("rock.png", PICTURE "48x16");
+    save("main.ludo",
+         "extern image rock = \"rock.png\"\npersist last: !f32 = 0.0\n"
+         "first := rock.image_size()\n"
+         "part := rock.slice_image({ position = $.vec2(40.0, 0.0), size = $.vec2(8.0, 4.0) "
+         "})\n" FRAME("  size := rock.image_size()\n  return if size.x == last\n  last! = size.x\n"
+                      "  text: ![64]u8 = { [_] = 0 }\n  corner := part.image_size()\n" TOLD("size")
+                          TOLD("corner") TOLD("first")));
+    host = (ludo_platform){.now = 5 * SECOND, .shortest = UINT64_MAX, .has_slots = true};
+    host.stub.memory = &kept;
+    runner *r = run_open(at("main.ludo"), 0, RUN_FILES_BY_PATH, &compiled);
+    frames(r, NOTICED);
+    LUDO_CHECK(printed_is("48.0 16.0 8.0 4.0 48.0 16.0 "));
+    save("rock.png", PICTURE "20x200");
+    frames(r, NOTICED);
+    LUDO_CHECK(printed_is("48.0 16.0 8.0 4.0 48.0 16.0 20.0 200.0 8.0 4.0 48.0 16.0 "));
+    listen();
+    save("rock.png", "half");
+    frames(r, NOTICED);
+    LUDO_CHECK(heard() == 1);
+    LUDO_CHECK(printed_is("48.0 16.0 8.0 4.0 48.0 16.0 20.0 200.0 8.0 4.0 48.0 16.0 "));
+    LUDO_CHECK(run_reloaded(r).count == 0 && finish(r) == 0);
+    ludo_arena_destroy(&kept);
+#undef TOLD
+}
+
 /* ch6 4.12.2: an image to draw into is its `persist`'s, so a save goes on with the same one, and
    new code may ask for another before its first frame. */
 static void check_a_target_image_outlives_a_save(void) {
@@ -2335,6 +2366,7 @@ int main(int argc, char **argv) {
     check_f5_is_the_programs_key_too();
     check_an_edited_image_shows();
     check_an_edited_image_shows_in_its_slices();
+    check_an_edited_image_has_its_new_size();
     check_a_target_image_outlives_a_save();
     check_a_broken_image_keeps_the_last_good_one();
     check_a_restart_keeps_the_last_good_image();
