@@ -1,7 +1,8 @@
-/* What top level reads that only a frame has: the input, and the render scale (ch6 6.8.2.1, 7.9.1).
+/* What top level asks for that only a frame has: the input, the render scale, and the target of an
+   image (ch6 6.8.2.1, 7.9.1, 4.12.3).
 
-   Top level runs before the first frame, so it reaches neither, and nor does a function that it
-   reaches. It reaches what it names, called or not, because a function that is a value may be
+   Top level runs before the first frame, so it reaches none of them, and nor does a function that
+   it reaches. It reaches what it names, called or not, because a function that is a value may be
    called where no check can follow it. This runs last, over what the checker published. */
 #include "checker.h"
 

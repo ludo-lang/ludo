@@ -4,6 +4,9 @@ status: accepted
 
 > **Absorbed by [spec ch6 §4.2](../spec/06-stdlib.md):** the chapter is normative; this ADR
 > keeps the argument.
+>
+> **Amended by [ADR-0094](0094-a-program-draws-into-an-image-that-it-keeps.md):** §1 — set on an
+> image's target, a camera has the middle of that image as its default position.
 
 # A camera is the one way to set a target's transform
 

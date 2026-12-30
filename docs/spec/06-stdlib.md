@@ -282,9 +282,10 @@ drawn small (§4.8.6.2, §4.8.6.3).
 **4.2.4** A `Target` carries a **2D transform** — offset, scale, rotation —
 applied to every call made against it. (ADR-0005, *the draw target*.)
 
-**4.2.5** **Offscreen targets are a reserved shape.** The type is specified so
-that offscreen targets can be added without a signature change; this
-specification mandates no constructor for one. (ADR-0005, *the draw target*.)
+**4.2.5** **A `Target` draws on the screen or into an image.** The screen's is delivered
+(§4.2.6), and an image's is asked for with `draw_into` (§4.12). It is one type, and every call
+that takes a `Target` takes both. (ADR-0005, *the draw target*;
+[ADR-0094](../adr/0094-a-program-draws-into-an-image-that-it-keeps.md) §1.)
 
 **4.2.6 A program does not construct or fetch the screen target.** The runner
 delivers it at the frame entry, and there is no `$.graphics.screen()`. The entry
@@ -320,6 +321,13 @@ CameraDesc { position: Vec2, zoom: f32, angle: Radians }
 Every field has a default: `position` is the centre of the logical canvas,
 `zoom` is 1 and `angle` is zero. `set_camera({})` is therefore the identity,
 which is also what a frame starts with (ch5 §3.8). (ADR-0074 §1.)
+
+**4.2.9.0** **On an image's target the picture stands for the canvas**: `centre` below is the
+middle of the picture, and `to_logical` answers in its pixels. It is also `position`'s default in
+a `CameraDesc` that is **written as the argument of `set_camera`**, so `set_camera({})` is the
+identity there too. **Named cost: a `CameraDesc` made anywhere else knows of no target, and its
+`position` defaults to the centre of the logical canvas**, so one that is kept for a picture
+writes its `position`. (ADR-0094 §5.)
 
 **4.2.9.1** With `centre` the centre of the logical canvas, a world point `p` is
 drawn at the canvas point
@@ -440,20 +448,22 @@ $.graphics.fill_text(target: !Target, desc: TextDesc)
 [#148](https://github.com/ludo-lang/ludo/issues/148): drawing writes to the
 target, and ADR-0013 §2 marks the frame entry's for that reason.)
 
-**4.4.2** Six further names:
+**4.4.2** Eight further names:
 
 ```
 $.graphics.measure_text(desc: TextDesc) -> TextMetrics
 $.graphics.slice_image(image: Image, region: Rect) -> Image
 $.graphics.create_pixel_image(size: Vec2) -> Image
 $.graphics.get_pixels(image: !Image) -> []u32
+$.graphics.create_target_image(size: Vec2) -> Image
+$.graphics.draw_into(image: !Image) -> Target
 
 $.graphics.default_font -> Font
 $.graphics.debug_image  -> Image
 ```
 
 (ADR-0009, *the mandated set*; ADR-0010, *the mandated set*; ADR-0047 §5 for
-`get_pixels`'s mark; ADR-0033 for `debug_image`'s name.)
+`get_pixels`'s mark; ADR-0033 for `debug_image`'s name; ADR-0094 for the two of §4.12.)
 
 **4.4.3 There are exactly two verbs, `fill_` and `stroke_`.** `draw_` does not
 exist, and there is no rule adjudicating between verbs — every call is a fill or
@@ -749,11 +759,11 @@ slice draws nothing. (Authored by repair — [#268](https://github.com/ludo-lang
 **4.9.9** **A slice MUST NOT outlive its parent image.** (ADR-0009, *images*;
 #15's view lifetime rule, ch3 §6.)
 
-**4.9.9.1** **A slice of a declared image, or of `$.graphics.debug_image`, may be kept
-wherever an `Image` may**: in a field, an array, a container or a `persist`. The parent is
-the runner's for the whole run (ch5 §8.8), so nothing outlives it. §4.9.9 therefore binds
-only slices of an image that the program made (§4.9.3). (Authored by repair —
-[#268](https://github.com/ludo-lang/ludo/issues/268).)
+**4.9.9.1** **A slice of a declared image, of `$.graphics.debug_image` or of a target image
+(§4.12) may be kept wherever an `Image` may**: in a field, an array, a container or a
+`persist`. The parent is there for the whole run (ch5 §8.8, §4.12.2), so nothing outlives it.
+§4.9.9 therefore binds only slices of an image that `create_pixel_image` made (§4.9.3).
+(Authored by repair — [#268](https://github.com/ludo-lang/ludo/issues/268); ADR-0094 §3.)
 
 **4.9.10** `$.graphics.debug_image` is an **`Image` value**, mandated and reached
 explicitly. It is not an error-only behaviour, not a fallback an implementation
@@ -821,6 +831,56 @@ convention this specification does not state. (ADR-0034 §4.)
 
 **4.11.9** An implementation MUST NOT satisfy any exactness clause by publishing
 a measured figure. (ADR-0022 §0.)
+
+### 4.12 Images that a program draws into
+
+**4.12.1** A **target image** is an `Image` that the program draws into with the calls of this
+section, and draws as it does any other:
+
+```ludo
+persist small: !$.graphics.Image = $.graphics.create_target_image($.vec2(320.0, 180.0))
+
+frame(screen: !Target, scratch: !Scratch)
+  page: !Target = $.graphics.draw_into(small!)
+  page!.fill_rect({ position = $.vec2(10.0, 10.0), size = $.vec2(4.0, 4.0), paint = $.rgb8(255, 0, 77) })
+  screen!.fill_sprite({ image = small, position = $.vec2(640.0, 360.0), size = $.vec2(1280.0, 720.0) })
+end
+```
+
+It is the same `Image` type, so what takes an image takes it, `slice_image` included. The
+**image** is what a program keeps. Its `Target` lasts for one frame, as the screen's does (ch5
+§3.7, §3.8). (ADR-0094 §1.)
+
+**4.12.2 `create_target_image` is for before the first frame, and the image stays until the
+program ends.** A call that is reached inside a frame is a **bug**. Each side of `size` is in
+pixels, and MUST be a whole number from 1 to the largest that the renderer can hold. Any other
+size is a **bug** too, with a message that gives the size and that largest number. There is no
+call to free one. A `persist` keeps it through a reload (ch5 §4.5), and code that a reload
+brings in may make another. **Named cost: a plain top-level binding makes another at each
+reload**, because top level runs again. (ADR-0094 §3, §7.)
+
+**4.12.3 `draw_into` gives the target that draws into the image**, for this frame. **The first
+in a frame empties the picture**: every pixel is see-through, and the camera is the identity
+(§4.2.9.0). Another in the same frame goes on with the same picture and the same camera. **A
+frame that asks for none leaves the picture as it was**, and a picture that was never drawn into
+is see-through. An `image` that `create_target_image` did not make, and a slice of one, is a
+**bug**. Top level cannot call it, by §6.8.2.1's rule and with the same error. (ADR-0094 §2.)
+
+**4.12.4 The picture has pixels of its own.** Its coordinates are those pixels, from its
+top-left corner, y down (§4.1.1). The fit and the render scale do not reach into it. What this
+chapter says of device pixels (§4.6.1.1, §4.6.4.1, §4.8.6.2, §4.8.6.3) and of framebuffer
+coordinates (§4.11.3) is said of the picture's own. Nothing is drawn outside it. Its style is the
+program's (ch5 §9.3), and so is the sampling when it is drawn. (ADR-0094 §1, §4.)
+
+**4.12.5 To draw a target image into itself is a bug**: as a sprite, as the texture of a paint,
+whole or a slice of it. (ADR-0094 §1.)
+
+**4.12.6 See-through parts come out as if there were no picture between.** Things drawn into a
+target image, and the image then drawn on something, give the colours that the same things give when
+they are drawn there directly, one over the other with `Blend.alpha`. An implementation MAY be off
+by 2 of 255 in a channel, for the rounding on the way. (ADR-0094 §6.)
+
+**4.12.7** Each bug of this section faults as `$.assert` does. (ADR-0094 §3.)
 
 ---
 
@@ -1712,7 +1772,8 @@ confined to the shader rung. (ADR-0038 §3.)
 
 **7.7** An implementation **MUST NOT require an intermediate render target at
 `s = 1`**, and **MAY** use one only below it. Where it does, it allocates at most
-one, never larger than the window. (ADR-0038 §4.)
+one, never larger than the window. (ADR-0038 §4.) A target image (§4.12) is the program's own
+and is not one of these.
 
 **7.8** **The runner MUST provide an affordance** for setting the render scale,
 and **the program may set it** through its own menu. (ADR-0038 §5; ADR-0025 §3.)
@@ -1753,7 +1814,7 @@ specification names no file, no format and no location. (ADR-0038 §9; ADR-0025
 **7.17** **Who set the scale is not recorded**, and a program's adaptive
 controller therefore persists whatever it converged to. (ADR-0038 §9.)
 
-**7.18** **A program cannot observe the offscreen target, its size, or the
+**7.18** **A program cannot observe §7.3's offscreen target, its size, or the
 resample.** The scale is visible through its own getter and nowhere else (§4.9.11).
 (ADR-0038 §11.)
 

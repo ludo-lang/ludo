@@ -44,13 +44,19 @@ static void host_fill_rect(void *context, ludo_target_id target, const ludo_rect
     host.rect = *desc;
 }
 
+static ludo_target_id (*stub_draw_into)(void *context, ludo_image_id image);
+
 static void host_fill_sprite(void *context, ludo_target_id target, const ludo_sprite_desc *desc) {
-    (void)context;
     (void)target;
     asked("fill_sprite", &desc->image, sizeof desc->image);
     asked("at", &desc->position, sizeof desc->position);
     const ludo_slice *part = ludo_slice_of(&host.stub.slices, desc->image);
     const ludo_image_id image = part != NULL ? part->image : desc->image;
+    if (stub_draw_into(context, image) != LUDO_HANDLE_NONE) { /* a target image */
+        (void)strcpy(host.sprite, "drawn into");
+        host.sprite_position = desc->position;
+        return;
+    }
     if (image == LUDO_HANDLE_NONE || image > (ludo_image_id)host.image_count) {
         host.misused++;
         return;
@@ -97,6 +103,7 @@ void ludo_platform_wire(ludo_platform *p, ludo_host *vtable, ludo_host_constants
     p->stub.target_image_count = before.target_image_count;
     p->stub.target_image_capacity = before.target_image_capacity;
     ludo_stub_constants(constants);
+    stub_draw_into = vtable->draw_into;
     vtable->print = host_print;
     vtable->fill_rect = host_fill_rect;
     vtable->fill_sprite = host_fill_sprite;

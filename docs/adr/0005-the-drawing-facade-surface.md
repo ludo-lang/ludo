@@ -53,6 +53,10 @@ status: accepted
 >
 > **Absorbed by [spec ch6 §4.1-§4.2, §4.7-§4.8](../spec/06-stdlib.md):** the chapter is normative; this ADR
 > keeps the argument.
+>
+> **Amended by [ADR-0094](0094-a-program-draws-into-an-image-that-it-keeps.md):** the shape reserved
+> for offscreen targets is filled: a program makes an image, and asks in each frame for the target that
+> draws into it.
 
 # The drawing facade's surface: top-left Y-down, straight alpha, and a target that carries the frame
 

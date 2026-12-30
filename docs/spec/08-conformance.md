@@ -816,7 +816,7 @@ figure, not a grammar figure. (#24 call 5's second consequence; ch1 §13.11.)
 
 | Root name | Kind | Contents |
 |---|---|---:|
-| `$.graphics` | module | 20 functions, 3 values, 22 types |
+| `$.graphics` | module | 22 functions, 3 values, 22 types |
 | `$.audio` | module | 12 functions, 6 types |
 | `$.input` | module | 25 functions, 5 types |
 | `$.video` | module | 4 functions, 0 types |
@@ -857,6 +857,9 @@ accompanies it. (Authored by repair, Band 5 —
 `WriteError` was not: chapter 6 §8.4.1 has had it since Band 6
 ([#148](https://github.com/ludo-lang/ludo/issues/148)), and this table left it
 out. No root name and no grammar token accompanies either. (ADR-0086 §5.)
+
+**9.3.1.5 `$.graphics`' functions moved from 20 to 22** with `create_target_image` and
+`draw_into` (ch6 §4.12). No root name and no grammar token accompanies either. (ADR-0094 §9.)
 
 **9.3.2 LÖVE2D is the comparator for this count, and not for §9.2's.** It adds
 **21 stdlib roots** to LuaJIT for **zero grammar tokens**, which is #24 call 5's

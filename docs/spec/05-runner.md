@@ -127,10 +127,11 @@ top-level binding is lent and never moved, for the same reason a `persist` is
 (ch3 §3.1.1). (Authored by repair, Band 6 —
 [#148](https://github.com/ludo-lang/ludo/issues/148).)
 
-**2.7** **Top-level code cannot draw.** No `Target` exists at top level, because
-the target exists only as a parameter of the frame entry (§3.4). A program that
+**2.7** **Top-level code cannot draw.** No `Target` exists at top level: the screen's
+is a parameter of the frame entry (§3.4), and an image's is asked for in a frame (ch6
+§4.12.3). A program that
 renders one image and exits is a frame entry that exits, not a top-level
-statement. (ADR-0013 §7.)
+statement. (ADR-0013 §7; [ADR-0094](../adr/0094-a-program-draws-into-an-image-that-it-keeps.md) §1.)
 
 **2.8** The smallest useful program is one statement with **no declarations**,
 no `main`, no setup callback and no loop concept present. An implementation MUST
@@ -168,10 +169,12 @@ target arrives at the frame entry*; ch6 §4.2.6.)
 
 **3.7** **A `Target` MUST NOT be held in `persist` or in a top-level binding.**
 The runner owns the window, and a stored screen target would put a value the
-user never authored into the reload set. (ADR-0013 §1.)
+user never authored into the reload set. (ADR-0013 §1.) An image's target is held no longer:
+what a program keeps is the image (ch6 §4.12.1). (ADR-0094 §1.)
 
 **3.8 The target is fresh each frame, with its transform reset to identity.** A
-transform set during one frame MUST NOT survive into the next. (ADR-0013 §6.)
+transform set during one frame MUST NOT survive into the next. (ADR-0013 §6.) So is the
+target of an image. (ADR-0094 §2.)
 
 **3.9** A camera that persists across frames is therefore a `persist` value the
 entry applies to the target each frame, with `set_camera`. (ADR-0013 §6; ch6
@@ -850,7 +853,8 @@ is the whole of the interaction. (ADR-0030 §4.)
 framebuffer.** Content rasterises at native device resolution. At a render scale
 of 1 an implementation MUST NOT require an intermediate target; the render scale
 is the one optional, player-invoked exception, and it is chapter 6's. (ADR-0030
-§3, as scoped by ADR-0038; ch6 §7.)
+§3, as scoped by ADR-0038; ch6 §7.) An image that a program draws into has pixels of its own,
+and is not the canvas (ch6 §4.12.4). (ADR-0094 §4.)
 
 **9.15** **The real window size is not exposed**, and neither is a display size,
 a density or a display count. There is no setter either. (ADR-0013 §9; ADR-0036

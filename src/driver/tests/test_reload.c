@@ -1864,6 +1864,7 @@ static void check_a_target_image_outlives_a_save(void) {
                           "small", "$.rgb8(3, 2, 1)") DRAWN("large", "$.rgb8(1, 2, 3)")));
     frames(r, NOTICED);
     LUDO_CHECK(heard() == 0 && run_reloaded(r).count == 2 && host.stub.target_image_count == 2);
+    LUDO_CHECK(draws("drawn into") && host.sprite_position.x > (float)(2 * NOTICED));
     LUDO_CHECK(finish(r) == 0);
     ludo_arena_destroy(&kept);
 #undef DRAWN
