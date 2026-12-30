@@ -174,7 +174,7 @@ bool run_turn(runner *r) {
             return end(r, result);
         }
     }
-    if (!begin_turn(&r->pace, ludo_platform_now())) {
+    if (!begin_turn(&r->pace, ludo_platform_picture_time())) {
         return true;
     }
     if (r->f5) {

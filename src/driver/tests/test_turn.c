@@ -223,6 +223,32 @@ static void check_a_screen_below_60(void) {
     }
 }
 
+/* A 119.88 Hz screen's calls slide past a schedule of 60 Hz: each picture stays for two of its
+   refreshes all the same, and never for one or three. So with 240 Hz and four, once it has begun.
+ */
+static void check_multiples_of_60(void) {
+    static const struct {
+        uint64_t millihertz, refreshes;
+    } screens[] = {{119880, 2}, {119990, 2}, {120000, 2}, {120100, 2}, {240000, 4}};
+    for (size_t i = 0; i < sizeof screens / sizeof screens[0]; i++) {
+        runner *r = start();
+        const uint64_t begun = host.now;
+        uint64_t last = 0;
+        int uneven = 0;
+        for (uint64_t call = 0; call < 60 * 5 * 60 * screens[i].refreshes; call++) {
+            host.now = begun + call * 1000 * SECOND / screens[i].millihertz;
+            const int before = host.entered;
+            LUDO_CHECK(run_turn(r));
+            if (host.entered != before) {
+                uneven += call != 0 && call - last != screens[i].refreshes ? 1 : 0;
+                last = call;
+            }
+        }
+        LUDO_CHECK(uneven <= (screens[i].refreshes == 4 ? 1 : 0));
+        LUDO_CHECK(finish(r) == 0);
+    }
+}
+
 /* What a slow screen is allowed must not make a fast one faster. */
 static void check_late_calls_of_a_fast_screen(void) {
     enum { TURNS = 60 * 10 * 60 };
@@ -415,6 +441,7 @@ LUDO_TEST_MAIN({
     check_screens();
     check_jitter();
     check_a_screen_below_60();
+    check_multiples_of_60();
     check_late_calls_of_a_fast_screen();
     check_a_slow_machine();
     check_a_hidden_tab();

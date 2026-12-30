@@ -30,10 +30,11 @@ typedef struct pace {
 /* Whether a turn begins now; if so it is counted. A call before the turn is due is
    false, but for the little that a screen's jitter makes it early. A turn that is late
    by less than a step leaves the ones after it where they were, so one slow frame
-   leaves the rate alone. Later than that, the time is lost and the simulation slows
-   down (ch5 10.4): it is never made up in a burst. A screen slower than 60 Hz gets
-   there a little at a time, and may do so on a call that was late itself: the call
-   after it, on time for the screen, is then not too early. */
+   leaves the rate alone. One that is off by very little moves them a little, so that they
+   stay with a screen whose rate is nearly a multiple of 60 Hz. Later than that, the time is lost
+   and the simulation slows down (ch5 10.4): it is never made up in a burst. A screen slower than 60
+   Hz gets there a little at a time, and may do so on a call that was late itself: the call after
+   it, on time for the screen, is then not too early. */
 bool begin_turn(pace *p, uint64_t now);
 
 /* When the next turn is due: in the past if there is no wait. */

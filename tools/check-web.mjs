@@ -1056,6 +1056,47 @@ function listen() {
 
 const TONE = '$.audio.play({ waveform = $.audio.Waveform.square, frequency = 400.0, amplitude = 0.1, pan = 0.0';
 
+// The browser says which refresh of the screen each call is for, and the call comes later than that
+// by whatever else the page did.
+async function aTurnIsTakenByTheScreensTime(site) {
+  const visit = await site.visit(site.build(await site.program("paced", "persist n: !i32 = 0\n" +
+    "frame(screen: !Target, scratch: !Scratch)\n  n! += 1\n  text: ![32]u8 = { [_] = 0 }\n" +
+    '  $.print(format(text!, "turn {}", n))\nend\n')));
+  // Two calls one after the other, which say that they are for refreshes 1/60 s apart.
+  await visit.page.evaluate(() => {
+    const ask = window.requestAnimationFrame.bind(window);
+    let waiting = [], time = 1000;
+    window.calls = 0;
+    Object.defineProperty(document.timeline, "currentTime", { get: () => time });
+    const call = () => {
+      time += 1000 / 60;
+      const now = waiting;
+      waiting = [];
+      window.calls += now.length;
+      for (const each of now) each(time);
+    };
+    window.requestAnimationFrame = (each) => {
+      if (waiting.push(each) === 1 && !window.inside) {
+        ask(() => {
+          window.inside = true;
+          call();
+          call();
+          window.inside = false;
+          if (waiting.length !== 0) window.requestAnimationFrame(waiting.pop());
+        });
+      }
+      return 1;
+    };
+  });
+  await visit.play();
+  check(await visit.heard("turn 60"), "the program does not run");
+  const calls = await visit.page.evaluate(() => window.calls);
+  const turns = visit.lines.filter((line) => line.startsWith("turn ")).length;
+  check(Math.abs(turns - calls) <= 4, "a turn is taken by when the call came and not by what it is for", `${turns} turns in ${calls} calls`);
+  visit.noError("the screen's time");
+  await visit.close();
+}
+
 // A quarter of a second of sound, from the first frame. All of it is heard only if the
 // browser plays sound by then.
 async function theFirstFrameIsHeard(site) {
@@ -1565,6 +1606,7 @@ const CASES = [
   theCameraTurnsWhatIsDrawn,
   aColourCanBeSeeThrough,
   trianglesAndOutlinesAreDrawn,
+  aTurnIsTakenByTheScreensTime,
   theFirstFrameIsHeard,
   aHiddenTabStopsTheGame,
   aFaultIsShownOverTheGame,

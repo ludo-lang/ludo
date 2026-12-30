@@ -73,6 +73,11 @@ bool ludo_platform_user_directory(const char *name, char *out, size_t capacity);
 uint64_t ludo_platform_now(void);
 void ludo_platform_wait_until(uint64_t when);
 
+/* When the picture that is drawn now is for, by a clock of its own in nanoseconds, which only its
+   own earlier times compare with. On a desktop it is now. A browser calls for each refresh of the
+   screen, and says which: the call itself comes late by whatever else the page had to do. */
+uint64_t ludo_platform_picture_time(void);
+
 /* What a save changes about a file. Two with the same modified and size are of one save. */
 typedef struct ludo_file_stamp {
     uint64_t modified; /* the file system's time: only to compare */
