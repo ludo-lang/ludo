@@ -1353,6 +1353,17 @@ static const band3_case band3_cases[] = {
     {"bootstrap:check-mismatch", "fn f(n: i32)\n"
                                  "  $.assert(n, \"x\")\n"
                                  "end\n"},
+    /* a message is bytes: one that is built, an array's and a literal's, but no number */
+    {"", "fn f(n: i32)\n"
+         "  room: ![40]u8 = { [_] = 0 }\n"
+         "  $.assert(n > 0, format(room!, \"got {}\", n))\n"
+         "  $.assert(n > 1, room)\n"
+         "  $.assert(n > 2, room![0..<4])\n"
+         "  $.panic(format(room!, \"got {}\", n))\n"
+         "end\n"},
+    {"bootstrap:check-mismatch", "fn f(n: i32)\n"
+                                 "  $.panic(n)\n"
+                                 "end\n"},
     /* handle field */
     {"", "type T = struct\n"
          "  h: ?Handle[Rock]\n"

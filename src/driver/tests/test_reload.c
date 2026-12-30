@@ -679,6 +679,16 @@ static void check_the_report_is_whole(void) {
     LUDO_CHECK(heard() == 1 && shows_text("\nmain.ludo:2\nassert failed: too many rocks\nn < 9\n"
                                           "check, called at main.ludo:5\n"));
     LUDO_CHECK(finish(r) == 1);
+    /* A message with values in it, from a buffer that is gone by the time it is shown. */
+    save("main.ludo",
+         "fn check(n: u8)\n  room: ![40]u8 = { [_] = 0 }\n"
+         "  $.assert(n < 9, format(room!, \"expected under 9, got {}\", n))\nend\n" FRAME(
+             "  check(12)\n"));
+    r = play(&compiled);
+    listen();
+    turns(r, 2);
+    LUDO_CHECK(heard() == 1 && shows_text("\nassert failed: expected under 9, got 12\nn < 9\n"));
+    LUDO_CHECK(finish(r) == 1);
     char text[401];
     char source[1024];
     memset(text, 'm', sizeof text - 1);

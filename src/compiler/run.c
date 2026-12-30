@@ -412,8 +412,7 @@ bool ludo_support_fault(ludo_compiled *run, uint64_t *cells) {
     }
     if (of->has_text) {
         const support_view *text = ludo_cell_address(cells[1 + of->value_count]);
-        found.reason =
-            ludo_arena_text(&run->build->arena, (const char *)text->items, (size_t)text->count);
+        ludo_fault_keep_text(&found, text->items, (size_t)text->count);
     }
     ludo_run_fault(run, &found);
     return false;
