@@ -7,13 +7,11 @@ pub fn sprite(sheet: nekomata.Sheet, number: usize) -> $.graphics.Image
   $.assert(sheet.cell.x > 0.0 and sheet.cell.y > 0.0, "nekomata.sprite: a cell has no size")
   columns := (sheet.size.x / sheet.cell.x) as usize
   count   := columns * (sheet.size.y / sheet.cell.y) as usize
-  has_it  := number >= 1 and number <= count
-  if not has_it then
-    -- A message is fixed text, so the numbers go out on a line before it.
+  if number < 1 or number > count then
+    -- No `$.assert`, which would build the message for each sprite that is drawn.
     room: ![96]u8 = { [_] = 0 }
-    $.print(format(room!, "nekomata.sprite: there is no sprite {}, only 1 to {}", number, count))
+    $.panic(format(room!, "nekomata.sprite: there is no sprite {}, only 1 to {}", number, count))
   end
-  $.assert(has_it, "nekomata.sprite: the sheet has no sprite of this number")
   at := number - 1
   sheet.image.slice_image({
     position = $.vec2((at % columns) as f32 * sheet.cell.x, (at / columns) as f32 * sheet.cell.y),
