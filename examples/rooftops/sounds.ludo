@@ -3,20 +3,17 @@
 
 use "./run.ludo"
 
-pub type Sounds = struct
-  volume: f32 = 1.0 -- of all of them, from 0 to 1. Nothing else says how loud the game is.
-  higher: u32 = 0 -- the second notes that are still to come: bit n for the one in n frames
-end
+const SECOND_NOTE: f32 = 0.07 -- seconds from a lantern's first note to its second
 
-const LANTERN_WAITS: u32 = 4 -- frames between its two notes
-
--- A voice that fades to nothing in so many seconds, as its pitch goes from one to the other.
-fn note(s: Sounds, waveform: $.audio.Waveform, from: f32, to: f32, amplitude: f32, seconds: f32)
+-- A voice that starts after `delay` and fades to nothing in so many `seconds`, as its pitch goes from
+-- one to the other.
+fn note(waveform: $.audio.Waveform, from: f32, to: f32, amplitude: f32, delay: f32, seconds: f32)
   _ = $.audio.play({
     waveform     = waveform,
     frequency    = to,
-    amplitude    = amplitude * s.volume,
+    amplitude    = amplitude,
     pan          = 0.0,
+    delay        = delay,
     decay        = seconds,
     sustain      = 0.0,
     pitch_offset = from - to,
@@ -24,14 +21,13 @@ fn note(s: Sounds, waveform: $.audio.Waveform, from: f32, to: f32, amplitude: f3
   })
 end
 
--- Once a frame, with what happened in it. A lantern's second note is a fifth above its first.
-pub fn update(s: !Sounds, happened: run.Happened)
-  s!.higher = s.higher >> 1
-  note(s, $.audio.Waveform.triangle, 1318.5, 1318.5, 0.35, 0.32) if s.higher & 1 != 0
+-- Once a frame, with what happened in it. `volume` is of all of them, from 0 to 1. A lantern's second
+-- note is a fifth above its first.
+pub fn play(happened: run.Happened, volume: f32)
   if happened.lantern then
-    note(s, $.audio.Waveform.triangle, 880.0, 880.0, 0.35, 0.09)
-    s!.higher = s.higher | (1 << LANTERN_WAITS)
+    note($.audio.Waveform.triangle, 880.0, 880.0, 0.35 * volume, 0.0, 0.09)
+    note($.audio.Waveform.triangle, 1318.5, 1318.5, 0.35 * volume, SECOND_NOTE, 0.32)
   end
-  note(s, $.audio.Waveform.square, 330.0, 660.0, 0.2, 0.13) if happened.jumped
-  note(s, $.audio.Waveform.square, 300.0, 75.0, 0.25, 0.5) if happened.fell
+  note($.audio.Waveform.square, 330.0, 660.0, 0.2 * volume, 0.0, 0.13) if happened.jumped
+  note($.audio.Waveform.square, 300.0, 75.0, 0.25 * volume, 0.0, 0.5) if happened.fell
 end

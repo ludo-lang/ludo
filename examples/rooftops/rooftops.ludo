@@ -94,7 +94,6 @@ $.input.set_keyboard_player(none) -- its keys are read by name, beside the gamep
 
 persist engine: !nekomata.Engine = start()
 persist game:   !run.Run = run.start(7)
-persist heard:  !sounds.Sounds = {}
 persist frames: !u64 = 0 -- those played: the stars and lanterns go by it, after a fall too
 
 frame(screen: !Target, scratch: !Scratch)
@@ -105,8 +104,7 @@ frame(screen: !Target, scratch: !Scratch)
   if told.plays then
     frames! += 1
     game!.update({ pressed = jump.pressed, held = engine!.let_through(0, jump.held) })
-    heard!.volume = engine.volumes.loudness(engine.volumes.effects)
-    heard!.update(game.happened)
+    sounds.play(game.happened, engine.volumes.loudness(engine.volumes.effects))
     if game.happened.fell then
       engine!.shake.screen_shake(0.3, 4.0)
       engine!.flash(0.1, 255, 0, 77) -- red, as in colours.ludo

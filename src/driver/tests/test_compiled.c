@@ -1400,10 +1400,11 @@ static void check_a_play_of_rooftops(void) {
                                                "394 (0x43c50000)"),
         "frame 480, fill_text\t" ON_PAGE "text='0'",
         "fill_text\t" ON_PAGE "text='0 lanterns, best 9'",
-        /* A jump, the two notes of a lantern, four frames apart, and the fall, which flashes. */
+        /* A jump, the two notes of a lantern, 70 ms apart, and the fall, which flashes. */
         "frame 129, play\twaveform=1\tfrequency=660 ",
         "frame 196, play\twaveform=2\tfrequency=880 ",
-        "frame 200, play\twaveform=2\tfrequency=1318.5 ",
+        "frame 196, play\twaveform=2\tfrequency=1318.5 ",
+        "delay=0.0700000003",
         "frame 446, play\twaveform=1\tfrequency=75 ",
         "frame 446, " RED_OVER_THE_CANVAS(ON_PAGE) "255",
         "frame 451, " RED_OVER_THE_CANVAS(ON_PAGE) "43",
@@ -1648,11 +1649,11 @@ static void check_the_project_libraries(const char *folder) {
     }
 }
 
-/* The number that an entry of a save may not have is printed, as no assert can say it. The library
-   is where the check above put it. */
+/* The number that an entry of a save may not have is in the message. The library is where the check
+   above put it. */
 static void check_a_full_save_names_the_entry(const char *folder) {
     static const char *const shows[] = {
-        "line='nekomata.put_entry: entry 13 is not one of the 13 from 0'"};
+        "nekomata.put_entry: there is no entry 13, as the save has room for 13 from 0"};
     static const play how = {.shows = shows, .show_count = 1, .fault = "assert"};
     char to[512];
     (void)snprintf(to, sizeof to, "%s/full_save.ludo", folder);

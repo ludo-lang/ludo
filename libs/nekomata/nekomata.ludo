@@ -482,11 +482,9 @@ pub const ENTRY_SIZE: usize = saves.SIZE
 
 pub fn put_entry(bytes: ![]u8, number: usize, first: u32, second: u32)
   room := saves.room(bytes)
-  if number >= room then
-    told: ![100]u8 = { [_] = 0 }
-    $.print(format(told!, "nekomata.put_entry: entry {} is not one of the {} from 0", number, room))
-  end
-  $.assert(number < room, "nekomata.put_entry: the save has no room for this entry")
+  told: ![128]u8 = { [_] = 0 }
+  $.assert(number < room, format(told!,
+    "nekomata.put_entry: there is no entry {}, as the save has room for {} from 0", number, room))
   saves.put(bytes!, number, first, second)
 end
 
