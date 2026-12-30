@@ -1023,6 +1023,11 @@ static bool draws_as(fixture *f, ludo_image_id image, ludo_color color) {
     return as;
 }
 
+static bool is_square(const fixture *f, ludo_image_id image, float side) {
+    const ludo_vec2 size = f->host.image_size(f->host.context, image);
+    return size.x == side && size.y == side;
+}
+
 /* ch5 8.6, 8.7: the picture behind a handle, of another size too, or the one before. */
 static void an_image_is_read_again_behind_its_handle(void) {
     fixture f;
@@ -1037,6 +1042,7 @@ static void an_image_is_read_again_behind_its_handle(void) {
     LUDO_CHECK(id != LUDO_HANDLE_NONE && draws_as(&f, id, RED));
     LUDO_CHECK(save_square(path, 300, GREEN));
     LUDO_CHECK(ludo_platform_reload_image(f.platform, id, path) && draws_as(&f, id, GREEN));
+    LUDO_CHECK(is_square(&f, id, 300));
 
     /* Half of the file, then none of it, then something else. */
     size_t size = 0;
@@ -1053,7 +1059,7 @@ static void an_image_is_read_again_behind_its_handle(void) {
         if (read) {
             (void)fprintf(stderr, "broken file %zu was read\n", i);
         }
-        LUDO_CHECK(draws_as(&f, id, GREEN));
+        LUDO_CHECK(draws_as(&f, id, GREEN) && is_square(&f, id, 300));
     }
     SDL_free(whole);
     LUDO_CHECK(SDL_RemovePath(path) && !ludo_platform_reload_image(f.platform, id, path));
@@ -1069,6 +1075,7 @@ static void an_image_is_read_again_behind_its_handle(void) {
                draws_as(&f, part, RED));
     LUDO_CHECK(save_square(path, 11, BLUE) && ludo_platform_reload_image(f.platform, id, path) &&
                draws_as(&f, id, BLUE));
+    LUDO_CHECK(is_square(&f, id, 11) && is_square(&f, part, 4));
     begin(&f);
     sprite(&f, sprite_of(part, 200, 200, 80, 80));
     read_frame(&f);

@@ -186,6 +186,25 @@ static const compiled_program items[] = {
          "  turn! += 1\n"
          "end\n",
      .frames = 5},
+    {.name = "the sizes of images: whole, parts, empty, drawn into, at top level and in a frame",
+     .source =
+         "extern image sheet = \"art/sheet.png\"\n"
+         "type Look = struct\n  image: $.graphics.Image\n  size: $.vec2\nend\n"
+         "fn told(size: $.vec2)\n"
+         "  text: ![64]u8 = { [_] = 0 }\n  $.print(format(text!, \"{} {}\", size.x, size.y))\nend\n"
+         "fn look(of: $.graphics.Image, w: f32, h: f32) -> Look\n"
+         "  part := of.slice_image({ position = $.vec2(1.0, 2.0), size = $.vec2(w, h) })\n"
+         "  { image = part, size = part.image_size() }\nend\n"
+         "persist small: !$.graphics.Image = $.graphics.create_target_image($.vec2(320.0, 180.0))\n"
+         "persist kept: !Look = look(sheet, 32.0, 48.0)\n"
+         "whole := $.graphics.image_size(sheet)\ntold(whole)\n"
+         "frame(screen: !Target, scratch: !Scratch)\n"
+         "  told(kept.size + $.graphics.image_size($.graphics.debug_image))\n"
+         "  told(look(kept.image, 7.0, 0.0).size)\n"
+         "  told(small.image_size() * 0.5)\n  told(look(small, 300.0, 9.0).size)\n"
+         "  kept! = look(kept.image, kept.image.image_size().x - 1.0, 40.0)\n"
+         "end\n",
+     .frames = 1},
     {.name = "a part that leaves its image",
      .source = SLICED("$.vec2(x, 0.0)", "$.vec2(1.0, 1.0)", "64.0"),
      .frames = 1,

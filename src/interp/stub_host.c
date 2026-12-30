@@ -263,8 +263,7 @@ static bool stub_draws_itself(void *context, ludo_target_id target, ludo_image_i
     return target == (part != NULL ? part->image : image) && target_image_of(state, target) != NULL;
 }
 
-/* Every other whole image is the same size: a program cannot ask, and only a slice that leaves it
-   can tell. */
+/* Every whole image that no program made is the same size. */
 static ludo_vec2 stub_image_size(void *context, ludo_image_id image) {
     const ludo_stub_state *state = state_of(context);
     const ludo_slice *part = state != NULL ? ludo_slice_of(&state->slices, image) : NULL;

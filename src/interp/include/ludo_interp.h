@@ -629,11 +629,11 @@ typedef struct ludo_host {
        not remove. */
     ludo_text_metrics (*measure_text)(void *context, const ludo_text_desc *desc);
 
-    /* ch6 4.9.8. image_size: in pixels, of a slice too. slice_image: the image that is this part of
-       the other, by another id; the evaluator has checked that it is inside, and of whole pixels
-       (4.9.8.1). LUDO_HANDLE_NONE when there is no memory. The same part has the same id each
-       time, so a program may ask for it in every frame (ludo_slices). An id stays good for as long
-       as the host does, whatever is read again behind the image (ch5 8.6). */
+    /* ch6 4.9.8, 4.9.12. image_size: in pixels, of a slice too. slice_image: the image that is this
+       part of the other, by another id; the evaluator has checked that it is inside, and of whole
+       pixels (4.9.8.1). LUDO_HANDLE_NONE when there is no memory. The same part has the same id
+       each time, so a program may ask for it in every frame (ludo_slices). An id stays good for as
+       long as the host does, whatever is read again behind the image (ch5 8.6). */
     ludo_vec2 (*image_size)(void *context, ludo_image_id image);
     ludo_image_id (*slice_image)(void *context, ludo_image_id image, const ludo_rect *region);
 
@@ -803,8 +803,7 @@ typedef struct {
     /* ch6 6.4.11: what comes of a request for the lock. */
     bool grants_lock;
 
-    /* Of every whole image that is declared, in pixels, for a program that takes slices; 0 by 0 is
-     * 64 by 64. */
+    /* Of every whole image that is declared, in pixels; 0 by 0 is 64 by 64. */
     ludo_vec2 image_size;
 
     /* What every slot held before the run; NULL, a slot never written (ch6 8.6). */

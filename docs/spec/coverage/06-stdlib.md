@@ -20,7 +20,7 @@ types: `$.vec2` is a `$.`-rooted stdlib type, not a facade.
 
 ---
 
-**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079, ADR-0080, ADR-0081, ADR-0084, ADR-0085, ADR-0086, ADR-0087, ADR-0088, ADR-0090, ADR-0093, ADR-0094.
+**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079, ADR-0080, ADR-0081, ADR-0084, ADR-0085, ADR-0086, ADR-0087, ADR-0088, ADR-0090, ADR-0093, ADR-0094, ADR-0095.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -946,3 +946,16 @@ of one size.
 | §9 The #24 delta | ch8 §9.3.1, §9.3.1.5 |
 
 §7.7 and §7.18 speak of the render scale's own target, and now say so. The repair opens no new hole.
+
+**A program could not ask how large an image is** ([#340](https://github.com/ludo-lang/ludo/issues/340)).
+§4.9 gave an `Image` no size, though §4.9.8.1 has the implementation check a region against it.
+
+| ADR-0095 clause | Landed |
+|---|---|
+| §1 The call, in the image's own pixels | §4.4.2, §4.9.12 |
+| §2 A slice, an empty one and a target image | §4.9.12 |
+| §3 An edited file | §4.9.12.1 |
+| §4 The rejected answers | Rationale. **Explicitly dropped** |
+| §5 The #24 delta | ch8 §9.3.1, §9.3.1.6 |
+
+The repair opens no new hole.

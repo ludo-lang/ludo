@@ -25,6 +25,7 @@ const support_row ludo_support[SUPPORT_COUNT] = {
     [SUPPORT_SET_CAMERA] = {"set_camera", ludo_support_set_camera},
     [SUPPORT_CREATE_TARGET_IMAGE] = {"create_target_image", ludo_support_create_target_image},
     [SUPPORT_DRAW_INTO] = {"draw_into", ludo_support_draw_into},
+    [SUPPORT_IMAGE_SIZE] = {"image_size", ludo_support_image_size},
     [SUPPORT_SLICE_IMAGE] = {"slice_image", ludo_support_slice_image},
     [SUPPORT_PLAY] = {"play", ludo_support_play},
     [SUPPORT_SET_VOICE] = {"set_voice", ludo_support_set_voice},

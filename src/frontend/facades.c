@@ -471,6 +471,14 @@ const facade_call_row ludo_facade_calls[] = {
      .result = {LUDO_TYPE_FACADE, LUDO_FACADE_TEXT_METRICS},
      .params = {{LUDO_TYPE_FACADE, LUDO_FACADE_TEXT_DESC}},
      .count = 1},
+    /* ch6 4.9.12 */
+    {.module = "graphics",
+     .name = "image_size",
+     .ref = LUDO_REF_FACADE,
+     .index = LUDO_FACADE_IMAGE_SIZE,
+     .result = {LUDO_TYPE_VEC2, 0},
+     .params = {{LUDO_TYPE_EXTERN, LUDO_EXTERN_IMAGE}},
+     .count = 1},
     /* ch6 4.9.8 */
     {.module = "graphics",
      .name = "slice_image",

@@ -508,5 +508,6 @@ P17, and no ADR is needed because nothing is minted or reversed.
 | [#147](https://github.com/ludo-lang/ludo/issues/147) | §9.3.1 counted the root without `$.print` | §9.3.1, §9.3.1.2, §9.3.2, §9.3.2.1, §9.3.3 |
 | [#163](https://github.com/ludo-lang/ludo/issues/163) | §11.2 marked the scope of *a program using `unsafe`* as open, so §13 could not state the double-free row as trust | §11.2 closed; §13.3, §13.4 entry 4; §13.5's second entry removed; ch5 §6.2.5–§6.2.5.2 |
 | [#162](https://github.com/ludo-lang/ludo/issues/162) | §13.5's `match` entry listed two ways a misspelled variant could bind | ADR-0062 closes the whole arm; §13.5 and §5.19 now name the one case left |
+| [#340](https://github.com/ludo-lang/ludo/issues/340) | §9.3.1's total for the five modules did not count ADR-0094's two functions | §9.3.1, §9.3.1.6 |
 
 The rule #147's row follows is chapter 6 §12.6; coverage/06 §19 has the reason.

@@ -1337,6 +1337,13 @@ static void check_the_looks_of_mypong(void) {
 #define WRITE(text, x, y)                                                                          \
     "text='" text "'\tfont=1\tfont_size=24 (0x41c00000)\tposition.x=" x "\tposition.y=" y
 
+/* As large as its art/sprites.png, which its sheet asks for (ch6 4.9.12). */
+static ludo_stub_answers answers_for_rooftops(void) {
+    ludo_stub_answers answers = ludo_stub_answers_quiet;
+    answers.image_size = (ludo_vec2){32.0f, 16.0f};
+    return answers;
+}
+
 /* Rooftops (#320) plays itself until J is pressed. Then four jumps are taken where they are
    planned, one with each device, and the fifth is not. A gamepad starts the next run, which falls
    off the first roof. Then the pause menu, by the gamepad: the Sound effects a step down, the sound
@@ -1381,7 +1388,8 @@ static void check_a_play_of_rooftops(void) {
         {.frames = 1, .buttons = A, .source = LUDO_SOURCE_GAMEPAD}}; /* 661: a jump */
     static const char *const shows[] = {
         "before the first frame, create_target_image\twidth=320\theight=180",
-        "frame 1, slice_image",
+        "frame 1, slice_image\timage=1\tposition.x=0 (0x00000000)\tposition.y=0 (0x00000000)\t"
+        "size.x=16 (0x41800000)\tsize.y=16 (0x41800000)",
         "frame 1, " PAGE_ON_THE_SCREEN,
         "frame 59, fill_text\t" ON_PAGE "text='click or press'",
         "frame 59, fill_text\t" ON_PAGE "text='J'",
@@ -1418,6 +1426,7 @@ static void check_a_play_of_rooftops(void) {
         "frame 651, fill_text\t" ON_PAGE "text='0'",
         "frame 661, play\twaveform=1\tfrequency=660 (0x44250000)\tamplitude=0.2",
     };
+    const ludo_stub_answers answers = answers_for_rooftops();
     subject program;
     LUDO_CHECK(subject_open(&program, ROOFTOPS "rooftops.ludo"));
     const ludo_ast *ast = program.checked != NULL ? &program.checked->ast : NULL;
@@ -1426,6 +1435,7 @@ static void check_a_play_of_rooftops(void) {
     LUDO_CHECK(executed != NULL);
     if (executed != NULL) {
         const play how = {.frames = 661,
+                          .answers = &answers,
                           .script = moves,
                           .script_count = sizeof moves / sizeof moves[0],
                           .shows = shows,
@@ -1458,7 +1468,9 @@ static void check_the_prompts_of_rooftops(void) {
         "frame 6, fill_text\t" ON_PAGE "text='PAUSED'",
         "frame 6, fill_text\t" ON_PAGE "text='Space'",
     };
+    const ludo_stub_answers answers = answers_for_rooftops();
     const play how = {.frames = 6,
+                      .answers = &answers,
                       .script = moves,
                       .script_count = sizeof moves / sizeof moves[0],
                       .shows = shows,
@@ -1516,9 +1528,11 @@ static void check_the_pause_of_rooftops(void) {
         "frame 78, " THE_CAT_AT "371.39",
         "frame 89, " THE_CAT_AT "330.08",
     };
+    const ludo_stub_answers answers = answers_for_rooftops();
     static const engine *const engines[] = {&interpreter, &compiled};
     for (size_t i = 0; i < 2; i++) {
         const play how = {.frames = 89,
+                          .answers = &answers,
                           .script = moves,
                           .script_count = sizeof moves / sizeof moves[0],
                           .stored_by = engines[i],

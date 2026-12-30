@@ -448,10 +448,11 @@ $.graphics.fill_text(target: !Target, desc: TextDesc)
 [#148](https://github.com/ludo-lang/ludo/issues/148): drawing writes to the
 target, and ADR-0013 §2 marks the frame entry's for that reason.)
 
-**4.4.2** Eight further names:
+**4.4.2** Nine further names:
 
 ```
 $.graphics.measure_text(desc: TextDesc) -> TextMetrics
+$.graphics.image_size(image: Image) -> Vec2
 $.graphics.slice_image(image: Image, region: Rect) -> Image
 $.graphics.create_pixel_image(size: Vec2) -> Image
 $.graphics.get_pixels(image: !Image) -> []u32
@@ -463,7 +464,7 @@ $.graphics.debug_image  -> Image
 ```
 
 (ADR-0009, *the mandated set*; ADR-0010, *the mandated set*; ADR-0047 §5 for
-`get_pixels`'s mark; ADR-0033 for `debug_image`'s name; ADR-0094 for the two of §4.12.)
+`get_pixels`'s mark; ADR-0033 for `debug_image`'s name; ADR-0094 for the two of §4.12; ADR-0095 for `image_size`.)
 
 **4.4.3 There are exactly two verbs, `fill_` and `stroke_`.** `draw_` does not
 exist, and there is no rule adjudicating between verbs — every call is a fill or
@@ -772,6 +773,18 @@ amended by ADR-0015 and renamed by ADR-0033.)
 
 **4.9.11** There is **no screen readback**: `get_pixels` takes an `Image` and
 never the screen. (ADR-0038 §11; ADR-0036 §7.)
+
+**4.9.12** `image_size(image: Image) -> Vec2` gives **the size of the image in its own pixels**,
+whatever it is drawn at. A slice has its region's size (§4.9.8.1), so one of no width or no height
+gives 0 there, and a target image has the size it was made with (§4.12.2). It may be called at top
+level and in a frame. It is a call and not a field, because an `Image` is a handle and no handle has
+fields. (ADR-0095 §1, §2.)
+
+**4.9.12.1** **After an edit of a declared image's file (ch5 §8.6), the call gives the new size from
+the frame boundary at which the new picture shows**, and an edit that fails (ch5 §8.7) leaves the
+size as it was. A slice keeps its region's size, also while the new picture is too small to have the
+region (§4.9.8.3). A size that the program kept is a number and does not change, so a program that
+is to follow an edit asks again. (ADR-0095 §3.)
 
 ### 4.10 Reserved and refused surface
 

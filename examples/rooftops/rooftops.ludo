@@ -39,7 +39,7 @@ fn start() -> nekomata.Engine
 end
 
 fn sheet() -> nekomata.Sheet
-  { image = sprites, size = $.vec2(32.0, 16.0), cell = $.vec2(16.0, 16.0) }
+  { image = sprites, cell = $.vec2(16.0, 16.0) }
 end
 
 -- Trotting is a bob of one pixel, and the cat tips up as it rises.
