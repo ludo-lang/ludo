@@ -33,6 +33,17 @@ bool ludo_target_storage_failure(char *why, size_t capacity) {
     return browser_failure(why, capacity);
 }
 
+/* The time that requestAnimationFrame gives its callback, which Emscripten keeps from SDL. */
+// clang-format off
+EM_JS(double, picture_milliseconds, (void), {
+    return document.timeline.currentTime ?? performance.now();
+})
+// clang-format on
+
+uint64_t ludo_target_picture_time(void) {
+    return (uint64_t)(picture_milliseconds() * SDL_NS_PER_MS);
+}
+
 /* ---- What a key prints (ch6 6.5.2.3) ---------------------------------------------- */
 
 /* A browser tells of no layout, only what each press printed. SDL keeps that, but takes a layout it

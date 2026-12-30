@@ -172,6 +172,9 @@ extern const bool ludo_target_needs_opengl_window;
 /* A failure to keep a file that no write reported; false if there is none. */
 bool ludo_target_storage_failure(char *why, size_t capacity);
 
+/* ludo_platform_picture_time. */
+uint64_t ludo_target_picture_time(void);
+
 /* What the key that went down prints with no modifier held (ch6 6.5.2.3). */
 SDL_Keycode ludo_target_printed(const SDL_KeyboardEvent *key);
 

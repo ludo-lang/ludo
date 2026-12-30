@@ -100,6 +100,7 @@ bool ludo_platform_user_directory(const char *name, char *out, size_t capacity) 
 }
 
 uint64_t ludo_platform_now(void) { return host.now; }
+uint64_t ludo_platform_picture_time(void) { return host.now; }
 
 void ludo_platform_wait_until(uint64_t when) { host.now = when > host.now ? when : host.now; }
 

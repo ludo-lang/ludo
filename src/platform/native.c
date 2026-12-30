@@ -30,6 +30,8 @@ bool ludo_target_storage_failure(char *why, size_t capacity) {
     return false; /* a write that fails here says so at once */
 }
 
+uint64_t ludo_target_picture_time(void) { return SDL_GetTicksNS(); }
+
 /* SDL knows the layout, and its defaults are ch6 6.5.2.3's two exceptions. */
 SDL_Keycode ludo_target_printed(const SDL_KeyboardEvent *key) { return key->key; }
 
