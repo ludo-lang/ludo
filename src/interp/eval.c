@@ -18,6 +18,7 @@
 #include "ludo_interp.h"
 #include "slice.h"
 #include "stack.h"
+#include "target.h"
 #include "text.h"
 #include "voice.h"
 
@@ -80,7 +81,7 @@ struct ludo_interp {
     const void *stack_low;  /* stack.h */
     uintptr_t stack_end;
     size_t nesting;                /* the expressions and statements that are being evaluated */
-    ludo_camera camera;            /* what the target shows now (ch6 4.2.9) */
+    ludo_targets targets;          /* what each shows now (ch6 4.2.9) */
     const ludo_frame_input *input; /* this turn's latch (ch6 6.8.1); NULL outside a frame */
 };
 
@@ -1439,14 +1440,18 @@ static flow host_text(ludo_interp *in, const ludo_value *fields, ludo_text_desc 
 }
 
 static flow set_camera(ludo_interp *in, ludo_target_id target, const ludo_value *fields) {
-    const ludo_camera camera = {.position = host_vec2(&fields[LUDO_FIELD_POSITION]),
-                                .zoom = host_float(fields, LUDO_FIELD_ZOOM),
-                                .angle = host_float(fields, LUDO_FIELD_ANGLE)};
+    ludo_target_view *view = ludo_target_of(&in->targets, target);
+    ludo_camera camera = {.position = host_vec2(&fields[LUDO_FIELD_POSITION]),
+                          .zoom = host_float(fields, LUDO_FIELD_ZOOM),
+                          .angle = host_float(fields, LUDO_FIELD_ANGLE)};
+    if (ludo_camera_is_centred(in->program, in->host_call)) {
+        camera.position = ludo_camera_identity(view->size).position;
+    }
     const char *problem = ludo_camera_problem(&camera);
     if (problem != NULL) {
         return refuse(in, problem);
     }
-    in->camera = camera;
+    view->camera = camera;
     in->host->set_camera(in->host->context, target, &camera);
     return FLOW_NORMAL;
 }
@@ -1528,15 +1533,54 @@ static ludo_sprite_desc host_sprite(const ludo_value *fields) {
     };
 }
 
-static void fill_sprite(ludo_interp *in, ludo_target_id target, const ludo_value *fields) {
+static flow fill_sprite(ludo_interp *in, ludo_target_id target, const ludo_value *fields) {
     const ludo_sprite_desc desc = host_sprite(fields);
+    if (in->host->draws_itself(in->host->context, target, desc.image)) {
+        return refuse(in, ludo_target_into_itself);
+    }
     in->host->fill_sprite(in->host->context, target, &desc);
+    return FLOW_NORMAL;
 }
 
-static void stroke_sprite(ludo_interp *in, ludo_target_id target, const ludo_value *fields) {
+static flow stroke_sprite(ludo_interp *in, ludo_target_id target, const ludo_value *fields) {
     const ludo_sprite_stroke_desc desc = {.sprite = host_sprite(fields),
                                           .thickness = host_float(fields, LUDO_FIELD_THICKNESS)};
+    if (in->host->draws_itself(in->host->context, target, desc.sprite.image)) {
+        return refuse(in, ludo_target_into_itself);
+    }
     in->host->stroke_sprite(in->host->context, target, &desc);
+    return FLOW_NORMAL;
+}
+
+/* ch6 4.12.1, 4.12.2. */
+static flow create_target_image(ludo_interp *in, ludo_vec2 size, ludo_type_id type,
+                                ludo_value *out) {
+    const int32_t largest = in->constants->largest_target_image;
+    if (in->input != NULL) {
+        return refuse(in, ludo_target_made_in_a_frame);
+    }
+    if (!ludo_target_size_fits(size, largest)) {
+        return refuse(in, ludo_target_size_problem(&in->arena, size, largest));
+    }
+    *out = (ludo_value){.kind = LUDO_VALUE_HANDLE,
+                        .type = type,
+                        .as.handle = in->host->create_target_image(
+                            in->host->context, (int32_t)size.x, (int32_t)size.y)};
+    return out->as.handle != LUDO_HANDLE_NONE ? FLOW_NORMAL : stop(in, LUDO_INTERP_OUT_OF_MEMORY);
+}
+
+/* ch6 4.12.3. */
+static flow draw_into(ludo_interp *in, ludo_image_id image, ludo_type_id type, ludo_value *out) {
+    const ludo_host *host = in->host;
+    const ludo_target_id target = host->draw_into(host->context, image);
+    if (target == LUDO_HANDLE_NONE) {
+        return refuse(in, ludo_target_none_behind);
+    }
+    *out = (ludo_value){.kind = LUDO_VALUE_HANDLE, .type = type, .as.handle = target};
+    return ludo_targets_add(&in->targets, &in->arena, target,
+                            host->image_size(host->context, image))
+               ? FLOW_NORMAL
+               : stop(in, LUDO_INTERP_OUT_OF_MEMORY);
 }
 
 /* ch6 4.8.3, as a value of the facade's struct. */
@@ -1685,11 +1729,11 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
         return set_camera(in, args[0].as.handle, args[1].items);
     case LUDO_FACADE_TO_WORLD:
     case LUDO_FACADE_TO_LOGICAL: {
-        const ludo_vec2 canvas = in->constants->canvas_size;
+        const ludo_target_view *view = ludo_target_of(&in->targets, args[0].as.handle);
         const ludo_vec2 point = host_vec2(&args[1]);
         const ludo_vec2 value = which == LUDO_FACADE_TO_WORLD
-                                    ? ludo_camera_to_world(&in->camera, canvas, point)
-                                    : ludo_camera_to_logical(&in->camera, canvas, point);
+                                    ? ludo_camera_to_world(&view->camera, view->size, point)
+                                    : ludo_camera_to_logical(&view->camera, view->size, point);
         return make_vec2(in, value.x, value.y, out) ? FLOW_NORMAL
                                                     : stop(in, LUDO_INTERP_OUT_OF_MEMORY);
     }
@@ -1715,11 +1759,9 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
         stroke_triangle(in, args[0].as.handle, args[1].items);
         return FLOW_NORMAL;
     case LUDO_FACADE_STROKE_SPRITE:
-        stroke_sprite(in, args[0].as.handle, args[1].items);
-        return FLOW_NORMAL;
+        return stroke_sprite(in, args[0].as.handle, args[1].items);
     case LUDO_FACADE_FILL_SPRITE:
-        fill_sprite(in, args[0].as.handle, args[1].items);
-        return FLOW_NORMAL;
+        return fill_sprite(in, args[0].as.handle, args[1].items);
     case LUDO_FACADE_FILL_TEXT:
         result = host_text(in, args[1].items, &text);
         if (result == FLOW_NORMAL) {
@@ -1735,6 +1777,13 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
         return result;
     case LUDO_FACADE_SLICE_IMAGE:
         return slice_image(in, args, type, out);
+    case LUDO_FACADE_CREATE_TARGET_IMAGE:
+        return create_target_image(in, host_vec2(&args[0]), type, out);
+    case LUDO_FACADE_DRAW_INTO:
+        if (in->input == NULL) {
+            break;
+        }
+        return draw_into(in, args[0].as.handle, type, out);
     case LUDO_FACADE_PLAY:
         return play(in, args[0].items, type, out);
     case LUDO_FACADE_STOP:
@@ -3144,7 +3193,7 @@ ludo_interp_status ludo_interp_frame(ludo_interp *interp, const ludo_frame_input
     interp->frames++;
     interp->executed[decl] = true;
     interp->input = input;
-    interp->camera = ludo_camera_identity(interp->constants->canvas_size); /* ch5 3.8 */
+    ludo_targets_begin(&interp->targets, interp->constants);
     interp->into = &interp->turn;
     flow result = run_frame(interp, decl);
     interp->input = NULL;

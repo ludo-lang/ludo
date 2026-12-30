@@ -127,7 +127,7 @@ static void report_read(walk *w, ludo_node_id callee) {
     }
     w->seen[callee] = true;
     ludo_check_report(c, callee, "bootstrap:check-before-frame",
-                      "top level runs before the first frame, and this is read in a frame", callee);
+                      "top level runs before the first frame, and this belongs to a frame", callee);
     if (w->now.from != 0) {
         ludo_check_also(c, w->now.from, "top level reaches it from here");
     }

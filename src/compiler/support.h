@@ -39,9 +39,12 @@ typedef enum support_which {
     SUPPORT_MEASURE_TEXT, /* and where to write a support_text_metrics */
     SUPPORT_TO_WORLD,     /* the target, the address of a vec2, where to write the other */
     SUPPORT_TO_LOGICAL,
-    /* The four that may be a bug (ch6 4.2.9.4, 4.9.8.1, 5.7.8) take the call's node last. */
-    SUPPORT_SET_CAMERA,  /* the target, the address of a ludo_camera */
-    SUPPORT_SLICE_IMAGE, /* the image, the address of a ludo_rect */
+    /* The six that may be a bug (ch6 4.2.9.4, 4.9.8.1, 4.12.2, 4.12.3, 5.7.8) take the call's node
+       last. */
+    SUPPORT_SET_CAMERA,          /* the target, the address of a ludo_camera */
+    SUPPORT_SLICE_IMAGE,         /* the image, the address of a ludo_rect */
+    SUPPORT_CREATE_TARGET_IMAGE, /* the address of a vec2 */
+    SUPPORT_DRAW_INTO,           /* the image */
     SUPPORT_PLAY,
     SUPPORT_SET_VOICE,
     SUPPORT_STOP,
@@ -139,6 +142,8 @@ bool ludo_support_to_world(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_to_logical(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_set_camera(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_slice_image(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_create_target_image(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_draw_into(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_play(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_set_voice(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_stop(ludo_compiled *run, uint64_t *cells);

@@ -7,6 +7,7 @@
 #include "heap.h"
 #include "interp/fault.h"
 #include "interp/stack.h"
+#include "interp/target.h"
 #include "interp/text.h"
 #include "ludo_compiler.h"
 #include "persist.h"
@@ -93,7 +94,7 @@ struct ludo_compiled {
     ludo_text_builder text; /* the `format` that is under way */
     const ludo_host *host;
     const ludo_host_constants *constants; /* the build's */
-    ludo_camera camera;                   /* what the target shows now (ch6 4.2.9) */
+    ludo_targets targets;                 /* what each shows now (ch6 4.2.9) */
     const ludo_frame_input *input;        /* this turn's latch (ch6 6.8.1); NULL outside a frame */
     ludo_node_id host_call;               /* the drawing call that the host has now, or 0 */
     ludo_interp_status status;            /* why the code came back early */

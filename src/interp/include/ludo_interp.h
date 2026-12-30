@@ -22,7 +22,7 @@
  *   5. Handles are uint32_t, minted by the host, and 0 is never valid.
  *
  * What is deliberately absent, named so that an omission is never mistaken for
- * an oversight: any target other than the screen; ch6 5.2.1's
+ * an oversight: ch6 5.2.1's
  * get and underruns, and ch6 5.4.4's Clip with its loop region and
  * direction; push and free_space (ch6 5.5); text (ch6 6.5.6); and
  * fullscreen (ch6 7). Each is an additive change to this header; none of them is
@@ -182,7 +182,7 @@ typedef struct {
 
 /* ch6 4.2.9: what a target shows. */
 typedef struct {
-    ludo_vec2 position; /* the world point at the centre of the canvas */
+    ludo_vec2 position; /* the world point at the centre of the canvas, or of the picture */
     float zoom;
     float angle; /* Radians; of the camera, so the world appears to turn the other way */
 } ludo_camera;
@@ -345,7 +345,8 @@ typedef struct {
     ludo_font_id default_font;
     ludo_image_id debug_image;
     ludo_target_id screen;
-    int32_t sample_rate; /* ch6 5.2.1: a device fact, fixed for the run */
+    int32_t sample_rate;          /* ch6 5.2.1: a device fact, fixed for the run */
+    int32_t largest_target_image; /* ch6 4.12.2: either side's most, in pixels */
 
     const ludo_image_binding *images;
     size_t image_count;
@@ -602,7 +603,7 @@ typedef struct ludo_host {
     void *context; /* platform/'s own state; the evaluator never reads it */
 
     /* ch6 4.2.9: for every drawing call that follows it in the frame. The evaluator has checked
-       it (4.2.9.4). A host begins each frame with ludo_camera_identity (ch5 3.8). Nothing else
+       it (4.2.9.4). A host begins each target with ludo_camera_identity (ch5 3.8). Nothing else
        sees it: what measure_text answers and where the pointer is do not change. */
     void (*set_camera)(void *context, ludo_target_id target, const ludo_camera *camera);
 
@@ -635,6 +636,16 @@ typedef struct ludo_host {
        as the host does, whatever is read again behind the image (ch5 8.6). */
     ludo_vec2 (*image_size)(void *context, ludo_image_id image);
     ludo_image_id (*slice_image)(void *context, ludo_image_id image, const ludo_rect *region);
+
+    /* ch6 4.12. create_target_image: an image to draw into, which stays for as long as a declared
+       one; LUDO_HANDLE_NONE when there is no memory. The evaluator has checked the size, and that
+       no frame runs. draw_into: the target that draws into it, for this frame, or LUDO_HANDLE_NONE
+       for an image that is none of those. The first in a frame empties the picture, and gives
+       the target the identity as its camera. draws_itself: whether the image is what this target
+       draws into, or a part of it. */
+    ludo_image_id (*create_target_image)(void *context, int32_t width, int32_t height);
+    ludo_target_id (*draw_into)(void *context, ludo_image_id image);
+    bool (*draws_itself)(void *context, ludo_target_id target, ludo_image_id image);
 
     /* $.audio. ch6 5.1.3: play returns a handle and never absence -- there is no
        voice cap, no stealing policy and no exhaustion to report. */
@@ -686,7 +697,7 @@ ludo_host_status ludo_host_check(const ludo_host *host);
    cannot demand. This assertion is that demand: the struct is one context
    pointer plus this many function pointers, so a new member breaks the build
    here and the author is sent to the places that mirror the list. */
-#define LUDO_HOST_ENTRY_POINT_COUNT 28
+#define LUDO_HOST_ENTRY_POINT_COUNT 31
 _Static_assert(sizeof(ludo_host) ==
                    sizeof(void *) + LUDO_HOST_ENTRY_POINT_COUNT * sizeof(void (*)(void)),
                "a ludo_host member was added or removed: update "
@@ -696,7 +707,7 @@ _Static_assert(sizeof(ludo_host) ==
 /* The camera's mapping, for a host and for the engines (ch6 4.2.9.1)      */
 /* ---------------------------------------------------------------------- */
 
-/* The canvas is constants' canvas_size. */
+/* canvas: constants' canvas_size, or the size of the picture that a target draws into. */
 ludo_camera ludo_camera_identity(ludo_vec2 canvas);
 /* From the world to the canvas, and back. The identity changes no bit of a point. */
 ludo_vec2 ludo_camera_to_logical(const ludo_camera *camera, ludo_vec2 canvas, ludo_vec2 point);
@@ -792,7 +803,8 @@ typedef struct {
     /* ch6 6.4.11: what comes of a request for the lock. */
     bool grants_lock;
 
-    /* Of every whole image, in pixels, for a program that takes slices; 0 by 0 is 64 by 64. */
+    /* Of every whole image that is declared, in pixels, for a program that takes slices; 0 by 0 is
+     * 64 by 64. */
     ludo_vec2 image_size;
 
     /* What every slot held before the run; NULL, a slot never written (ch6 8.6). */
@@ -837,10 +849,14 @@ typedef struct {
     uint64_t frame; /* frames advanced since wiring */
     uint32_t next_handle;
     /* Where a write is kept. The caller's to set once the host is wired; without
-       one a write is dropped, every read is the table's answer, and no image has parts. */
+       one a write is dropped, every read is the table's answer, and no image has parts or is made.
+     */
     ludo_arena *memory;
     ludo_stub_slot *slots;
     ludo_slices slices;
+    ludo_vec2 *target_images; /* the size of each that was made */
+    size_t target_image_count;
+    size_t target_image_capacity;
 } ludo_stub_state;
 
 /* Wires state and host together from a table. The host's context is the state,
@@ -874,8 +890,8 @@ void ludo_stub_next_frame(ludo_stub_state *state);
 /* ---------------------------------------------------------------------- */
 
 /* LUDO_HOST_ERR_INCOMPLETE if the screen or the default font is LUDO_HANDLE_NONE,
-   if sample_rate is not positive, or if a binding count has no array. Run once,
-   at wiring, beside ludo_host_check. */
+   if sample_rate or largest_target_image is not positive, or if a binding count has no array. Run
+   once, at wiring, beside ludo_host_check. */
 ludo_host_status ludo_constants_check(const ludo_host_constants *constants);
 
 /* LUDO_HANDLE_NONE when no binding carries that name, which is how a lookup

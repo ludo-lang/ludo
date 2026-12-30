@@ -327,6 +327,17 @@ static void without_gpu_another_renderer_is_named_and_draws(void) {
         fill(&f, 100, 100, 200, 100, RED);
         read_frame(&f);
         LUDO_CHECK(shows_rect(&f, (SDL_Rect){50, 50, 100, 50}, RED, BLACK));
+        /* A target image too, and what is see-through in it (ch6 4.12). */
+        const ludo_target_id screen = f.constants.screen;
+        const ludo_image_id small = f.host.create_target_image(f.host.context, 4, 4);
+        f.constants.screen = f.host.draw_into(f.host.context, small);
+        fill(&f, 1, 1, 2, 2, (ludo_color){255, 0, 0, 128});
+        f.constants.screen = screen;
+        fill(&f, 0, 0, 1280, 720, BLUE);
+        sprite(&f, sprite_of(small, 200, 200, 80, 80));
+        read_frame(&f);
+        LUDO_CHECK(
+            shows_rect(&f, (SDL_Rect){90, 90, 20, 20}, (ludo_color){128, 0, 127, 255}, BLUE));
         present(&f);
         close_host(&f);
     }
@@ -2605,6 +2616,296 @@ static void each_frame_has_a_first_unsupported_request(void) {
     close_host(&f);
 }
 
+/* ---- Target images (ch6 4.12) ------------------------------------------------------ */
+
+/* Where the drawing helpers draw from here on. */
+static void draw_on(fixture *f, ludo_target_id target) { f->constants.screen = target; }
+
+static ludo_image_id picture_of(fixture *f, int width, int height) {
+    const ludo_image_id made = f->host.create_target_image(f->host.context, width, height);
+    LUDO_CHECK(made != LUDO_HANDLE_NONE);
+    return made;
+}
+
+static void draw_on_picture(fixture *f, ludo_image_id picture) {
+    const ludo_target_id into = f->host.draw_into(f->host.context, picture);
+    LUDO_CHECK(into != LUDO_HANDLE_NONE);
+    draw_on(f, into);
+}
+
+/* Over the whole canvas, on the screen. */
+static void enlarge(fixture *f, ludo_image_id picture) {
+    draw_on(f, LUDO_SCREEN);
+    sprite(f, sprite_of(picture, 640, 360, 1280, 720));
+}
+
+/* Something of each kind, with edges at no whole place, in 320 by 180. */
+static void draw_small_scene(fixture *f, ludo_image_id sheet) {
+    fill(f, 0, 0, 320, 180, (ludo_color){40, 40, 60, 255});
+    fill(f, 10.3f, 20.7f, 30.4f, 9.1f, RED);
+    ludo_sprite_desc turned = sprite_of(sheet, 100.4f, 60.2f, 64, 32);
+    turned.angle = 0.7f;
+    sprite(f, turned);
+    line(f, (ludo_vec2){170.2f, 20}, (ludo_vec2){300, 150.5f}, 0.25f, GREEN);
+    ring(f, (SDL_FRect){200, 90, 41, 33}, 1, WHITE);
+    ludo_text_desc text = text_of("small", 8, 20, 150);
+    f->host.fill_text(f->host.context, f->constants.screen, &text);
+}
+
+/* Read while drawing goes into it. */
+static SDL_Surface *copy_of_frame(fixture *f) {
+    read_frame(f);
+    SDL_Surface *copy = f->frame;
+    f->frame = NULL;
+    return copy;
+}
+
+static ludo_color surface_pixel(SDL_Surface *s, int x, int y) {
+    ludo_color c = {0};
+    LUDO_CHECK(SDL_ReadSurfacePixel(s, x, y, &c.r, &c.g, &c.b, &c.a));
+    return c;
+}
+
+/* The whole of the ask: each pixel of the small picture is one block of the large one, whatever was
+   drawn, and at whatever angle. The second window is no whole multiple of it, so a block there is
+   three wide or four, and still of one colour. */
+static void a_small_picture_has_even_pixels(void) {
+    static const SDL_Point windows[] = {{1280, 720}, {1024, 576}};
+    for (size_t i = 0; i < SDL_arraysize(windows); i++) {
+        fixture f;
+        if (!open_host(&f, windows[i].x, windows[i].y)) {
+            return;
+        }
+        const ludo_image_id sheet = load_numbered(&f, 64, 32);
+        const ludo_image_id small = picture_of(&f, 320, 180);
+        LUDO_CHECK(f.host.image_size(f.host.context, small).x == 320.0f);
+        begin(&f);
+        draw_on_picture(&f, small);
+        draw_small_scene(&f, sheet);
+        SDL_Surface *own = copy_of_frame(&f);
+        LUDO_CHECK(own != NULL && own->w == 320 && own->h == 180);
+        enlarge(&f, small);
+        read_frame(&f);
+        const float scale = (float)windows[i].x / 320.0f;
+        bool as = own != NULL && f.frame != NULL && f.frame->w == windows[i].x;
+        for (int y = 0; as && y < f.frame->h; y++) {
+            for (int x = 0; as && x < f.frame->w; x++) {
+                as = shows(&f, x, y,
+                           surface_pixel(own, (int)(((float)x + 0.5f) / scale),
+                                         (int)(((float)y + 0.5f) / scale)));
+            }
+        }
+        LUDO_CHECK(as);
+        LUDO_CHECK(near_to(surface_pixel(own, 100, 60), numbered(32, 16), 8));
+        SDL_DestroySurface(own);
+        present(&f);
+        close_host(&f);
+    }
+}
+
+static void draw_see_through(fixture *f, ludo_image_id sheet) {
+    static const ludo_blend blends[] = {LUDO_BLEND_ALPHA, LUDO_BLEND_ADDITIVE};
+    for (int i = 0; i < 2; i++) {
+        const float y = 100.0f + 250.0f * (float)i;
+        for (int j = 0; j < 3; j++) { /* each partly over the one before */
+            const ludo_rect_desc rect = {
+                .position = {100.0f + 60.0f * (float)j, y + 20.0f * (float)j},
+                .size = {100, 100},
+                .paint = solid((ludo_color){(uint8_t)(20 + 40 * j), 60, (uint8_t)(90 - 30 * j),
+                                            (uint8_t)(60 + 50 * j)}),
+                .blend = blends[i]};
+            f->host.fill_rect(f->host.context, f->constants.screen, &rect);
+        }
+        ludo_sprite_desc tinted = silhouette_of(sheet, 500, y + 50, 128, 64);
+        tinted.paint.color = (ludo_color){90, 60, 30, 100};
+        tinted.blend = blends[i];
+        sprite(f, tinted);
+        ludo_text_desc text = text_of("see", 80, 700, y);
+        text.paint = solid((ludo_color){80, 90, 100, 128});
+        text.blend = blends[i];
+        f->host.fill_text(f->host.context, f->constants.screen, &text);
+    }
+}
+
+/* What is left see-through is as if it had been drawn on the screen: no dark edge, no lost light.
+ */
+static void a_see_through_picture_shows_as_drawn_directly(void) {
+    static const ludo_color UNDER = {60, 40, 80, 255};
+    fixture f;
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    const ludo_image_id sheet = load_numbered(&f, 64, 32);
+    const ludo_image_id picture = picture_of(&f, 1280, 720);
+    begin(&f);
+    fill(&f, 0, 0, 1280, 720, UNDER);
+    draw_see_through(&f, sheet);
+    SDL_Surface *directly = copy_of_frame(&f);
+    present(&f);
+    begin(&f);
+    fill(&f, 0, 0, 1280, 720, UNDER);
+    draw_on_picture(&f, picture);
+    draw_see_through(&f, sheet);
+    enlarge(&f, picture);
+    read_frame(&f);
+    int changed = 0;
+    int furthest = 0;
+    for (int y = 0; directly != NULL && f.frame != NULL && y < 720; y++) {
+        for (int x = 0; x < 1280; x++) {
+            const ludo_color want = surface_pixel(directly, x, y);
+            const ludo_color got = pixel_at(&f, x, y);
+            changed += near_to(want, UNDER, 1) ? 0 : 1;
+            for (int slack = furthest; !near_to(got, want, slack); slack++) {
+                furthest = slack + 1;
+            }
+        }
+    }
+    LUDO_CHECK(changed > 50000);
+    LUDO_CHECK(furthest <= 2); /* the rounding of two steps for one */
+    SDL_DestroySurface(directly);
+    present(&f);
+    close_host(&f);
+}
+
+/* An image like any other: a part of it, its shape in a colour, and the outline of that. */
+static void a_target_image_is_drawn_every_way(void) {
+    fixture f;
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    const ludo_image_id picture = picture_of(&f, 16, 8);
+    const ludo_image_id half = slice(&f, picture, 8, 0, 8, 8);
+    for (int turn = 0; turn < 2; turn++) {
+        const float left = turn == 0 ? 8.0f : 12.0f; /* the shape is of what it shows now */
+        begin(&f);
+        draw_on_picture(&f, picture);
+        fill(&f, 0, 0, 8, 8, RED);
+        fill(&f, left, 0, 4, 8, GREEN);
+        draw_on(&f, LUDO_SCREEN);
+        const float at = turn == 0 ? 120.0f : 160.0f;
+        sprite(&f, sprite_of(half, 140, 140, 80, 80));
+        ludo_sprite_desc shape = sprite_of(half, 340, 140, 80, 80);
+        shape.paint = solid(WHITE);
+        sprite(&f, shape);
+        ludo_sprite_desc edge = sprite_of(half, 540, 140, 80, 80);
+        edge.paint = solid(BLUE);
+        outline(&f, edge, 4);
+        outline(&f, sprite_of(half, 740, 140, 80, 80), 4);
+        read_frame(&f);
+        const int here = (int)at;
+        const int there = turn == 0 ? 160 : 120;
+        LUDO_CHECK(shows(&f, here, 140, GREEN) && shows(&f, there, 140, BLACK));
+        LUDO_CHECK(shows(&f, here + 200, 140, WHITE) && shows(&f, there + 200, 140, BLACK));
+        LUDO_CHECK(shows(&f, 540, 140, BLUE) && shows(&f, here + 400, 140, BLACK));
+        LUDO_CHECK(shows(&f, here + 400, 101, BLUE) && shows(&f, there + 400, 101, BLACK));
+        LUDO_CHECK(shows(&f, here + 600, 101, GREEN));
+        present(&f);
+    }
+    close_host(&f);
+}
+
+/* Each has its own pixels and its own camera, in whatever order they are drawn on. */
+static void targets_do_not_disturb_each_other(void) {
+    fixture f;
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    const ludo_image_id one = picture_of(&f, 100, 100);
+    const ludo_image_id other = picture_of(&f, 100, 100);
+    begin(&f);
+    fill(&f, 0, 0, 1280, 720, BLUE);
+    draw_on_picture(&f, one);
+    fill(&f, 0, 0, 200, 200, RED); /* past its edges, which cut it off */
+    look(&f, (ludo_camera){.position = {0, 0}, .zoom = 2});
+    draw_on_picture(&f, other);
+    fill(&f, 0, 0, 10, 10, WHITE);
+    draw_on(&f, LUDO_SCREEN);
+    look(&f, (ludo_camera){.position = {0, 0}, .zoom = 1});
+    draw_on_picture(&f, one); /* it goes on */
+    fill(&f, 0, 0, 10, 10, GREEN);
+    draw_on(&f, LUDO_SCREEN);
+    fill(&f, 0, 0, 10, 10, WHITE);
+    look(&f, ludo_camera_identity((ludo_vec2){1280, 720}));
+    sprite(&f, sprite_of(one, 150, 150, 100, 100));
+    sprite(&f, sprite_of(other, 350, 150, 100, 100));
+    read_frame(&f);
+    LUDO_CHECK(shows(&f, 101, 101, RED) && shows(&f, 198, 198, RED) && shows(&f, 201, 150, BLUE));
+    LUDO_CHECK(shows(&f, 149, 149, RED) && shows(&f, 151, 151, GREEN) &&
+               shows(&f, 169, 169, GREEN) && shows(&f, 171, 171, RED));
+    LUDO_CHECK(shows(&f, 305, 105, WHITE) && shows(&f, 311, 111, BLUE));
+    LUDO_CHECK(shows(&f, 645, 365, WHITE) && shows(&f, 651, 371, BLUE));
+    present(&f);
+    close_host(&f);
+}
+
+/* It is empty until it is drawn into, and at the first time in each frame; one that is left alone
+   stays, and a restart takes them all. */
+static void a_target_image_keeps_its_picture_until_it_is_drawn_into(void) {
+    fixture f;
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    const ludo_image_id picture = picture_of(&f, 10, 10);
+    static const ludo_color shown[] = {
+        {0, 0, 255, 255}, {255, 0, 0, 255}, {255, 0, 0, 255}, {0, 0, 255, 255}};
+    for (int turn = 0; turn < 4; turn++) {
+        begin(&f);
+        fill(&f, 0, 0, 1280, 720, BLUE);
+        if (turn == 1 || turn == 3) {
+            draw_on_picture(&f, picture);
+        }
+        if (turn == 1) {
+            fill(&f, 0, 0, 10, 10, RED);
+        }
+        enlarge(&f, picture);
+        read_frame(&f);
+        LUDO_CHECK(shows_rect(&f, (SDL_Rect){0, 0, 1280, 720}, shown[turn], BLACK));
+        present(&f);
+    }
+    ludo_platform_restart(f.platform);
+    LUDO_CHECK(f.host.draw_into(f.host.context, picture) == LUDO_HANDLE_NONE);
+    begin(&f);
+    enlarge(&f, picture);
+    read_frame(&f);
+    LUDO_CHECK(shows_nothing(&f));
+    present(&f);
+    const ludo_image_id next = picture_of(&f, 10, 10);
+    begin(&f);
+    draw_on_picture(&f, next);
+    fill(&f, 0, 0, 10, 10, RED);
+    present(&f); /* with drawing still in the picture: the next frame is on the screen */
+    draw_on(&f, LUDO_SCREEN);
+    begin(&f);
+    fill(&f, 0, 0, 1280, 720, GREEN);
+    read_frame(&f);
+    LUDO_CHECK(shows_rect(&f, (SDL_Rect){0, 0, 1280, 720}, GREEN, BLACK));
+    present(&f);
+    close_host(&f);
+}
+
+/* ch6 7.18: the render scale is the screen's. */
+static void the_render_scale_leaves_a_target_image_alone(void) {
+    fixture f;
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    const ludo_image_id picture = picture_of(&f, 320, 180);
+    begin(&f);
+    f.host.set_render_scale(f.host.context, 0.5f);
+    present(&f);
+    begin(&f);
+    draw_on_picture(&f, picture);
+    fill(&f, 3, 3, 1, 1, RED);
+    read_frame(&f);
+    LUDO_CHECK(f.frame != NULL && f.frame->w == 320 && shows(&f, 3, 3, RED));
+    LUDO_CHECK(shows(&f, 4, 3, BLACK) && shows(&f, 3, 4, BLACK));
+    enlarge(&f, picture);
+    read_frame(&f); /* the raster, at half size */
+    LUDO_CHECK(shows_rect(&f, (SDL_Rect){6, 6, 2, 2}, RED, BLACK));
+    present(&f);
+    close_host(&f);
+}
+
 static void the_first_unsupported_request_is_remembered(void) {
     static const char *const names[DRAWING_CALLS] = {
         "fill_rect",      "fill_ellipse",  "stroke_rect",     "fill_text",   "stroke_line",
@@ -4118,6 +4419,12 @@ int main(int argc, char **argv) {
     a_pause_shows_the_last_picture();
     a_paused_window_can_be_resized();
     the_render_scale_changes_the_pixels_and_not_the_world();
+    a_small_picture_has_even_pixels();
+    a_see_through_picture_shows_as_drawn_directly();
+    a_target_image_is_drawn_every_way();
+    targets_do_not_disturb_each_other();
+    a_target_image_keeps_its_picture_until_it_is_drawn_into();
+    the_render_scale_leaves_a_target_image_alone();
     the_first_unsupported_request_is_remembered();
     each_frame_has_a_first_unsupported_request();
     keys_reach_the_latch();

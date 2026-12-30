@@ -29,12 +29,6 @@ int ludo_font_glyph(uint32_t codepoint);
 
 /* ---- The host's state ------------------------------------------------------------ */
 
-typedef struct platform_image {
-    SDL_Texture *pixels;
-    SDL_Texture *silhouette; /* white, with the image's alpha (ch6 4.7.4) */
-    SDL_Surface *shape;      /* the same, for this side to read (4.7.8) */
-} platform_image;
-
 typedef struct platform_slot {
     char *path;
     char *scratch_path; /* written first, then renamed over path */
@@ -45,8 +39,10 @@ typedef struct platform_slot {
     bool dirty;   /* the disk does not have bytes yet */
 } platform_slot;
 
-/* Logical to device pixels, and the pixels drawing may touch (ch5 9.11). */
+/* Logical to device pixels, and the pixels drawing may touch (ch5 9.11). A target image's are its
+   own, one to a unit. */
 typedef struct platform_view {
+    ludo_vec2 size; /* in units: the canvas, or the target image */
     SDL_FPoint scale;
     SDL_FPoint origin;
     int left;
@@ -65,6 +61,19 @@ typedef struct platform_world {
     double cosine;
     double sine; /* 0 for a camera that is not turned: what is upright stays so */
 } platform_world;
+
+typedef struct platform_image {
+    SDL_Texture *pixels;     /* NULL for a target image of a run that has ended */
+    SDL_Texture *silhouette; /* white, with the image's alpha (ch6 4.7.4) */
+    SDL_Surface *shape;      /* the same, for this side to read (4.7.8) */
+
+    /* A target image (ch6 4.12). It has no silhouette and no shape until one is asked for, and
+       none again once it is drawn into. What is drawn over nothing leaves the colour multiplied by
+       its alpha, so that is what these pixels hold. */
+    bool is_target;
+    bool begun;           /* emptied, in this frame, and drawn into since */
+    platform_world world; /* its camera in this frame, while drawing goes elsewhere */
+} platform_image;
 
 /* A picture to draw into, and where in its pixels the canvas is. */
 typedef struct platform_picture {
@@ -95,8 +104,11 @@ struct ludo_platform {
        scale of 1, and the window's at it (ch6 7.3, 7.7). There is a raster only then,
        or if config.keeps_picture: last is then the one that was shown. */
     bool drawing;
+    ludo_target_id aimed_at; /* what drawing goes to now, which the two below are of */
     platform_view view;
     platform_world world; /* onto the view */
+    platform_view screen_view;
+    platform_world screen_world; /* while drawing goes elsewhere */
     platform_picture raster;
     platform_picture last;
     float render_scale;
@@ -192,7 +204,8 @@ platform_view ludo_draw_window_view(const ludo_platform *p);
 /* overlay may be NULL. */
 bool ludo_draw_present(ludo_platform *p, const ludo_overlay *overlay);
 bool ludo_draw_present_last(ludo_platform *p, const ludo_overlay *overlay);
-void ludo_draw_forget(ludo_platform *p); /* the last picture */
+void ludo_draw_forget(ludo_platform *p); /* the last picture, and every target image */
+int32_t ludo_draw_largest_target_image(const ludo_platform *p);
 /* UTF-8 in the default font. right and down are the sides of a character, in the target's pixels:
    {size, 0} and {0, size} for level text. */
 void ludo_draw_glyphs(ludo_platform *p, const char *text, size_t length, SDL_FPoint at,
