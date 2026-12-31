@@ -16,15 +16,17 @@ static bool side_fits(float side, int32_t largest) {
     return side >= 1.0f && side <= (float)largest && floorf(side) == side;
 }
 
-bool ludo_target_size_fits(ludo_vec2 size, int32_t largest) {
+bool ludo_image_size_fits(ludo_vec2 size, int32_t largest) {
     return side_fits(size.x, largest) && side_fits(size.y, largest);
 }
 
-const char *ludo_target_size_problem(ludo_arena *arena, ludo_vec2 size, int32_t largest) {
+const char *ludo_image_size_problem(ludo_arena *arena, const char *kind, ludo_vec2 size,
+                                    int32_t largest) {
     ludo_text_builder out = {.arena = arena};
     const bool made =
-        ludo_text_add_words(&out, "a target image of ") && ludo_text_add_pixels(&out, size.x) &&
-        ludo_text_add_words(&out, " by ") && ludo_text_add_pixels(&out, size.y) &&
+        ludo_text_add_words(&out, kind) && ludo_text_add_words(&out, " of ") &&
+        ludo_text_add_pixels(&out, size.x) && ludo_text_add_words(&out, " by ") &&
+        ludo_text_add_pixels(&out, size.y) &&
         ludo_text_add_words(&out, ": each side must be a whole number of pixels, from 1 to ") &&
         ludo_text_add_pixels(&out, (float)largest) && ludo_text_add(&out, (const uint8_t *)"", 1);
     return made ? (const char *)out.bytes : NULL;

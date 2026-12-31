@@ -257,10 +257,63 @@ static ludo_target_id stub_draw_into(void *context, ludo_image_id image) {
     return target_image_of(state_of(context), image) != NULL ? image : LUDO_HANDLE_NONE;
 }
 
-static bool stub_draws_itself(void *context, ludo_target_id target, ludo_image_id image) {
+static ludo_image_id stub_image_behind(void *context, ludo_image_id image) {
     const ludo_stub_state *state = state_of(context);
     const ludo_slice *part = state != NULL ? ludo_slice_of(&state->slices, image) : NULL;
-    return target == (part != NULL ? part->image : image) && target_image_of(state, target) != NULL;
+    return part != NULL ? part->image : image;
+}
+
+static bool stub_draws_itself(void *context, ludo_target_id target, ludo_image_id image) {
+    return target == stub_image_behind(context, image) &&
+           target_image_of(state_of(context), target) != NULL;
+}
+
+/* No other image has this bit. */
+#define PIXELS_BIT LUDO_STUB_PIXEL_IMAGE
+
+static ludo_stub_pixel_image *pixel_image_of(const ludo_stub_state *state, ludo_image_id image) {
+    const uint32_t index = image & ~PIXELS_BIT;
+    return state != NULL && (image & PIXELS_BIT) != 0 && index < state->pixel_images.count
+               ? &state->pixel_images.items[index]
+               : NULL;
+}
+
+/* What another size leaves behind stays in the memory, so a view of it is good for the run. */
+static bool stub_resize_image(void *context, ludo_image_id image, int32_t width, int32_t height) {
+    ludo_stub_state *state = state_of(context);
+    ludo_stub_pixel_image *it = pixel_image_of(state, image);
+    const size_t bytes = (size_t)width * (size_t)height * sizeof(uint32_t);
+    uint32_t *pixels = it != NULL ? ludo_arena_alloc(state->memory, bytes) : NULL;
+    if (pixels == NULL) {
+        return false;
+    }
+    memset(pixels, 0, bytes);
+    *it = (ludo_stub_pixel_image){.width = width, .height = height, .pixels = pixels};
+    return true;
+}
+
+static ludo_image_id stub_create_pixel_image(void *context, int32_t width, int32_t height) {
+    ludo_stub_state *state = state_of(context);
+    ludo_stub_pixel_image *made =
+        state != NULL && state->memory != NULL
+            ? ludo_arena_grow(state->memory, state->pixel_images.items, state->pixel_images.count,
+                              &state->pixel_images.capacity, sizeof *made)
+            : NULL;
+    if (made == NULL) {
+        return LUDO_HANDLE_NONE;
+    }
+    state->pixel_images.items = made;
+    const ludo_image_id image = PIXELS_BIT | (ludo_image_id)state->pixel_images.count++;
+    if (!stub_resize_image(context, image, width, height)) {
+        state->pixel_images.count--;
+        return LUDO_HANDLE_NONE;
+    }
+    return image;
+}
+
+static uint32_t *stub_get_pixels(void *context, ludo_image_id image) {
+    const ludo_stub_pixel_image *it = pixel_image_of(state_of(context), image);
+    return it != NULL ? it->pixels : NULL;
 }
 
 /* Every whole image that no program made is the same size. */
@@ -274,6 +327,10 @@ static ludo_vec2 stub_image_size(void *context, ludo_image_id image) {
     if (made != NULL) {
         return *made;
     }
+    const ludo_stub_pixel_image *own = pixel_image_of(state, image);
+    if (own != NULL) {
+        return (ludo_vec2){(float)own->width, (float)own->height};
+    }
     return state != NULL && state->answers.image_size.x > 0.0f ? state->answers.image_size
                                                                : (ludo_vec2){64.0f, 64.0f};
 }
@@ -285,11 +342,13 @@ static ludo_image_id stub_slice_image(void *context, ludo_image_id image, const 
                : LUDO_HANDLE_NONE;
 }
 
-/* Each pixel says which image it is of, and where: 0xIIYYYXXX. */
+/* A pixel image's, as the program wrote them; what is outside is 0. Each pixel of any other says
+   which image it is of, and where: 0xIIYYYXXX. */
 static bool stub_read_pixels(void *context, ludo_image_id image, uint32_t *out) {
     const ludo_stub_state *state = state_of(context);
     const ludo_slice *part = state != NULL ? ludo_slice_of(&state->slices, image) : NULL;
-    const ludo_image_id whole = part != NULL ? part->image : image;
+    const ludo_image_id whole = stub_image_behind(context, image);
+    const ludo_stub_pixel_image *own = pixel_image_of(state, whole);
     if (target_image_of(state, whole) != NULL) {
         return false;
     }
@@ -298,7 +357,14 @@ static bool stub_read_pixels(void *context, ludo_image_id image, uint32_t *out) 
     const uint32_t top = part != NULL ? (uint32_t)part->y : 0;
     for (uint32_t y = 0; y < (uint32_t)size.y; y++) {
         for (uint32_t x = 0; x < (uint32_t)size.x; x++) {
-            *out++ = whole << 24 | (top + y) << 12 | (left + x);
+            const uint32_t across = left + x;
+            const uint32_t down = top + y;
+            if (own == NULL) {
+                *out++ = whole << 24 | down << 12 | across;
+            } else {
+                const bool there = across < (uint32_t)own->width && down < (uint32_t)own->height;
+                *out++ = there ? own->pixels[down * (uint32_t)own->width + across] : 0;
+            }
         }
     }
     return true;
@@ -475,6 +541,7 @@ void ludo_stub_host(ludo_stub_state *state, ludo_host *host, const ludo_stub_ans
     state->slots = NULL;
     state->slices = (ludo_slices){0};
     state->target_images = (ludo_stub_target_images){0};
+    state->pixel_images = (ludo_stub_pixel_images){0};
 
     /* The list ludo_host_check re-lists and LUDO_HOST_ENTRY_POINT_COUNT
        guards. A member added to the vtable breaks the static assertion, which
@@ -496,6 +563,10 @@ void ludo_stub_host(ludo_stub_state *state, ludo_host *host, const ludo_stub_ans
     host->slice_image = stub_slice_image;
     host->read_pixels = stub_read_pixels;
     host->image_version = stub_image_version;
+    host->create_pixel_image = stub_create_pixel_image;
+    host->get_pixels = stub_get_pixels;
+    host->resize_image = stub_resize_image;
+    host->image_behind = stub_image_behind;
     host->create_target_image = stub_create_target_image;
     host->draw_into = stub_draw_into;
     host->draws_itself = stub_draws_itself;
@@ -527,7 +598,7 @@ void ludo_stub_constants(ludo_host_constants *constants) {
     constants->debug_image = 2u;
     constants->screen = 3u;
     constants->sample_rate = 48000;
-    constants->largest_target_image = 4096;
+    constants->largest_image = 4096;
     constants->failing_allocation = 0u; /* every one has memory */
 
     /* The caller's, from the program's declarations. */

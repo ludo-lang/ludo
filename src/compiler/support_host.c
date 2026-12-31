@@ -315,20 +315,68 @@ bool ludo_support_slice_image(ludo_compiled *run, uint64_t *cells) {
     return cells[0] != LUDO_HANDLE_NONE;
 }
 
-bool ludo_support_create_target_image(ludo_compiled *run, uint64_t *cells) {
+/* An image that the program makes, before its first frame. */
+typedef struct image_maker {
+    const char *kind;
+    const char *in_a_frame; /* what the assert says */
+    ludo_image_id (*make)(void *context, int32_t width, int32_t height);
+} image_maker;
+
+static bool create_image(ludo_compiled *run, uint64_t *cells, image_maker how) {
     const ludo_vec2 size = *(const ludo_vec2 *)ludo_cell_address(cells[0]);
-    const int32_t largest = run->constants->largest_target_image;
+    const int32_t largest = run->constants->largest_image;
     if (run->input != NULL) {
-        return is_a_bug(run, cells[1], ludo_target_made_in_a_frame);
+        return is_a_bug(run, cells[1], how.in_a_frame);
     }
-    if (!ludo_target_size_fits(size, largest)) {
-        return is_a_bug(run, cells[1], ludo_target_size_problem(&run->build->arena, size, largest));
+    if (!ludo_image_size_fits(size, largest)) {
+        return is_a_bug(run, cells[1],
+                        ludo_image_size_problem(&run->build->arena, how.kind, size, largest));
     }
-    cells[0] = run->host->create_target_image(run->host->context, (int32_t)size.x, (int32_t)size.y);
+    cells[0] = how.make(run->host->context, (int32_t)size.x, (int32_t)size.y);
     if (cells[0] == LUDO_HANDLE_NONE) {
         run->status = LUDO_INTERP_OUT_OF_MEMORY;
     }
     return cells[0] != LUDO_HANDLE_NONE;
+}
+
+bool ludo_support_create_target_image(ludo_compiled *run, uint64_t *cells) {
+    return create_image(run, cells,
+                        (image_maker){"a target image", ludo_target_made_in_a_frame,
+                                      run->host->create_target_image});
+}
+
+bool ludo_support_create_pixel_image(ludo_compiled *run, uint64_t *cells) {
+    return create_image(
+        run, cells,
+        (image_maker){"a pixel image", ludo_pixels_made_in_a_frame, run->host->create_pixel_image});
+}
+
+/* The program writes the host's own memory. */
+bool ludo_support_get_pixels(ludo_compiled *run, uint64_t *cells) {
+    const ludo_host *host = run->host;
+    const ludo_image_id image = (ludo_image_id)cells[0];
+    uint32_t *pixels = host->get_pixels(host->context, image);
+    if (pixels == NULL) {
+        return is_a_bug(run, cells[2], ludo_pixels_none_to_write);
+    }
+    const ludo_vec2 size = host->image_size(host->context, image);
+    *(support_view *)ludo_cell_address(cells[1]) =
+        (support_view){.items = pixels, .count = (size_t)size.x * (size_t)size.y};
+    return true;
+}
+
+bool ludo_support_resize_image(ludo_compiled *run, uint64_t *cells) {
+    const ludo_vec2 size = *(const ludo_vec2 *)ludo_cell_address(cells[1]);
+    const char *problem = NULL;
+    if (ludo_pixels_resize(run->host, &run->build->arena, (ludo_image_id)cells[0], size,
+                           run->constants->largest_image, &problem)) {
+        return true;
+    }
+    if (problem != NULL) {
+        return is_a_bug(run, cells[2], problem);
+    }
+    run->status = LUDO_INTERP_OUT_OF_MEMORY;
+    return false;
 }
 
 bool ludo_support_draw_into(ludo_compiled *run, uint64_t *cells) {

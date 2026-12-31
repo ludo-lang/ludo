@@ -1931,6 +1931,31 @@ static void check_a_target_image_outlives_a_save(void) {
 #undef SMALL
 }
 
+/* ch6 4.9.3.1: so is a pixel image, with what was written to it. New code makes no other. */
+static void check_a_pixel_image_outlives_a_save(void) {
+#define PAINTED(colour)                                                                            \
+    "persist own: !$.graphics.Image = $.graphics.create_pixel_image($.vec2(2.0, 1.0))\n"           \
+    "persist painted: !bool = false\npersist told: !u64 = 0\n" FRAME(                              \
+        "  if not painted then\n    pixels: ![]u32 = own!.get_pixels()\n"                          \
+        "    pixels![1] = " colour "\n    painted! = true\n  end\n"                                \
+        "  return if told == " colour "\n  told! = " colour "\n"                                   \
+        "  text: ![32]u8 = { [_] = 0 }\n"                                                          \
+        "  $.print(format(text!, \"" colour ": {}\", own.read_pixels()[1]))\n")
+    ludo_arena kept = {0};
+    save("main.ludo", PAINTED("5"));
+    host = (ludo_platform){.now = 5 * SECOND, .shortest = UINT64_MAX, .has_slots = true};
+    host.stub.memory = &kept;
+    runner *r = run_open(at("main.ludo"), 0, RUN_FILES_BY_PATH, &compiled);
+    frames(r, NOTICED);
+    LUDO_CHECK(printed_is("5: 5 "));
+    save("main.ludo", PAINTED("6"));
+    frames(r, NOTICED);
+    LUDO_CHECK(printed_is("5: 5 6: 5 ") && host.stub.pixel_images.count == 1);
+    LUDO_CHECK(run_reloaded(r).count == 1 && finish(r) == 0);
+    ludo_arena_destroy(&kept);
+#undef PAINTED
+}
+
 #define STAYS "the last good picture stays: made up"
 
 static void check_a_broken_image_keeps_the_last_good_one(void) {
@@ -2397,6 +2422,7 @@ int main(int argc, char **argv) {
     check_an_edited_image_has_its_new_size();
     check_an_edited_image_has_another_version();
     check_a_target_image_outlives_a_save();
+    check_a_pixel_image_outlives_a_save();
     check_a_broken_image_keeps_the_last_good_one();
     check_a_restart_keeps_the_last_good_image();
     check_an_image_that_takes_its_time();

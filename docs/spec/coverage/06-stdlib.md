@@ -759,7 +759,7 @@ rather than by reading.
 | ADR-0074 | §4.2.4 gives a `Target` a transform and no call sets it; and §4.2.8 names the two mappings and prints no signature | §4.2.9 |
 | [#269](https://github.com/ludo-lang/ludo/issues/269) | §4.8.6.2 draws small text one device pixel for each of its own, which no angle but a quarter turn allows once §4.2.9 turns a camera | §4.2.9.6 |
 | [#268](https://github.com/ludo-lang/ludo/issues/268) | §4.9.8 gives `slice_image` a region and says neither in what units, nor what one outside the image does, nor what a slice shows once its image was edited | §4.9.8.1, §4.9.8.2, §4.9.8.3 |
-| [#268](https://github.com/ludo-lang/ludo/issues/268) | §4.9.9 forbids a slice to outlive its parent, and does not say that a declared image has no end to outlive; what a compiler checks for an image of `create_pixel_image`, whose own lifetime no clause gives, stays open | §4.9.9.1 |
+| [#268](https://github.com/ludo-lang/ludo/issues/268) | §4.9.9 forbids a slice to outlive its parent, and does not say that a declared image has no end to outlive; what a compiler checks for an image of `create_pixel_image`, whose own lifetime no clause gave, stayed open until ADR-0100 §2 | §4.9.9.1 |
 | [#266](https://github.com/ludo-lang/ludo/issues/266) | §6.4 does not say when a press shorter than a frame is released, what `pointer_over` and the position are outside the window, or which way and how far `scroll` counts; and §6.6.3 does not say what uses a device | §6.4.1.1, §6.4.10.1, §6.4.12.1, §6.6.3.1 |
 | [#267](https://github.com/ludo-lang/ludo/issues/267) | §6.4.11 calls the lock a request that can fail, and does not say how a program learns of it, what ends a lock, or what the position is under one; nor what `pointer_motion` counts, or when `cursor_visible` answers | §6.4.11.1, §6.4.11.2, §6.4.11.3, §6.4.11.4 |
 | ADR-0085 | §6.6.1 has no query for *press any key*, and §6.6.3 tells which device was used and not that it was used in this frame | §6.6.5, §6.6.5.1 |
@@ -982,13 +982,15 @@ no clause said which bits of a pixel are its red.
 |---|---|
 | §1 `read_pixels`, what it reads, and that a target image is a bug | §4.4.2, §4.9.13, §4.9.13.2, §4.9.13.3 |
 | §1 `image_version` | §4.4.2, §4.9.14 |
-| §1 `resize_image`, `decode_image` | **Not yet**: with [#363](https://github.com/ludo-lang/ludo/issues/363) and [#364](https://github.com/ludo-lang/ludo/issues/364), which build them |
-| §2 Pixel images | **Not yet**: with #363. Until then §4.9.3 to §4.9.9.1 stand as they were |
-| §3 `decode_image` | **Not yet**: with #364 |
+| §1 `resize_image` | §4.4.2, §4.9.15 |
+| §2 Made before the first frame, and kept to the end; its slices | §4.9.3.1, §4.9.9.1 |
+| §2 Another size | §4.9.15, §4.9.8.3 |
+| §1, §3 `decode_image` | **Not yet**: with [#364](https://github.com/ludo-lang/ludo/issues/364), which builds it |
 | §4 A pixel is `0xAARRGGBB` | §4.9.13.1 |
 | §5 The rejected answers | Rationale. **Explicitly dropped** |
 | §6 The cost | Rationale. **Explicitly dropped** |
-| §7 The #24 delta | ch8 §9.3.1, §9.3.1.7, for the two calls above |
+| §7 The #24 delta | ch8 §9.3.1, §9.3.1.7, §9.3.1.8, for the calls above |
 
 ADR-0100 did not say where the version starts, or what a slice reads where its image has shrunk. §4.9.14 and
-§4.9.13.3 now do. The repair opens no new hole.
+§4.9.13.3 now do. Nor did a clause say when in a frame the upload is, what is seen of a pixel that is written
+after it, or what `get_pixels` does with an image of another kind. §4.9.5.1 and §4.9.3.2 now do. The repair opens no new hole.

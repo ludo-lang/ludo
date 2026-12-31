@@ -461,7 +461,7 @@ $.graphics.fill_text(target: !Target, desc: TextDesc)
 [#148](https://github.com/ludo-lang/ludo/issues/148): drawing writes to the
 target, and ADR-0013 §2 marks the frame entry's for that reason.)
 
-**4.4.2** Eleven further names:
+**4.4.2** Twelve further names:
 
 ```
 $.graphics.measure_text(desc: TextDesc) -> TextMetrics
@@ -471,6 +471,7 @@ $.graphics.image_version(image: Image) -> u32
 $.graphics.slice_image(image: Image, region: Rect) -> Image
 $.graphics.create_pixel_image(size: Vec2) -> Image
 $.graphics.get_pixels(image: !Image) -> []u32
+$.graphics.resize_image(image: !Image, size: Vec2)
 $.graphics.create_target_image(size: Vec2) -> Image
 $.graphics.draw_into(image: !Image) -> Target
 
@@ -480,7 +481,7 @@ $.graphics.debug_image  -> Image
 
 (ADR-0009, *the mandated set*; ADR-0010, *the mandated set*; ADR-0047 §5 for
 `get_pixels`'s mark; ADR-0033 for `debug_image`'s name; ADR-0094 for the two of §4.12; ADR-0095 for `image_size`;
-ADR-0100 for `read_pixels` and `image_version`.)
+ADR-0100 for `read_pixels`, `image_version` and `resize_image`.)
 
 **4.4.3 There are exactly two verbs, `fill_` and `stroke_`.** `draw_` does not
 exist, and there is no rule adjudicating between verbs — every call is a fill or
@@ -732,11 +733,21 @@ reserved coherently by §4.6.1. `fill_text` is the spelling, never `draw_text`.
 is obtained is asset IO, decided elsewhere (ADR-0015 and chapter 5). (ADR-0009,
 *images*.)
 
-**4.9.3** `create_pixel_image(size: Vec2) -> Image` produces a **computed
-`Image`**, and `get_pixels(image: !Image) -> []u32` returns a **mutable `[]u32`
+**4.9.3** `create_pixel_image(size: Vec2) -> Image` produces a **pixel image**, whose pixels
+the program computes, and `get_pixels(image: !Image) -> []u32` returns a **mutable `[]u32`
 view into it**. It is the **same `Image` type** the rest of the facade draws, so
-a pixel array is an ordinary sprite. (ADR-0009, *images*; ADR-0004; ADR-0047 §5
-for the mark.)
+a pixel array is an ordinary sprite. The view has every pixel, in the order of §4.9.13 and in the
+format of §4.9.13.1, and each is `0` at first, which is see-through. (ADR-0009, *images*; ADR-0004;
+ADR-0047 §5 for the mark; ADR-0100 §4.)
+
+**4.9.3.1 `create_pixel_image` is for before the first frame, and the image stays until the program
+ends**, as `create_target_image`'s does (§4.12.2): a call that is reached inside a frame is a **bug**,
+and so is a `size` that §4.12.2 would refuse. There is no call to free one. A `persist` keeps the image
+and its pixels through a reload (ch5 §4.5). **Named cost: a plain top-level binding makes another at
+each reload.** (ADR-0100 §2.)
+
+**4.9.3.2 To call `get_pixels` for an image that `create_pixel_image` did not make, or for a slice of
+one, is a bug**, and faults as `$.assert` does. (Authored by repair — [#363](https://github.com/ludo-lang/ludo/issues/363).)
 
 **4.9.4** There is **no pixel-array draw call**. A pixel array is drawn with
 `fill_sprite`. (ADR-0009, *images*.)
@@ -745,6 +756,13 @@ for the mark.)
 not call `get_pixels` for an image causes **no upload** of that image. A frame in
 which it does causes **at most one**. (ADR-0022 §1, restating ADR-0004's
 upload-cost guarantee.)
+
+**4.9.5.1 The upload is at the image's first drawing call in the frame**, a slice's too, or at the end of
+the frame if there is none. So a program writes the pixels first and draws then. **What it writes after
+the upload shows in the next frame**, which has the upload that it needs even if it does not call
+`get_pixels`. That is the one exception to §4.9.5, and there are never more uploads than calls of `get_pixels`.
+What top level writes shows in the first frame. `read_pixels` gives what is written, uploaded or not.
+(Authored by repair — [#363](https://github.com/ludo-lang/ludo/issues/363).)
 
 **4.9.6** `get_pixels` takes **no region parameter**, and MUST NOT be given one.
 (ADR-0022 §1; §1.1.6.)
@@ -769,18 +787,17 @@ under a colour too, and no pixel of its parent from outside the region ever show
 of a slice is a slice of the first one's parent, and its region counts from the corner of the
 slice it is taken from. (Authored by repair — [#268](https://github.com/ludo-lang/ludo/issues/268).)
 
-**4.9.8.3** **A slice reads its parent as it is now**, so an edited file (ch5 §8.6) shows in
-slices that were taken before. While the new picture is too small to have the region, the
-slice draws nothing. (Authored by repair — [#268](https://github.com/ludo-lang/ludo/issues/268).)
+**4.9.8.3** **A slice reads its parent as it is now**, so an edited file (ch5 §8.6), or what a
+program writes (§4.9.3), shows in slices that were taken before. While the parent is too small to have
+the region, the slice draws nothing. (Authored by repair — [#268](https://github.com/ludo-lang/ludo/issues/268).)
 
 **4.9.9** **A slice MUST NOT outlive its parent image.** (ADR-0009, *images*;
 #15's view lifetime rule, ch3 §6.)
 
-**4.9.9.1** **A slice of a declared image, of `$.graphics.debug_image` or of a target image
-(§4.12) may be kept wherever an `Image` may**: in a field, an array, a container or a
-`persist`. The parent is there for the whole run (ch5 §8.8, §4.12.2), so nothing outlives it.
-§4.9.9 therefore binds only slices of an image that `create_pixel_image` made (§4.9.3).
-(Authored by repair — [#268](https://github.com/ludo-lang/ludo/issues/268); ADR-0094 §3.)
+**4.9.9.1** **A slice of any image may be kept wherever an `Image` may**: in a field, an array, a
+container or a `persist`. The parent is there for the whole run, whether the program declared it or made
+it (ch5 §8.8, §4.9.3.1, §4.12.2), and so is `$.graphics.debug_image`. So no program can break §4.9.9.
+(Authored by repair — [#268](https://github.com/ludo-lang/ludo/issues/268); ADR-0094 §3; ADR-0100 §2.)
 
 **4.9.10** `$.graphics.debug_image` is an **`Image` value**, mandated and reached
 explicitly. It is not an error-only behaviour, not a fallback an implementation
@@ -792,7 +809,8 @@ never the screen. (ADR-0038 §11; ADR-0036 §7.)
 
 **4.9.12** `image_size(image: Image) -> Vec2` gives **the size of the image in its own pixels**,
 whatever it is drawn at. A slice has its region's size (§4.9.8.1), so one of no width or no height
-gives 0 there, and a target image has the size it was made with (§4.12.2). It may be called at top
+gives 0 there, a target image has the size it was made with (§4.12.2), and a pixel image the last that
+it was given (§4.9.15). It may be called at top
 level and in a frame. It is a call and not a field, because an `Image` is a handle and no handle has
 fields. (ADR-0095 §1, §2.)
 
@@ -803,7 +821,7 @@ region (§4.9.8.3). A size that the program kept is a number and does not change
 is to follow an edit asks again. (ADR-0095 §3.)
 
 **4.9.13** `read_pixels(image: Image) -> []u32` gives **the pixels of an image to look at**: of a
-declared image, of `debug_image`, or of a slice of one. They are row after row from the top, each
+declared image, of a pixel image as they are now, of `debug_image`, or of a slice of one. They are row after row from the top, each
 row from the left, as many as `image_size` says (§4.9.12), and a slice gives its region's. It may be
 called at top level and in a frame, and causes **no upload**. (ADR-0100 §1.)
 
@@ -818,7 +836,7 @@ moves ends it (ch3 §7), and it is never writable (ch3 §6.8), whatever is marke
 returns it is held to its own parameters, as every function is (ch3 §6.5). (ADR-0100 §1.)
 
 **4.9.13.3** **To read a target image (§4.12), or a slice of one, is a bug**, and faults as `$.assert`
-does: only the graphics device has its pixels. (ADR-0100 §1.) While an edited picture is too small to have the region of a
+does: only the graphics device has its pixels. (ADR-0100 §1.) While an image is too small to have the region of a
 slice (§4.9.8.3), what is missing of it reads as `0`.
 (Authored by repair — [#362](https://github.com/ludo-lang/ludo/issues/362).)
 
@@ -828,6 +846,13 @@ slice (§4.9.8.3), what is missing of it reads as `0`.
 gives `1` always. So a program that made something of the pixels compares the version with the one it had,
 and `0` is free to mean that it has made nothing yet. (ADR-0100 §1; that it starts at `1` is authored by
 repair — [#362](https://github.com/ludo-lang/ludo/issues/362).)
+
+**4.9.15** `resize_image(image: !Image, size: Vec2)` **gives a pixel image another size**, at top level and
+in a frame, and leaves it wholly see-through, also where the size is the one it had. It causes no upload.
+The call ends every view of the pixels, by its mark (ch3 §7). A slice keeps its region, and draws nothing
+while the image is too small to have it (§4.9.8.3). A `size` that §4.12.2 would refuse is a **bug**, and so
+is an image that `create_pixel_image` did not make, or a slice of one. (ADR-0100 §2; what each bug is, by
+repair — [#363](https://github.com/ludo-lang/ludo/issues/363).)
 
 ### 4.10 Reserved and refused surface
 
