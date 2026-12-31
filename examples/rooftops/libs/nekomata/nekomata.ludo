@@ -23,6 +23,7 @@
 
 library nekomata
 
+use "./palettes.ludo"
 use "./pause.ludo"
 use "./picture.ludo"
 use "./players.ludo"
@@ -456,6 +457,66 @@ end
 -- to the right and then down. A number that the sheet does not have stops the game.
 pub fn sprite(sheet: Sheet, number: usize) -> $.graphics.Image
   sheets.sprite(sheet, number)
+end
+
+-- ---- The palette ----------------------------------------------------------------------------
+
+-- The colours that a game draws with, by name, in one file that its code and its sprites both follow.
+-- That is `palette.ludo`, beside the game's own file, with a function for each slot:
+--
+--     use "nekomata"
+--
+--     pub const SLOTS: [2]nekomata.PaletteSlot = {
+--       { name = "dark_blue", painted = 0x1d2b53, colour = 0xf0a050 },
+--       { name = "glow",                          colour = 0xffa300 },
+--     }
+--
+--     pub fn dark_blue() -> $.Color  nekomata.colour(SLOTS[0]) end
+--     pub fn glow() -> $.Color       nekomata.colour(SLOTS[1]) end
+--
+-- And its sprites follow with
+--
+--     extern image art = "art/sprites.png"
+--     persist sprites: !nekomata.Recoloured = nekomata.recoloured(art, palette.SLOTS)
+--
+--     -- in each frame, before it draws
+--     sprites!.follow(palette.SLOTS)
+--     sheet: nekomata.Sheet = { image = sprites.image, cell = $.vec2(16.0, 16.0) }
+
+pub const PALETTE_SLOTS: usize = 256 -- at most
+
+-- A colour is 0xRRGGBB, and always opaque: make a see-through one of its channels, in code.
+pub type PaletteSlot = struct
+  name:    string
+  painted: ?u32 = none -- the colour that it has in the PNGs, or none when only code draws with it
+  colour:  u32
+end
+
+pub fn colour(slot: PaletteSlot) -> $.Color
+  palettes.colour(slot)
+end
+
+-- A declared image in the colours of a palette. Draw `image`, or make a sheet of it, and ask for it in
+-- each frame: it is the declared image itself while every slot has its painted colour.
+pub type Recoloured = struct
+  image:    $.graphics.Image
+  declared: $.graphics.Image
+  own:      $.graphics.Image -- the recoloured pixels
+  version:  u32 = 0 -- of the declared image, when `image` was made; 0 is never
+  known:    palettes.Known = {} -- and the palette by then
+end
+
+-- Before the first frame, for a `persist`. A pixel in a slot's painted colour gets the slot's colour and
+-- keeps its own alpha. All others stay as they were painted. Where two slots have one painted colour, its
+-- pixels are the first one's.
+pub fn recoloured(declared: $.graphics.Image, slots: []PaletteSlot) -> Recoloured
+  palettes.recoloured(declared, slots)
+end
+
+-- Once in each frame, before anything draws it. It goes through the pixels only when a painted slot
+-- changed or the PNG did, and one that grew makes `image` larger.
+pub fn follow(r: !Recoloured, slots: []PaletteSlot)
+  palettes.follow(r!, slots)
 end
 
 -- ---- Saves ----------------------------------------------------------------------------------

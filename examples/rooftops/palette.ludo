@@ -1,0 +1,25 @@
+use "nekomata"
+
+pub const SLOTS: [10]nekomata.PaletteSlot = {
+  { name = "black",                           colour = 0x000000 },
+  { name = "dark_blue",   painted = 0x1d2b53, colour = 0x1d2b53 },
+  { name = "dark_purple",                     colour = 0x7e2553 },
+  { name = "white",                           colour = 0xfff1e8 },
+  { name = "red",         painted = 0xff004d, colour = 0xff004d },
+  { name = "orange",                          colour = 0xffa300 },
+  { name = "yellow",                          colour = 0xffec27 },
+  { name = "indigo",                          colour = 0x83769c },
+  { name = "pink",        painted = 0xff77a8, colour = 0xff77a8 },
+  { name = "peach",       painted = 0xffccaa, colour = 0xffccaa },
+}
+
+pub fn black() -> $.Color        nekomata.colour(SLOTS[0]) end
+pub fn dark_blue() -> $.Color    nekomata.colour(SLOTS[1]) end
+pub fn dark_purple() -> $.Color  nekomata.colour(SLOTS[2]) end
+pub fn white() -> $.Color        nekomata.colour(SLOTS[3]) end
+pub fn red() -> $.Color          nekomata.colour(SLOTS[4]) end
+pub fn orange() -> $.Color       nekomata.colour(SLOTS[5]) end
+pub fn yellow() -> $.Color       nekomata.colour(SLOTS[6]) end
+pub fn indigo() -> $.Color       nekomata.colour(SLOTS[7]) end
+pub fn pink() -> $.Color         nekomata.colour(SLOTS[8]) end
+pub fn peach() -> $.Color        nekomata.colour(SLOTS[9]) end

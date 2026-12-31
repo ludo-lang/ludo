@@ -825,32 +825,6 @@ def a_save_changes_the_running_game(r):
           said.decode())
 
 
-def a_save_of_rooftops_reaches_its_picture(r):
-    """#346: the image that a game draws into was made before its first frame, and is still there."""
-    if not GENERATOR:
-        return
-    indigo, green = (131, 118, 156), (10, 250, 20)
-    shutil.copytree(ROOFTOPS.parent, r.directory / "rooftops")
-    path = r.program("rooftops/rooftops", ROOFTOPS.read_text(encoding="utf-8"))
-    colours = path.parent / "colours.ludo"
-    running = subprocess.Popen([r.ludo, str(path)], stderr=subprocess.PIPE, env=r.environment)
-    try:
-        with Screen() as screen:
-            check(screen.wait_for(indigo) is not None, "Rooftops has no roofs far away")
-            source = colours.read_text(encoding="utf-8")
-            check(source.count(str(indigo)) == 1, "Rooftops' roofs have another colour")
-            saved = time.monotonic()
-            colours.write_text(source.replace(str(indigo), str(green)), encoding="utf-8")
-            check(screen.wait_for(green) is not None, "the edit does not show")
-            took = time.monotonic() - saved
-            check(took < 1, f"a save took {took:.2f} seconds to reach the screen")
-            check(screen.is_even(320), "the picture is not what it was")
-    finally:
-        running.kill()
-        said = running.communicate()[1].decode()
-    check(said == "", "Rooftops said something", said)
-
-
 def png(colour, size):
     """A square of one colour, as the bytes of a PNG file. A colour of four has an alpha."""
     def chunk(name, data):
@@ -863,6 +837,52 @@ def png(colour, size):
             + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
 
 
+def wait_until(holds, seconds=20):
+    """Whether it came to hold."""
+    until = time.monotonic() + seconds
+    while not holds() and time.monotonic() < until:
+        time.sleep(0.05)
+    return holds()
+
+
+def a_save_of_rooftops_reaches_its_picture_and_its_cat(r):
+    """#346: the image that a game draws into was made before its first frame, and is still there.
+    #365: one colour of the palette is the sky's and the cat's, and both have the new one. A PNG that
+    is saved while the game runs is recoloured too, also a larger one."""
+    if not GENERATOR:
+        return
+    indigo, dark_blue, green, cyan = (131, 118, 156), (29, 43, 83), (10, 250, 20), (10, 250, 250)
+    shutil.copytree(ROOFTOPS.parent, r.directory / "rooftops")
+    path = r.program("rooftops/rooftops", ROOFTOPS.read_text(encoding="utf-8"))
+    palette, sprites = path.parent / "palette.ludo", path.parent / "art/sprites.png"
+    running = subprocess.Popen([r.ludo, str(path)], stderr=subprocess.PIPE, env=r.environment)
+    try:
+        with Screen() as screen:
+            check(screen.wait_for(indigo) is not None, "Rooftops has no roofs far away")
+            check(screen.count(dark_blue) > 1000, "Rooftops has no sky")
+            source, slot = palette.read_text(encoding="utf-8"), "colour = 0x1d2b53"
+            check(source.count(slot) == 1, "Rooftops' dark blue is another one")
+            saved = time.monotonic()
+            palette.write_text(source.replace(slot, "colour = 0x0afa14"), encoding="utf-8")
+            check(screen.wait_for(green) is not None, "the edit does not show")
+            took = time.monotonic() - saved
+            check(took < 1, f"a save took {took:.2f} seconds to reach the screen")
+            check(screen.count(dark_blue) == 0, "the cat does not follow the palette")
+            check(screen.is_even(320), "the picture is not what it was")
+
+            cat = 16 * 16 * 0.9 * (4 * screen.scale()) ** 2  # what a tilt may leave of its square
+            sprites.write_bytes(png(cyan, 48))
+            check(wait_until(lambda: screen.count(cyan) > cat), "an edited PNG does not show")
+            sprites.write_bytes(png(dark_blue, 64))
+            check(wait_until(lambda: screen.count(cyan) == 0), "a second edit does not show")
+            check(screen.count(dark_blue) == 0, "an edited PNG is not recoloured")
+        check(running.poll() is None, "Rooftops ended")
+    finally:
+        running.kill()
+        said = running.communicate()[1].decode()
+    check(said == "", "Rooftops said something", said)
+
+
 def an_edited_image_shows_in_the_reference_program(r):
     """#252: the rock's own file, of other sizes, and one that is cut short."""
     if not GENERATOR:
@@ -872,12 +892,6 @@ def an_edited_image_shows_in_the_reference_program(r):
     path = r.program("edited/reference", REFERENCE.read_text(encoding="utf-8"))
     rock = path.parent / "art/rock.png"
 
-    def wait_for(holds):
-        until = time.monotonic() + 20
-        while not holds() and time.monotonic() < until:
-            time.sleep(0.05)
-        return holds()
-
     running = subprocess.Popen([r.ludo, str(path)], stdout=subprocess.PIPE,
                                stderr=subprocess.PIPE, env=r.environment)
     try:
@@ -886,15 +900,15 @@ def an_edited_image_shows_in_the_reference_program(r):
                   "it does not play")
             check(screen.count(green) == 0, "a rock is green before it was painted")
             rock.write_bytes(png(green, 3))
-            check(wait_for(lambda: screen.count(green) > 100), "the green rock does not show")
+            check(wait_until(lambda: screen.count(green) > 100), "the green rock does not show")
             rock.write_bytes(png(blue, 200)[:-40])
-            check(wait_for(lambda: screen.count(banner) > 1000), "a broken image shows no banner")
+            check(wait_until(lambda: screen.count(banner) > 1000), "a broken image shows no banner")
             check(screen.count(green) > 100 and screen.count(blue) == 0,
                   "a broken image does not keep the last good one")
             beside = rock.with_suffix(".tmp")
             beside.write_bytes(png(blue, 200))
             beside.replace(rock)
-            check(wait_for(lambda: screen.count(blue) > 100), "the blue rock does not show")
+            check(wait_until(lambda: screen.count(blue) > 100), "the blue rock does not show")
             check(screen.count(green) == 0 and screen.count(banner) == 0,
                   "the green rock or the banner stays")
         check(running.poll() is None, "the reference program ended")
@@ -1143,7 +1157,7 @@ def main():
         a_tool_is_started_on_a_folder(r)
         a_fault_reports_the_same_compiled(r)
         a_save_changes_the_running_game(r)
-        a_save_of_rooftops_reaches_its_picture(r)
+        a_save_of_rooftops_reaches_its_picture_and_its_cat(r)
         an_edited_image_shows_in_the_reference_program(r)
         an_edited_image_has_its_new_size(r)
         a_pixel_image_goes_on_through_a_save(r)

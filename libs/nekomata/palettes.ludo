@@ -1,0 +1,106 @@
+-- The colours of a palette, and an image whose pixels follow it.
+
+use "./nekomata.ludo"
+
+const RGB: u32 = 0xffffff
+
+-- The slots that have a painted colour, in their order, as they were when the image was made.
+pub type Known = struct
+  painted: [nekomata.PALETTE_SLOTS]u32 = { [_] = 0 }
+  colours: [nekomata.PALETTE_SLOTS]u32 = { [_] = 0 }
+  count:   usize = 0
+end
+
+fn check_digits(slot: nekomata.PaletteSlot, value: u32, asked: string)
+  return if value <= RGB
+  room: ![160]u8 = { [_] = 0 }
+  $.panic(format(room!, "nekomata.{}: \"{}\" has more than the six digits of a colour", asked, slot.name))
+end
+
+pub fn colour(slot: nekomata.PaletteSlot) -> $.Color
+  check_digits(slot, slot.colour, "colour")
+  $.rgb8((slot.colour >> 16) as u8, (slot.colour >> 8 & 0xff) as u8, (slot.colour & 0xff) as u8)
+end
+
+pub fn recoloured(declared: $.graphics.Image, slots: []nekomata.PaletteSlot) -> nekomata.Recoloured
+  -- An image can only be made now, though it may never be needed: the smallest one, then.
+  own := $.graphics.create_pixel_image($.vec2(1.0, 1.0))
+  r: !nekomata.Recoloured = { image = declared, declared = declared, own = own }
+  follow(r!, slots)
+  r
+end
+
+pub fn follow(r: !nekomata.Recoloured, slots: []nekomata.PaletteSlot)
+  version := r.declared.image_version()
+  return if version == r.version and is_known(r.known, slots)
+  r!.version = version
+  learn(r!.known, slots)
+  if is_as_painted(r.known) then
+    r!.image = r.declared
+  else
+    paint(r!.own, r.declared, r.known)
+    r!.image = r.own
+  end
+end
+
+fn is_known(known: Known, slots: []nekomata.PaletteSlot) -> bool
+  count: usize = 0
+  for slot in slots do
+    if painted := slot.painted then
+      return false if count == known.count
+      return false if known.painted[count] != painted or known.colours[count] != slot.colour
+      count += 1
+    end
+  end
+  count == known.count
+end
+
+fn learn(known: !Known, slots: []nekomata.PaletteSlot)
+  $.assert(slots.len <= nekomata.PALETTE_SLOTS, "nekomata.recoloured: a palette has 256 slots at most")
+  known!.count = 0
+  for slot in slots do
+    check_digits(slot, slot.colour, "recoloured")
+    if painted := slot.painted then
+      check_digits(slot, painted, "recoloured")
+      known!.painted[known.count] = painted
+      known!.colours[known.count] = slot.colour
+      known!.count += 1
+    end
+  end
+end
+
+fn is_as_painted(known: Known) -> bool
+  for i in 0..<known.count do
+    return false if now(known, known.painted[i]) != known.painted[i]
+  end
+  true
+end
+
+-- What a painted colour is now: the first slot's that has it, or itself.
+fn now(known: Known, painted: u32) -> u32
+  for i in 0..<known.count do
+    return known.colours[i] if known.painted[i] == painted
+  end
+  painted
+end
+
+fn paint(own: !$.graphics.Image, declared: $.graphics.Image, known: Known)
+  from := declared.read_pixels()
+  own!.resize_image(declared.image_size())
+  to: ![]u32 = own!.get_pixels()
+  -- Neighbours are mostly of one colour, which is then looked up once.
+  painted: u32 = 0
+  colour:  u32 = now(known, 0)
+  for i in 0..<from.len do
+    pixel := from[i]
+    if pixel & RGB != painted then
+      painted = pixel & RGB
+      colour = now(known, painted)
+    end
+    if pixel & ~RGB == 0 then
+      to![i] = pixel -- see-through
+    else
+      to![i] = pixel & ~RGB | colour
+    end
+  end
+end
