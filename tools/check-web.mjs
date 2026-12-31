@@ -1243,6 +1243,7 @@ async function aGameMayBeInAnyFolder(site) {
   await other.close();
 }
 
+// colourAt gives three numbers, or four with an alpha.
 function png(width, height, colourAt) {
   const chunk = (name, data) => {
     const body = Buffer.concat([Buffer.from(name), data]);
@@ -1254,7 +1255,7 @@ function png(width, height, colourAt) {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
   header.writeUInt32BE(height, 4);
-  header.set([8, 2], 8); // 8 bits of each of r, g and b
+  header.set([8, colourAt(0, 0).length === 4 ? 6 : 2], 8); // 8 bits of each of r, g, b and maybe a
   const rows = [];
   for (let y = 0; y < height; y++) {
     rows.push(0); // no filter
@@ -1301,6 +1302,27 @@ async function aSliceShowsNothingOfItsNeighbours(site) {
         `${wrong.length} of ${drawn} pixels: ${JSON.stringify(wrong.slice(0, 5))}`);
   check(turned > 100_000, "the turned slices are not there", String(turned));
   visit.noError("slices");
+  await visit.close();
+}
+
+// ch6 4.9.13: the pixels as the file has them, at top level and in a frame, and those of a slice. What
+// is wholly see-through has kept its colour.
+async function aProgramReadsThePixelsOfAnImage(site) {
+  const entry = await site.program("pixels",
+    'extern image sheet = "sheet.png"\n' +
+    "fn count(image: $.graphics.Image, colour: u32) -> u64\n  found: !u64 = 0\n" +
+    "  for p in image.read_pixels() do\n    found! += 1 if p == colour\n  end\n  found\nend\n" +
+    "at_first := count(sheet, 0x00102030)\npersist told: !bool = false\n" +
+    "frame(screen: !Target, scratch: !Scratch)\n  return if told\n  told! = true\n" +
+    "  part := sheet.slice_image({ position = $.vec2(2.0, 1.0), size = $.vec2(2.0, 3.0) })\n" +
+    "  text: ![64]u8 = { [_] = 0 }\n" +
+    '  $.print(format(text!, "{} {} {}, {}", at_first, count(sheet, 0x80e6283c),\n' +
+    "    count(part, 0x80e6283c), sheet.image_version()))\nend\n");
+  await writeFile(path.join(path.dirname(entry), "sheet.png"),
+    png(5, 4, (x) => (x < 3 ? [16, 32, 48, 0] : [230, 40, 60, 128])));
+  const visit = await site.play(site.build(entry));
+  check(await visit.heard("12 8 3, 1"), "the pixels of an image", visit.lines.join("\n"));
+  visit.noError("pixels");
   await visit.close();
 }
 
@@ -1603,6 +1625,7 @@ const CASES = [
   aGameMayBeInAnyFolder,
   aPathMayLeaveAFolderAndComeBack,
   aSliceShowsNothingOfItsNeighbours,
+  aProgramReadsThePixelsOfAnImage,
   theCameraTurnsWhatIsDrawn,
   aColourCanBeSeeThrough,
   trianglesAndOutlinesAreDrawn,

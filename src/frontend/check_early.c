@@ -112,13 +112,8 @@ static void reach_member(walk *w, ludo_node_id id) {
 }
 
 static bool needs_a_frame(uint32_t call) {
-    for (size_t i = 0; i < ludo_facade_call_count; i++) {
-        const facade_call_row *row = &ludo_facade_calls[i];
-        if (row->ref == LUDO_REF_FACADE && row->index == call) {
-            return row->in_frame;
-        }
-    }
-    return false;
+    const facade_call_row *row = ludo_facade_row(call);
+    return row != NULL && row->in_frame;
 }
 
 static void report_read(walk *w, ludo_node_id callee) {

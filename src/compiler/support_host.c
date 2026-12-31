@@ -1,5 +1,6 @@
 /* The host's calls (ch6), from values as compiled code has them. */
 #include "interp/camera.h"
+#include "interp/pixels.h"
 #include "interp/slice.h"
 #include "interp/voice.h"
 #include "run.h"
@@ -272,6 +273,31 @@ bool ludo_support_to_logical(ludo_compiled *run, uint64_t *cells) {
 bool ludo_support_image_size(ludo_compiled *run, uint64_t *cells) {
     *(ludo_vec2 *)ludo_cell_address(cells[1]) =
         run->host->image_size(run->host->context, (ludo_image_id)cells[0]);
+    return true;
+}
+
+bool ludo_support_image_version(ludo_compiled *run, uint64_t *cells) {
+    cells[0] = run->host->image_version(run->host->context, (ludo_image_id)cells[0]);
+    return true;
+}
+
+/* What a frame is lent goes at the turn's end. Top level's bindings live as long as the build. */
+static ludo_arena *lending(ludo_compiled *run) {
+    return run->input != NULL ? &run->heap.turn : &run->build->arena;
+}
+
+bool ludo_support_read_pixels(ludo_compiled *run, uint64_t *cells) {
+    ludo_pixels found;
+    const char *problem = NULL;
+    if (!ludo_pixels_read(run->host, lending(run), (ludo_image_id)cells[0], &found, &problem)) {
+        if (problem != NULL) {
+            return is_a_bug(run, cells[2], problem);
+        }
+        run->status = LUDO_INTERP_OUT_OF_MEMORY;
+        return false;
+    }
+    *(support_view *)ludo_cell_address(cells[1]) =
+        (support_view){.items = found.items, .count = found.count};
     return true;
 }
 
@@ -660,8 +686,7 @@ bool ludo_support_storage_write(ludo_compiled *run, uint64_t *cells) {
    them (ch6 8.6.1, 8.24). A frame's copy goes at the turn's end. Top level's bindings live as long
    as the build. False when there is no memory. */
 static bool copied(ludo_compiled *run, const uint8_t *bytes, size_t count, support_view *out) {
-    ludo_arena *keeps = run->input != NULL ? &run->heap.turn : &run->build->arena;
-    uint8_t *copy = ludo_arena_alloc(keeps, count + 1);
+    uint8_t *copy = ludo_arena_alloc(lending(run), count + 1);
     if (copy == NULL) {
         return false;
     }

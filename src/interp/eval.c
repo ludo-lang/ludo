@@ -16,6 +16,7 @@
 #include "fault.h"
 #include "ludo_arena.h"
 #include "ludo_interp.h"
+#include "pixels.h"
 #include "slice.h"
 #include "stack.h"
 #include "target.h"
@@ -1635,6 +1636,24 @@ static flow slice_image(ludo_interp *in, const ludo_value *args, ludo_type_id ty
     return out->as.handle != LUDO_HANDLE_NONE ? FLOW_NORMAL : stop(in, LUDO_INTERP_OUT_OF_MEMORY);
 }
 
+/* ch6 4.9.13. */
+static flow read_pixels(ludo_interp *in, ludo_image_id image, ludo_type_id type, ludo_value *out) {
+    ludo_pixels found;
+    const char *problem = NULL;
+    if (!ludo_pixels_read(in->host, in->into, image, &found, &problem)) {
+        return problem != NULL ? refuse(in, problem) : stop(in, LUDO_INTERP_OUT_OF_MEMORY);
+    }
+    ludo_value *made = items(in, found.count);
+    if (made == NULL && found.count != 0) {
+        return stop(in, LUDO_INTERP_OUT_OF_MEMORY);
+    }
+    for (size_t i = 0; i < found.count; i++) {
+        made[i] = integer(LUDO_TYPE_ID_OF(LUDO_TYPE_U32), found.items[i]);
+    }
+    *out = (ludo_value){.kind = LUDO_VALUE_VIEW, .type = type, .count = found.count, .items = made};
+    return FLOW_NORMAL;
+}
+
 /* Whether a ?FilterType is there, and which it is. */
 static bool filter_of(const ludo_value *fields, ludo_filter_type *out) {
     const ludo_value *filter = &fields[LUDO_FIELD_FILTER];
@@ -1798,6 +1817,11 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
         return make_vec2(in, size.x, size.y, out) ? FLOW_NORMAL
                                                   : stop(in, LUDO_INTERP_OUT_OF_MEMORY);
     }
+    case LUDO_FACADE_READ_PIXELS:
+        return read_pixels(in, args[0].as.handle, type, out);
+    case LUDO_FACADE_IMAGE_VERSION:
+        *out = integer(type, host->image_version(host->context, args[0].as.handle));
+        return FLOW_NORMAL;
     case LUDO_FACADE_SLICE_IMAGE:
         return slice_image(in, args, type, out);
     case LUDO_FACADE_CREATE_TARGET_IMAGE:

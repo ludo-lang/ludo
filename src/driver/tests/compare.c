@@ -299,6 +299,22 @@ static ludo_image_id on_slice_image(void *context, ludo_image_id image, const lu
     return out->stub.slice_image(out->stub.context, image, region);
 }
 
+static bool on_read_pixels(void *context, ludo_image_id image, uint32_t *pixels) {
+    recorder *out = context;
+    begin(out, "read_pixels");
+    add_integer(out, "image", image);
+    end(out);
+    return out->stub.read_pixels(out->stub.context, image, pixels);
+}
+
+static uint32_t on_image_version(void *context, ludo_image_id image) {
+    recorder *out = context;
+    begin(out, "image_version");
+    add_integer(out, "image", image);
+    end(out);
+    return out->stub.image_version(out->stub.context, image);
+}
+
 static ludo_image_id on_create_target_image(void *context, int32_t width, int32_t height) {
     recorder *out = context;
     begin(out, "create_target_image");
@@ -672,6 +688,8 @@ static void play_once(recorder *out, side on, const play *how) {
                             .measure_text = on_measure_text,
                             .image_size = on_image_size,
                             .slice_image = on_slice_image,
+                            .read_pixels = on_read_pixels,
+                            .image_version = on_image_version,
                             .create_target_image = on_create_target_image,
                             .draw_into = on_draw_into,
                             .draws_itself = on_draws_itself,

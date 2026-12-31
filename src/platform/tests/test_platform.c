@@ -1031,6 +1031,76 @@ static bool is_square(const fixture *f, ludo_image_id image, float side) {
     return size.x == side && size.y == side;
 }
 
+/* A picture of these pixels, 0xAARRGGBB each, in a file. */
+static bool save_pixels(const char *path, int width, int height, const uint32_t *pixels) {
+    SDL_Surface *s = SDL_CreateSurface(width, height, SDL_PIXELFORMAT_RGBA32);
+    bool made = s != NULL;
+    for (int i = 0; made && i < width * height; i++) {
+        const uint32_t it = pixels[i];
+        made = SDL_WriteSurfacePixel(s, i % width, i / width, (uint8_t)(it >> 16),
+                                     (uint8_t)(it >> 8), (uint8_t)it, (uint8_t)(it >> 24));
+    }
+    made = made && SDL_SavePNG(s, path);
+    SDL_DestroySurface(s);
+    return made;
+}
+
+/* The image has these pixels, and no more. */
+static bool has_pixels(const fixture *f, ludo_image_id image, const uint32_t *pixels,
+                       size_t count) {
+    uint32_t found[64] = {0};
+    const ludo_vec2 size = f->host.image_size(f->host.context, image);
+    return (size_t)(size.x * size.y) == count && count <= SDL_arraysize(found) &&
+           f->host.read_pixels(f->host.context, image, found) &&
+           memcmp(found, pixels, count * sizeof *pixels) == 0;
+}
+
+/* ch6 4.9.13, 4.9.14. What nothing shows of is read as the file has it. */
+static void the_pixels_of_an_image_are_read(void) {
+    static const uint32_t first[] = {0xFFFF0000, 0x00123456, 0x801D2B53, /**/
+                                     0xFF00FF00, 0x01FFFFFF, 0xFF0000FF};
+    static const uint32_t corner[] = {0x801D2B53, 0xFF0000FF};
+    static const uint32_t second[] = {0xFF111111, 0xFF222222};
+    static const uint32_t gone[] = {0, 0};
+    fixture f;
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    char path[512];
+    (void)snprintf(path, sizeof path, "%s/pixels.png", files);
+    LUDO_CHECK(save_pixels(path, 3, 2, first));
+    const ludo_image_id image = ludo_platform_load_image(f.platform, path);
+    const ludo_image_id part = slice(&f, image, 2, 0, 1, 2);
+    LUDO_CHECK(has_pixels(&f, image, first, 6) && has_pixels(&f, part, corner, 2));
+    LUDO_CHECK(has_pixels(&f, slice(&f, image, 3, 0, 0, 2), gone, 0));
+    LUDO_CHECK(f.host.image_version(f.host.context, image) == 1);
+
+    begin(&f);
+    ludo_sprite_desc tinted = sprite_of(image, 100, 100, 30, 20);
+    tinted.paint = solid(WHITE);
+    sprite(&f, tinted);
+    LUDO_CHECK(has_pixels(&f, image, first, 6)); /* in a frame, and after it was tinted */
+    present(&f);
+
+    LUDO_CHECK(SDL_SaveFile(path, "text", 4) &&
+               !ludo_platform_reload_image(f.platform, image, path));
+    LUDO_CHECK(has_pixels(&f, image, first, 6) && f.host.image_version(f.host.context, part) == 1);
+    LUDO_CHECK(save_pixels(path, 2, 1, second) &&
+               ludo_platform_reload_image(f.platform, image, path));
+    LUDO_CHECK(has_pixels(&f, image, second, 2) && has_pixels(&f, part, gone, 2));
+    LUDO_CHECK(f.host.image_version(f.host.context, image) == 2 &&
+               f.host.image_version(f.host.context, part) == 2);
+
+    uint32_t magenta[256];
+    LUDO_CHECK(f.host.read_pixels(f.host.context, f.constants.debug_image, magenta));
+    LUDO_CHECK(magenta[0] == 0xFFFF00FF && magenta[8] == 0xFF000000 && magenta[255] == 0xFFFF00FF);
+
+    const ludo_image_id small = f.host.create_target_image(f.host.context, 8, 8);
+    LUDO_CHECK(!f.host.read_pixels(f.host.context, small, magenta));
+    LUDO_CHECK(!f.host.read_pixels(f.host.context, slice(&f, small, 0, 0, 2, 2), magenta));
+    close_host(&f);
+}
+
 /* ch5 8.6, 8.7: the picture behind a handle, of another size too, or the one before. */
 static void an_image_is_read_again_behind_its_handle(void) {
     fixture f;
@@ -4553,6 +4623,7 @@ int main(int argc, char **argv) {
     tiles_fill_a_box_and_are_cut_at_its_edges();
     an_image_that_cannot_be_read_says_why();
     an_image_is_read_again_behind_its_handle();
+    the_pixels_of_an_image_are_read();
     the_font_is_ludo_8x8_version_1();
     text_is_drawn_where_it_is_measured();
     small_text_and_thin_strokes_are_whole();

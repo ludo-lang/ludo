@@ -816,7 +816,7 @@ figure, not a grammar figure. (#24 call 5's second consequence; ch1 §13.11.)
 
 | Root name | Kind | Contents |
 |---|---|---:|
-| `$.graphics` | module | 23 functions, 3 values, 22 types |
+| `$.graphics` | module | 25 functions, 3 values, 22 types |
 | `$.audio` | module | 12 functions, 6 types |
 | `$.input` | module | 25 functions, 5 types |
 | `$.video` | module | 4 functions, 0 types |
@@ -832,11 +832,11 @@ figure, not a grammar figure. (#24 call 5's second consequence; ch1 §13.11.)
 | `Radians` `Seconds` `SampleFrames` | types | the shipped quantities |
 | `Color` | type | `distinct`, from #28 |
 
-**Functions under the five modules total 69.** (ADR-0033 §9's reconciled base of
+**Functions under the five modules total 71.** (ADR-0033 §9's reconciled base of
 55 across four modules, plus ADR-0038's `$.video` at 4, ADR-0074's `set_camera`, ADR-0080's
 `set_keyboard_player`, ADR-0084's `gamepad_present`, ADR-0085's `any_pressed`, ADR-0094's
-`create_target_image` and `draw_into`, ADR-0095's `image_size`, and ADR-0099's `list_files`,
-`listed_file` and `read_file`; ch6 §4–§8, §3.2, §1.4.)
+`create_target_image` and `draw_into`, ADR-0095's `image_size`, ADR-0100's `read_pixels` and
+`image_version`, and ADR-0099's `list_files`, `listed_file` and `read_file`; ch6 §4–§8, §3.2, §1.4.)
 
 **9.3.1.1 The figure moved from 13 to 31 when the root was first enumerated**
 ([#119](https://github.com/ludo-lang/ludo/issues/119); ch6 §12). `+18`: the two
@@ -867,7 +867,10 @@ out. No root name and no grammar token accompanies either. (ADR-0086 §5.)
 grammar token accompanies it. The total of the five modules above had stayed at 63 when §9.3.1.5's two
 came, and is 66 with all three. (ADR-0095 §5.)
 
-**9.3.1.7 `$.storage`'s functions moved from 2 to 5** with `list_files`, `listed_file` and `read_file`
+**9.3.1.7 They moved from 23 to 25** with `read_pixels` and `image_version` (ch6 §4.9.13,
+§4.9.14). No root name and no grammar token accompanies either. (ADR-0100 §7.)
+
+**9.3.1.8 `$.storage`'s functions moved from 2 to 5** with `list_files`, `listed_file` and `read_file`
 (ch6 §8.22, §8.23), **and its types from 2 to 4** with `Folder` and `FileError`. No root name and no
 grammar token accompanies them. ADR-0099 §6 counts 7 functions: the two that are left come with
 [#361](https://github.com/ludo-lang/ludo/issues/361). (ADR-0099 §6.)

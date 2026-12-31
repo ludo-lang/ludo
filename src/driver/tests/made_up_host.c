@@ -56,6 +56,24 @@ static ludo_vec2 host_image_size(void *context, ludo_image_id image) {
                : stub_image_size(context, image);
 }
 
+static uint32_t host_image_version(void *context, ludo_image_id image) {
+    (void)context;
+    const ludo_slice *part = ludo_slice_of(&host.stub.slices, image);
+    const ludo_image_id whole = part != NULL ? part->image : image;
+    return whole != LUDO_HANDLE_NONE && whole <= (ludo_image_id)host.image_count
+               ? host.versions[whole - 1]
+               : 1;
+}
+
+/* Every pixel says which picture it is in. */
+static bool host_read_pixels(void *context, ludo_image_id image, uint32_t *out) {
+    const ludo_vec2 size = host_image_size(context, image);
+    for (size_t i = 0; i < (size_t)size.x * (size_t)size.y; i++) {
+        out[i] = host_image_version(context, image);
+    }
+    return true;
+}
+
 static ludo_target_id (*stub_draw_into)(void *context, ludo_image_id image);
 
 static void host_fill_sprite(void *context, ludo_target_id target, const ludo_sprite_desc *desc) {
@@ -123,6 +141,8 @@ void ludo_platform_wire(ludo_platform *p, ludo_host *vtable, ludo_host_constants
     stub_draw_into = vtable->draw_into;
     stub_image_size = vtable->image_size;
     vtable->image_size = host_image_size;
+    vtable->image_version = host_image_version;
+    vtable->read_pixels = host_read_pixels;
     vtable->print = host_print;
     vtable->fill_rect = host_fill_rect;
     vtable->fill_sprite = host_fill_sprite;
@@ -150,6 +170,7 @@ ludo_image_id ludo_platform_load_image(ludo_platform *p, const char *path) {
         !read_image(p, path, p->images[p->image_count])) {
         return LUDO_HANDLE_NONE;
     }
+    p->versions[p->image_count] = 1;
     return (ludo_image_id)++p->image_count;
 }
 
@@ -158,7 +179,9 @@ bool ludo_platform_reload_image(ludo_platform *p, ludo_image_id image, const cha
         p->misused++;
         return false;
     }
-    return read_image(p, path, p->images[image - 1]);
+    const bool read = read_image(p, path, p->images[image - 1]);
+    p->versions[image - 1] += read ? 1 : 0;
+    return read;
 }
 
 ludo_storage_id ludo_platform_open_slot(ludo_platform *p, const char *name) {

@@ -20,7 +20,7 @@ types: `$.vec2` is a `$.`-rooted stdlib type, not a facade.
 
 ---
 
-**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079, ADR-0080, ADR-0081, ADR-0084, ADR-0085, ADR-0086, ADR-0087, ADR-0088, ADR-0090, ADR-0093, ADR-0094, ADR-0095, ADR-0098, ADR-0099.
+**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079, ADR-0080, ADR-0081, ADR-0084, ADR-0085, ADR-0086, ADR-0087, ADR-0088, ADR-0090, ADR-0093, ADR-0094, ADR-0095, ADR-0098, ADR-0099, ADR-0100.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -974,6 +974,25 @@ repair changes a decision and has an ADR.
 
 The repair opens no new hole. `$.rgbf` still has no signature.
 
+**A program could not read the pixels of an image that it declared**
+([#358](https://github.com/ludo-lang/ludo/issues/358)). §4.9.3 gave it those of a pixel image only, and
+no clause said which bits of a pixel are its red.
+
+| ADR-0100 clause | Landed |
+|---|---|
+| §1 `read_pixels`, what it reads, and that a target image is a bug | §4.4.2, §4.9.13, §4.9.13.2, §4.9.13.3 |
+| §1 `image_version` | §4.4.2, §4.9.14 |
+| §1 `resize_image`, `decode_image` | **Not yet**: with [#363](https://github.com/ludo-lang/ludo/issues/363) and [#364](https://github.com/ludo-lang/ludo/issues/364), which build them |
+| §2 Pixel images | **Not yet**: with #363. Until then §4.9.3 to §4.9.9.1 stand as they were |
+| §3 `decode_image` | **Not yet**: with #364 |
+| §4 A pixel is `0xAARRGGBB` | §4.9.13.1 |
+| §5 The rejected answers | Rationale. **Explicitly dropped** |
+| §6 The cost | Rationale. **Explicitly dropped** |
+| §7 The #24 delta | ch8 §9.3.1, §9.3.1.7, for the two calls above |
+
+ADR-0100 did not say where the version starts, or what a slice reads where its image has shrunk. §4.9.14 and
+§4.9.13.3 now do. The repair opens no new hole.
+
 **A program could name no file, so an editor could not be written in ludo**
 ([#358](https://github.com/ludo-lang/ludo/issues/358)). ADR-0099 has the design.
 [#360](https://github.com/ludo-lang/ludo/issues/360) transcribes what it builds.
@@ -993,7 +1012,7 @@ The repair opens no new hole. `$.rgbf` still has no signature.
 | §4 Whose memory the bytes are | §8.24 |
 | §4 `FileError` | §8.23.1 |
 | §5 The rejected answers | Rationale. **Explicitly dropped** |
-| §6 The #24 delta | ch8 §9.3.1, §9.3.1.7 |
+| §6 The #24 delta | ch8 §9.3.1, §9.3.1.8 |
 
 Five things the ADR does not say were settled in building it: a `Folder` has no operator (§8.20.2), one
 file has one spelling and a `..` is refused wherever it leads (§8.21, §8.21.1), links are not listed

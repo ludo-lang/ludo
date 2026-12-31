@@ -655,6 +655,14 @@ typedef struct ludo_host {
     ludo_vec2 (*image_size)(void *context, ludo_image_id image);
     ludo_image_id (*slice_image)(void *context, ludo_image_id image, const ludo_rect *region);
 
+    /* ch6 4.9.13, 4.9.14. read_pixels: writes them to out, which has room for as many as
+       image_size says, row after row from the top, 0xAARRGGBB with straight alpha. A slice's pixel
+       that its image no longer has is 0. False for a target image or a slice of one, which only
+       the device has. It uploads nothing. image_version: 1 at first, and one more each time that
+       another picture shows behind a declared image or its slices (ch5 8.6). */
+    bool (*read_pixels)(void *context, ludo_image_id image, uint32_t *out);
+    uint32_t (*image_version)(void *context, ludo_image_id image);
+
     /* ch6 4.12. create_target_image: an image to draw into, which stays until the program ends,
        and through a reload of it; LUDO_HANDLE_NONE when there is no memory. The evaluator has
        checked the size, and that no frame runs. draw_into: the target that draws into it, for this
@@ -728,7 +736,7 @@ ludo_host_status ludo_host_check(const ludo_host *host);
    cannot demand. This assertion is that demand: the struct is one context
    pointer plus this many function pointers, so a new member breaks the build
    here and the author is sent to the places that mirror the list. */
-#define LUDO_HOST_ENTRY_POINT_COUNT 34
+#define LUDO_HOST_ENTRY_POINT_COUNT 36
 _Static_assert(sizeof(ludo_host) ==
                    sizeof(void *) + LUDO_HOST_ENTRY_POINT_COUNT * sizeof(void (*)(void)),
                "a ludo_host member was added or removed: update "

@@ -35,9 +35,10 @@ struct ludo_platform {
     bool close_requested;
     bool has_slots; /* else no slot opens, as with no memory */
     int slots_opened;
-    char printed[512];   /* each line and a space */
-    ludo_rect_desc rect; /* the last one filled */
-    char images[8][32];  /* what each one's file had when it was read; the first has the id 1 */
+    char printed[512];    /* each line and a space */
+    ludo_rect_desc rect;  /* the last one filled */
+    char images[8][32];   /* what each one's file had when it was read; the first has the id 1 */
+    uint32_t versions[8]; /* of each */
     int image_count;
     int images_read;        /* also those that could not be */
     char sprite[32];        /* the picture in the last one drawn */
