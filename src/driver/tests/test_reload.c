@@ -1932,7 +1932,7 @@ static void check_sprites_follow_their_palette(void) {
              "  $.print(format(text!, \"{} of {}\", pixels.len, now))\n"));
     host = (ludo_platform){.now = 5 * SECOND, .shortest = UINT64_MAX, .has_slots = true};
     host.stub.memory = &kept;
-    runner *r = run_open(at("main.ludo"), 0, RUN_FILES_BY_PATH, &compiled);
+    runner *r = run_open(at("main.ludo"), NULL, 0, RUN_FILES_BY_PATH, &compiled);
     frames(r, NOTICED);
     LUDO_CHECK(printed_is("4 of 1 "));
     save("palette.ludo", PALETTE("9"));
