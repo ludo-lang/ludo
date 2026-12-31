@@ -23,7 +23,8 @@ disagree.
 5. To run it, build once with `make play` (Linux), then `build/play/ludo --frames 120 FILE`;
    without a display, put `xvfb-run -a` in front. A fault is one JSON line on stderr with
    its `values` and `calls`, and exit status 1. Keep `--frames`: without it, a fault pauses
-   the window and the command does not end.
+   the window and the command does not end. A program that declares an `extern folder` is a
+   tool: `build/play/ludo tool --frames 120 FILE FOLDER` runs it on that folder.
 6. On Linux on x86-64 that compiles the program. `bootstrap:compile-unsupported` on stderr,
    with exit status 2, names a construct the compiler does not build yet, and its place. It is
    no mistake in the program: where the message says that `--interpreted` may run it, add that

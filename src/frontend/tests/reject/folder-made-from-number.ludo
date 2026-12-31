@@ -1,0 +1,5 @@
+-- rejects: ch6 §8.20
+-- Only an `extern folder` declaration makes a folder.
+-- expect: bootstrap:check-cast 5:11-5:32 $.storage.Folder
+
+second := 2 as $.storage.Folder

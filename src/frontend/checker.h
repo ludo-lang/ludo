@@ -236,6 +236,7 @@ typedef struct checker {
     ludo_node_id statement;    /* the top-level statement being checked, or 0 */
     ludo_node_id loop_subject; /* of the `for` read last: the one place for `pairs()` */
     ludo_node_id canvas_call;  /* the program's one set_canvas, once it is read */
+    ludo_node_id folder;       /* the program's one folder, once it is read */
     ludo_node_id frame;        /* the program's one frame entry, once it is read */
     size_t searches;
 

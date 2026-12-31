@@ -165,6 +165,11 @@ const ludo_facade_type_row ludo_facade_types[LUDO_FACADE_TYPE_COUNT] = {
                                  .name = "WriteError",
                                  .variants =
                                      (const char *const[]){"oversize", "OutOfMemory", NULL}},
+    /* ch6 8.23; in the order of ludo_file_status, less its OK */
+    [LUDO_FACADE_FILE_ERROR] = {.module = "storage",
+                                .name = "FileError",
+                                .variants = (const char *const[]){"missing", "outside", "failed",
+                                                                  "OutOfMemory", NULL}},
     /* ch3 9.6.3: one value, which only an allocating call makes. No program
        spells it, so the name here is never read. */
     [LUDO_FACADE_OUT_OF_MEMORY] = {.name = "OutOfMemory",
@@ -828,6 +833,30 @@ const facade_call_row ludo_facade_calls[] = {
      .result = {LUDO_TYPE_OPTIONAL, LUDO_TYPE_U8},
      .params = {{LUDO_TYPE_EXTERN, LUDO_EXTERN_STORAGE}},
      .count = 1},
+    /* ch6 8.22 */
+    {.module = "storage",
+     .name = "list_files",
+     .ref = LUDO_REF_FACADE,
+     .index = LUDO_FACADE_LIST_FILES,
+     .result = {LUDO_TYPE_FALLIBLE, LUDO_FACADE_FILE_ERROR},
+     .yields = {LUDO_TYPE_USIZE, 0},
+     .params = {{LUDO_TYPE_EXTERN, LUDO_EXTERN_FOLDER}},
+     .count = 1},
+    {.module = "storage",
+     .name = "listed_file",
+     .ref = LUDO_REF_FACADE,
+     .index = LUDO_FACADE_LISTED_FILE,
+     .result = {LUDO_TYPE_VIEW, LUDO_TYPE_U8},
+     .params = {{LUDO_TYPE_EXTERN, LUDO_EXTERN_FOLDER}, {LUDO_TYPE_USIZE, 0}},
+     .count = 2},
+    {.module = "storage",
+     .name = "read_file",
+     .ref = LUDO_REF_FACADE,
+     .index = LUDO_FACADE_READ_FILE,
+     .result = {LUDO_TYPE_FALLIBLE, LUDO_FACADE_FILE_ERROR},
+     .yields = {LUDO_TYPE_VIEW, LUDO_TYPE_U8},
+     .params = {{LUDO_TYPE_EXTERN, LUDO_EXTERN_FOLDER}, {LUDO_TYPE_VIEW, LUDO_TYPE_U8}},
+     .count = 2},
 };
 
 const size_t ludo_facade_call_count = sizeof ludo_facade_calls / sizeof ludo_facade_calls[0];

@@ -53,6 +53,7 @@ typedef uint32_t ludo_font_id;
 typedef uint32_t ludo_storage_id;
 typedef uint32_t ludo_voice_id;
 typedef uint32_t ludo_target_id;
+typedef uint32_t ludo_folder_id;
 
 /* Reserved on every handle type. A stub host has a spelling before anything
    argues about what it should return (#134). */
@@ -301,6 +302,19 @@ typedef enum {
     LUDO_HOST_ERR_INCOMPLETE /* a vtable member or a constant is missing */
 } ludo_host_status;
 
+/* What a call about a tool's folder answers. After LUDO_FILE_OK they are $.storage.FileError's
+   variants, in its order (ch6 8.23). */
+typedef enum {
+    LUDO_FILE_OK,
+    LUDO_FILE_MISSING,
+    LUDO_FILE_OUTSIDE,
+    LUDO_FILE_FAILED,
+    LUDO_FILE_NO_MEMORY
+} ludo_file_status;
+
+/* The variant of FileError that a failure is. */
+static inline uint32_t ludo_file_error_of(ludo_file_status failed) { return (uint32_t)failed - 1u; }
+
 /* ---------------------------------------------------------------------- */
 /* Negotiated once, at host creation                                       */
 /* ---------------------------------------------------------------------- */
@@ -353,6 +367,10 @@ typedef struct {
     size_t image_count;
     const ludo_storage_binding *storage_slots;
     size_t storage_slot_count;
+
+    /* The folder that a tool was started on, which is what its one folder item names (ch6 8.19).
+       LUDO_HANDLE_NONE for a program that was started on none. */
+    ludo_folder_id folder;
 
     /* Which of the program's allocating calls finds no memory, counted from 1 in
        the order they run; 0, a real host's answer, is none of them. Every such
@@ -713,6 +731,19 @@ typedef struct ludo_host {
        its next entry point is called. */
     bool (*storage_read)(void *context, ludo_storage_id slot, const uint8_t **bytes, size_t *len);
 
+    /* A tool's folder (ch6 8.21 to 8.24). The three finish before they return. list_files takes a
+       listing: the path of every file that is no dot file and in no dot folder, from the folder,
+       with a `/` between names, in the order of their bytes, and through no link. It stays as it
+       is until the next one that succeeds. listed_file: how many it has, 0 before the first; an
+       index below that sets *path. read_file: ludo_file_path_status has the last word on what it
+       refuses, and a link that leads out is LUDO_FILE_OUTSIDE. The bytes of both are the host's,
+       and only good until its next entry point is called. */
+    ludo_file_status (*list_files)(void *context, ludo_folder_id folder, size_t *count);
+    size_t (*listed_file)(void *context, ludo_folder_id folder, size_t index, const uint8_t **path,
+                          size_t *len);
+    ludo_file_status (*read_file)(void *context, ludo_folder_id folder, const uint8_t *path,
+                                  size_t path_len, const uint8_t **bytes, size_t *len);
+
     /* $.print (ch6 12.6): one line of the program's output, without its line
        end, which is the host's to add. The bytes are valid only for the call,
        and need not be UTF-8. It cannot fail that the program would learn of. */
@@ -728,7 +759,7 @@ ludo_host_status ludo_host_check(const ludo_host *host);
    cannot demand. This assertion is that demand: the struct is one context
    pointer plus this many function pointers, so a new member breaks the build
    here and the author is sent to the places that mirror the list. */
-#define LUDO_HOST_ENTRY_POINT_COUNT 37
+#define LUDO_HOST_ENTRY_POINT_COUNT 40
 _Static_assert(sizeof(ludo_host) ==
                    sizeof(void *) + LUDO_HOST_ENTRY_POINT_COUNT * sizeof(void (*)(void)),
                "a ludo_host member was added or removed: update "
@@ -864,6 +895,25 @@ extern const ludo_stub_answers *const ludo_stub_tables[LUDO_STUB_TABLE_COUNT];
 
 typedef struct ludo_stub_slot ludo_stub_slot;
 
+/* A folder in memory, for a test of a tool. It is apart from the stub's state, so it outlasts a
+   wiring, and what a test does to it between two frames is what another program did to the files.
+   Start it as {0}. */
+typedef struct ludo_stub_file ludo_stub_file;
+typedef struct {
+    ludo_arena memory;
+    ludo_stub_file *files; /* in the order of their paths' bytes */
+    const char **listed;
+    size_t listed_count;
+    size_t listed_capacity;
+    ludo_file_status failing; /* what list_files and read_file answer, if it is not OK */
+} ludo_stub_folder;
+
+/* Makes the file, or replaces what it holds. False when there is no memory. */
+bool ludo_stub_folder_put(ludo_stub_folder *folder, const char *path, const char *bytes,
+                          size_t len);
+void ludo_stub_folder_remove(ludo_stub_folder *folder, const char *path);
+void ludo_stub_folder_destroy(ludo_stub_folder *folder);
+
 /* The size of each target image that was made. */
 typedef struct {
     ludo_vec2 *sizes;
@@ -909,6 +959,7 @@ typedef struct {
     ludo_slices slices;
     ludo_stub_target_images target_images;
     ludo_stub_pixel_images pixel_images;
+    ludo_stub_folder *folder; /* the caller's to set, like memory; without one it is empty */
 } ludo_stub_state;
 
 /* Wires state and host together from a table. The host's context is the state,
@@ -968,6 +1019,9 @@ ludo_style ludo_program_style(const ludo_checked_program *program);
    (ch6 6.5.6.3). */
 bool ludo_program_reads_text(const ludo_checked_program *program);
 
+/* Whether the program declares a folder, and so is a tool (ch6 8.19). */
+bool ludo_program_is_tool(const ludo_checked_program *program);
+
 /* Whether a run gets past its top level and into its frame, as far as this build goes:
    false when it is sure to be UNCHECKED, for a font or a shader, or for something of top
    level or the frame that a later band owns. A function of that kind stops a run only if
@@ -989,6 +1043,12 @@ bool ludo_missing_image_report(const ludo_checked_program *program, const ludo_i
    and a clause each implementation re-derives is a clause each implementation
    gets subtly wrong. platform/'s SDL3 host and the stub call this one. */
 float ludo_quantise_render_scale(float scale);
+
+/* What a path is refused for before any disk is asked, or LUDO_FILE_OK (ch6 8.21). It is
+   LUDO_FILE_OUTSIDE when it starts at a root or has a part `..`, and LUDO_FILE_MISSING when no
+   listing could hold it: an empty path or part, a part `.`, a zero byte. Every host asks this one,
+   so that they refuse alike. */
+ludo_file_status ludo_file_path_status(const uint8_t *path, size_t len);
 
 /* The latch, read. These are what $.input.direction, the two questions about a slot, and the
    three queries each of buttons, keys and pointer buttons evaluate to; they take the snapshot

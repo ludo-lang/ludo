@@ -202,7 +202,8 @@ static ludo_type_id resolve_facade_type(checker *c, ludo_node_id id, ludo_node_i
         ludo_extern_class class_id;
     } declared[] = {{"graphics", "Image", LUDO_EXTERN_IMAGE},
                     {"graphics", "Font", LUDO_EXTERN_FONT},
-                    {"storage", "Slot", LUDO_EXTERN_STORAGE}};
+                    {"storage", "Slot", LUDO_EXTERN_STORAGE},
+                    {"storage", "Folder", LUDO_EXTERN_FOLDER}};
     for (size_t i = 0; i < sizeof declared / sizeof declared[0]; i++) {
         if (named(c, module, declared[i].module) && named(c, name, declared[i].name)) {
             return ludo_check_signature_type_of(

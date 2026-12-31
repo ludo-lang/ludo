@@ -15,6 +15,7 @@ typedef struct recorder {
     ludo_stub_state state;
     ludo_host stub; /* which answers every call */
     ludo_arena arena;
+    ludo_stub_folder folder;
     char *text;
     size_t length;
     size_t capacity;
@@ -594,6 +595,34 @@ static bool on_storage_read(void *context, ludo_storage_id slot, const uint8_t *
     return out->stub.storage_read(out->stub.context, slot, bytes, length);
 }
 
+static ludo_file_status on_list_files(void *context, ludo_folder_id folder, size_t *count) {
+    recorder *out = context;
+    begin(out, "list_files");
+    add_integer(out, "folder", folder);
+    end(out);
+    return out->stub.list_files(out->stub.context, folder, count);
+}
+
+static size_t on_listed_file(void *context, ludo_folder_id folder, size_t index,
+                             const uint8_t **path, size_t *length) {
+    recorder *out = context;
+    begin(out, "listed_file");
+    add_integer(out, "folder", folder);
+    add_integer(out, "index", index);
+    end(out);
+    return out->stub.listed_file(out->stub.context, folder, index, path, length);
+}
+
+static ludo_file_status on_read_file(void *context, ludo_folder_id folder, const uint8_t *path,
+                                     size_t path_length, const uint8_t **bytes, size_t *length) {
+    recorder *out = context;
+    begin(out, "read_file");
+    add_integer(out, "folder", folder);
+    add_bytes(out, "path", path, path_length);
+    end(out);
+    return out->stub.read_file(out->stub.context, folder, path, path_length, bytes, length);
+}
+
 static void on_print(void *context, const uint8_t *bytes, size_t length) {
     recorder *out = context;
     begin(out, "print");
@@ -706,6 +735,23 @@ static void lose_image(const ludo_host_constants *constants, const char *name) {
     }
 }
 
+/* What happens to the folder before the frame that is next. */
+static void change_files(recorder *out, const play *how) {
+    for (size_t i = 0; i < how->change_count; i++) {
+        const file_change *it = &how->changes[i];
+        if (it->frame != out->frame) {
+            continue;
+        }
+        if (it->path == NULL) {
+            out->folder.failing = it->failing;
+        } else if (it->text == NULL) {
+            ludo_stub_folder_remove(&out->folder, it->path);
+        } else if (!ludo_stub_folder_put(&out->folder, it->path, it->text, strlen(it->text))) {
+            out->out_of_memory = true;
+        }
+    }
+}
+
 /* Adds to *out, whose stub is wired. */
 static void play_once(recorder *out, side on, const play *how) {
     const ludo_host host = {.context = out,
@@ -745,6 +791,9 @@ static void play_once(recorder *out, side on, const play *how) {
                             .set_keyboard_player = on_set_keyboard_player,
                             .storage_write = on_storage_write,
                             .storage_read = on_storage_read,
+                            .list_files = on_list_files,
+                            .listed_file = on_listed_file,
+                            .read_file = on_read_file,
                             .print = on_print};
     ludo_host_constants constants;
     ludo_stub_constants(&constants);
@@ -758,6 +807,7 @@ static void play_once(recorder *out, side on, const play *how) {
         return;
     }
     lose_image(&constants, how->missing_image);
+    change_files(out, how);
     void *run = NULL;
     levels down = {0};
     out->status = on.engine->open(on.program->checked, &run);
@@ -767,6 +817,7 @@ static void play_once(recorder *out, side on, const play *how) {
     take_all_pixels(out);
     while (out->status == LUDO_INTERP_OK && out->frame < how->frames) {
         out->frame++;
+        change_files(out, how);
         ludo_targets_begin(&out->targets, &constants);
         out->drawn_on = constants.screen;
         const ludo_frame_input input = input_for(out, how, &down);
@@ -794,11 +845,13 @@ static void record_run(recorder *out, side on, const play *how) {
     *out = (recorder){0};
     ludo_stub_host(&out->state, &out->stub, how->answers);
     out->state.memory = &out->arena;
+    out->state.folder = &out->folder;
     if (how->stored_by != NULL) {
         play_once(out, (side){how->stored_by, on.program}, how);
         ludo_stub_slot *slots = out->state.slots;
         ludo_stub_host(&out->state, &out->stub, how->answers);
         out->state.memory = &out->arena;
+        out->state.folder = &out->folder;
         out->state.slots = slots;
         out->length = 0;
         out->printed_length = 0;
@@ -982,6 +1035,8 @@ bool compare_runs(side first, side second, const play *how, char *why, size_t ca
             ended_well(&b, how, "second", &out) && shows_all(&a, how, &out);
     ludo_arena_destroy(&a.arena);
     ludo_arena_destroy(&b.arena);
+    ludo_stub_folder_destroy(&a.folder);
+    ludo_stub_folder_destroy(&b.folder);
     return equal;
 }
 

@@ -79,7 +79,8 @@ typedef enum ludo_extern_class {
     LUDO_EXTERN_IMAGE,
     LUDO_EXTERN_FONT,
     LUDO_EXTERN_SHADER,
-    LUDO_EXTERN_STORAGE
+    LUDO_EXTERN_STORAGE,
+    LUDO_EXTERN_FOLDER /* what makes a program a tool (ch5 1.8) */
 } ludo_extern_class;
 
 /* The types under `$.` (ch6) and in the prelude (ch3 9) that are no primitive
@@ -96,6 +97,7 @@ typedef enum ludo_facade_type {
     LUDO_FACADE_WAVEFORM,
     LUDO_FACADE_FILTER_TYPE,
     LUDO_FACADE_WRITE_ERROR,   /* ch6 8.4.1 */
+    LUDO_FACADE_FILE_ERROR,    /* ch6 8.23 */
     LUDO_FACADE_OUT_OF_MEMORY, /* ch3 9.6 */
     /* Structs: a value has one slot per ludo_facade_field, whichever it is. */
     LUDO_FACADE_RECT,
@@ -330,7 +332,10 @@ typedef enum ludo_facade_call {
     LUDO_FACADE_RENDER_SCALE,
     LUDO_FACADE_SET_RENDER_SCALE,
     LUDO_FACADE_STORAGE_WRITE,
-    LUDO_FACADE_STORAGE_READ
+    LUDO_FACADE_STORAGE_READ,
+    LUDO_FACADE_LIST_FILES,
+    LUDO_FACADE_LISTED_FILE,
+    LUDO_FACADE_READ_FILE
 } ludo_facade_call;
 
 /* ch5 9.1: the one canvas. The checker folds it, and a host is built around it. */

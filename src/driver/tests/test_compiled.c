@@ -247,6 +247,88 @@ static void check_saves_cross(void) {
     subject_close(&program);
 }
 
+/* A tool's folder, which another program changes meanwhile (ch6 8.19 to 8.24). */
+static void check_a_tools_folder(void) {
+    static const char source[] =
+        "extern folder project\n"
+        "type Job = struct\n  from: $.storage.Folder\n  path: string\nend\n"
+        "count := $.storage.list_files(project) rescue 99\n"
+        "at_first := first_of(project, count)\n"
+        "persist turn: !i32 = 0\n"
+        "persist kept: !usize = count\n"
+        "fn first_of(folder: $.storage.Folder, count: usize) -> []u8\n"
+        "  return \"nothing\" if count == 0\n  folder.listed_file(0)\nend\n"
+        "fn why(err: $.storage.FileError)\n"
+        "  match err do\n"
+        "    missing then\n      $.print(\"missing\")\n    end\n"
+        "    outside then\n      $.print(\"outside\")\n    end\n"
+        "    failed then\n      $.print(\"failed\")\n    end\n"
+        "    OutOfMemory then\n      $.print(\"no memory\")\n    end\n"
+        "  end\nend\n"
+        "fn whole(job: Job) -> []u8 rescue $.storage.FileError\n"
+        "  bytes := job.from.read_file(job.path) rescue return\n  bytes\nend\n"
+        "fn list_or(otherwise: usize) -> usize\n"
+        "  found := project.list_files() rescue err then\n"
+        "    why(err)\n    return otherwise\n  end\n"
+        "  found\nend\n"
+        "fn show(path: string)\n"
+        "  job: Job = { from = project, path = path }\n"
+        "  bytes := whole(job) rescue err then\n"
+        "    why(err)\n    return\n  end\n"
+        "  $.print(bytes)\nend\n" FRAME(
+            "  turn! += 1\n"
+            "  $.print(at_first)\n"
+            /* The listing of the frame before, until this one takes its own. */
+            "  for i in 0..<kept do\n    $.print(project.listed_file(i))\n  end\n"
+            "  old := first_of(project, kept)\n"
+            "  found := list_or(kept)\n"
+            "  $.print(old)\n"
+            "  kept! = found\n"
+            "  text: ![32]u8 = { [_] = 0 }\n"
+            "  $.print(format(text!, \"turn {}: {}\", turn, found))\n"
+            "  show(\"a.txt\")\n  show(\"art/b.txt\")\n  show(\"../a.txt\")\n  show(\"/a.txt\")\n"
+            "  if turn == 4 then\n    $.print(project.listed_file(found + 5))\n  end\n");
+    static const file_change changes[] = {
+        {.path = "a.txt", .text = "one"},
+        {.path = "art/b.txt", .text = ""},
+        {.path = "art/.secret", .text = "x"},
+        {.frame = 2, .path = "a.txt", .text = NULL},
+        {.frame = 2, .path = "art/b.txt", .text = "two"},
+        {.frame = 2, .path = "art/c.txt", .text = "three"},
+        {.frame = 3, .failing = LUDO_FILE_FAILED},
+        {.frame = 4, .failing = LUDO_FILE_NO_MEMORY},
+    };
+    static const char *const shows[] = {
+        "list_files\tfolder=1",
+        "listed_file\tfolder=1\tindex=1",
+        "read_file\tfolder=1\tpath='art/b.txt'",
+        "line='one'",
+        "line='turn 1: 2'",
+        "line='outside'",
+        "line='missing'",
+        "line='turn 2: 2'",
+        "line='two'",
+        "line='art/c.txt'",
+        "line='failed'",
+        "line='turn 3: 2'",
+        "line='no memory'",
+        "\"index\":7",
+        "\"length\":2}",
+    };
+    subject program;
+    LUDO_CHECK(subject_from_source(&program, "tool.ludo", source));
+    const play how = {.frames = 4,
+                      .changes = changes,
+                      .change_count = sizeof changes / sizeof changes[0],
+                      .fault = "out-of-bounds",
+                      .shows = shows,
+                      .show_count = sizeof shows / sizeof shows[0]};
+    if (program.checked != NULL) {
+        LUDO_CHECK(plays_the_same(&program, &interpreter, &compiled, &how));
+    }
+    subject_close(&program);
+}
+
 static void check_the_rectangle(void) {
     subject rectangle;
     LUDO_CHECK(subject_open(&rectangle, "examples/rectangle/rectangle.ludo"));
@@ -2401,6 +2483,7 @@ static void check_what_plays(const char *folder) {
     check_programs(&programs_host);
     check_under_every_host(&programs_host);
     check_saves_cross();
+    check_a_tools_folder();
     check_input();
     check_the_pointer();
     check_typed_text();

@@ -20,7 +20,7 @@ types: `$.vec2` is a `$.`-rooted stdlib type, not a facade.
 
 ---
 
-**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079, ADR-0080, ADR-0081, ADR-0084, ADR-0085, ADR-0086, ADR-0087, ADR-0088, ADR-0090, ADR-0093, ADR-0094, ADR-0095, ADR-0098, ADR-0100.
+**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079, ADR-0080, ADR-0081, ADR-0084, ADR-0085, ADR-0086, ADR-0087, ADR-0088, ADR-0090, ADR-0093, ADR-0094, ADR-0095, ADR-0098, ADR-0099, ADR-0100.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -998,3 +998,30 @@ after it, or what `get_pixels` and `resize_image` do with an image of another ki
 uploaded in the next frame, which may not have called `get_pixels`. Without it such a pixel would never show,
 or the frame that wrote it would upload twice, which the same clause forbids. The guarantee stays for every
 program that writes first and draws then. The repair opens no new hole.
+
+
+**A program could name no file, so an editor could not be written in ludo**
+([#358](https://github.com/ludo-lang/ludo/issues/358)). ADR-0099 has the design.
+[#360](https://github.com/ludo-lang/ludo/issues/360) transcribes what it builds.
+
+| ADR-0099 clause | Landed |
+|---|---|
+| §1 A tool declares a folder: in the entry file, once | §8.19; the class word, ch1 §5.14, §5.15 |
+| §1 `ludo tool` starts it, and every other start is refused | ch5 §1.8, §1.8.1 |
+| §1 `$.storage.Folder`, which only a declaration makes | §8.20, §8.20.1 |
+| §2 It lists and reads, and never leaves the folder | §8.21, §8.22 |
+| §2 It writes, and cannot delete or rename | **Not yet**: [#361](https://github.com/ludo-lang/ludo/issues/361) |
+| §3 Each call finishes at once and says how it went; the exception to R1 and R7 | §8.25, §10.2, §10.11 |
+| §3 A failed write leaves the old file whole | **Not yet**: #361 |
+| §4 `list_files`, `listed_file` and `read_file` | §8.22, §8.23 |
+| §4 `write_file` and `file_version` | **Not yet**: #361 |
+| §4 A listing stays, its order, and names with a dot | §8.22, §8.22.1, §8.22.2 |
+| §4 Whose memory the bytes are | §8.24 |
+| §4 `FileError` | §8.23.1 |
+| §5 The rejected answers | Rationale. **Explicitly dropped** |
+| §6 The #24 delta | ch8 §9.3.1, §9.3.1.9 |
+
+Five things the ADR does not say were settled in building it: a `Folder` has no operator (§8.20.2), one
+file has one spelling and a `..` is refused wherever it leads (§8.21, §8.21.1), links are not listed
+(§8.22.2), reading a folder is `missing` (§8.23.1), and an index outside the listing faults (§8.22.1).
+The repair opens no new hole.

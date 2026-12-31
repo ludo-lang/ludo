@@ -1,0 +1,7 @@
+-- rejects: ch6 §8.19
+-- A tool works in one folder.
+-- expect: bootstrap:check-second-folder 7:1-7:21 theirs
+-- second: 6:1-6:19
+
+extern folder mine
+extern folder theirs

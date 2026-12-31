@@ -521,6 +521,129 @@ static bool stub_storage_read(void *context, ludo_storage_id slot, const uint8_t
     return *bytes != NULL;
 }
 
+struct ludo_stub_file {
+    ludo_stub_file *next;
+    const char *path;
+    const uint8_t *bytes;
+    size_t length;
+};
+
+/* Where the file is linked from, or where it would be. */
+static ludo_stub_file **stub_file_place(ludo_stub_folder *folder, const char *path) {
+    ludo_stub_file **place = &folder->files;
+    while (*place != NULL && strcmp((*place)->path, path) < 0) {
+        place = &(*place)->next;
+    }
+    return place;
+}
+
+static bool is_file(const ludo_stub_file *file, const char *path) {
+    return file != NULL && strcmp(file->path, path) == 0;
+}
+
+bool ludo_stub_folder_put(ludo_stub_folder *folder, const char *path, const char *bytes,
+                          size_t len) {
+    ludo_stub_file **place = stub_file_place(folder, path);
+    const bool exists = is_file(*place, path);
+    ludo_stub_file *file = ludo_arena_alloc(&folder->memory, sizeof *file);
+    char *name = ludo_arena_alloc(&folder->memory, strlen(path) + 1);
+    uint8_t *copy = ludo_arena_alloc(&folder->memory, len + 1);
+    if (file == NULL || name == NULL || copy == NULL) {
+        return false;
+    }
+    memcpy(name, path, strlen(path) + 1);
+    if (len != 0) {
+        memcpy(copy, bytes, len);
+    }
+    *file = (ludo_stub_file){
+        .next = exists ? (*place)->next : *place, .path = name, .bytes = copy, .length = len};
+    *place = file;
+    return true;
+}
+
+void ludo_stub_folder_remove(ludo_stub_folder *folder, const char *path) {
+    ludo_stub_file **place = stub_file_place(folder, path);
+    if (is_file(*place, path)) {
+        *place = (*place)->next;
+    }
+}
+
+void ludo_stub_folder_destroy(ludo_stub_folder *folder) {
+    ludo_arena_destroy(&folder->memory);
+    *folder = (ludo_stub_folder){0};
+}
+
+static bool is_dotted(const char *path) { return path[0] == '.' || strstr(path, "/.") != NULL; }
+
+static ludo_file_status stub_list_files(void *context, ludo_folder_id id, size_t *count) {
+    const ludo_stub_state *state = state_of(context);
+    ludo_stub_folder *folder = state != NULL ? state->folder : NULL;
+    (void)id;
+    *count = 0;
+    if (folder == NULL) {
+        return LUDO_FILE_OK;
+    }
+    if (folder->failing != LUDO_FILE_OK) {
+        return folder->failing;
+    }
+    size_t found = 0;
+    for (const ludo_stub_file *it = folder->files; it != NULL; it = it->next) {
+        if (is_dotted(it->path)) {
+            continue;
+        }
+        const char **listed = ludo_arena_grow(&folder->memory, folder->listed, found,
+                                              &folder->listed_capacity, sizeof *listed);
+        if (listed == NULL) {
+            return LUDO_FILE_NO_MEMORY;
+        }
+        folder->listed = listed;
+        listed[found++] = it->path;
+    }
+    folder->listed_count = found;
+    *count = found;
+    return LUDO_FILE_OK;
+}
+
+static size_t stub_listed_file(void *context, ludo_folder_id id, size_t index, const uint8_t **path,
+                               size_t *len) {
+    const ludo_stub_state *state = state_of(context);
+    const ludo_stub_folder *folder = state != NULL ? state->folder : NULL;
+    (void)id;
+    if (folder == NULL) {
+        return 0;
+    }
+    if (index < folder->listed_count) {
+        *path = (const uint8_t *)folder->listed[index];
+        *len = strlen(folder->listed[index]);
+    }
+    return folder->listed_count;
+}
+
+static ludo_file_status stub_read_file(void *context, ludo_folder_id id, const uint8_t *path,
+                                       size_t path_len, const uint8_t **bytes, size_t *len) {
+    const ludo_stub_state *state = state_of(context);
+    const ludo_stub_folder *folder = state != NULL ? state->folder : NULL;
+    (void)id;
+    const ludo_file_status status = ludo_file_path_status(path, path_len);
+    if (status != LUDO_FILE_OK) {
+        return status;
+    }
+    if (folder == NULL) {
+        return LUDO_FILE_MISSING;
+    }
+    if (folder->failing != LUDO_FILE_OK) {
+        return folder->failing;
+    }
+    for (const ludo_stub_file *it = folder->files; it != NULL; it = it->next) {
+        if (strlen(it->path) == path_len && memcmp(it->path, path, path_len) == 0) {
+            *bytes = it->bytes;
+            *len = it->length;
+            return LUDO_FILE_OK;
+        }
+    }
+    return LUDO_FILE_MISSING;
+}
+
 /* Discarded: a headless run is read for what it executed, and #139's report is
    already on the output this would interleave with. */
 static void stub_print(void *context, const uint8_t *bytes, size_t len) {
@@ -546,6 +669,7 @@ void ludo_stub_host(ludo_stub_state *state, ludo_host *host, const ludo_stub_ans
     state->slices = (ludo_slices){0};
     state->target_images = (ludo_stub_target_images){0};
     state->pixel_images = (ludo_stub_pixel_images){0};
+    state->folder = NULL;
 
     /* The list ludo_host_check re-lists and LUDO_HOST_ENTRY_POINT_COUNT
        guards. A member added to the vtable breaks the static assertion, which
@@ -587,6 +711,9 @@ void ludo_stub_host(ludo_stub_state *state, ludo_host *host, const ludo_stub_ans
     host->set_keyboard_player = stub_set_keyboard_player;
     host->storage_write = stub_storage_write;
     host->storage_read = stub_storage_read;
+    host->list_files = stub_list_files;
+    host->listed_file = stub_listed_file;
+    host->read_file = stub_read_file;
     host->print = stub_print;
 }
 
@@ -610,6 +737,7 @@ void ludo_stub_constants(ludo_host_constants *constants) {
     constants->image_count = 0u;
     constants->storage_slots = NULL;
     constants->storage_slot_count = 0u;
+    constants->folder = 1u; /* for a program that declares one */
 }
 
 const ludo_frame_input *ludo_stub_frame(const ludo_stub_state *state) {

@@ -320,6 +320,7 @@ complete grammar. It found these gaps by implementing it:
 | [#129](https://github.com/ludo-lang/ludo/issues/129): a literal is a magnitude, so no spelling reached a signed type's least value | §3.2.1 |
 | [#216](https://github.com/ludo-lang/ludo/issues/216), ADR-0067: no clause said whether a cast is a literal's context | §3.2.2; ch2 §2.9.1's examples |
 | [#343](https://github.com/ludo-lang/ludo/issues/343), ADR-0097: `or` took no `?T` on its right | §7.6; the rule is ch2 §9.8 |
+| [#360](https://github.com/ludo-lang/ludo/issues/360), ADR-0099 §1: the extern class `folder` | §5.14, §5.15, §13.5 |
 
 #152 authors a token priority over existing terminals and narrows one target;
 it reverses no clause and moves no budget, so it is repaired in the text

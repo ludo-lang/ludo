@@ -44,6 +44,9 @@ typedef struct ludo_platform_config {
        is opened. Which directory a program gets is the caller's decision. */
     const char *storage_directory;
 
+    /* The one that a tool works in, which is there (ludo_platform_is_folder), or NULL. */
+    const char *folder;
+
     /* Is told, while the call that asked for it is still being made, of each frame's first request
        that this host does not support yet (ludo_platform_unsupported). NULL is told nothing. */
     void (*refused)(void *context);
@@ -68,6 +71,9 @@ void ludo_platform_close(ludo_platform *platform);
    $XDG_DATA_HOME/ludo, or ~/.local/share/ludo. False if it cannot be made or does not
    fit. Needs no open host. */
 bool ludo_platform_user_directory(const char *name, char *out, size_t capacity);
+
+/* Whether there is a folder at the path. Needs no open host. */
+bool ludo_platform_is_folder(const char *path);
 
 /* A clock that never goes back, in nanoseconds, and a wait for it. */
 uint64_t ludo_platform_now(void);

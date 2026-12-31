@@ -102,8 +102,15 @@ static ludo_type_id check_facade_row(checker *c, ludo_node_id id, size_t row, ar
     for (size_t k = 0; k < ludo_facade_calls[row].count; k++) {
         params[k] = ludo_check_signature_type_of(c, ludo_facade_calls[row].params[k]);
     }
+    ludo_type_id gives = ludo_check_signature_type_of(c, ludo_facade_calls[row].result);
+    if (ludo_facade_calls[row].yields.kind != LUDO_TYPE_NONE) {
+        const ludo_type_id error = type_at(c, gives)->error;
+        const ludo_type_id inner = ludo_check_signature_type_of(c, ludo_facade_calls[row].yields);
+        gives = ludo_check_intern(
+            c, (ludo_type){.kind = LUDO_TYPE_FALLIBLE, .inner = inner, .error = error});
+    }
     ludo_type fn = {.kind = LUDO_TYPE_FN,
-                    .inner = ludo_check_signature_type_of(c, ludo_facade_calls[row].result),
+                    .inner = gives,
                     .params = params,
                     .param_count = ludo_facade_calls[row].count,
                     .marks = ludo_facade_calls[row].marked ? 1u : 0u};

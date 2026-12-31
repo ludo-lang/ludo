@@ -1,0 +1,5 @@
+-- rejects: ch6 §8.19
+-- Who starts the tool says which folder it is, so the declaration has no path.
+-- expect: bootstrap:check-extern-path 5:25-5:34 project
+
+extern folder project = "my_game"

@@ -39,3 +39,8 @@ int load_and_check(const char *path, const load_observer *observer, loaded_progr
     }
     return 0;
 }
+
+int report_browser_tool(const char *path) {
+    (void)fprintf(stderr, "ludo: %s is a tool, and no tool runs in a browser\n", path);
+    return 2;
+}

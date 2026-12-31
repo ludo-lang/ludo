@@ -28,7 +28,8 @@ ludo_host_status ludo_host_check(const ludo_host *host) {
         host->audio_cursor == NULL || host->set_render_scale == NULL ||
         host->set_cursor_visible == NULL || host->request_pointer_lock == NULL ||
         host->release_pointer_lock == NULL || host->set_keyboard_player == NULL ||
-        host->storage_write == NULL || host->storage_read == NULL || host->print == NULL) {
+        host->storage_write == NULL || host->storage_read == NULL || host->list_files == NULL ||
+        host->listed_file == NULL || host->read_file == NULL || host->print == NULL) {
         return LUDO_HOST_ERR_INCOMPLETE;
     }
     return LUDO_HOST_OK;
@@ -110,6 +111,38 @@ ludo_storage_id ludo_storage_of(const ludo_host_constants *constants,
         }
     }
     return LUDO_HANDLE_NONE;
+}
+
+static ludo_file_status part_status(const uint8_t *part, size_t len) {
+    if (len == 2 && part[0] == '.' && part[1] == '.') {
+        return LUDO_FILE_OUTSIDE;
+    }
+    if (len == 0 || (len == 1 && part[0] == '.') || memchr(part, 0, len) != NULL) {
+        return LUDO_FILE_MISSING;
+    }
+    return LUDO_FILE_OK;
+}
+
+ludo_file_status ludo_file_path_status(const uint8_t *path, size_t len) {
+    if (len != 0 && path[0] == '/') {
+        return LUDO_FILE_OUTSIDE;
+    }
+    ludo_file_status worst = LUDO_FILE_OK;
+    size_t start = 0;
+    for (size_t i = 0; i <= len; i++) {
+        if (i < len && path[i] != '/') {
+            continue;
+        }
+        const ludo_file_status part = part_status(path + start, i - start);
+        if (part == LUDO_FILE_OUTSIDE) {
+            return part;
+        }
+        if (part != LUDO_FILE_OK) {
+            worst = part;
+        }
+        start = i + 1;
+    }
+    return worst;
 }
 
 /* ch6 7.11 and 7.12, and ch8 P15's vector. Clamp first, then round: the grid is

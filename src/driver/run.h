@@ -12,8 +12,9 @@
    if that is not 0. A fault leaves the window open, on an engine that can reload and without a
    limit: a save that mends it plays on, and F5 starts the program again. The process's status: 0,
    or 1 when the program has diagnostics or stopped on a fault, or 2 on a host failure or a program
-   that the engine cannot run. */
-int run(const char *path, uint64_t frames, const engine *on);
+   that the engine cannot run. folder is the one that a tool works in, and NULL is none: a program
+   that declares one is refused without it, and one that does not is refused with it (ch5 1.8.1). */
+int run(const char *path, const char *folder, uint64_t frames, const engine *on);
 
 /* The same run in pieces, for a host that calls the program and cannot be waited in, as
    a browser is. run is these three with a wait between the turns. run_headless.c has
@@ -28,7 +29,8 @@ typedef enum run_files { RUN_FILES_BY_PATH, RUN_FILES_BY_NAME } run_files;
 
 /* Runs the top level. Whatever goes wrong is reported here, and gives a run that is
    already over; NULL, when there is no memory, is one too. */
-runner *run_open(const char *path, uint64_t frames, run_files files, const engine *on);
+runner *run_open(const char *path, const char *folder, uint64_t frames, run_files files,
+                 const engine *on);
 
 /* One turn, or nothing at all if the next one is not due: call it as often as the
    screen is drawn. False once the run is over, and from then on. */

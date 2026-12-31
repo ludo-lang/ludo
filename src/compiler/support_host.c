@@ -42,9 +42,10 @@ bool ludo_support_debug_image(ludo_compiled *run, uint64_t *cells) {
 bool ludo_support_declared(ludo_compiled *run, uint64_t *cells) {
     const ludo_checked_program *program = run->build->list.checked;
     const ludo_node_id item = (ludo_node_id)cells[0];
-    cells[0] = program->types[program->facts[item].type].extern_class == LUDO_EXTERN_IMAGE
-                   ? ludo_image_of(run->constants, program, item)
-                   : ludo_storage_of(run->constants, program, item);
+    const ludo_extern_class class_id = program->types[program->facts[item].type].extern_class;
+    cells[0] = class_id == LUDO_EXTERN_IMAGE    ? ludo_image_of(run->constants, program, item)
+               : class_id == LUDO_EXTERN_FOLDER ? run->constants->folder
+                                                : ludo_storage_of(run->constants, program, item);
     return true;
 }
 
@@ -717,25 +718,83 @@ bool ludo_support_storage_write(ludo_compiled *run, uint64_t *cells) {
     return true;
 }
 
-/* The bytes are the host's only until it is called again, and no later write may show in them (ch6
-   8.6.1). */
+/* The bytes are the host's only until it is called again, and nothing it does later may show in
+   them (ch6 8.6.1, 8.24). A frame's copy goes at the turn's end. Top level's bindings live as long
+   as the build. False when there is no memory. */
+static bool copied(ludo_compiled *run, const uint8_t *bytes, size_t count, support_view *out) {
+    uint8_t *copy = ludo_arena_alloc(lending(run), count + 1);
+    if (copy == NULL) {
+        return false;
+    }
+    if (count != 0) {
+        memcpy(copy, bytes, count);
+    }
+    *out = (support_view){.items = copy, .count = count};
+    return true;
+}
+
+/* The same for a call with no error to give, where no memory ends the run. */
+static bool copy_bytes(ludo_compiled *run, const uint8_t *bytes, size_t count, support_view *out) {
+    const bool is_kept = copied(run, bytes, count, out);
+    if (!is_kept) {
+        run->status = LUDO_INTERP_OUT_OF_MEMORY;
+    }
+    return is_kept;
+}
+
 bool ludo_support_storage_read(ludo_compiled *run, uint64_t *cells) {
     support_maybe_view *out = ludo_cell_address(cells[1]);
     const uint8_t *bytes = NULL;
     size_t count = 0;
     *out = (support_maybe_view){.is_there = run->host->storage_read(
                                     run->host->context, (ludo_storage_id)cells[0], &bytes, &count)};
-    if (!out->is_there) {
-        return true;
+    return !out->is_there || copy_bytes(run, bytes, count, &out->value);
+}
+
+bool ludo_support_list_files(ludo_compiled *run, uint64_t *cells) {
+    support_file_count *out = ludo_cell_address(cells[1]);
+    size_t count = 0;
+    const ludo_file_status status =
+        run->host->list_files(run->host->context, (ludo_folder_id)cells[0], &count);
+    *out = (support_file_count){.failed = status != LUDO_FILE_OK, .is.value = count};
+    if (out->failed) {
+        out->is.error = (uint8_t)ludo_file_error_of(status);
     }
-    uint8_t *copy = ludo_arena_alloc(lending(run), count + 1);
-    if (copy == NULL) {
-        run->status = LUDO_INTERP_OUT_OF_MEMORY;
+    return true;
+}
+
+bool ludo_support_listed_file(ludo_compiled *run, uint64_t *cells) {
+    const uint8_t *path = NULL;
+    size_t length = 0;
+    const size_t count = run->host->listed_file(run->host->context, (ludo_folder_id)cells[0],
+                                                (size_t)cells[1], &path, &length);
+    if (path == NULL) {
+        const fault_state outside = {
+            .kind = LUDO_FAULT_OUT_OF_BOUNDS,
+            .node = (ludo_node_id)cells[3],
+            .values = {{"index", cells[1], false}, {"length", count, false}},
+            .value_count = 2};
+        ludo_run_fault(run, &outside);
         return false;
     }
-    if (count != 0) {
-        memcpy(copy, bytes, count);
+    return copy_bytes(run, path, length, ludo_cell_address(cells[2]));
+}
+
+bool ludo_support_read_file(ludo_compiled *run, uint64_t *cells) {
+    const support_view *path = ludo_cell_address(cells[1]);
+    support_file_bytes *out = ludo_cell_address(cells[2]);
+    const uint8_t *bytes = NULL;
+    size_t length = 0;
+    ludo_file_status status =
+        run->host->read_file(run->host->context, (ludo_folder_id)cells[0], path->items,
+                             (size_t)path->count, &bytes, &length);
+    support_view kept = {0};
+    if (status == LUDO_FILE_OK && !copied(run, bytes, length, &kept)) {
+        status = LUDO_FILE_NO_MEMORY;
     }
-    out->value = (support_view){.items = copy, .count = count};
+    *out = (support_file_bytes){.failed = status != LUDO_FILE_OK, .is.value = kept};
+    if (out->failed) {
+        out->is.error = (uint8_t)ludo_file_error_of(status);
+    }
     return true;
 }

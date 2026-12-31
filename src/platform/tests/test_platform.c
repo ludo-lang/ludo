@@ -3,6 +3,7 @@
    need no card, and storage survives a second host. Needs an X server and a Vulkan driver.
 
    The argument is a directory the tests may fill. */
+#define _XOPEN_SOURCE 700 /* symlink and mkfifo, which C11 alone does not have */
 #include "../platform.h"
 #include "ludo_platform.h"
 #include "test.h"
@@ -10,6 +11,8 @@
 #include <SDL3/SDL.h>
 #include <math.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 /* Long enough for a slow CI runner's X server; a local one answers at once. */
 enum { EVENT_TIMEOUT_MS = 10000 };
@@ -4492,6 +4495,152 @@ static bool window_is(const fixture *f, int width, int height) {
     return w == width && h == height;
 }
 
+/* ---- A tool's folder (ch6 8.19 to 8.24) ------------------------------------------- */
+
+static const char *under(const char *name) {
+    static char paths[2][512];
+    static size_t next;
+    char *path = paths[next++ % 2];
+    (void)SDL_snprintf(path, sizeof paths[0], "%s/%s", files, name);
+    return path;
+}
+
+static void keep(const char *name, const char *text) {
+    LUDO_CHECK(SDL_SaveFile(under(name), text, SDL_strlen(text)));
+}
+
+/* A link in the folder, to what `to` says from where the link is. */
+static void link_to(const char *name, const char *to) {
+    (void)unlink(under(name));
+    LUDO_CHECK(symlink(to, under(name)) == 0);
+}
+
+static ludo_file_status read_in(const fixture *f, const char *path, const char *want) {
+    const uint8_t *bytes = NULL;
+    size_t length = 0;
+    const ludo_file_status status =
+        f->host.read_file(f->host.context, f->constants.folder, (const uint8_t *)path,
+                          SDL_strlen(path), &bytes, &length);
+    LUDO_CHECK(status != LUDO_FILE_OK ||
+               (length == SDL_strlen(want) && SDL_memcmp(bytes, want, length) == 0));
+    return status;
+}
+
+/* Whether the listing is these paths, in this order. */
+static bool has_listed(const fixture *f, const char *const *want, size_t count) {
+    bool same = true;
+    for (size_t i = 0; i < count + 1; i++) {
+        const uint8_t *path = NULL;
+        size_t length = 0;
+        const bool counted =
+            f->host.listed_file(f->host.context, f->constants.folder, i, &path, &length) == count;
+        same = same && counted &&
+               (i == count ? path == NULL
+                           : path != NULL && length == SDL_strlen(want[i]) &&
+                                 SDL_memcmp(path, want[i], length) == 0);
+        if (path != NULL && !same) {
+            (void)fprintf(stderr, "listed %zu: %.*s\n", i, (int)length, (const char *)path);
+        }
+    }
+    return same;
+}
+
+static void a_folder_is_listed_and_read_and_nothing_outside_is(void) {
+    static const char *const first[] = {"a-b",       "a/deep/er/x.txt", "a/z",
+                                        "alias.txt", "empty",           "name with \xC3\xA9"};
+    static const char *const then[] = {"b", "empty"};
+    LUDO_CHECK(SDL_CreateDirectory(under("tool/in/a/deep/er")));
+    LUDO_CHECK(SDL_CreateDirectory(under("tool/in/.git")) &&
+               SDL_CreateDirectory(under("tool/in/bare")) &&
+               SDL_CreateDirectory(under("tool/in-too")));
+    keep("tool/secret", "outside");
+    keep("tool/in-too/secret", "outside"); /* the folder's name begins as ours does */
+    keep("tool/in/a-b", "dash");
+    keep("tool/in/a/z", "last");
+    keep("tool/in/a/deep/er/x.txt", "deep");
+    keep("tool/in/a/.hidden", "dot");
+    keep("tool/in/.git/config", "dot");
+    keep("tool/in/empty", "");
+    keep("tool/in/alias.txt", "a file");
+    keep("tool/in/name with \xC3\xA9", "e");
+    link_to("tool/in/out", "../secret");
+    link_to("tool/in/out-folder", "..");
+    link_to("tool/in/beside", "../in-too");
+    link_to("tool/in/round", ".");
+    link_to("tool/in/inside", "a/z");
+    link_to("tool/in/nowhere", "gone");
+    (void)unlink(under("tool/in/pipe"));
+    LUDO_CHECK(mkfifo(under("tool/in/pipe"), 0600) == 0);
+    link_to("tool/way-in", "in"); /* the folder itself may be reached by one */
+
+    LUDO_CHECK(ludo_platform_is_folder(under("tool/way-in")));
+    LUDO_CHECK(!ludo_platform_is_folder(under("tool/secret")));
+    LUDO_CHECK(!ludo_platform_is_folder(under("tool/none")));
+
+    fixture f = {.output = tmpfile(), .log = tmpfile()};
+    ludo_platform_config config = config_of(64, 36, f.output, f.log);
+    config.folder = under("tool/way-in");
+    if (!open_with(&f, &config)) {
+        return;
+    }
+    size_t count = 99;
+    LUDO_CHECK(f.constants.folder != LUDO_HANDLE_NONE && has_listed(&f, NULL, 0));
+    LUDO_CHECK(f.host.list_files(f.host.context, f.constants.folder, &count) == LUDO_FILE_OK);
+    LUDO_CHECK(count == 6 && has_listed(&f, first, 6));
+
+    LUDO_CHECK(read_in(&f, "a/deep/er/x.txt", "deep") == LUDO_FILE_OK);
+    LUDO_CHECK(read_in(&f, "empty", "") == LUDO_FILE_OK);
+    LUDO_CHECK(read_in(&f, "name with \xC3\xA9", "e") == LUDO_FILE_OK);
+    LUDO_CHECK(read_in(&f, "a/.hidden", "dot") == LUDO_FILE_OK);
+    LUDO_CHECK(read_in(&f, "inside", "last") == LUDO_FILE_OK);
+    LUDO_CHECK(read_in(&f, "round/a/z", "last") == LUDO_FILE_OK);
+    static const char *const missing[] = {"none", "a", "bare",  "a/z/x", "nowhere",
+                                          "pipe", "",  "round", "a//z",  "C:\\a"};
+    for (size_t i = 0; i < sizeof missing / sizeof missing[0]; i++) {
+        LUDO_CHECK(read_in(&f, missing[i], "") == LUDO_FILE_MISSING);
+    }
+    static const char *const outside[] = {"out",
+                                          "out-folder/secret",
+                                          "beside/secret",
+                                          "../secret",
+                                          "a/../../secret",
+                                          "/etc/hostname",
+                                          "round/../secret",
+                                          "out-folder/none",
+                                          "out-folder/none/x"};
+    for (size_t i = 0; i < sizeof outside / sizeof outside[0]; i++) {
+        LUDO_CHECK(read_in(&f, outside[i], "") == LUDO_FILE_OUTSIDE);
+    }
+
+    /* What another program does shows in the next listing, and in the next read. */
+    LUDO_CHECK(SDL_RemovePath(under("tool/in/a/z")) && SDL_RemovePath(under("tool/in/a-b")) &&
+               SDL_RemovePath(under("tool/in/a/deep/er/x.txt")) &&
+               SDL_RemovePath(under("tool/in/alias.txt")) &&
+               SDL_RemovePath(under("tool/in/name with \xC3\xA9")));
+    keep("tool/in/b", "new");
+    keep("tool/in/empty", "full");
+    LUDO_CHECK(has_listed(&f, first, 6) && read_in(&f, "a/z", "") == LUDO_FILE_MISSING);
+    LUDO_CHECK(read_in(&f, "empty", "full") == LUDO_FILE_OK);
+    LUDO_CHECK(f.host.list_files(f.host.context, f.constants.folder, &count) == LUDO_FILE_OK);
+    LUDO_CHECK(count == 2 && has_listed(&f, then, 2));
+
+    /* The folder goes, and the last listing stays. */
+    LUDO_CHECK(SDL_RenamePath(under("tool/in"), under("tool/moved")));
+    LUDO_CHECK(f.host.list_files(f.host.context, f.constants.folder, &count) == LUDO_FILE_MISSING);
+    LUDO_CHECK(has_listed(&f, then, 2) && read_in(&f, "b", "") == LUDO_FILE_MISSING);
+    ludo_platform_restart(f.platform);
+    LUDO_CHECK(has_listed(&f, NULL, 0));
+    close_host(&f);
+    LUDO_CHECK(SDL_RenamePath(under("tool/moved"), under("tool/in")) &&
+               SDL_RemovePath(under("tool/in/b")));
+
+    /* A program that is no tool has none. */
+    if (open_host(&f, 64, 36)) {
+        LUDO_CHECK(f.constants.folder == LUDO_HANDLE_NONE);
+        close_host(&f);
+    }
+}
+
 /* ch5 11.3, 11.5 and ch6 7.16. The display is whatever the X server has, and has no
    window manager, so no title bar. */
 static void the_window_opens_as_it_was_left(void) {
@@ -4717,6 +4866,7 @@ int main(int argc, char **argv) {
     without_a_device_the_program_runs_silent();
     a_storage_slot_survives_a_restart();
     a_write_the_disk_refuses_is_reported_and_not_returned();
+    a_folder_is_listed_and_read_and_nothing_outside_is();
     the_window_opens_as_it_was_left();
     without_a_window_the_rest_is_there();
     the_clock_is_waited_for();

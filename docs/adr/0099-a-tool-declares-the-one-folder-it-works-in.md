@@ -2,6 +2,12 @@
 status: accepted
 ---
 
+> **Absorbed by [spec ch5 §1.8](../spec/05-runner.md):** the chapter is normative; this ADR
+> keeps the argument.
+
+> **Absorbed by [spec ch6 §8](../spec/06-stdlib.md):** the chapter is normative; this ADR
+> keeps the argument. Writing and `file_version` come with [#361](https://github.com/ludo-lang/ludo/issues/361).
+
 # A tool declares the one folder it works in
 
 The second stage of nekomata in ludo ([#358](https://github.com/ludo-lang/ludo/issues/358)) is a

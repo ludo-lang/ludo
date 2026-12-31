@@ -332,7 +332,26 @@ static void check_extern_source(checker *c, ludo_node_id id, ludo_node_id path, 
     }
 }
 
-/* ch1 5.14: the classes are image, font, shader and storage. */
+/* A tool works in one folder, which the person who starts it names, and the entry file declares
+   (ch6 8.19). */
+static void check_extern_folder(checker *c, ludo_node_id id, ludo_node_id path) {
+    if (path != 0) {
+        ludo_check_report(c, path, "bootstrap:check-extern-path",
+                          "a folder has a name and no path: whoever starts the tool says which",
+                          id);
+    } else if (!in_entry(c, id)) {
+        ludo_check_report(c, id, "bootstrap:check-module-folder",
+                          "only the entry file declares a folder: take it as a parameter", id);
+    } else if (c->folder != 0) {
+        ludo_check_report(c, id, "bootstrap:check-second-folder",
+                          "a tool works in one folder, and declares it once", id);
+        ludo_check_also(c, c->folder, "it is declared here");
+    } else {
+        c->folder = id;
+    }
+}
+
+/* ch1 5.14: the classes are image, font, shader, storage and folder. */
 static void check_extern_item(checker *c, ludo_node_id id) {
     static const struct {
         const char *name;
@@ -340,19 +359,24 @@ static void check_extern_item(checker *c, ludo_node_id id) {
     } classes[] = {{"image", LUDO_EXTERN_IMAGE},
                    {"font", LUDO_EXTERN_FONT},
                    {"shader", LUDO_EXTERN_SHADER},
-                   {"storage", LUDO_EXTERN_STORAGE}};
+                   {"storage", LUDO_EXTERN_STORAGE},
+                   {"folder", LUDO_EXTERN_FOLDER}};
     ludo_node_id class_name = first(c, id);
     ludo_node_id path = next(c, class_name);
     for (size_t i = 0; i < sizeof classes / sizeof classes[0]; i++) {
         if (named(c, class_name, classes[i].name)) {
-            check_extern_source(c, id, path, classes[i].class_id == LUDO_EXTERN_STORAGE);
+            if (classes[i].class_id == LUDO_EXTERN_FOLDER) {
+                check_extern_folder(c, id, path);
+            } else {
+                check_extern_source(c, id, path, classes[i].class_id == LUDO_EXTERN_STORAGE);
+            }
             c->facts[id].type = ludo_check_intern(
                 c, (ludo_type){.kind = LUDO_TYPE_EXTERN, .extern_class = classes[i].class_id});
             return;
         }
     }
     ludo_check_report(c, class_name, "bootstrap:check-extern-class",
-                      "an extern item is an image, font, shader or storage", class_name);
+                      "an extern item is an image, font, shader, storage or folder", class_name);
     c->facts[id].type = simple(LUDO_TYPE_INVALID);
 }
 

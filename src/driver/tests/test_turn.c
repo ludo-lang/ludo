@@ -13,7 +13,7 @@ static const char *const PROGRAM = "src/driver/tests/turn.ludo";
 
 static runner *start(void) {
     host = (ludo_platform){.now = 5 * SECOND, .shortest = UINT64_MAX};
-    return run_open(PROGRAM, 0, RUN_FILES_BY_PATH, &interpreter);
+    return run_open(PROGRAM, NULL, 0, RUN_FILES_BY_PATH, &interpreter);
 }
 
 static int finish(runner *r) {
@@ -151,7 +151,7 @@ static void check_any_pressed(void) {
 static void check_a_native_run(void) {
     enum { FRAMES = 60 * 60 };
     host = (ludo_platform){.now = 5 * SECOND, .shortest = UINT64_MAX, .work = 5 * MS};
-    LUDO_CHECK(run(PROGRAM, FRAMES, &interpreter) == 0);
+    LUDO_CHECK(run(PROGRAM, NULL, FRAMES, &interpreter) == 0);
     LUDO_CHECK(host.entered == FRAMES && host.shown == FRAMES && host.open == 0);
     LUDO_CHECK(host.now == 65 * SECOND); /* a minute, to the nanosecond */
     LUDO_CHECK(host.shortest == SECOND / 60);
@@ -325,7 +325,7 @@ static void check_endings(void) {
     LUDO_CHECK(finish(r) == 2);
 
     host = (ludo_platform){0};
-    r = run_open("src/driver/tests/no-such-file.ludo", 0, RUN_FILES_BY_PATH, &interpreter);
+    r = run_open("src/driver/tests/no-such-file.ludo", NULL, 0, RUN_FILES_BY_PATH, &interpreter);
     LUDO_CHECK(!run_turn(r));
     LUDO_CHECK(run_close(r) == 2);
 }
@@ -390,7 +390,7 @@ static const engine told_engine = {.name = "told",
 static void check_the_runner_drives_the_engine_it_is_given(void) {
     host = (ludo_platform){.now = SECOND, .shortest = UINT64_MAX};
     told.faults_on = 2;
-    runner *r = run_open(PROGRAM, 0, RUN_FILES_BY_PATH, &told_engine);
+    runner *r = run_open(PROGRAM, NULL, 0, RUN_FILES_BY_PATH, &told_engine);
     LUDO_CHECK(told.opened == 1 && told.started == 1 && told.frames == 0);
     host.held = 1u << LUDO_BUTTON_THREE;
     LUDO_CHECK(run_turn(r) && told.frames == 1 && told.reports_read == 0);
@@ -404,7 +404,7 @@ static void check_the_runner_drives_the_engine_it_is_given(void) {
     /* At top level: the frame entry never runs. */
     memset(&told, 0, sizeof told);
     host = (ludo_platform){.now = SECOND};
-    r = run_open(PROGRAM, 0, RUN_FILES_BY_PATH, &told_engine);
+    r = run_open(PROGRAM, NULL, 0, RUN_FILES_BY_PATH, &told_engine);
     LUDO_CHECK(!run_turn(r) && told.frames == 0 && told.reports_read == 1);
     LUDO_CHECK(finish(r) == 1 && told.stopped == 1);
 
@@ -414,7 +414,7 @@ static void check_the_runner_drives_the_engine_it_is_given(void) {
     host = (ludo_platform){
         .now = SECOND,
     };
-    r = run_open(PROGRAM, 0, RUN_FILES_BY_PATH, &told_engine);
+    r = run_open(PROGRAM, NULL, 0, RUN_FILES_BY_PATH, &told_engine);
     LUDO_CHECK(!run_turn(r) && told.started == 0 && told.reports_read == 1);
     LUDO_CHECK(host.entered == 0 && host.flushed == 0 && host.open == 0);
     LUDO_CHECK(run_close(r) == 2 && told.stopped == 1);
@@ -427,7 +427,7 @@ static void check_a_compiled_run(void) {
         return;
     }
     host = (ludo_platform){.now = 5 * SECOND, .shortest = UINT64_MAX};
-    LUDO_CHECK(run("examples/rectangle/rectangle.ludo", 600, &compiled) == 0);
+    LUDO_CHECK(run("examples/rectangle/rectangle.ludo", NULL, 600, &compiled) == 0);
     LUDO_CHECK(host.entered == 600 && host.shown == 600 && host.open == 0);
 }
 

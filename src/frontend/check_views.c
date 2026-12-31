@@ -108,7 +108,7 @@ static arguments call_arguments(const checker *c, ludo_node_id call) {
     return (arguments){.receiver = ufcs ? first(c, callee) : 0, .rest = next(c, callee)};
 }
 
-/* ch6 4.9.13.2, 8.6.1: the view it returns is no binding's, and only to look at. */
+/* ch6 4.9.13.2, 8.6.1, 8.24: the view it returns is no binding's, and only to look at. */
 static bool is_lent_by_host(const checker *c, ludo_node_id call) {
     const ludo_node_id callee = first(c, call);
     const facade_call_row *row =

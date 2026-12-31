@@ -31,7 +31,7 @@ static void save(const char *name, const char *text) { LUDO_CHECK(save_file(at(n
 /* Plays on a fresh host. The first frame has not run. */
 static runner *play(const engine *on) {
     host = (ludo_platform){.now = 5 * SECOND, .shortest = UINT64_MAX, .has_slots = true};
-    return run_open(at("main.ludo"), 0, RUN_FILES_BY_PATH, on);
+    return run_open(at("main.ludo"), NULL, 0, RUN_FILES_BY_PATH, on);
 }
 
 /* So many frames, as `ludo` waits for them. */
@@ -717,13 +717,13 @@ static void check_a_frame_limit_and_the_window(void) {
     save("main.ludo", SHARE("12 / n"));
     listen();
     host = (ludo_platform){.now = 5 * SECOND, .shortest = UINT64_MAX};
-    LUDO_CHECK(run(at("main.ludo"), 60, &compiled) == 1);
+    LUDO_CHECK(run(at("main.ludo"), NULL, 60, &compiled) == 1);
     LUDO_CHECK(heard() == 1 && host.shown == 3 && host.shown_again == 0 && !host.keeps_picture);
     LUDO_CHECK(host.entered == 4 && host.open == 0 && host.flushed == 1);
     listen();
     save("main.ludo", LATE("3"));
     host = (ludo_platform){.now = 5 * SECOND, .shortest = UINT64_MAX};
-    LUDO_CHECK(run(at("main.ludo"), 60, &compiled) == 1);
+    LUDO_CHECK(run(at("main.ludo"), NULL, 60, &compiled) == 1);
     LUDO_CHECK(heard() == 1 && host.shown == 0 && host.entered == 0 && host.shown_again == 0);
     /* The interpreter has no pause, with no limit either, and no F5. */
     listen();
@@ -744,7 +744,7 @@ static void check_a_frame_limit_and_the_window(void) {
     listen();
     save("main.ludo", "n: u8 = 255\n_ = n + 1\n");
     host = (ludo_platform){.now = 5 * SECOND, .shortest = UINT64_MAX, .misused = -1};
-    LUDO_CHECK(run(at("main.ludo"), 0, &compiled) == 1);
+    LUDO_CHECK(run(at("main.ludo"), NULL, 0, &compiled) == 1);
     LUDO_CHECK(heard() == 1 && host.shown_again == 0 && host.open == 0);
 }
 
@@ -821,7 +821,7 @@ static void check_what_the_host_cannot_draw_and_f5(void) {
     for (size_t i = 0; i < 2; i++) {
         listen();
         host = (ludo_platform){.now = 5 * SECOND, .shortest = UINT64_MAX};
-        LUDO_CHECK(run(at("main.ludo"), 60, engines[i]) == 1);
+        LUDO_CHECK(run(at("main.ludo"), NULL, 60, engines[i]) == 1);
         LUDO_CHECK(heard() == 1 && told_at_the_call());
         LUDO_CHECK(host.entered == 1 && host.shown == 1 && host.shown_again == 0);
         LUDO_CHECK(host.open == 0 && host.flushed == 1);
@@ -1815,7 +1815,7 @@ static void check_an_edited_image_shows_in_its_slices(void) {
     save("main.ludo", SLICED("2.0", "made"));
     host = (ludo_platform){.now = 5 * SECOND, .shortest = UINT64_MAX, .has_slots = true};
     host.stub.memory = &kept;
-    runner *r = run_open(at("main.ludo"), 0, RUN_FILES_BY_PATH, &compiled);
+    runner *r = run_open(at("main.ludo"), NULL, 0, RUN_FILES_BY_PATH, &compiled);
     frames(r, NOTICED);
     LUDO_CHECK(draws("grey") && host.sprite_part.x == 2 && host.sprite_part.width == 4);
     listen();
@@ -1851,7 +1851,7 @@ static void check_an_edited_image_has_its_new_size(void) {
                           TOLD("corner") TOLD("first")));
     host = (ludo_platform){.now = 5 * SECOND, .shortest = UINT64_MAX, .has_slots = true};
     host.stub.memory = &kept;
-    runner *r = run_open(at("main.ludo"), 0, RUN_FILES_BY_PATH, &compiled);
+    runner *r = run_open(at("main.ludo"), NULL, 0, RUN_FILES_BY_PATH, &compiled);
     frames(r, NOTICED);
     LUDO_CHECK(printed_is("48.0 16.0 8.0 4.0 48.0 16.0 "));
     save("rock.png", PICTURE "20x200");
@@ -1881,7 +1881,7 @@ static void check_an_edited_image_has_another_version(void) {
                       "    rock.read_pixels()[0]))\n"));
     host = (ludo_platform){.now = 5 * SECOND, .shortest = UINT64_MAX, .has_slots = true};
     host.stub.memory = &kept;
-    runner *r = run_open(at("main.ludo"), 0, RUN_FILES_BY_PATH, &compiled);
+    runner *r = run_open(at("main.ludo"), NULL, 0, RUN_FILES_BY_PATH, &compiled);
     frames(r, NOTICED);
     LUDO_CHECK(printed_is("1: 4 of 1 "));
     save("rock.png", PICTURE "3x5");
@@ -1912,7 +1912,7 @@ static void check_a_target_image_outlives_a_save(void) {
          "persist x: !f32 = 0.0\n" SMALL FRAME(MOVES DRAWN("small", "$.rgb8(1, 2, 3)")));
     host = (ludo_platform){.now = 5 * SECOND, .shortest = UINT64_MAX, .has_slots = true};
     host.stub.memory = &kept;
-    runner *r = run_open(at("main.ludo"), 0, RUN_FILES_BY_PATH, &compiled);
+    runner *r = run_open(at("main.ludo"), NULL, 0, RUN_FILES_BY_PATH, &compiled);
     frames(r, NOTICED);
     listen();
     save("main.ludo",
@@ -1945,7 +1945,7 @@ static void check_a_pixel_image_outlives_a_save(void) {
     save("main.ludo", PAINTED("5"));
     host = (ludo_platform){.now = 5 * SECOND, .shortest = UINT64_MAX, .has_slots = true};
     host.stub.memory = &kept;
-    runner *r = run_open(at("main.ludo"), 0, RUN_FILES_BY_PATH, &compiled);
+    runner *r = run_open(at("main.ludo"), NULL, 0, RUN_FILES_BY_PATH, &compiled);
     frames(r, NOTICED);
     LUDO_CHECK(printed_is("5: 5 "));
     save("main.ludo", PAINTED("6"));
@@ -2358,6 +2358,94 @@ static void check_structures(void) {
                      "persist t: !f32 = 1.0\n"));
 }
 
+/* ---- A tool (ch6 8.19) ------------------------------------------------------------------- */
+
+#define TOOL(body) "extern folder project\n" FRAME(body)
+
+/* Tries to start main.ludo on this folder, or on NULL, which must come to nothing. */
+static void expect_refused(const engine *on, const char *works_in, run_files files,
+                           const char *why) {
+    host = (ludo_platform){.now = 5 * SECOND, .shortest = UINT64_MAX};
+    listen();
+    runner *r = run_open(at("main.ludo"), works_in, 0, files, on);
+    LUDO_CHECK(!run_turn(r) && run_close(r) == 2);
+    LUDO_CHECK(heard() == 1);
+    char expected[1024];
+    (void)snprintf(expected, sizeof expected, why, at("main.ludo"), at("main.ludo"));
+    if (strcmp(told, expected) != 0) {
+        (void)fprintf(stderr, "expected:\n%sgot:\n%s", expected, told);
+    }
+    LUDO_CHECK(strcmp(told, expected) == 0);
+    LUDO_CHECK(host.open == 0 && host.entered == 0 && host.printed[0] == '\0');
+}
+
+static void check_who_starts_a_tool(void) {
+    static const engine *const engines[] = {&interpreter, &compiled};
+    for (size_t i = 0; i < 2; i++) {
+        save("main.ludo", "$.print(\"ran\")\n" TOOL(""));
+        expect_refused(engines[i], NULL, RUN_FILES_BY_PATH,
+                       "ludo: %s is a tool, and works in a folder: ludo tool %s FOLDER\n");
+        expect_refused(engines[i], NULL, RUN_FILES_BY_NAME,
+                       "ludo: %s is a tool, and no tool runs in a browser\n");
+        expect_refused(engines[i], "no/such", RUN_FILES_BY_PATH,
+                       "ludo: there is no folder: no/such\n");
+        save("main.ludo", "$.print(\"ran\")\n" FRAME(""));
+        expect_refused(engines[i], MADE_UP_FOLDER, RUN_FILES_BY_PATH,
+                       "ludo: %s declares no folder, so it is no tool: ludo %s\n");
+    }
+}
+
+/* What a save changes is the tool: the folder, and the listing that it goes on with, stay. */
+static void check_a_tool_is_reloaded(void) {
+#define LISTER(word)                                                                               \
+    "persist count: !usize = 0\n" TOOL(                                                            \
+        "  if count == 0 then\n    count! = project.list_files() rescue return\n  end\n"           \
+        "  bytes := project.read_file(\"b.txt\") rescue return\n"                                  \
+        "  $.print(\"" word "\")\n  $.print(project.listed_file(count - 1))\n  $.print(bytes)\n")
+    save("main.ludo", LISTER("old"));
+    host = (ludo_platform){.now = 5 * SECOND, .shortest = UINT64_MAX};
+    LUDO_CHECK(ludo_stub_folder_put(&host.folder, "a.txt", "one", 3) &&
+               ludo_stub_folder_put(&host.folder, "b.txt", "two", 3));
+    runner *r = run_open(at("main.ludo"), MADE_UP_FOLDER, 0, RUN_FILES_BY_PATH, &compiled);
+    LUDO_CHECK(strcmp(host.works_in, MADE_UP_FOLDER) == 0);
+    frames(r, 1);
+    LUDO_CHECK(strcmp(host.printed, "old b.txt two ") == 0);
+    LUDO_CHECK(ludo_stub_folder_put(&host.folder, "b.txt", "three", 5) &&
+               ludo_stub_folder_put(&host.folder, "c.txt", "", 0));
+    save("main.ludo", LISTER("new"));
+    for (int i = 0; strstr(host.printed, "new") == NULL && i < NOTICED; i++) {
+        host.printed[0] = '\0';
+        memset(host.printed, 0, sizeof host.printed);
+        frames(r, 1);
+    }
+    LUDO_CHECK(strcmp(host.printed, "new b.txt three ") == 0);
+    /* F5 starts it again, and then nothing is listed yet. */
+    memset(host.printed, 0, sizeof host.printed);
+    host.f5 = true;
+    frames(r, 1);
+    host.f5 = false;
+    memset(host.printed, 0, sizeof host.printed);
+    frames(r, 1);
+    LUDO_CHECK(strcmp(host.printed, "new c.txt three ") == 0);
+    ludo_stub_folder_destroy(&host.folder);
+    LUDO_CHECK(finish(r) == 0);
+}
+
+/* The folder came with the start. */
+static void check_a_save_makes_no_tool(void) {
+    save("main.ludo", GAME("9"));
+    runner *r = play(&compiled);
+    until_red(r, 9);
+    listen();
+    save("main.ludo", "extern folder project\n" GAME("8"));
+    frames(r, NOTICED);
+    LUDO_CHECK(heard() == 1 && strstr(told, "become a tool while the program runs") != NULL);
+    LUDO_CHECK(host.rect.paint.color.r == 9);
+    save("main.ludo", GAME("7"));
+    until_red(r, 7);
+    LUDO_CHECK(finish(r) == 0);
+}
+
 int main(int argc, char **argv) {
     if (!ludo_compiler_runs_here()) {
         (void)puts("skipped: only compiled code is reloaded, and there is no generator here");
@@ -2435,6 +2523,9 @@ int main(int argc, char **argv) {
     check_an_image_edited_while_paused();
     check_an_image_missing_at_the_start();
     check_the_interpreter_reads_an_image_once();
+    check_who_starts_a_tool();
+    check_a_tool_is_reloaded();
+    check_a_save_makes_no_tool();
     check_structures();
     if (ludo_test_failures != 0) {
         (void)fprintf(stderr, "%d check(s) failed\n", ludo_test_failures);
