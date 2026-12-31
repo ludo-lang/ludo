@@ -62,7 +62,13 @@ typedef struct platform_image {
     SDL_Texture *pixels;     /* NULL for a target image of a run that has ended */
     SDL_Texture *silhouette; /* white, with the image's alpha (ch6 4.7.4) */
     SDL_Surface *shape;      /* the pixels, for this side to read (4.7.8, 4.9.13) */
-    uint32_t version;        /* how many pictures it has had (4.9.14) */
+    /* A pixel image's, for the program to write; NULL for any other (ch6 4.9.3). What it drew last
+       is in the three above, which it has none of while it is all see-through. */
+    SDL_Surface *own;
+    bool stale;       /* the program may have written to it since it was uploaded */
+    bool settled;     /* what it shows in this frame (4.9.5.1) */
+    bool lent_at_top; /* so its memory is there for the run */
+    uint32_t version; /* how many pictures it has had (4.9.14) */
 
     /* A target image (ch6 4.12). It has no silhouette and no shape until one is asked for, and
        none again once it is drawn into. What is drawn over nothing leaves the colour multiplied by
@@ -77,6 +83,12 @@ typedef struct platform_picture {
     SDL_Texture *pixels; /* NULL: none */
     SDL_FRect canvas;
 } platform_picture;
+
+/* What a pixel image had before it got another size, which a view may still be of (ch6 4.9.15). */
+typedef struct platform_retired {
+    SDL_Surface *pixels;
+    bool for_run; /* else until the frame ends */
+} platform_retired;
 
 /* A tool's (ch6 8.19). */
 typedef struct platform_folder {
@@ -124,7 +136,11 @@ struct ludo_platform {
     size_t image_count;
     size_t image_capacity;
     ludo_slices slices; /* of those */
-    int32_t *counters;  /* stroke_sprite's, kept for the next one */
+    platform_retired *retired;
+    size_t retired_count;
+    size_t retired_capacity;
+    uint64_t uploads;  /* of pixel images, so far (ch6 4.9.5) */
+    int32_t *counters; /* stroke_sprite's, kept for the next one */
     size_t counter_capacity;
 
     platform_slot *slots;
@@ -229,7 +245,7 @@ platform_view ludo_draw_window_view(const ludo_platform *p);
 bool ludo_draw_present(ludo_platform *p, const ludo_overlay *overlay);
 bool ludo_draw_present_last(ludo_platform *p, const ludo_overlay *overlay);
 void ludo_draw_forget(ludo_platform *p); /* the last picture, and every target image */
-int32_t ludo_draw_largest_target_image(const ludo_platform *p);
+int32_t ludo_draw_largest_image(const ludo_platform *p);
 /* UTF-8 in the default font. right and down are the sides of a character, in the target's pixels:
    {size, 0} and {0, size} for level text. */
 void ludo_draw_glyphs(ludo_platform *p, const char *text, size_t length, SDL_FPoint at,

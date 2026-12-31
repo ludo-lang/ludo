@@ -930,6 +930,68 @@ def the_pixels_of_images_are_read(r):
           "the pixels of a target image", str(got))
 
 
+def a_pixel_image_is_written_and_read(r):
+    """#363: at top level, in a frame, and at another size. A slice reads what is there now."""
+    path = r.program("own", "persist own: !$.graphics.Image = "
+                     "$.graphics.create_pixel_image($.vec2(4.0, 2.0))\n"
+                     "persist part: !$.graphics.Image = own.slice_image({\n"
+                     "  position = $.vec2(3.0, 1.0), size = $.vec2(1.0, 1.0) })\n"
+                     "persist turn: !u32 = 0\n"
+                     "fn paint(image: !$.graphics.Image, colour: u32)\n"
+                     "  for p in image!.get_pixels() do\n    p! += colour\n  end\nend\n"
+                     "paint(own!, 0xff000000)\n" + FRAME
+                     + "  own!.resize_image($.vec2(3.0, 3.0)) if turn == 2\n"
+                     "  paint(own!, 1)\n  turn! += 1\n"
+                     "  screen!.fill_sprite({ image = own, position = $.vec2(0.0, 0.0),\n"
+                     "    size = $.vec2(720.0, 720.0) })\n"
+                     "  pixels := own.read_pixels()\n  text: ![64]u8 = { [_] = 0 }\n"
+                     '  $.print(format(text!, "{} {} {}", pixels.len, pixels[0],\n'
+                     "    part.read_pixels()[0]))\nend\n")
+    result = r.run(path, "--frames", "3")
+    full = 0xFF000000
+    check((result.stdout, result.stderr)
+          == (f"8 {full + 1} {full + 1}\n8 {full + 2} {full + 2}\n9 1 0\n", ""),
+          "the pixels of a pixel image", result.stdout + result.stderr)
+
+
+def a_pixel_image_goes_on_through_a_save(r):
+    """#363: the picture that a program made once is there after an edit of its code."""
+    if not GENERATOR:
+        return
+    green, blue = (10, 250, 20), (20, 10, 250)
+
+    def painter(colour, x):
+        return ("persist own: !$.graphics.Image = "
+                "$.graphics.create_pixel_image($.vec2(2.0, 2.0))\n"
+                "persist painted: !bool = false\n" + FRAME + "  if not painted then\n"
+                f"    for p in own!.get_pixels() do\n      p! = {colour}\n    end\n"
+                "    painted! = true\n  end\n"
+                "  screen!.fill_rect({ position = $.vec2(0.0, 0.0),\n"
+                f"    size = $.vec2({x}, 720.0), paint = $.rgb8{blue} }})\n"
+                "  screen!.fill_sprite({ image = own, "
+                f"position = $.vec2({x}, 360.0),\n    size = $.vec2(100.0, 720.0) }})\nend\n")
+
+    path = r.program("painted", painter("0xff0afa14", "100.0"))
+    running = subprocess.Popen([r.ludo, str(path)], env=r.environment)
+    try:
+        with Screen() as screen:
+            first = screen.wait_for(green)
+            check(first is not None, "a pixel image is not on the screen")
+            path.write_text(painter("0xffff0000", "600.0"), encoding="utf-8")
+            until = time.monotonic() + 10
+            then = first
+            while first is not None and then is not None and then <= first \
+                    and time.monotonic() < until:
+                time.sleep(0.05)
+                then = screen.wait_for(green, 1)
+            check(first is not None and then is not None and then > first,
+                  "a pixel image is not there after a save", f"{first} {then}")
+            check(running.poll() is None, "the game stopped")
+    finally:
+        running.kill()
+        running.wait()
+
+
 def an_edited_image_has_its_new_size(r):
     """#340: a program that goes on asks again, and has the size of the file as it is now.
     #362: so has it the version and the pixels."""
@@ -1057,6 +1119,7 @@ def main():
             the_rectangle_plays(r)
             a_slot_of_a_mebibyte_reads_back(r)
             the_pixels_of_images_are_read(r)
+            a_pixel_image_is_written_and_read(r)
             a_program_with_no_frame_needs_no_display(r)
             a_fault_is_reported_and_keeps_the_save(r)
             what_the_host_cannot_draw_stops_the_run(r)
@@ -1083,6 +1146,7 @@ def main():
         a_save_of_rooftops_reaches_its_picture(r)
         an_edited_image_shows_in_the_reference_program(r)
         an_edited_image_has_its_new_size(r)
+        a_pixel_image_goes_on_through_a_save(r)
         a_fault_pauses_the_window(r)
         what_the_host_cannot_draw_pauses_the_window(r)
         if WINDOWS:

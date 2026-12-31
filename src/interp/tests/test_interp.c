@@ -1615,6 +1615,27 @@ static uint32_t record_image_version(void *context, ludo_image_id image) {
     return out->stub.image_version(out->stub.context, image);
 }
 
+static ludo_image_id record_create_pixel_image(void *context, int32_t width, int32_t height) {
+    recorder *out = context;
+    return out->stub.create_pixel_image(out->stub.context, width, height);
+}
+
+static uint32_t *record_get_pixels(void *context, ludo_image_id image) {
+    recorder *out = context;
+    return out->stub.get_pixels(out->stub.context, image);
+}
+
+static ludo_resized record_resize_image(void *context, ludo_image_id image, int32_t width,
+                                        int32_t height) {
+    recorder *out = context;
+    return out->stub.resize_image(out->stub.context, image, width, height);
+}
+
+static ludo_image_id record_image_behind(void *context, ludo_image_id image) {
+    recorder *out = context;
+    return out->stub.image_behind(out->stub.context, image);
+}
+
 static ludo_image_id record_create_target_image(void *context, int32_t width, int32_t height) {
     recorder *out = context;
     const ludo_image_id made = out->stub.create_target_image(out->stub.context, width, height);
@@ -1837,6 +1858,10 @@ static void recording_host(recorder *out, ludo_stub_state *state, ludo_host *hos
                         .slice_image = record_slice_image,
                         .read_pixels = record_read_pixels,
                         .image_version = record_image_version,
+                        .create_pixel_image = record_create_pixel_image,
+                        .get_pixels = record_get_pixels,
+                        .resize_image = record_resize_image,
+                        .image_behind = record_image_behind,
                         .create_target_image = record_create_target_image,
                         .draw_into = record_draw_into,
                         .draws_itself = record_draws_itself,

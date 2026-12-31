@@ -3,7 +3,7 @@ status: accepted
 ---
 
 > **Absorbed by [spec ch6 §4.9](../spec/06-stdlib.md):** the chapter is normative; this ADR
-> keeps the argument. §2 and §3 are not in it yet: they land with #363 and #364.
+> keeps the argument. §3 is not in it yet: it lands with #364.
 
 # A program reads any image's pixels, and keeps its own pixel images
 

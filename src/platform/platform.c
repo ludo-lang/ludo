@@ -166,7 +166,7 @@ void ludo_platform_wire(ludo_platform *platform, ludo_host *host, ludo_host_cons
         .debug_image = LUDO_DEBUG_IMAGE,
         .screen = LUDO_SCREEN,
         .sample_rate = platform->audio.mixer.rate,
-        .largest_target_image = ludo_draw_largest_target_image(platform),
+        .largest_image = ludo_draw_largest_image(platform),
     };
     ludo_folder_wire(platform, host, constants);
 }

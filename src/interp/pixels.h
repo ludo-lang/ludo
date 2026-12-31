@@ -1,6 +1,6 @@
-/* The pixels of an image as numbers (ch6 4.9.13): the engines read them here, whichever way the
-   program runs, and say the same of an image that has none to read. Private to src/interp/ and
-   src/compiler/. */
+/* The pixels of an image as numbers (ch6 4.9.3, 4.9.13): the engines read them here, whichever way
+   the program runs, and say the same of an image that has none to read or to write. Private to
+   src/interp/ and src/compiler/. */
 #ifndef LUDO_PIXELS_H
 #define LUDO_PIXELS_H
 
@@ -16,5 +16,14 @@ typedef struct ludo_pixels {
    be read, with what the assert says. */
 bool ludo_pixels_read(const ludo_host *host, ludo_arena *arena, ludo_image_id image,
                       ludo_pixels *out, const char **problem);
+
+/* What the assert says of an image that is no pixel image. */
+extern const char ludo_pixels_none_to_write[];
+
+/* Another size for a pixel image (ch6 4.9.15). False as ludo_pixels_read is, and then the image is
+   as it was. */
+bool ludo_pixels_resize(const ludo_host *host, const ludo_host_constants *constants,
+                        ludo_arena *arena, ludo_image_id image, ludo_vec2 size,
+                        const char **problem);
 
 #endif

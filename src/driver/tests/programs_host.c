@@ -20,6 +20,13 @@
     "  sheet.slice_image({ position = " position ", size = " size                                  \
     " })\nend\n" FRAME("  _ = cut(" number ")\n")
 
+#define OWN "persist own: !$.graphics.Image = $.graphics.create_pixel_image($.vec2(8.0, 8.0))\n"
+
+/* Another size that cannot be, a call down (ch6 4.9.15). */
+#define RESIZED(size, number)                                                                      \
+    OWN "fn sized(image: !$.graphics.Image, x: f32)\n  image!.resize_image(" size                  \
+        ")\nend\n" FRAME("  sized(own!, " number ")\n")
+
 /* A target image that cannot be made, a call down (ch6 4.12.2). */
 #define PICTURED(size, number)                                                                     \
     "fn made(x: f32) -> $.graphics.Image\n  $.graphics.create_target_image(" size                  \
@@ -234,6 +241,120 @@ static const compiled_program items[] = {
      .frames = 1,
      .fault = "assert",
      .says = "`read_pixels` reads no target image"},
+    {.name = "pixel images: written, drawn, read, of another size, and by two names",
+     .source = OWN
+     "persist other: !$.graphics.Image = $.graphics.create_pixel_image($.vec2(3.0, 1.0))\n"
+     "persist part: !$.graphics.Image = own.slice_image({ position = $.vec2(6.0, 7.0),\n"
+     "  size = $.vec2(2.0, 1.0) })\n"
+     "persist turn: !u32 = 0\n"
+     "fn told(name: string, of: []u32)\n"
+     "  text: ![64]u8 = { [_] = 0 }\n  sum: !u64 = 0\n"
+     "  for p in of do\n    sum! += p as u64\n  end\n"
+     "  $.print(format(text!, \"{} {} {}\", name, of.len, sum))\nend\n"
+     "fn paint(image: !$.graphics.Image, colour: u32)\n"
+     "  for p in image!.get_pixels() do\n    p! += colour\n  end\nend\n"
+     "fn show(screen: !Target, image: $.graphics.Image)\n"
+     "  screen!.fill_sprite({ image = image, position = $.vec2(0.0, 0.0),\n"
+     "    size = $.vec2(8.0, 8.0) })\n"
+     "  screen!.stroke_sprite({ image = image, thickness = 1.0,\n"
+     "    paint = $.rgb8(1, 2, 3), position = $.vec2(0.0, 0.0), size = $.vec2(8.0, 8.0) })\nend\n"
+     "told(\"empty\", own.read_pixels())\n"
+     "paint(own!, 0xff000001)\n"
+     "at_first := other!.get_pixels()\n"
+     "told(\"at first\", own.read_pixels())\n"
+     "frame(screen: !Target, scratch: !Scratch)\n"
+     "  turn! += 1\n"
+     "  show(screen!, part)\n"
+     "  if turn != 2 then\n"
+     "    pixels: ![]u32 = own!.get_pixels()\n    pixels![pixels.len - 1] = turn\n"
+     "    told(\"part\", part.read_pixels())\n    show(screen!, own)\n"
+     "    pixels![0] = 7\n    told(\"since\", own.read_pixels())\n    show(screen!, own)\n"
+     "  end\n"
+     "  alias: !$.graphics.Image = other\n  paint(alias!, turn)\n  told(\"alias\", at_first)\n"
+     "  show(screen!, alias)\n  paint(alias!, 1)\n  told(\"again\", other.read_pixels())\n"
+     "  if turn == 3 then\n"
+     "    own!.resize_image($.vec2(7.0, 9.0))\n    told(\"larger\", own.read_pixels())\n"
+     "    told(\"cut\", part.read_pixels())\n    paint(own!, 5)\n    show(screen!, part)\n"
+     "    told(\"five\", own.read_pixels())\n    told(\"cut\", part.read_pixels())\n"
+     "    alias!.resize_image($.vec2(1.0, 1.0))\n    paint(alias!, 9)\n"
+     "    told(\"what it was\", at_first)\n    told(\"is\", other.read_pixels())\n"
+     "  end\n"
+     "  at := own.image_size()\n  told(\"wide\", own.read_pixels()[0..<at.x as usize])\n"
+     "end\n",
+     .frames = 5,
+     .says = "wide 7 "},
+    {.name = "pixels written before, between and after two drawings of their image",
+     .source =
+         OWN "at_first := own!.get_pixels()\npersist turn: !i32 = 0\n"
+             "fn show(screen: !Target, image: $.graphics.Image)\n"
+             "  screen!.fill_sprite({ image = image, position = $.vec2(0.0, 0.0),\n"
+             "    size = $.vec2(8.0, 8.0) })\nend\n" FRAME(
+                 "  turn! += 1\n  alias: !$.graphics.Image = own\n"
+                 "  if turn % 2 == 0 then\n    show(screen!, own)\n  end\n"
+                 "  pixels: ![]u32 = alias!.get_pixels()\n  pixels![0] += 1\n  show(screen!, own)\n"
+                 "  pixels![0] += 10\n  show(screen!, own)\n"
+                 "  text: ![32]u8 = { [_] = 0 }\n  $.print(format(text!, \"{}\", at_first[0]))\n"),
+     .frames = 4,
+     .says = "44"},
+    {.name = "what a frame that faults wrote",
+     .source = OWN "none_of: []u32 = own.read_pixels()[0..<0]\n" FRAME(
+         "  pixels: ![]u32 = own!.get_pixels()\n  pixels![3] = 1\n  _ = none_of[pixels.len]\n"),
+     .frames = 1,
+     .fault = "out-of-bounds"},
+    {.name = "a pixel image made in a frame",
+     .source = FRAME("  _ = $.graphics.create_pixel_image($.vec2(8.0, 8.0))\n"),
+     .frames = 1,
+     .fault = "assert",
+     .says = "a pixel image is made before the first frame"},
+    {.name = "a pixel image of half a pixel more",
+     .source = "fn made(x: f32) -> $.graphics.Image\n"
+               "  $.graphics.create_pixel_image($.vec2(x, 8.0))\nend\n"
+               "persist own: !$.graphics.Image = made(8.5)\n" FRAME("  _ = own\n"),
+     .frames = 1,
+     .fault = "assert",
+     .says =
+         "a pixel image of 8.5 by 8: each side must be a whole number of pixels, from 1 to 4096"},
+    {.name = "another size for a pixel image that is none",
+     .source = RESIZED("$.vec2(x, 8.0)", "0.0"),
+     .frames = 1,
+     .fault = "assert",
+     .says = "a pixel image of 0 by 8: each side"},
+    {.name = "another size that no device holds",
+     .source = RESIZED("$.vec2(8.0, x)", "5000.0"),
+     .frames = 1,
+     .fault = "assert",
+     .says = "a pixel image of 8 by 5000: each side"},
+    {.name = "writing the pixels of a declared image",
+     .source =
+         "extern image sheet = \"art/sheet.png\"\n"
+         "persist worn: !$.graphics.Image = sheet\n" FRAME("  _ = $.graphics.get_pixels(worn!)\n"),
+     .frames = 1,
+     .fault = "assert",
+     .says = "`get_pixels` takes only an image that `create_pixel_image` made"},
+    {.name = "writing the pixels of a part",
+     .source = OWN "persist part: !$.graphics.Image = own.slice_image({\n"
+                   "  position = $.vec2(0.0, 0.0), size = $.vec2(4.0, 4.0) })\n" FRAME(
+                       "  _ = part!.get_pixels()\n"),
+     .frames = 1,
+     .fault = "assert",
+     .says = "`get_pixels` takes only an image that `create_pixel_image` made"},
+    {.name = "writing the pixels of a target image",
+     .source = PART_OF_SMALL FRAME("  _ = small!.get_pixels()\n"),
+     .frames = 1,
+     .fault = "assert",
+     .says = "`get_pixels` takes only an image that `create_pixel_image` made"},
+    {.name = "another size for a part",
+     .source = OWN "persist part: !$.graphics.Image = own.slice_image({\n"
+                   "  position = $.vec2(0.0, 0.0), size = $.vec2(4.0, 4.0) })\n" FRAME(
+                       "  part!.resize_image($.vec2(4.0, 4.0))\n"),
+     .frames = 1,
+     .fault = "assert",
+     .says = "`resize_image` takes only an image that `create_pixel_image` made"},
+    {.name = "another size for a target image",
+     .source = PART_OF_SMALL FRAME("  small!.resize_image($.vec2(4.0, 4.0))\n"),
+     .frames = 1,
+     .fault = "assert",
+     .says = "`resize_image` takes only an image that `create_pixel_image` made"},
     {.name = "a part that leaves its image",
      .source = SLICED("$.vec2(x, 0.0)", "$.vec2(1.0, 1.0)", "64.0"),
      .frames = 1,
