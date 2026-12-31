@@ -5,6 +5,9 @@ status: accepted
 > **Absorbed by [spec ch6 §5.3.4](../spec/06-stdlib.md):** the chapter is normative; this ADR
 > keeps the argument.
 
+> **Amended by [ADR-0101](0101-nekomata-has-a-repository-of-its-own.md):** `nekomata` left §2's `libs/`
+> before there was an installer.
+
 # A project library is optional, and a game copies it
 
 [#198](https://github.com/ludo-lang/ludo/issues/198),

@@ -3,7 +3,8 @@
 
 The host's own tests call it through its vtable; this is the CLI over it: the loop and
 its rate, the exit status, what goes to stdout and what to stderr, and the files a run
-leaves. It also compares a game's copy of a project library with the original.
+leaves. It also compares a game's copy of a project library with the original, and the
+copies of nekomata with each other.
 `make platform-check` passes the binary it built. On Linux it needs an X server
 and a Vulkan driver, as that target does. CI also runs it on Windows, over ludo.exe.
 
@@ -151,11 +152,29 @@ def files_in(folder):
 def the_examples_libraries_are_the_projects(r):
     """A game keeps its own copy of a project library (ADR-0066), and nothing else would
     notice one of the two changing alone."""
-    copies = sorted((ROOT / "examples").glob("*/libs/*"))
+    copies = [copy for copy in sorted((ROOT / "examples").glob("*/libs/*"))
+              if copy.name != "nekomata"]
     check(copies != [], "no example uses a project library")
     for copy in copies:
         check(files_in(copy) == files_in(LIBRARIES / copy.name),
               f"{copy.relative_to(ROOT)} is not what libs/{copy.name} is: copy the folder again")
+
+
+def the_copies_of_nekomata_are_one_version(r):
+    """Its original is in another repository (ADR-0101), so the copies are held to each other,
+    and each says which version it is."""
+    copies = sorted((ROOT / "examples").glob("*/libs/nekomata"))
+    check(len(copies) > 1, "fewer than two games use nekomata")
+    said = {}
+    for copy in copies:
+        text = (copy / "nekomata.ludo").read_text(encoding="utf-8")
+        version = re.search(r"^-- Version (\d+\.\d+\.\d+)\.$", text, re.MULTILINE)
+        name = copy.relative_to(ROOT).as_posix()
+        check(version is not None, f"{name}/nekomata.ludo does not say its version")
+        said[name] = version[1] if version else None
+    check(all(files_in(copy) == files_in(copies[0]) for copy in copies),
+          "the copies of nekomata differ: take both from one version of "
+          "github.com/nekomata-engine/nekomata-ludo", said)
 
 
 def the_invaders_play(r):
@@ -1229,6 +1248,7 @@ def main():
         r = Runner(sys.argv[1], Path(directory) / "both")
         runners.append(r)
         the_examples_libraries_are_the_projects(r)
+        the_copies_of_nekomata_are_one_version(r)
         the_invaders_keep_their_best_score(r)
         mypong_keeps_what_a_visit_left(r)
         mypong_answers_two_players_keys(r)

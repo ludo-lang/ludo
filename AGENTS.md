@@ -16,6 +16,7 @@ and commit both dumps — CI diffs them.
 - **touch an issue, PR or wayfinder map** → `docs/agents/issue-tracker.md`
 - **triage an issue** → `docs/agents/triage-labels.md`
 - **explore an area, name a domain term or write an ADR** → `docs/agents/domain.md`
+- **change `examples/*/libs/nekomata/`** → don't: it is a copy, `docs/project-structure.md`
 - **start a branch** → `docs/agents/worktrees.md`; read `GLOSSARY.md`, ADRs and the spec from
   your own worktree, never `main`'s
 - **install or update skills, or configure an agent** → `docs/agents/setup.md`

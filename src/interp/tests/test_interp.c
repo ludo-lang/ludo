@@ -4281,7 +4281,6 @@ typedef struct library {
     test_file program[TEST_PROGRAM_ROOM];
     char *sources[TEST_PROGRAM_ROOM];
     size_t count; /* the entry file too */
-    bool draws;   /* its own test program has a `frame` */
 } library;
 
 /* All the files it has: without one, the `use` of it does not check. */
@@ -4303,10 +4302,9 @@ static void close_library(library *it) {
     }
 }
 
-/* Runs an entry file beside a copy of the library, and one frame if it `draws`. It ends in
-   an assert or a panic with the message `want`, or does not fault where that is NULL. */
-static void run_with_library(library *with, const char *entry, size_t length, bool draws,
-                             const char *want) {
+/* Runs an entry file beside a copy of the library. It ends in an assert fault with the
+   message `want`, or does not fault where that is NULL. */
+static void run_with_library(library *with, const char *entry, size_t length, const char *want) {
     with->program[0].source = entry;
     with->program[0].length = length;
     ludo_stub_state state;
@@ -4318,13 +4316,8 @@ static void run_with_library(library *with, const char *entry, size_t length, bo
     ludo_diagnostic report = {0};
     ludo_stub_host(&state, &host, &ludo_stub_answers_quiet);
     ludo_stub_constants(&constants);
-    ludo_arena memory = {0}; /* the host's, for the parts of an image */
-    state.memory = &memory;
     ludo_interp_status status =
         start(&session, with->program, with->count, &host, &constants, &checked, &in);
-    if (status == LUDO_INTERP_OK && draws) {
-        status = ludo_interp_frame(in, ludo_stub_frame(&state));
-    }
     bool faulted = status == LUDO_INTERP_FAULT && ludo_interp_fault_report(in, &report);
     if (want == NULL) {
         LUDO_CHECK(status == LUDO_INTERP_OK);
@@ -4332,8 +4325,7 @@ static void run_with_library(library *with, const char *entry, size_t length, bo
             print_fault(&report, entry);
         }
     } else {
-        LUDO_CHECK(faulted && (ludo_interp_fault(in) == LUDO_FAULT_ASSERT ||
-                               ludo_interp_fault(in) == LUDO_FAULT_PANIC));
+        LUDO_CHECK(faulted && ludo_interp_fault(in) == LUDO_FAULT_ASSERT);
         LUDO_CHECK(faulted && strcmp(report.fault->text, want) == 0);
     }
     for (ludo_node_id it = 1; checked != NULL && it < checked->ast.count; it++) {
@@ -4341,7 +4333,6 @@ static void run_with_library(library *with, const char *entry, size_t length, bo
     }
     ludo_interp_destroy(in);
     ludo_session_destroy(session);
-    ludo_arena_destroy(&memory);
 }
 
 /* The entry file does not check: one diagnostic, with this code. */
@@ -4375,10 +4366,10 @@ static void check_library(library *with, const char *entry_path, const library_m
     char *entry = read_text(entry_path, &length);
     LUDO_CHECK(entry != NULL);
     if (entry != NULL) {
-        run_with_library(with, entry, length, with->draws, NULL);
+        run_with_library(with, entry, length, NULL);
     }
     for (size_t i = 0; i < mistake_count; i++) {
-        run_with_library(with, mistakes[i].entry, 0, false, mistakes[i].want);
+        run_with_library(with, mistakes[i].entry, 0, mistakes[i].want);
     }
     free(entry); /* ludo-allow-malloc */
 }
@@ -4447,79 +4438,6 @@ static void check_random_library(void) {
     static const char *const files[] = {"libs/random/random.ludo"};
     library with = open_library(files, 1);
     check_library(&with, "src/interp/tests/libraries/random.ludo", mistakes,
-                  sizeof mistakes / sizeof mistakes[0]);
-    close_library(&with);
-}
-
-#define WITH_ENGINE "use \"nekomata\"\n"
-
-/* A sheet of 18 by 19 has 8 cells of 8 by 4, and what is left over is none. */
-#define WITH_SHEET                                                                                 \
-    WITH_ENGINE "picture := $.graphics.slice_image($.graphics.debug_image, { "                     \
-                "position = $.vec2(0.0, 0.0), size = $.vec2(18.0, 19.0) })\n"                      \
-                "sheet: nekomata.Sheet = { image = picture, cell = $.vec2(8.0, 4.0) }\n"
-
-static void check_nekomata_library(void) {
-    static const library_mistake mistakes[] = {
-        {WITH_ENGINE "_ = nekomata.start({ size = $.vec2(320.0, 200.0) })\n",
-         "nekomata.start: the size is not 16 by 9"},
-        {WITH_ENGINE "_ = nekomata.start({ size = $.vec2(0.0, 0.0) })\n",
-         "nekomata.start: the size is not 16 by 9"},
-        {WITH_ENGINE "_ = nekomata.zoom_of($.vec2(270.0, 480.0))\n",
-         "nekomata.zoom_of: the size is not 16 by 9"},
-        {WITH_ENGINE "s: !nekomata.Shake = {}\ns!.screen_shake(0.0, 4.0)\n",
-         "nekomata.screen_shake: it lasts no time"},
-        {WITH_ENGINE "s: !nekomata.Shake = {}\ns!.screen_shake(0.5, -4.0)\n",
-         "nekomata.screen_shake: the pixels are below zero"},
-        {WITH_ENGINE "n: !nekomata.Engine = nekomata.start({ size = $.vec2(320.0, 180.0) })\n"
-                     "n!.flash(0.0, $.rgb8(255, 0, 77))\n",
-         "nekomata.flash: it lasts no time"},
-        {WITH_ENGINE "p: !nekomata.Players = {}\np!.hand_out(p.pads, false, { 1, 1 })\n",
-         "nekomata.hand_out: the order does not name each player once"},
-        {WITH_ENGINE "p: !nekomata.Players = {}\np!.hand_out(p.pads, false, { 1, 2 })\n",
-         "nekomata.hand_out: the order does not name each player once"},
-        {WITH_ENGINE "p: nekomata.Players = {}\n_ = p.playing(2, true)\n",
-         "nekomata.playing: there is no such player"},
-        {WITH_ENGINE "n: !nekomata.Engine = nekomata.start({ size = $.vec2(320.0, 180.0) })\n"
-                     "_ = n!.let_through(2, true)\n",
-         "nekomata.let_through: there is no such player"},
-        {WITH_ENGINE "v: nekomata.Volumes = {}\n_ = v.loudness(11)\n",
-         "nekomata.loudness: the volume is above full"},
-        {WITH_ENGINE "_ = nekomata.key(\"A\").one_of(1)\n",
-         "nekomata.one_of: there is no such key"},
-        {WITH_ENGINE "_ = nekomata.sprite({ image = $.graphics.debug_image, "
-                     "cell = $.vec2(8.0, 0.0) }, 1)\n",
-         "nekomata.sprite: a cell has no size"},
-        {WITH_ENGINE "bytes: ![26]u8 = { [_] = 0 }\nnekomata.put_entry(bytes!, 2, 7, 3)\n",
-         "nekomata.put_entry: there is no entry 2, as the save has room for 2 from 0"},
-        {WITH_SHEET "_ = nekomata.sprite(sheet, 9)\n",
-         "nekomata.sprite: there is no sprite 9, only 1 to 8"},
-        {WITH_SHEET "_ = nekomata.sprite(sheet, 0)\n",
-         "nekomata.sprite: there is no sprite 0, only 1 to 8"},
-        {WITH_ENGINE "_ = nekomata.colour({ name = \"sky\", colour = 0xff1d2b53 })\n",
-         "nekomata.colour: \"sky\" has more than the six digits of a colour"},
-        {WITH_ENGINE "slots: [1]nekomata.PaletteSlot = "
-                     "{ { name = \"sky\", painted = 0xff1d2b53, colour = 0x1d2b53 } }\n"
-                     "_ = nekomata.recoloured($.graphics.debug_image, slots)\n",
-         "nekomata.recoloured: \"sky\" has more than the six digits of a colour"},
-        {WITH_ENGINE "slots: [257]nekomata.PaletteSlot = "
-                     "{ [_] = { name = \"sky\", colour = 0x1d2b53 } }\n"
-                     "_ = nekomata.recoloured($.graphics.debug_image, slots)\n",
-         "nekomata.recoloured: a palette has 256 slots at most"},
-        {WITH_ENGINE "r: !nekomata.Recoloured = nekomata.recoloured($.graphics.debug_image, {})\n"
-                     "slots: [1]nekomata.PaletteSlot = "
-                     "{ { name = \"sky\", painted = 1, colour = 0xff1d2b53 } }\n"
-                     "r!.follow($.graphics.debug_image, slots)\n",
-         "nekomata.follow: \"sky\" has more than the six digits of a colour"},
-    };
-    static const char *const files[] = {
-        "libs/nekomata/nekomata.ludo",  "libs/nekomata/picture.ludo", "libs/nekomata/players.ludo",
-        "libs/nekomata/saves.ludo",     "libs/nekomata/sheets.ludo",  "libs/nekomata/letters.ludo",
-        "libs/nekomata/palettes.ludo",  "libs/nekomata/prompts.ludo", "libs/nekomata/pause.ludo",
-        "libs/nekomata/pause_look.ludo"};
-    library with = open_library(files, sizeof files / sizeof files[0]);
-    with.draws = true;
-    check_library(&with, "src/interp/tests/libraries/nekomata.ludo", mistakes,
                   sizeof mistakes / sizeof mistakes[0]);
     close_library(&with);
 }
@@ -4616,5 +4534,4 @@ LUDO_TEST_MAIN({
     check_precise_library();
     check_text_library();
     check_random_library();
-    check_nekomata_library();
 })

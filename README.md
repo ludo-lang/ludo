@@ -15,6 +15,9 @@ Three games written in ludo, to play in your browser:
   [`examples/rooftops/`](examples/rooftops/), a port of
   [nekomata's](https://github.com/nekomata-engine/rooftops).
 
+mypong and Rooftops use [nekomata](https://github.com/nekomata-engine/nekomata-ludo), a game library
+written in ludo.
+
 - [`docs/spec/`](docs/spec/README.md) is the specification of the language.
 - [`src/`](src/README.md) is the C bootstrap prototype built against it, and says how to build and
   run it.
