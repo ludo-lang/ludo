@@ -43,26 +43,27 @@ static bool write_all(int file, const uint8_t *bytes, size_t len) {
     return true;
 }
 
-/* A new file in its place would go around what the old one forbids, and lose who may do what. */
-bool ludo_target_save(ludo_arena *arena, const char *beside, const char *path, const uint8_t *bytes,
-                      size_t len) {
+/* Replacing a file asks only for the right to write its folder, so whether the file itself may be
+   written is asked first. The new one keeps the old mode, but not its owner. */
+ludo_file_status ludo_target_save(ludo_arena *arena, const char *spare, const char *path,
+                                  const uint8_t *bytes, size_t len) {
     struct stat old;
     const bool replaces = stat(path, &old) == 0;
     (void)arena;
     if (replaces && access(path, W_OK) != 0) {
-        return false;
+        return LUDO_FILE_FAILED;
     }
-    const int file = open(beside, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
+    const int file = open(spare, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
     if (file < 0) {
-        return false;
+        return LUDO_FILE_FAILED;
     }
     if (replaces) {
         (void)fchmod(file, old.st_mode & 0777);
     }
     const bool written = write_all(file, bytes, len) && fsync(file) == 0;
-    if (close(file) == 0 && written && rename(beside, path) == 0) {
-        return true;
+    if (close(file) == 0 && written && rename(spare, path) == 0) {
+        return LUDO_FILE_OK;
     }
-    (void)unlink(beside);
-    return false;
+    (void)unlink(spare);
+    return LUDO_FILE_FAILED;
 }

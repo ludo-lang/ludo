@@ -2147,8 +2147,7 @@ $.storage.write_file(folder: Folder, path: []u8, bytes: []u8) -> !
 
 **The file then holds these bytes and no others.** The file, and the folders of its
 path, are made where there are none. The error set is `FileError`. A tool cannot
-delete a file or rename one.
-(ADR-0099 §2, §4.)
+delete a file or rename one. (ADR-0099 §2, §4.)
 
 **8.26.1 A write that fails leaves the old file whole**, and makes none where there
 was none. The bytes go to a new file beside the old one, which takes its place once
@@ -2156,12 +2155,13 @@ the disk has them, so that a full disk or a crash loses nothing. Folders that th
 write had made may stay. (ADR-0099 §3; the folders authored by repair —
 [#361](https://github.com/ludo-lang/ludo/issues/361).)
 
-**8.26.2** What is `outside` or `missing` by §8.21 is so here, and nothing is written. Where a folder has
-the path, or a file has the path of one of its folders, the write is `failed`, and so
-is one to a file that may not be written. Through a link that stays inside, the file
-that it leads to is written, and the link stays. A link that leads to nothing is
-`missing`, as it is for reading, and so is every path once the tool's folder itself is
-gone. (Authored by repair — [#361](https://github.com/ludo-lang/ludo/issues/361).)
+**8.26.2** What is `outside` or `missing` by §8.21 is so here, and nothing is
+written. Where a folder has the path, or a file has the path of one of its folders,
+the write is `failed`, and so is one to a file that the system lets the tool only read. Through a
+link that stays inside, the file that it leads to is written, and the link stays. A
+link that leads to nothing is `missing`, as it is for reading, and so is every path
+once the tool's folder itself is gone. (Authored by repair —
+[#361](https://github.com/ludo-lang/ludo/issues/361).)
 
 **8.27**
 
@@ -2175,13 +2175,14 @@ is never `0`, which is free to mean that the tool has not read the file yet, and
 reads `missing` where `read_file` would. (ADR-0099 §4; `0` authored by repair —
 [#361](https://github.com/ludo-lang/ludo/issues/361).)
 
-**8.27.1** A change gives a number greater than every one before it for that file, so
-a file that went and came back has a new one too. Every `write_file` that succeeds is
-a change, with the same bytes too. One by another program is known by what the system
-says of the file, its size and its times, so a write that leaves the bytes as they
-were may count, and two within one tick of the system's clock may count as one. A
-version means something only until the process ends, through a reload and a restart.
-(Authored by repair — [#361](https://github.com/ludo-lang/ludo/issues/361).)
+**8.27.1** A change gives a number greater than every one before it for that path.
+Every `write_file` that succeeds is a change, with the same bytes too. So is a link
+that leads to another file, and a file that is back after the call found it `missing`.
+A change by another program is known by what the system says of the file, its size and
+its times, so a write that leaves the bytes as they were may count, and two within one
+tick of the system's clock may count as one. A version means something only until the
+process ends, through a reload and a restart. (Authored by repair —
+[#361](https://github.com/ludo-lang/ludo/issues/361).)
 
 ---
 

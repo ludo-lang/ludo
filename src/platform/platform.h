@@ -90,10 +90,11 @@ typedef struct platform_retired {
     bool for_run; /* else until the frame ends */
 } platform_retired;
 
-/* What a tool was told of a file. The rest is what the system said of the file then: when one of
-   them is another, it was changed. */
+/* What a tool was told of a file. The rest is what was so then: when any of it is not, the file
+   was changed. */
 typedef struct platform_file_version {
-    const char *path; /* the real one */
+    const char *path; /* the program's */
+    const char *real; /* where it led, or NULL when nothing was there */
     uint64_t version;
     uint64_t size;
     SDL_Time modified;
@@ -106,8 +107,9 @@ typedef struct platform_folder {
     ludo_arena listing;
     char **listed; /* from the root, with `/`, in the order of their bytes */
     size_t listed_count;
-    ludo_arena read; /* the last file that was */
-    ludo_arena asked;
+    ludo_arena read;  /* the last file that was */
+    uint64_t changes; /* that were seen of all files; the last one is a file's version */
+    ludo_arena version_memory;
     platform_file_version *versions; /* of each file that the program asked about */
     size_t version_count;
     size_t version_capacity;
@@ -226,12 +228,13 @@ extern const char *const ludo_target_path_marks;
 /* The one path of what is there, which no link is part of. LUDO_FILE_MISSING when nothing is, or
    nothing that the system lets this process see. */
 ludo_file_status ludo_target_real_path(ludo_arena *arena, const char *path, char **real);
-/* Whether anything has this path, a link that leads to nothing too. */
+/* Whether no new file can have this path: something has it, a link that leads to nothing too, or it
+   is no path on this system. */
 bool ludo_target_is_taken(ludo_arena *arena, const char *path);
-/* Makes the file `beside`, which is not there, with the bytes, and puts it in the place of `path`
-   once the disk has them. False leaves `path` as it was, and nothing beside it. */
-bool ludo_target_save(ludo_arena *arena, const char *beside, const char *path, const uint8_t *bytes,
-                      size_t len);
+/* Makes the file `spare`, which is not there, with the bytes, and puts it in the place of `path`
+   once the disk has them. A failure leaves `path` as it was, and no `spare`. */
+ludo_file_status ludo_target_save(ludo_arena *arena, const char *spare, const char *path,
+                                  const uint8_t *bytes, size_t len);
 
 /* What the key that went down prints with no modifier held (ch6 6.5.2.3). */
 SDL_Keycode ludo_target_printed(const SDL_KeyboardEvent *key);

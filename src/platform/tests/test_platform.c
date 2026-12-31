@@ -4738,7 +4738,11 @@ static void a_tool_writes_in_its_folder_and_nowhere_else(void) {
     LUDO_CHECK(SDL_RenamePath(under("writer/in"), under("writer/moved")));
     LUDO_CHECK(write_in(&f, "x", "x") == LUDO_FILE_MISSING &&
                !ludo_platform_is_folder(under("writer/in")));
-    LUDO_CHECK(SDL_RenamePath(under("writer/moved"), under("writer/in")));
+    /* Nor is a link in its place followed. */
+    link_to("writer/in", "away");
+    LUDO_CHECK(write_in(&f, "x", "x") == LUDO_FILE_OUTSIDE && names_in("writer/away") == 0);
+    LUDO_CHECK(SDL_RemovePath(under("writer/in")) &&
+               SDL_RenamePath(under("writer/moved"), under("writer/in")));
     close_host(&f);
 }
 
@@ -4753,6 +4757,7 @@ static void a_write_that_cannot_finish_leaves_the_old_file(void) {
         return;
     }
     const uint64_t version = version_in(&f, "old");
+    const int names = names_in("full/in");
     struct rlimit before;
     LUDO_CHECK(getrlimit(RLIMIT_FSIZE, &before) == 0);
     struct rlimit small = {.rlim_cur = 1000, .rlim_max = before.rlim_max};
@@ -4763,7 +4768,7 @@ static void a_write_that_cannot_finish_leaves_the_old_file(void) {
     LUDO_CHECK(setrlimit(RLIMIT_FSIZE, &before) == 0);
     (void)signal(SIGXFSZ, handler);
     LUDO_CHECK(over == LUDO_FILE_FAILED && fresh == LUDO_FILE_FAILED);
-    LUDO_CHECK(file_holds("full/in/old", "whole") && names_in("full/in") == 1);
+    LUDO_CHECK(file_holds("full/in/old", "whole") && names_in("full/in") == names);
     LUDO_CHECK(version_in(&f, "old") == version);
     LUDO_CHECK(write_in(&f, "old", large) == LUDO_FILE_OK && file_holds("full/in/old", large));
 
@@ -4788,6 +4793,7 @@ static void a_file_has_another_version_after_each_change(void) {
     }
     uint64_t last = version_in(&f, "a");
     const uint64_t other = version_in(&f, "b");
+    uint64_t linked = version_in(&f, "alias");
     LUDO_CHECK(last != 0 && version_in(&f, "a") == last && read_in(&f, "a", "one") == 0);
     LUDO_CHECK(version_in(&f, "a") == last && version_in(&f, "none") == 0);
     /* By this program: at once, with as many bytes, and with the same ones. */
@@ -4795,8 +4801,11 @@ static void a_file_has_another_version_after_each_change(void) {
     for (size_t i = 0; i < sizeof texts / sizeof texts[0]; i++) {
         LUDO_CHECK(write_in(&f, "a", texts[i]) == LUDO_FILE_OK);
         const uint64_t now = version_in(&f, "a");
-        LUDO_CHECK(now > last && version_in(&f, "a") == now && version_in(&f, "alias") == now);
+        LUDO_CHECK(now > last && version_in(&f, "a") == now);
+        const uint64_t alias = version_in(&f, "alias"); /* which is the same file */
+        LUDO_CHECK(alias > linked && version_in(&f, "alias") == alias);
         last = now;
+        linked = alias;
     }
     /* By another: in place, and with a file moved there that has the size and time of the old. */
     keep("versions/in/a", "seven");
@@ -4816,6 +4825,14 @@ static void a_file_has_another_version_after_each_change(void) {
     LUDO_CHECK(SDL_RemovePath(under("versions/in/a")) && version_in(&f, "a") == 0);
     LUDO_CHECK(write_in(&f, "a", "back") == LUDO_FILE_OK && version_in(&f, "a") > last);
     last = version_in(&f, "a");
+    /* A link that leads to another file is a change of what is at its path. */
+    const uint64_t alias = version_in(&f, "alias");
+    LUDO_CHECK(alias != 0 && version_in(&f, "alias") == alias);
+    link_to("versions/in/alias", "b");
+    const uint64_t beside = version_in(&f, "alias");
+    LUDO_CHECK(beside > alias);
+    link_to("versions/in/alias", "a");
+    LUDO_CHECK(version_in(&f, "alias") > beside && version_in(&f, "a") == last);
     ludo_platform_restart(f.platform);
     LUDO_CHECK(version_in(&f, "a") == last);
     close_host(&f);

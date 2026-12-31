@@ -50,14 +50,14 @@ bool ludo_target_is_taken(ludo_arena *arena, const char *path) {
     return false;
 }
 
-bool ludo_target_save(ludo_arena *arena, const char *beside, const char *path, const uint8_t *bytes,
-                      size_t len) {
+ludo_file_status ludo_target_save(ludo_arena *arena, const char *spare, const char *path,
+                                  const uint8_t *bytes, size_t len) {
     (void)arena;
-    (void)beside;
+    (void)spare;
     (void)path;
     (void)bytes;
     (void)len;
-    return false;
+    return LUDO_FILE_FAILED;
 }
 
 /* The time that requestAnimationFrame gives its callback, which Emscripten keeps from SDL. */

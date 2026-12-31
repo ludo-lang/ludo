@@ -680,15 +680,16 @@ static ludo_file_status stub_write_file(void *context, ludo_folder_id id, const 
                                         size_t path_len, const uint8_t *bytes, size_t len) {
     const ludo_stub_state *state = state_of(context);
     ludo_stub_folder *folder = state != NULL ? state->folder : NULL;
-    const ludo_stub_file *file = NULL;
-    const ludo_file_status found = stub_find_file(context, path, path_len, &file);
+    const ludo_file_status status = ludo_file_path_status(path, path_len);
     (void)id;
-    if (folder == NULL) {
-        return found != LUDO_FILE_MISSING ? found : LUDO_FILE_FAILED; /* nowhere to keep it */
+    if (status != LUDO_FILE_OK) {
+        return status;
     }
-    if ((found != LUDO_FILE_OK && found != LUDO_FILE_MISSING) ||
-        ludo_file_path_status(path, path_len) != LUDO_FILE_OK) {
-        return found;
+    if (folder == NULL) {
+        return LUDO_FILE_FAILED; /* nowhere to keep it */
+    }
+    if (folder->failing != LUDO_FILE_OK) {
+        return folder->failing;
     }
     if (folder->failing_writes != LUDO_FILE_OK) {
         return folder->failing_writes;

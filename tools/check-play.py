@@ -564,6 +564,7 @@ def a_tool_lists_a_folder_and_reads_its_files(r):
 
 def a_tool_writes_files_in_its_folder(r):
     """#361: on a real disk, with a write that cannot finish."""
+    may_write_all = not WINDOWS and os.geteuid() == 0
     path = r.program("writer", "extern folder project\n"
                      "fn save(path: string, bytes: []u8)\n"
                      "  before := $.storage.file_version(project, path) rescue 0\n"
@@ -579,15 +580,18 @@ def a_tool_writes_files_in_its_folder(r):
                      'save("held.txt", large)\n'
                      + "".join(f'save("{name}", "new")\n' for name in (
                          "old.txt", "old.txt", "però/due/è.txt", "outside/new.txt", "../new.txt",
-                         "/new.txt", "però", "old.txt/x", "")))
+                         "/new.txt", "però", "old.txt/x", "")
+                         + (() if may_write_all else ("kept.txt",))))
     top = r.directory / "written in"
     folder = top / "qui"
     folder.mkdir(parents=True)
     (top / "away").mkdir()
     (folder / "old.txt").write_text("a longer text", encoding="utf-8")
     (folder / "held.txt").write_text("whole", encoding="utf-8")
+    (folder / "kept.txt").write_text("kept", encoding="utf-8")
+    (folder / "kept.txt").chmod(0o444)
     expected = ["failed", "saved", "saved", "saved", "outside", "outside", "outside", "failed",
-                "failed", "missing"]
+                "failed", "missing", *([] if may_write_all else ["failed"])]
     if WINDOWS:
         subprocess.run(["cmd", "/c", "mklink", "/J", str(folder / "outside"), str(top / "away")],
                        check=True, capture_output=True)
@@ -602,7 +606,7 @@ def a_tool_writes_files_in_its_folder(r):
           "a tool that writes", result.stdout + result.stderr)
     held = {str(it.relative_to(top).as_posix()): it.read_text(encoding="utf-8")
             for it in top.rglob("*") if it.is_file()}
-    check(held == {"qui/held.txt": "whole", "qui/old.txt": "new", "qui/però/due/è.txt": "new"},
+    check(held == {"qui/held.txt": "whole", "qui/kept.txt": "kept", "qui/old.txt": "new", "qui/però/due/è.txt": "new"},
           "the files that a tool wrote", str(held))
 
 

@@ -162,7 +162,7 @@ Both options at once are a usage error. The web build has no options, and interp
 
 **A tool is started with `ludo tool TOOL.ludo FOLDER`**, with the same options after `tool` (ch5 §1.8,
 [ADR-0099](../docs/adr/0099-a-tool-declares-the-one-folder-it-works-in.md)). It is a program that
-declares an `extern folder`, and it lists and reads the files in that folder through `$.storage`.
+declares an `extern folder`, and it lists, reads and writes the files in that folder through `$.storage`.
 The two commands each refuse the other's programs with status 2, and say what to type.
 
 - **What it cannot do yet is refused before the window opens**, with the construct and its place, as

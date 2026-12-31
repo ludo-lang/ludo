@@ -722,8 +722,8 @@ typedef struct ludo_host {
     void (*set_keyboard_player)(void *context, int player);
 
     /* $.storage. ch6 8.8: never blocks and reports no completion. ch6 8.10:
-       oversize is the one failure the program can see, which is why this is the
-       only entry point that returns a status. */
+       oversize is the one failure the program can see, which is what the
+       status is for. */
     ludo_host_status (*storage_write)(void *context, ludo_storage_id slot, const uint8_t *bytes,
                                       size_t len);
     /* False for a slot never written (ch6 8.6), else what it holds, the last write
@@ -745,9 +745,10 @@ typedef struct ludo_host {
                                   size_t path_len, const uint8_t **bytes, size_t *len);
 
     /* And writing in it (ch6 8.26, 8.27). write_file makes the file, and the folders of its path,
-       where there are none; unless it is LUDO_FILE_OK, the file holds what it held. Reading and
-       writing refuse the same paths. file_version: never 0, and another number than every one
-       before it for this file once the file was changed, by write_file or by anyone else. */
+       where there are none; unless it is LUDO_FILE_OK, the file holds what it held. A path that is
+       LUDO_FILE_OUTSIDE for reading is so for writing; one that a folder has is LUDO_FILE_FAILED.
+       file_version: never 0, and greater than every one before it for this path once the file
+       there was changed, by write_file or by anyone else. */
     ludo_file_status (*write_file)(void *context, ludo_folder_id folder, const uint8_t *path,
                                    size_t path_len, const uint8_t *bytes, size_t len);
     ludo_file_status (*file_version)(void *context, ludo_folder_id folder, const uint8_t *path,
