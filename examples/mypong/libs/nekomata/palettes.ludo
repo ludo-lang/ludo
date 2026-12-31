@@ -9,12 +9,13 @@ pub type Known = struct
   painted: [nekomata.PALETTE_SLOTS]u32 = { [_] = 0 }
   colours: [nekomata.PALETTE_SLOTS]u32 = { [_] = 0 }
   count:   usize = 0
+  changes: bool = false -- some painted colour is another one now
 end
 
-fn check_digits(slot: nekomata.PaletteSlot, value: u32, asked: string)
+fn check_digits(slot: nekomata.PaletteSlot, value: u32, call: string)
   return if value <= RGB
   room: ![160]u8 = { [_] = 0 }
-  $.panic(format(room!, "nekomata.{}: \"{}\" has more than the six digits of a colour", asked, slot.name))
+  $.panic(format(room!, "nekomata.{}: \"{}\" has more than the six digits of a colour", call, slot.name))
 end
 
 pub fn colour(slot: nekomata.PaletteSlot) -> $.Color
@@ -23,22 +24,25 @@ pub fn colour(slot: nekomata.PaletteSlot) -> $.Color
 end
 
 pub fn recoloured(declared: $.graphics.Image, slots: []nekomata.PaletteSlot) -> nekomata.Recoloured
-  -- An image can only be made now, though it may never be needed: the smallest one, then.
+  -- An image can only be made before the first frame, and this one may never be needed: so the
+  -- smallest, which grows when it is.
   own := $.graphics.create_pixel_image($.vec2(1.0, 1.0))
-  r: !nekomata.Recoloured = { image = declared, declared = declared, own = own }
-  follow(r!, slots)
+  r: !nekomata.Recoloured = { image = declared, own = own }
+  follow(r!, declared, slots, "recoloured")
   r
 end
 
-pub fn follow(r: !nekomata.Recoloured, slots: []nekomata.PaletteSlot)
-  version := r.declared.image_version()
-  return if version == r.version and is_known(r.known, slots)
+-- `call` is the library's function that the game called, for the messages.
+pub fn follow(r: !nekomata.Recoloured, declared: $.graphics.Image, slots: []nekomata.PaletteSlot,
+              call: string)
+  version := declared.image_version()
+  changed := version != r.version or not is_known(r.known, slots)
+  learn(r!.known, slots, call) if changed
   r!.version = version
-  learn(r!.known, slots)
-  if is_as_painted(r.known) then
-    r!.image = r.declared
-  else
-    paint(r!.own, r.declared, r.known)
+  if not r.known.changes then
+    r!.image = declared
+  elseif changed then
+    paint(r!.own, declared, r.known)
     r!.image = r.own
   end
 end
@@ -55,29 +59,32 @@ fn is_known(known: Known, slots: []nekomata.PaletteSlot) -> bool
   count == known.count
 end
 
-fn learn(known: !Known, slots: []nekomata.PaletteSlot)
-  $.assert(slots.len <= nekomata.PALETTE_SLOTS, "nekomata.recoloured: a palette has 256 slots at most")
+fn learn(known: !Known, slots: []nekomata.PaletteSlot, call: string)
+  room: ![96]u8 = { [_] = 0 }
+  $.assert(slots.len <= nekomata.PALETTE_SLOTS,
+           format(room!, "nekomata.{}: a palette has {} slots at most", call, nekomata.PALETTE_SLOTS))
   known!.count = 0
   for slot in slots do
-    check_digits(slot, slot.colour, "recoloured")
+    check_digits(slot, slot.colour, call)
     if painted := slot.painted then
-      check_digits(slot, painted, "recoloured")
+      check_digits(slot, painted, call)
       known!.painted[known.count] = painted
       known!.colours[known.count] = slot.colour
       known!.count += 1
     end
   end
+  known!.changes = has_changes(known)
 end
 
-fn is_as_painted(known: Known) -> bool
+fn has_changes(known: Known) -> bool
   for i in 0..<known.count do
-    return false if now(known, known.painted[i]) != known.painted[i]
+    return true if colour_of(known, known.painted[i]) != known.painted[i]
   end
-  true
+  false
 end
 
 -- What a painted colour is now: the first slot's that has it, or itself.
-fn now(known: Known, painted: u32) -> u32
+fn colour_of(known: Known, painted: u32) -> u32
   for i in 0..<known.count do
     return known.colours[i] if known.painted[i] == painted
   end
@@ -90,12 +97,12 @@ fn paint(own: !$.graphics.Image, declared: $.graphics.Image, known: Known)
   to: ![]u32 = own!.get_pixels()
   -- Neighbours are mostly of one colour, which is then looked up once.
   painted: u32 = 0
-  colour:  u32 = now(known, 0)
+  colour:  u32 = colour_of(known, 0)
   for i in 0..<from.len do
     pixel := from[i]
     if pixel & RGB != painted then
       painted = pixel & RGB
-      colour = now(known, painted)
+      colour = colour_of(known, painted)
     end
     if pixel & ~RGB == 0 then
       to![i] = pixel -- see-through

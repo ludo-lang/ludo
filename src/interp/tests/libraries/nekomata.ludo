@@ -349,20 +349,22 @@ fn a_picture_is_recoloured_before_the_first_frame(picture: $.graphics.Image)
 end
 a_picture_is_recoloured_before_the_first_frame(picture)
 
-fn a_picture_follows_the_palette(sprites: !nekomata.Recoloured)
-  sprites!.follow(ORANGE_BLUE)
+fn a_picture_follows_the_palette(sprites: !nekomata.Recoloured, picture: $.graphics.Image)
+  sprites!.follow(picture, ORANGE_BLUE)
   expect_pixels(sprites, { 0xffffa300, 0x40ffa300, 0xffff004d, 0xff123456, 0x001d2b53, 0x00000000 })
-  sprites!.follow(SWAPPED)
+  sheet: nekomata.Sheet = { image = sprites.image, cell = $.vec2(1.0, 1.0) }
+  $.assert(sheet.sprite(2).read_pixels()[0] == 0x40ffa300, "in a sheet too")
+  sprites!.follow(picture, SWAPPED)
   expect_pixels(sprites, { 0xffff004d, 0x40ff004d, 0xff1d2b53, 0xff123456, 0x001d2b53, 0x00000000 })
-  sprites!.follow(TWICE) -- the pixels are the first one's
+  sprites!.follow(picture, TWICE) -- the pixels are the first one's
   expect_pixels(sprites, { 0xff1d2b53, 0x401d2b53, 0xff00ff00, 0xff123456, 0x001d2b53, 0x00000000 })
-  sprites!.follow(AS_PAINTED)
+  sprites!.follow(picture, AS_PAINTED)
   expect_pixels(sprites, PAINTED)
 end
 
 -- With nothing recoloured it is the picture itself, so what is painted on that shows.
 fn nothing_recoloured_is_the_picture_itself(sprites: !nekomata.Recoloured, picture: !$.graphics.Image)
-  sprites!.follow(AS_PAINTED)
+  sprites!.follow(picture, AS_PAINTED)
   repainted: ![6]u32 = PAINTED
   repainted![5] = 0xffabcdef
   paint(picture!, repainted)
@@ -1106,7 +1108,7 @@ frame(screen: !Target, scratch: !Scratch)
   an_even_game_draws_on_a_picture_of_its_own_size(even, screen!)
   an_even_game_shakes_by_its_own_pixels(even!, screen!)
   an_even_game_is_finished_in_its_picture(even!, screen!)
-  a_picture_follows_the_palette(sprites!)
+  a_picture_follows_the_palette(sprites!, picture)
   nothing_recoloured_is_the_picture_itself(sprites!, picture!)
   $.print("the library keeps its promises")
 end

@@ -44,7 +44,7 @@ fn sheet(image: $.graphics.Image) -> nekomata.Sheet
 end
 
 -- Trotting is a bob of one pixel, and the cat tips up as it rises.
-fn draw_cat(screen: !Target, from: nekomata.Sheet, r: run.Run)
+fn draw_cat(screen: !Target, cats: nekomata.Sheet, r: run.Run)
   bob:  f64 = 0.0
   tilt: f64 = 0.0
   if r.grounded then
@@ -54,9 +54,9 @@ fn draw_cat(screen: !Target, from: nekomata.Sheet, r: run.Run)
   end
   half := tuning.CAT_SIZE / 2.0
   screen!.fill_sprite({
-    image           = from.sprite(CAT),
+    image           = cats.sprite(CAT),
     position        = $.vec2((tuning.CAT_X + half) as f32, (r.y - bob + half) as f32),
-    size            = from.cell,
+    size            = cats.cell,
     angle           = tilt as f32 as $.Radians,
     flip_horizontal = true,
   })
@@ -93,10 +93,10 @@ end
 $.graphics.set_canvas($.graphics.Style.crisp)
 $.input.set_keyboard_player(none) -- its keys are read by name, beside the gamepads
 
-persist engine: !nekomata.Engine = start()
+persist engine:  !nekomata.Engine = start()
 persist sprites: !nekomata.Recoloured = nekomata.recoloured(art, palette.SLOTS)
-persist game:   !run.Run = run.start(7)
-persist frames: !u64 = 0 -- those played: the stars and lanterns go by it, after a fall too
+persist game:    !run.Run = run.start(7)
+persist frames:  !u64 = 0 -- those played: the stars and lanterns go by it, after a fall too
 
 frame(screen: !Target, scratch: !Scratch)
   controls.read_players(engine!.players)
@@ -113,7 +113,7 @@ frame(screen: !Target, scratch: !Scratch)
     end
   end
 
-  sprites!.follow(palette.SLOTS)
+  sprites!.follow(art, palette.SLOTS)
   time := frames as f64 * tuning.DT
   still := $.vec2(0.0, 0.0)
   behind: !Target = nekomata.begin(engine, screen!, still)

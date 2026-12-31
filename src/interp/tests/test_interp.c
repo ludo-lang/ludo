@@ -4445,6 +4445,11 @@ static void check_nekomata_library(void) {
                      "{ [_] = { name = \"sky\", colour = 0x1d2b53 } }\n"
                      "_ = nekomata.recoloured($.graphics.debug_image, slots)\n",
          "nekomata.recoloured: a palette has 256 slots at most"},
+        {WITH_ENGINE "r: !nekomata.Recoloured = nekomata.recoloured($.graphics.debug_image, {})\n"
+                     "slots: [1]nekomata.PaletteSlot = "
+                     "{ { name = \"sky\", painted = 1, colour = 0xff1d2b53 } }\n"
+                     "r!.follow($.graphics.debug_image, slots)\n",
+         "nekomata.follow: \"sky\" has more than the six digits of a colour"},
     };
     static const char *const files[] = {
         "libs/nekomata/nekomata.ludo",  "libs/nekomata/picture.ludo", "libs/nekomata/players.ludo",

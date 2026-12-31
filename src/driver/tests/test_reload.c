@@ -1900,8 +1900,8 @@ static void check_an_edited_image_has_another_version(void) {
     ludo_arena_destroy(&kept);
 }
 
-/* A sheet follows its palette (#365): when a slot is saved in another colour, and when its PNG was
-   edited, which has every pixel in 0x000001 at first and in 0x000002 then, and is larger. */
+/* Sprites follow their palette (#365), after a save of the palette and after one of the PNG. The
+   made-up host paints every pixel of a PNG in its version: 0x000001, and 0x000002 once edited. */
 static void check_sprites_follow_their_palette(void) {
 #define PALETTE(first)                                                                             \
     "use \"nekomata\"\npub const SLOTS: [2]nekomata.PaletteSlot = {\n"                             \
@@ -1926,7 +1926,7 @@ static void check_sprites_follow_their_palette(void) {
          "use \"nekomata\"\nuse \"./palette.ludo\"\nextern image cat = \"cat.png\"\n"
          "persist cats: !nekomata.Recoloured = nekomata.recoloured(cat, palette.SLOTS)\n"
          "persist seen: !u32 = 0\n" FRAME(
-             "  cats!.follow(palette.SLOTS)\n  pixels := cats.image.read_pixels()\n"
+             "  cats!.follow(cat, palette.SLOTS)\n  pixels := cats.image.read_pixels()\n"
              "  now := pixels[pixels.len - 1] & 0xffffff\n  return if now == seen\n"
              "  seen! = now\n  text: ![64]u8 = { [_] = 0 }\n"
              "  $.print(format(text!, \"{} of {}\", pixels.len, now))\n"));
