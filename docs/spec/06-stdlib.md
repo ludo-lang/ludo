@@ -734,9 +734,9 @@ is obtained is asset IO, decided elsewhere (ADR-0015 and chapter 5). (ADR-0009,
 *images*.)
 
 **4.9.3** `create_pixel_image(size: Vec2) -> Image` produces a **pixel image**, whose pixels
-the program computes, and `get_pixels(image: !Image) -> []u32` returns a **mutable `[]u32`
+the program writes, and `get_pixels(image: !Image) -> []u32` returns a **mutable `[]u32`
 view into it**. It is the **same `Image` type** the rest of the facade draws, so
-a pixel array is an ordinary sprite. The view has every pixel, in the order of §4.9.13 and in the
+a pixel image is an ordinary sprite. The view has every pixel, in the order of §4.9.13 and in the
 format of §4.9.13.1, and each is `0` at first, which is see-through. (ADR-0009, *images*; ADR-0004;
 ADR-0047 §5 for the mark; ADR-0100 §4.)
 
@@ -755,14 +755,14 @@ one, is a bug**, and faults as `$.assert` does. (Authored by repair — [#363](h
 **4.9.5 Taking the view is the upload signal.** A frame in which the program does
 not call `get_pixels` for an image causes **no upload** of that image. A frame in
 which it does causes **at most one**. (ADR-0022 §1, restating ADR-0004's
-upload-cost guarantee.)
+upload-cost guarantee; §4.9.5.1 has one exception.)
 
-**4.9.5.1 The upload is at the image's first drawing call in the frame**, a slice's too, or at the end of
-the frame if there is none. So a program writes the pixels first and draws then. **What it writes after
-the upload shows in the next frame**, which has the upload that it needs even if it does not call
-`get_pixels`. That is the one exception to §4.9.5, and there are never more uploads than calls of `get_pixels`.
-What top level writes shows in the first frame. `read_pixels` gives what is written, uploaded or not.
-(Authored by repair — [#363](https://github.com/ludo-lang/ludo/issues/363).)
+**4.9.5.1 What a pixel image shows in a frame is settled at its first drawing call there**, a slice's too,
+and the upload is then; or at the end of the frame if it is not drawn. So a program writes the pixels
+first and draws then. **What it writes after that shows in the next frame**, which then has the upload that this needs, even if it does not
+call `get_pixels`: the one exception to §4.9.5, and only where such a pixel did change. What top level writes
+shows in the first frame. `read_pixels` gives what is written, whether it shows yet or not. (Authored by
+repair — [#363](https://github.com/ludo-lang/ludo/issues/363).)
 
 **4.9.6** `get_pixels` takes **no region parameter**, and MUST NOT be given one.
 (ADR-0022 §1; §1.1.6.)

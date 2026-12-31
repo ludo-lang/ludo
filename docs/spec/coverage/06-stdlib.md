@@ -521,7 +521,7 @@ chapter's commit, owed whether or not the chapter changed the rule. Their
 | §0 widening a tolerance is refused | §4.11.6 (no number may be invented) |
 | §0 a published measurement is refused | §4.11.9 |
 | §1 `region` parameter rejected | §4.9.6 |
-| §1 taking the view is the signal | §4.9.5 |
+| §1 taking the view is the signal | §4.9.5, §4.9.5.1 |
 | §1 `get_pixels` signature unchanged | §4.4.2 (with ADR-0047's mark) |
 | §1 backends upload from a strided host array | §4.9.7 |
 | §1 the excluded-renderer sentence, as restated by ADR-0037 | §4.9.7, rung wording routed to ch8 |
@@ -993,4 +993,8 @@ no clause said which bits of a pixel are its red.
 
 ADR-0100 did not say where the version starts, or what a slice reads where its image has shrunk. §4.9.14 and
 §4.9.13.3 now do. Nor did a clause say when in a frame the upload is, what is seen of a pixel that is written
-after it, or what `get_pixels` does with an image of another kind. §4.9.5.1 and §4.9.3.2 now do. The repair opens no new hole.
+after it, or what `get_pixels` and `resize_image` do with an image of another kind. §4.9.5.1, §4.9.3.2 and
+§4.9.15 now do. §4.9.5.1 makes one exception to ADR-0022 §1: a pixel written after its image was drawn is
+uploaded in the next frame, which may not have called `get_pixels`. Without it such a pixel would never show,
+or the frame that wrote it would upload twice, which the same clause forbids. The guarantee stays for every
+program that writes first and draws then. The repair opens no new hole.

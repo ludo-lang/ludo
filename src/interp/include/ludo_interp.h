@@ -600,6 +600,12 @@ typedef struct {
 /* Flat, and every member is required: ludo_host_check rejects a partial vtable
    at wiring time rather than mid-frame, so "the empty host" is something a
    caller states rather than something it gets by omitting a member (#134). */
+typedef enum ludo_resized {
+    LUDO_RESIZED,
+    LUDO_RESIZED_NO_MEMORY,
+    LUDO_RESIZED_NO_PIXEL_IMAGE /* any other image, and a slice */
+} ludo_resized;
+
 typedef struct ludo_host {
     void *context; /* platform/'s own state; the evaluator never reads it */
 
@@ -651,14 +657,15 @@ typedef struct ludo_host {
        is no memory. get_pixels: those pixels, as read_pixels gives them but without gaps and the
        host's own; NULL for any other image, and for a slice. They stay there while the image has
        this size, and what was lent is there to the frame's end also after another one, or for the
-       run if top level asked for it. Asking says that they will change: the host takes them as they
-       are at the image's first drawing call in the frame, or at its end, and once a frame at most.
-       What changes after that shows in the next. resize_image: another size, and see-through; for
-       a pixel image only, and false when there is no memory. image_behind: the one that a slice is
+       run if top level asked for it. Asking says that they may change. What an image shows in a
+       frame is settled at its first drawing call there, or at the end: the host takes the pixels
+       then, if they changed, and so once a frame at most. What changes later shows in the next.
+       resize_image: another size, and see-through; what
+       does not succeed leaves the image as it was. image_behind: the one that a slice is
        of, and any other image itself. */
     ludo_image_id (*create_pixel_image)(void *context, int32_t width, int32_t height);
     uint32_t *(*get_pixels)(void *context, ludo_image_id image);
-    bool (*resize_image)(void *context, ludo_image_id image, int32_t width, int32_t height);
+    ludo_resized (*resize_image)(void *context, ludo_image_id image, int32_t width, int32_t height);
     ludo_image_id (*image_behind)(void *context, ludo_image_id image);
 
     /* ch6 4.12. create_target_image: an image to draw into, which stays until the program ends,

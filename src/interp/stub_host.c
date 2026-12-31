@@ -279,17 +279,21 @@ static ludo_stub_pixel_image *pixel_image_of(const ludo_stub_state *state, ludo_
 }
 
 /* What another size leaves behind stays in the memory, so a view of it is good for the run. */
-static bool stub_resize_image(void *context, ludo_image_id image, int32_t width, int32_t height) {
+static ludo_resized stub_resize_image(void *context, ludo_image_id image, int32_t width,
+                                      int32_t height) {
     ludo_stub_state *state = state_of(context);
     ludo_stub_pixel_image *it = pixel_image_of(state, image);
+    if (it == NULL) {
+        return LUDO_RESIZED_NO_PIXEL_IMAGE;
+    }
     const size_t bytes = (size_t)width * (size_t)height * sizeof(uint32_t);
-    uint32_t *pixels = it != NULL ? ludo_arena_alloc(state->memory, bytes) : NULL;
+    uint32_t *pixels = ludo_arena_alloc(state->memory, bytes);
     if (pixels == NULL) {
-        return false;
+        return LUDO_RESIZED_NO_MEMORY;
     }
     memset(pixels, 0, bytes);
     *it = (ludo_stub_pixel_image){.width = width, .height = height, .pixels = pixels};
-    return true;
+    return LUDO_RESIZED;
 }
 
 static ludo_image_id stub_create_pixel_image(void *context, int32_t width, int32_t height) {
@@ -304,7 +308,7 @@ static ludo_image_id stub_create_pixel_image(void *context, int32_t width, int32
     }
     state->pixel_images.items = made;
     const ludo_image_id image = PIXELS_BIT | (ludo_image_id)state->pixel_images.count++;
-    if (!stub_resize_image(context, image, width, height)) {
+    if (stub_resize_image(context, image, width, height) != LUDO_RESIZED) {
         state->pixel_images.count--;
         return LUDO_HANDLE_NONE;
     }

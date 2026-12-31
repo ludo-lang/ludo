@@ -333,7 +333,8 @@ static uint32_t *on_get_pixels(void *context, ludo_image_id image) {
     return out->stub.get_pixels(out->stub.context, image);
 }
 
-static bool on_resize_image(void *context, ludo_image_id image, int32_t width, int32_t height) {
+static ludo_resized on_resize_image(void *context, ludo_image_id image, int32_t width,
+                                    int32_t height) {
     recorder *out = context;
     begin(out, "resize_image");
     add_integer(out, "image", image);
@@ -365,18 +366,23 @@ static void add_pixels_of(recorder *out, ludo_image_id image) {
     end(out);
 }
 
-/* ch6 4.9.5: a host takes them at the first drawing call of a frame. */
+/* ch6 4.9.5.1: what a pixel image shows in a frame is settled at its first drawing call. */
 static void take_pixels(recorder *out, ludo_image_id drawn) {
     const ludo_image_id image = out->stub.image_behind(out->stub.context, drawn);
+    if (out->stub.get_pixels(out->stub.context, image) == NULL) {
+        return;
+    }
     for (size_t i = 0; i < out->taken_count; i++) {
         if (out->taken[i] == image) {
             return;
         }
     }
-    if (out->taken_count < sizeof out->taken / sizeof out->taken[0]) {
-        out->taken[out->taken_count++] = image;
-        add_pixels_of(out, image);
+    if (out->taken_count == sizeof out->taken / sizeof out->taken[0]) {
+        out->out_of_memory = true;
+        return;
     }
+    out->taken[out->taken_count++] = image;
+    add_pixels_of(out, image);
 }
 
 /* And at the end of a frame, or of top level. */

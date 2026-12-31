@@ -283,6 +283,19 @@ static const compiled_program items[] = {
      "end\n",
      .frames = 5,
      .says = "wide 7 "},
+    {.name = "pixels written before, between and after two drawings of their image",
+     .source =
+         OWN "at_first := own!.get_pixels()\npersist turn: !i32 = 0\n"
+             "fn show(screen: !Target, image: $.graphics.Image)\n"
+             "  screen!.fill_sprite({ image = image, position = $.vec2(0.0, 0.0),\n"
+             "    size = $.vec2(8.0, 8.0) })\nend\n" FRAME(
+                 "  turn! += 1\n  alias: !$.graphics.Image = own\n"
+                 "  if turn % 2 == 0 then\n    show(screen!, own)\n  end\n"
+                 "  pixels: ![]u32 = alias!.get_pixels()\n  pixels![0] += 1\n  show(screen!, own)\n"
+                 "  pixels![0] += 10\n  show(screen!, own)\n"
+                 "  text: ![32]u8 = { [_] = 0 }\n  $.print(format(text!, \"{}\", at_first[0]))\n"),
+     .frames = 4,
+     .says = "44"},
     {.name = "what a frame that faults wrote",
      .source = OWN "none_of: []u32 = own.read_pixels()[0..<0]\n" FRAME(
          "  pixels: ![]u32 = own!.get_pixels()\n  pixels![3] = 1\n  _ = none_of[pixels.len]\n"),
@@ -325,6 +338,18 @@ static const compiled_program items[] = {
      .frames = 1,
      .fault = "assert",
      .says = "`get_pixels` takes only an image that `create_pixel_image` made"},
+    {.name = "writing the pixels of a target image",
+     .source = PART_OF_SMALL FRAME("  _ = small!.get_pixels()\n"),
+     .frames = 1,
+     .fault = "assert",
+     .says = "`get_pixels` takes only an image that `create_pixel_image` made"},
+    {.name = "another size for a part",
+     .source = OWN "persist part: !$.graphics.Image = own.slice_image({\n"
+                   "  position = $.vec2(0.0, 0.0), size = $.vec2(4.0, 4.0) })\n" FRAME(
+                       "  part!.resize_image($.vec2(4.0, 4.0))\n"),
+     .frames = 1,
+     .fault = "assert",
+     .says = "`resize_image` takes only an image that `create_pixel_image` made"},
     {.name = "another size for a target image",
      .source = PART_OF_SMALL FRAME("  small!.resize_image($.vec2(4.0, 4.0))\n"),
      .frames = 1,

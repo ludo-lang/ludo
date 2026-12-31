@@ -683,7 +683,9 @@ the declared images and slots, and turn the loop.
   §4.9.3): the program's, and a copy as they were at the last upload, which outlines are made of. Compiled
   code writes the host's memory. The interpreter's view is of values, so it gives them back when somebody
   looks: before the image is first drawn, before it is read, and at the end of the frame. A colour's
-  silhouette is made on the GPU from the texture, so that it is no second upload. What `resize_image` leaves
+  silhouette is made on the GPU from the texture, so that it is no second upload, but for a renderer that lacks the blend mode. At the
+  end of a frame that took a view, the two copies are compared, which finds what
+  was written too late. What `resize_image` leaves
   behind stays until the frame ends, or for the run if top level had a view of it, because a second name
   for the image may still have one.
 - **The camera is taken in where a shape becomes pixels** (`look` in `draw.c`,

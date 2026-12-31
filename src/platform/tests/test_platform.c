@@ -2765,7 +2765,6 @@ static void a_pixel_image_is_drawn_as_any_other(bool windowed) {
         const ludo_image_id declared = ludo_platform_load_image(f.platform, path);
         begin(&f);
         draw_every_way(&f, declared);
-        read_frame(&f);
         SDL_Surface *wanted = copy_of_frame(&f);
         present(&f);
         begin(&f);
@@ -2780,8 +2779,8 @@ static void a_pixel_image_is_drawn_as_any_other(bool windowed) {
     close_host(&f);
 }
 
-/* ch6 4.9.5: a frame that takes the view uploads once at most, at its first drawing or at its end,
-   and one that does not uploads nothing. */
+/* ch6 4.9.5, 4.9.5.1: a frame that takes the view uploads once at most, at its first drawing or at
+   its end, and one that does not uploads nothing but what was written too late for that. */
 static void a_pixel_image_is_uploaded_once_a_frame(void) {
     fixture f;
     if (!open_host(&f, 1280, 720)) {
@@ -2813,6 +2812,20 @@ static void a_pixel_image_is_uploaded_once_a_frame(void) {
     LUDO_CHECK(draws_as(&f, own, RED) && f.platform->uploads == 4);
     LUDO_CHECK(draws_as(&f, own, RED) && f.platform->uploads == 4);
     LUDO_CHECK(has_pixels(&f, own, red, 6) && f.platform->uploads == 4);
+
+    for (int first = 0; first < 2; first++) { /* through the view that the frame has already */
+        begin(&f);
+        uint32_t *held = first == 0 ? f.host.get_pixels(f.host.context, own) : NULL;
+        sprite(&f, sprite_of(own, 320, 360, 640, 720));
+        held = held != NULL ? held : f.host.get_pixels(f.host.context, own);
+        memcpy(held, first == 0 ? green : red, sizeof green);
+        sprite(&f, sprite_of(own, 960, 360, 640, 720));
+        read_frame(&f);
+        LUDO_CHECK(shows_rect(&f, (SDL_Rect){0, 0, 1280, 720}, first == 0 ? RED : GREEN, BLACK));
+        present(&f);
+        LUDO_CHECK(draws_as(&f, own, first == 0 ? GREEN : RED));
+    }
+    LUDO_CHECK(f.platform->uploads == 7); /* the first of the two took what it had */
     close_host(&f);
 }
 
@@ -2830,7 +2843,7 @@ static void a_pixel_image_gets_another_size(void) {
     uint32_t *at_top = host->get_pixels(host->context, own);
     begin(&f);
     sprite(&f, sprite_of(own, 640, 360, 640, 360));
-    LUDO_CHECK(host->resize_image(host->context, own, 2, 2));
+    LUDO_CHECK(host->resize_image(host->context, own, 2, 2) == LUDO_RESIZED);
     LUDO_CHECK(has_pixels(&f, own, nothing, 4) && has_pixels(&f, corner, nothing, 1));
     present(&f);
     LUDO_CHECK(at_top[1] == patterns[1][1]);
@@ -2840,9 +2853,11 @@ static void a_pixel_image_gets_another_size(void) {
     sprite(&f, sprite_of(corner, 640, 360, 640, 360));
     read_frame(&f);
     LUDO_CHECK(shows_nothing(&f));
+    present(&f);
+    begin(&f);
     uint32_t *before = host->get_pixels(host->context, own);
     before[0] = 0xFFFFFFFF;
-    LUDO_CHECK(host->resize_image(host->context, own, 1, 2));
+    LUDO_CHECK(host->resize_image(host->context, own, 1, 2) == LUDO_RESIZED);
     before[3] = 7; /* the frame has it still */
     static const uint32_t green[2] = {0xFF00FF00, 0xFF00FF00};
     write_pixels(&f, own, green, 2);
@@ -2852,15 +2867,20 @@ static void a_pixel_image_gets_another_size(void) {
     present(&f);
     LUDO_CHECK(draws_as(&f, own, GREEN));
 
-    LUDO_CHECK(host->resize_image(host->context, own, 3, 2)); /* where the slice fits again */
+    LUDO_CHECK(host->resize_image(host->context, own, 3, 2) ==
+               LUDO_RESIZED); /* where the slice fits again */
     write_pixels(&f, own, patterns[0], 6);
     LUDO_CHECK(draws_as(&f, corner, (ludo_color){0, 0, 255, 255}));
 
+    begin(&f);
+    write_pixels(&f, own, patterns[1], 6); /* and the frame does not end, as after a fault */
     ludo_platform_restart(f.platform);
-    LUDO_CHECK(host->get_pixels(host->context, own) == NULL);
+    LUDO_CHECK(!draws_as(&f, own, BLACK) && host->get_pixels(host->context, own) == NULL);
     LUDO_CHECK(host->get_pixels(host->context, f.constants.debug_image) == NULL);
     const ludo_image_id next = pixel_image_of(&f, 1, 1);
-    LUDO_CHECK(host->get_pixels(host->context, slice(&f, next, 0, 0, 1, 1)) == NULL);
+    const ludo_image_id part = slice(&f, next, 0, 0, 1, 1);
+    LUDO_CHECK(host->get_pixels(host->context, part) == NULL);
+    LUDO_CHECK(host->resize_image(host->context, part, 1, 1) == LUDO_RESIZED_NO_PIXEL_IMAGE);
     close_host(&f);
 }
 

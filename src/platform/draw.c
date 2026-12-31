@@ -206,7 +206,8 @@ static void bury_retired(ludo_platform *p, bool all) {
     p->retired_count = kept;
 }
 
-static void upload(ludo_platform *p, platform_image *image);
+static void settle(ludo_platform *p, platform_image *image);
+static bool differs(const platform_image *image);
 
 void ludo_draw_begin(ludo_platform *p) {
     platform_view window = ludo_draw_window_view(p);
@@ -214,7 +215,7 @@ void ludo_draw_begin(ludo_platform *p) {
     p->aimed_at = LUDO_SCREEN;
     for (size_t i = 0; i < p->image_count; i++) {
         p->images[i].begun = false;
-        p->images[i].uploaded = false;
+        p->images[i].settled = false;
     }
     bury_retired(p, false);
     p->view = window;
@@ -266,7 +267,8 @@ static bool show(ludo_platform *p, const platform_picture *picture, const ludo_o
 
 bool ludo_draw_present(ludo_platform *p, const ludo_overlay *overlay) {
     for (size_t i = 0; i < p->image_count; i++) {
-        upload(p, &p->images[i]); /* what was written and not drawn */
+        settle(p, &p->images[i]); /* what was written and not drawn */
+        p->images[i].stale = p->images[i].stale && differs(&p->images[i]);
     }
     const bool shown = show(p, p->raster.pixels != NULL ? &p->raster : NULL, overlay);
     if (p->config.keeps_picture) { /* the next frame is drawn into the other one */
@@ -936,6 +938,7 @@ static void drop_image(platform_image *image) {
     SDL_DestroySurface(image->own);
     image->pixels = NULL;
     image->own = NULL;
+    image->stale = false;
     drop_shape(image);
 }
 
@@ -1002,11 +1005,17 @@ static bool make_debug_image(ludo_platform *p) {
     return made;
 }
 
+static ludo_image_id host_image_behind(void *context, ludo_image_id image) {
+    const ludo_platform *p = context;
+    const ludo_slice *part = ludo_slice_of(&p->slices, image);
+    return part != NULL ? part->image : image;
+}
+
 /* The image itself, or the one it is a slice of. NULL if there is none. */
-static platform_image *image_behind(const ludo_platform *p, ludo_image_id image,
-                                    const ludo_slice **part) {
+static platform_image *picture_behind(ludo_platform *p, ludo_image_id image,
+                                      const ludo_slice **part) {
     *part = ludo_slice_of(&p->slices, image);
-    const ludo_image_id behind = *part != NULL ? (*part)->image : image;
+    const ludo_image_id behind = host_image_behind(p, image);
     return behind != LUDO_HANDLE_NONE && behind <= p->image_count &&
                    (p->images[behind - 1].pixels != NULL || p->images[behind - 1].own != NULL)
                ? &p->images[behind - 1]
@@ -1015,7 +1024,7 @@ static platform_image *image_behind(const ludo_platform *p, ludo_image_id image,
 
 static ludo_vec2 host_image_size(void *context, ludo_image_id image) {
     const ludo_slice *part = NULL;
-    const platform_image *behind = image_behind(context, image, &part);
+    const platform_image *behind = picture_behind(context, image, &part);
     if (part != NULL) {
         return (ludo_vec2){(float)part->width, (float)part->height};
     }
@@ -1034,7 +1043,7 @@ static ludo_image_id host_slice_image(void *context, ludo_image_id image, const 
 /* A pixel image's as they are now. Every other but a target one has its shape from the start. */
 static bool host_read_pixels(void *context, ludo_image_id image, uint32_t *out) {
     const ludo_slice *part = NULL;
-    const platform_image *behind = image_behind(context, image, &part);
+    const platform_image *behind = picture_behind(context, image, &part);
     if (behind == NULL || behind->is_target) {
         return false;
     }
@@ -1052,7 +1061,7 @@ static bool host_read_pixels(void *context, ludo_image_id image, uint32_t *out) 
 
 static uint32_t host_image_version(void *context, ludo_image_id image) {
     const ludo_slice *part = NULL;
-    const platform_image *behind = image_behind(context, image, &part);
+    const platform_image *behind = picture_behind(context, image, &part);
     return behind != NULL ? behind->version : 1;
 }
 
@@ -1096,37 +1105,37 @@ static uint32_t *host_get_pixels(void *context, ludo_image_id image) {
     return it->own->pixels;
 }
 
-static bool host_resize_image(void *context, ludo_image_id image, int32_t width, int32_t height) {
+static ludo_resized host_resize_image(void *context, ludo_image_id image, int32_t width,
+                                      int32_t height) {
     ludo_platform *p = context;
     platform_image *it = pixel_image(p, image);
+    if (it == NULL) {
+        return LUDO_RESIZED_NO_PIXEL_IMAGE;
+    }
     platform_retired *retired = ludo_arena_grow(&p->arena, p->retired, p->retired_count,
                                                 &p->retired_capacity, sizeof *retired);
-    SDL_Surface *own = it != NULL && retired != NULL ? empty_surface(width, height) : NULL;
+    SDL_Surface *own = retired != NULL ? empty_surface(width, height) : NULL;
     if (own == NULL) {
-        return false;
+        return LUDO_RESIZED_NO_MEMORY;
     }
     p->retired = retired;
     retired[p->retired_count++] = (platform_retired){.pixels = it->own, .for_run = it->lent_at_top};
     it->own = NULL;
     drop_image(it); /* nothing shows until it is written to */
     it->own = own;
-    it->stale = false;
     it->lent_at_top = false;
-    return true;
+    return LUDO_RESIZED;
 }
 
-static ludo_image_id host_image_behind(void *context, ludo_image_id image) {
-    const ludo_platform *p = context;
-    const ludo_slice *part = ludo_slice_of(&p->slices, image);
-    return part != NULL ? part->image : image;
+/* Whether the program wrote what is not uploaded. */
+static bool differs(const platform_image *image) {
+    const SDL_Surface *own = image->own;
+    return image->shape == NULL ||
+           SDL_memcmp(image->shape->pixels, own->pixels, (size_t)own->pitch * (size_t)own->h) != 0;
 }
 
-/* What a pixel image shows from here on, once a frame at most (ch6 4.9.5). With no memory for it
-   the image shows nothing. */
+/* With no memory for it the image shows nothing. */
 static void upload(ludo_platform *p, platform_image *image) {
-    if (!image->stale || image->uploaded) {
-        return;
-    }
     const SDL_Surface *own = image->own;
     if (image->pixels == NULL) {
         image->shape = empty_surface(own->w, own->h);
@@ -1144,9 +1153,16 @@ static void upload(ludo_platform *p, platform_image *image) {
     (void)SDL_UpdateTexture(image->pixels, NULL, own->pixels, own->pitch);
     SDL_DestroyTexture(image->silhouette);
     image->silhouette = NULL;
-    image->stale = false;
-    image->uploaded = true;
     p->uploads++;
+}
+
+/* What a pixel image shows in this frame is what it has now (ch6 4.9.5.1). It stays stale: a view
+   that the frame has may still be written to. */
+static void settle(ludo_platform *p, platform_image *image) {
+    if (image->stale && !image->settled) {
+        upload(p, image);
+    }
+    image->settled = true;
 }
 
 /* White, with the alpha that the image has on the device already, so that no more is uploaded. A
@@ -1225,7 +1241,7 @@ static ludo_target_id host_draw_into(void *context, ludo_image_id image) {
 static bool host_draws_itself(void *context, ludo_target_id target, ludo_image_id image) {
     ludo_platform *p = context;
     const ludo_slice *part = NULL;
-    const platform_image *behind = image_behind(p, image, &part);
+    const platform_image *behind = picture_behind(p, image, &part);
     return behind != NULL && behind == image_of(p, target);
 }
 
@@ -1300,9 +1316,9 @@ static SDL_BlendMode multiplied_mode(ludo_blend blend) {
 static bool may_draw_sprite(ludo_platform *p, ludo_target_id target, const char *call,
                             const ludo_sprite_desc *desc, bool outlined, sprite_source *out) {
     const ludo_slice *part = NULL;
-    platform_image *image = image_behind(p, desc->image, &part);
+    platform_image *image = picture_behind(p, desc->image, &part);
     if (image != NULL) {
-        upload(p, image); /* first, whether or not anything of it shows */
+        settle(p, image); /* first, whether or not anything of it shows */
     }
     const ludo_texture *paint = &desc->paint.texture;
     bool silhouette = desc->paint.kind == LUDO_PAINT_COLOR;
@@ -1798,10 +1814,6 @@ void ludo_draw_wire(ludo_host *host) {
     host->slice_image = host_slice_image;
     host->read_pixels = host_read_pixels;
     host->image_version = host_image_version;
-    host->create_pixel_image = host_create_pixel_image;
-    host->get_pixels = host_get_pixels;
-    host->resize_image = host_resize_image;
-    host->image_behind = host_image_behind;
     host->create_pixel_image = host_create_pixel_image;
     host->get_pixels = host_get_pixels;
     host->resize_image = host_resize_image;

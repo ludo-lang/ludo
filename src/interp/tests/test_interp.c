@@ -1530,7 +1530,8 @@ static uint32_t *record_get_pixels(void *context, ludo_image_id image) {
     return out->stub.get_pixels(out->stub.context, image);
 }
 
-static bool record_resize_image(void *context, ludo_image_id image, int32_t width, int32_t height) {
+static ludo_resized record_resize_image(void *context, ludo_image_id image, int32_t width,
+                                        int32_t height) {
     recorder *out = context;
     return out->stub.resize_image(out->stub.context, image, width, height);
 }

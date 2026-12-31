@@ -7,17 +7,8 @@
 #include "ludo_interp.h"
 
 /* What the asserts say. */
-extern const char ludo_target_made_in_a_frame[];
 extern const char ludo_target_none_behind[];
 extern const char ludo_target_into_itself[];
-
-/* Of an image that a program makes, a pixel image too (ch6 4.9.3.1). largest: the host's limit, in
-   pixels. */
-bool ludo_image_size_fits(ludo_vec2 size, int32_t largest);
-/* What the assert says of one that does not. kind: "a target image". The arena's; NULL when there
-   is no memory. */
-const char *ludo_image_size_problem(ludo_arena *arena, const char *kind, ludo_vec2 size,
-                                    int32_t largest);
 
 /* What one target shows, in this frame so far. */
 typedef struct ludo_target_view {

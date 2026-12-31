@@ -65,8 +65,8 @@ typedef struct platform_image {
     /* A pixel image's, for the program to write; NULL for any other (ch6 4.9.3). What it drew last
        is in the three above, which it has none of while it is all see-through. */
     SDL_Surface *own;
-    bool stale;       /* the program may have written to it since they were made */
-    bool uploaded;    /* in this frame */
+    bool stale;       /* the program may have written to it since it was uploaded */
+    bool settled;     /* what it shows in this frame (4.9.5.1) */
     bool lent_at_top; /* so its memory is there for the run */
     uint32_t version; /* how many pictures it has had (4.9.14) */
 

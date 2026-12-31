@@ -16,6 +16,7 @@
 #include "fault.h"
 #include "ludo_arena.h"
 #include "ludo_interp.h"
+#include "made_image.h"
 #include "pixels.h"
 #include "slice.h"
 #include "stack.h"
@@ -1626,8 +1627,7 @@ static flow get_pixels(ludo_interp *in, ludo_image_id image, ludo_type_id type, 
 /* ch6 4.9.15. */
 static flow resize_image(ludo_interp *in, ludo_image_id image, ludo_vec2 size, ludo_value *out) {
     const char *problem = NULL;
-    if (!ludo_pixels_resize(in->host, &in->arena, image, size, in->constants->largest_image,
-                            &problem)) {
+    if (!ludo_pixels_resize(in->host, in->constants, &in->arena, image, size, &problem)) {
         return problem != NULL ? refuse(in, problem) : stop(in, LUDO_INTERP_OUT_OF_MEMORY);
     }
     own_pixels *it = own_pixels_of(in, image);
@@ -1659,25 +1659,17 @@ static flow stroke_sprite(ludo_interp *in, ludo_target_id target, const ludo_val
     return FLOW_NORMAL;
 }
 
-/* ch6 4.9.3.1, 4.12.2: an image that the program makes, which is of this kind. */
-static flow create_image(ludo_interp *in, bool of_pixels, ludo_vec2 size, ludo_type_id type,
-                         ludo_value *out) {
-    const ludo_host *host = in->host;
-    const int32_t largest = in->constants->largest_image;
-    if (in->input != NULL) {
-        return refuse(in, of_pixels ? ludo_pixels_made_in_a_frame : ludo_target_made_in_a_frame);
+/* ch6 4.9.3.1, 4.12.2. */
+static flow make_image(ludo_interp *in, ludo_made_kind kind, ludo_vec2 size, ludo_type_id type,
+                       ludo_value *out) {
+    const char *problem = NULL;
+    const ludo_image_id made = ludo_made_image(in->host, in->constants, &in->arena, kind,
+                                               in->input != NULL, size, &problem);
+    if (problem != NULL) {
+        return refuse(in, problem);
     }
-    if (!ludo_image_size_fits(size, largest)) {
-        return refuse(in, ludo_image_size_problem(&in->arena,
-                                                  of_pixels ? "a pixel image" : "a target image",
-                                                  size, largest));
-    }
-    *out = (ludo_value){.kind = LUDO_VALUE_HANDLE,
-                        .type = type,
-                        .as.handle =
-                            (of_pixels ? host->create_pixel_image : host->create_target_image)(
-                                host->context, (int32_t)size.x, (int32_t)size.y)};
-    return out->as.handle != LUDO_HANDLE_NONE ? FLOW_NORMAL : stop(in, LUDO_INTERP_OUT_OF_MEMORY);
+    *out = (ludo_value){.kind = LUDO_VALUE_HANDLE, .type = type, .as.handle = made};
+    return made != LUDO_HANDLE_NONE ? FLOW_NORMAL : stop(in, LUDO_INTERP_OUT_OF_MEMORY);
 }
 
 /* ch6 4.12.3. */
@@ -1921,9 +1913,9 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
     case LUDO_FACADE_SLICE_IMAGE:
         return slice_image(in, args, type, out);
     case LUDO_FACADE_CREATE_TARGET_IMAGE:
-        return create_image(in, false, host_vec2(&args[0]), type, out);
+        return make_image(in, LUDO_MADE_TARGET_IMAGE, host_vec2(&args[0]), type, out);
     case LUDO_FACADE_CREATE_PIXEL_IMAGE:
-        return create_image(in, true, host_vec2(&args[0]), type, out);
+        return make_image(in, LUDO_MADE_PIXEL_IMAGE, host_vec2(&args[0]), type, out);
     case LUDO_FACADE_GET_PIXELS:
         return get_pixels(in, args[0].as.handle, type, out);
     case LUDO_FACADE_RESIZE_IMAGE:
