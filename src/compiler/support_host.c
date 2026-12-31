@@ -368,6 +368,21 @@ bool ludo_support_resize_image(ludo_compiled *run, uint64_t *cells) {
     return false;
 }
 
+bool ludo_support_decode_image(ludo_compiled *run, uint64_t *cells) {
+    const support_view *bytes = ludo_cell_address(cells[1]);
+    const ludo_decode_status status = run->host->decode_image(
+        run->host->context, (ludo_image_id)cells[0], bytes->items, (size_t)bytes->count);
+    if (status == LUDO_DECODE_NO_PIXEL_IMAGE) {
+        return is_a_bug(run, cells[3], ludo_pixels_none_to_decode_into);
+    }
+    support_done *out = ludo_cell_address(cells[2]);
+    *out = (support_done){.failed = status != LUDO_DECODE_OK};
+    if (out->failed) {
+        out->error = (uint8_t)ludo_decode_error_of(status);
+    }
+    return true;
+}
+
 bool ludo_support_draw_into(ludo_compiled *run, uint64_t *cells) {
     const ludo_host *host = run->host;
     const ludo_image_id image = (ludo_image_id)cells[0];
@@ -713,8 +728,7 @@ bool ludo_support_storage_write(ludo_compiled *run, uint64_t *cells) {
     const support_view *bytes = ludo_cell_address(cells[1]);
     const ludo_host_status status = run->host->storage_write(
         run->host->context, (ludo_storage_id)cells[0], bytes->items, (size_t)bytes->count);
-    *(support_written *)ludo_cell_address(cells[2]) =
-        (support_written){.failed = status != LUDO_HOST_OK};
+    *(support_done *)ludo_cell_address(cells[2]) = (support_done){.failed = status != LUDO_HOST_OK};
     return true;
 }
 

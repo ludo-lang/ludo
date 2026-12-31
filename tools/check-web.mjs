@@ -1367,6 +1367,48 @@ async function aProgramDrawsPixelsOfItsOwn(site) {
   await visit.close();
 }
 
+// ch6 4.9.16: two PNGs from their bytes into one image, each drawn over the left half beside the same file,
+// declared. In between comes one that is damaged, which changes nothing.
+async function aProgramDecodesPictures(site) {
+  const [red, green, black] = [[230, 40, 60], [10, 250, 20], [0, 0, 0]];
+  const first = png(2, 2, (x, y) => (x === y ? [...red, 255] : [16, 32, 48, 0]));
+  const second = png(3, 1, (x) => (x === 1 ? green : red));
+  const damaged = Buffer.from(second);
+  damaged[damaged.length - 20] ^= 1;
+  const constant = (name, data) => `const ${name}: [${data.length}]u8 = { ${[...data].join(", ")} }\n`;
+  const entry = await site.program("decoded",
+    'extern image first = "first.png"\nextern image second = "second.png"\n' +
+    constant("FIRST", first) + constant("SECOND", second) + constant("DAMAGED", damaged) +
+    "persist own: !$.graphics.Image = $.graphics.create_pixel_image($.vec2(1.0, 1.0))\npersist turn: !i32 = 0\n" +
+    "fn damage(image: !$.graphics.Image)\n  image!.decode_image(DAMAGED) rescue err then\n" +
+    '    $.print("malformed") if err == $.graphics.DecodeError.malformed\n    return\n  end\nend\n' +
+    "frame(screen: !Target, scratch: !Scratch)\n  turn! += 1\n  declared: !$.graphics.Image = first\n" +
+    "  declared! = second if turn >= 90\n" +
+    '  if turn == 1 then\n    own!.decode_image(FIRST) rescue return\n  end\n' +
+    '  damage(own!) if turn == 10\n' +
+    "  if turn == 90 then\n    own!.decode_image(SECOND) rescue return\n  end\n" +
+    "  screen!.fill_sprite({ image = own, position = $.vec2(300.0, 300.0), size = $.vec2(300.0, 300.0) })\n" +
+    "  screen!.fill_sprite({ image = declared,\n" +
+    "    position = $.vec2(700.0, 300.0), size = $.vec2(300.0, 300.0) })\nend\n");
+  await writeFile(path.join(path.dirname(entry), "first.png"), first);
+  await writeFile(path.join(path.dirname(entry), "second.png"), second);
+  const visit = await site.play(site.build(entry));
+  const both = (seen, places) => {
+    for (const [x, y, colour] of places) {
+      for (const [at, what] of [[x, "decoded"], [x + 400, "declared"]]) {
+        check(same(seen.at(at, y), colour), `a picture, ${what}, at ${x}, ${y}`, `${seen.at(at, y)}, not ${colour}`);
+      }
+    }
+  };
+  check(await visit.heard("malformed"), "a damaged picture", visit.lines.join("\n"));
+  both(await visit.until((picture) => same(picture.at(200, 200), red)),
+       [[200, 200, red], [400, 400, red], [400, 200, black], [200, 400, black]]);
+  both(await visit.until((picture) => same(picture.at(300, 400), green)),
+       [[200, 200, red], [300, 200, green], [300, 400, green], [400, 400, red]]);
+  visit.noError("decoded pictures");
+  await visit.close();
+}
+
 // The camera of ch6 4.2.9 turned by a quarter, so that the world's right is up, and twice as large. The
 // places are worked out by hand. The last shape is at what the pointer points at.
 async function theCameraTurnsWhatIsDrawn(site) {
@@ -1668,6 +1710,7 @@ const CASES = [
   aSliceShowsNothingOfItsNeighbours,
   aProgramReadsThePixelsOfAnImage,
   aProgramDrawsPixelsOfItsOwn,
+  aProgramDecodesPictures,
   theCameraTurnsWhatIsDrawn,
   aColourCanBeSeeThrough,
   trianglesAndOutlinesAreDrawn,

@@ -1642,18 +1642,43 @@ static flow get_pixels(ludo_interp *in, ludo_image_id image, ludo_type_id type, 
     return FLOW_NORMAL;
 }
 
+/* The host has other memory for the image now. What was lent stays, and nothing looks at it. */
+static void forget_own_pixels(ludo_interp *in, ludo_image_id image) {
+    own_pixels *it = own_pixels_of(in, image);
+    if (it != NULL) {
+        it->image = LUDO_HANDLE_NONE;
+    }
+}
+
 /* ch6 4.9.15. */
 static flow resize_image(ludo_interp *in, ludo_image_id image, ludo_vec2 size, ludo_value *out) {
     const char *problem = NULL;
     if (!ludo_pixels_resize(in->host, in->constants, &in->arena, image, size, &problem)) {
         return problem != NULL ? refuse(in, problem) : stop(in, LUDO_INTERP_OUT_OF_MEMORY);
     }
-    own_pixels *it = own_pixels_of(in, image);
-    if (it != NULL) {
-        it->image = LUDO_HANDLE_NONE;
-    }
+    forget_own_pixels(in, image);
     *out = unit();
     return FLOW_NORMAL;
+}
+
+/* ch6 4.9.16. */
+static flow decode_image(ludo_interp *in, ludo_image_id image, const ludo_value *from,
+                         ludo_type_id type, ludo_value *out) {
+    size_t length = 0;
+    const uint8_t *bytes = bytes_of(in, from, &length);
+    if (bytes == NULL) {
+        return stop(in, LUDO_INTERP_OUT_OF_MEMORY);
+    }
+    const ludo_decode_status status =
+        in->host->decode_image(in->host->context, image, bytes, length);
+    if (status == LUDO_DECODE_NO_PIXEL_IMAGE) {
+        return refuse(in, ludo_pixels_none_to_decode_into);
+    }
+    const bool failed = status != LUDO_DECODE_OK;
+    if (!failed) {
+        forget_own_pixels(in, image);
+    }
+    return outcome_of(in, type, failed, failed ? ludo_decode_error_of(status) : 0u, unit(), out);
 }
 
 static flow fill_sprite(ludo_interp *in, ludo_target_id target, const ludo_value *fields) {
@@ -1938,6 +1963,8 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
         return get_pixels(in, args[0].as.handle, type, out);
     case LUDO_FACADE_RESIZE_IMAGE:
         return resize_image(in, args[0].as.handle, host_vec2(&args[1]), out);
+    case LUDO_FACADE_DECODE_IMAGE:
+        return decode_image(in, args[0].as.handle, &args[1], type, out);
     case LUDO_FACADE_DRAW_INTO:
         if (in->input == NULL) {
             break;

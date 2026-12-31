@@ -160,6 +160,11 @@ const ludo_facade_type_row ludo_facade_types[LUDO_FACADE_TYPE_COUNT] = {
                                  .name = "FilterType",
                                  .variants = (const char *const[]){"lowpass", "highpass",
                                                                    "bandpass", NULL}},
+    /* ch6 4.9.16.2; what ludo_decode_error_of numbers, in its order */
+    [LUDO_FACADE_DECODE_ERROR] = {.module = "graphics",
+                                  .name = "DecodeError",
+                                  .variants = (const char *const[]){"malformed", "oversize",
+                                                                    "OutOfMemory", NULL}},
     /* ch6 8.4.1, ch3 9.6.1; a refused write is variant 0 (interp/) */
     [LUDO_FACADE_WRITE_ERROR] = {.module = "storage",
                                  .name = "WriteError",
@@ -531,6 +536,15 @@ const facade_call_row ludo_facade_calls[] = {
      .index = LUDO_FACADE_RESIZE_IMAGE,
      .result = {LUDO_TYPE_UNIT, 0},
      .params = {{LUDO_TYPE_EXTERN, LUDO_EXTERN_IMAGE}, {LUDO_TYPE_VEC2, 0}},
+     .count = 2,
+     .marked = true},
+    /* ch6 4.9.16 */
+    {.module = "graphics",
+     .name = "decode_image",
+     .ref = LUDO_REF_FACADE,
+     .index = LUDO_FACADE_DECODE_IMAGE,
+     .result = {LUDO_TYPE_FALLIBLE, LUDO_FACADE_DECODE_ERROR},
+     .params = {{LUDO_TYPE_EXTERN, LUDO_EXTERN_IMAGE}, {LUDO_TYPE_VIEW, LUDO_TYPE_U8}},
      .count = 2,
      .marked = true},
     /* ch6 4.12 */

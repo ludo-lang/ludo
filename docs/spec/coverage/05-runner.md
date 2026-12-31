@@ -229,7 +229,7 @@ here because the target is a *sentence about the corpus* rather than a rule.
 | §4 asset resolution failure is a spec-named fault kind carrying location and path | §8.4, §6.1.4, §6.5.1 item 6 — the first of the two extensions ch5 §13.1 recorded, now a named member of the closed enum |
 | §4 rejected: substitute the debug pattern and carry on | §8.4's MUST NOT |
 | §4 no new diagnostic machinery; no logging concept enters the language | Chapter 7's. **Routed**, §15 |
-| §5 the decode-from-bytes calls; an allocator is a parameter; there is no decode-from-path | Chapter 6 §4.9.2. **Routed** with the *no path* half stated at §8.9 |
+| §5 the decode-from-bytes calls; an allocator is a parameter; there is no decode-from-path | Chapter 6 §4.9.2, and §4.9.16 for `decode_image`, without the allocator (ADR-0100 §3). **Routed** with the *no path* half stated at §8.9 |
 | §5 the declared set is runner-owned memory the program never names | §8.8 |
 | §6 the checkerboard is demoted to a mandated value reached explicitly | Chapter 6 §4.9.10. **Routed**, §15 |
 | §7 there is no debug clip, and ADR-0007's reasons are corrected | Chapter 6's. **Routed**, §15 |

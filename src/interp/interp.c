@@ -21,7 +21,7 @@ ludo_host_status ludo_host_check(const ludo_host *host) {
         host->measure_text == NULL || host->image_size == NULL || host->slice_image == NULL ||
         host->read_pixels == NULL || host->image_version == NULL ||
         host->create_pixel_image == NULL || host->get_pixels == NULL ||
-        host->resize_image == NULL || host->image_behind == NULL ||
+        host->resize_image == NULL || host->decode_image == NULL || host->image_behind == NULL ||
         host->create_target_image == NULL || host->draw_into == NULL ||
         host->draws_itself == NULL || host->play == NULL || host->stop == NULL ||
         host->stop_all == NULL || host->voice_is_live == NULL || host->set_voice == NULL ||

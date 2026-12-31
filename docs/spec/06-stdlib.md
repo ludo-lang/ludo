@@ -461,7 +461,7 @@ $.graphics.fill_text(target: !Target, desc: TextDesc)
 [#148](https://github.com/ludo-lang/ludo/issues/148): drawing writes to the
 target, and ADR-0013 §2 marks the frame entry's for that reason.)
 
-**4.4.2** Twelve further names:
+**4.4.2** Thirteen further names:
 
 ```
 $.graphics.measure_text(desc: TextDesc) -> TextMetrics
@@ -472,6 +472,7 @@ $.graphics.slice_image(image: Image, region: Rect) -> Image
 $.graphics.create_pixel_image(size: Vec2) -> Image
 $.graphics.get_pixels(image: !Image) -> []u32
 $.graphics.resize_image(image: !Image, size: Vec2)
+$.graphics.decode_image(image: !Image, bytes: []u8) -> !
 $.graphics.create_target_image(size: Vec2) -> Image
 $.graphics.draw_into(image: !Image) -> Target
 
@@ -481,7 +482,7 @@ $.graphics.debug_image  -> Image
 
 (ADR-0009, *the mandated set*; ADR-0010, *the mandated set*; ADR-0047 §5 for
 `get_pixels`'s mark; ADR-0033 for `debug_image`'s name; ADR-0094 for the two of §4.12; ADR-0095 for `image_size`;
-ADR-0100 for `read_pixels`, `image_version` and `resize_image`.)
+ADR-0100 for `read_pixels`, `image_version`, `resize_image` and `decode_image`.)
 
 **4.4.3 There are exactly two verbs, `fill_` and `stroke_`.** `draw_` does not
 exist, and there is no rule adjudicating between verbs — every call is a fill or
@@ -729,9 +730,9 @@ reserved coherently by §4.6.1. `fill_text` is the spelling, never `draw_text`.
 **4.9.1** The type is **`Image`** — not `Texture` as a content type, not
 `Sprite`. (ADR-0009, *images*.)
 
-**4.9.2** **This specification does not spell an image loader.** How an `Image`
-is obtained is asset IO, decided elsewhere (ADR-0015 and chapter 5). (ADR-0009,
-*images*.)
+**4.9.2** **No call loads an image from a path.** A program declares an image that is
+a file (ch5 §8), and decodes one that it has the bytes of (§4.9.16). (ADR-0009,
+*images*; ADR-0015 §5.)
 
 **4.9.3** `create_pixel_image(size: Vec2) -> Image` produces a **pixel image**, whose pixels
 the program writes, and `get_pixels(image: !Image) -> []u32` returns a **mutable `[]u32`
@@ -755,14 +756,17 @@ one, is a bug**, and faults as `$.assert` does. (Authored by repair — [#363](h
 **4.9.5 Taking the view is the upload signal.** A frame in which the program does
 not call `get_pixels` for an image causes **no upload** of that image. A frame in
 which it does causes **at most one**. (ADR-0022 §1, restating ADR-0004's
-upload-cost guarantee; §4.9.5.1 has one exception.)
+upload-cost guarantee; §4.9.5.1 has one exception.) A `decode_image` that succeeds is such a signal
+too. (§4.9.16; ADR-0100 §3.)
 
 **4.9.5.1 What a pixel image shows in a frame is settled at its first drawing call there**, a slice's too,
 and the upload is then; or at the end of the frame if it is not drawn. So a program writes the pixels first
 and draws then. **What it writes after that shows in the next frame**, which then has the upload that this
 needs, even if it does not call `get_pixels`: the one exception to §4.9.5, and only where such a pixel did
 change. What top level writes shows in the first frame. `read_pixels` gives what is written, whether it
-shows yet or not. (Authored by repair — [#363](https://github.com/ludo-lang/ludo/issues/363).)
+shows yet or not. After a `resize_image` or a `decode_image` in a frame that drew the image already, it
+draws nothing more in that frame, and a decoded picture has its upload in the next. (Authored by repair —
+[#363](https://github.com/ludo-lang/ludo/issues/363), [#364](https://github.com/ludo-lang/ludo/issues/364).)
 
 **4.9.6** `get_pixels` takes **no region parameter**, and MUST NOT be given one.
 (ADR-0022 §1; §1.1.6.)
@@ -810,7 +814,7 @@ never the screen. (ADR-0038 §11; ADR-0036 §7.)
 **4.9.12** `image_size(image: Image) -> Vec2` gives **the size of the image in its own pixels**,
 whatever it is drawn at. A slice has its region's size (§4.9.8.1), so one of no width or no height
 gives 0 there, a target image has the size it was made with (§4.12.2), and a pixel image the last that
-it was given (§4.9.15). It may be called at top
+it was given (§4.9.15, §4.9.16). It may be called at top
 level and in a frame. It is a call and not a field, because an `Image` is a handle and no handle has
 fields. (ADR-0095 §1, §2.)
 
@@ -853,6 +857,27 @@ The call ends every view of the pixels, by its mark (ch3 §7). A slice keeps its
 while the image is too small to have it (§4.9.8.3). A `size` that §4.12.2 would refuse is a **bug**, and so
 is an image that `create_pixel_image` did not make, or a slice of one. (ADR-0100 §2; what each bug is, by
 repair — [#363](https://github.com/ludo-lang/ludo/issues/363).)
+
+**4.9.16** `decode_image(image: !Image, bytes: []u8) -> !` **turns the bytes of a PNG into the picture of a
+pixel image, which takes its size**, at top level and in a frame. The pixels are the ones that the same file
+has as a declared image. So one image can show one picture after another. The program may read and write
+them as any other pixels of the image (§4.9.3), and they show as those do (§4.9.5.1). A slice keeps its
+region, and the call ends every view of the pixels by its mark (ch3 §7), whether it succeeds or not. The
+image keeps nothing of `bytes`. (ADR-0100 §3.)
+
+**4.9.16.1 If it fails, the image stays as it was**, in its size and in every pixel. (ADR-0100 §3.)
+
+**4.9.16.2** `$.graphics.DecodeError` is its error set. The variants are `malformed`, the bytes are no PNG or
+a damaged one; `oversize`, the picture has a side that §4.12.2 would refuse as too large, or more
+pixels in all than the implementation can decode; and the
+`OutOfMemory` that every mandated facade error set absorbs (ch3 §9.6.1). A PNG is damaged if a part is
+missing, if the check value of one of its chunks is wrong, or if it has fewer pixels than its size says. What
+comes after its last chunk is no part of it. (ADR-0100 §3; the variants and what is damaged authored by
+repair — [#364](https://github.com/ludo-lang/ludo/issues/364).)
+
+**4.9.16.3 To decode into an image that `create_pixel_image` did not make, or into a slice of one, is a
+bug**, and faults as `$.assert` does, whatever the bytes are. (Authored by repair —
+[#364](https://github.com/ludo-lang/ludo/issues/364).)
 
 ### 4.10 Reserved and refused surface
 

@@ -267,6 +267,8 @@ static void ask_for_text_and_sprites(void) {
     (void)host->create_pixel_image(host->context, width, (int32_t)whole(6));
     (void)host->get_pixels(host->context, whole(1));
     (void)host->resize_image(host->context, whole(1), (int32_t)whole(5), (int32_t)whole(6));
+    const uint8_t *picture = (const uint8_t *)(turn_of() ? "a" : "b");
+    (void)host->decode_image(host->context, whole(1), picture, 1);
     (void)host->create_target_image(host->context, (int32_t)whole(5), (int32_t)whole(6));
     (void)host->draw_into(host->context, whole(1));
     const ludo_sprite_desc sprite = some_sprite();

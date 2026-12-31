@@ -302,6 +302,21 @@ typedef enum {
     LUDO_HOST_ERR_INCOMPLETE /* a vtable member or a constant is missing */
 } ludo_host_status;
 
+/* What decode_image answers. After LUDO_DECODE_OK they are $.graphics.DecodeError's variants, in
+   its order (ch6 4.9.16.2), and then what is a bug. */
+typedef enum {
+    LUDO_DECODE_OK,
+    LUDO_DECODE_MALFORMED,
+    LUDO_DECODE_OVERSIZE,
+    LUDO_DECODE_NO_MEMORY,
+    LUDO_DECODE_NO_PIXEL_IMAGE /* any other image, and a slice */
+} ludo_decode_status;
+
+/* The variant of DecodeError that a failure is. */
+static inline uint32_t ludo_decode_error_of(ludo_decode_status failed) {
+    return (uint32_t)failed - 1u;
+}
+
 /* What a call about a tool's folder answers. After LUDO_FILE_OK they are $.storage.FileError's
    variants, in its order (ch6 8.23). */
 typedef enum {
@@ -670,20 +685,22 @@ typedef struct ludo_host {
     bool (*read_pixels)(void *context, ludo_image_id image, uint32_t *out);
     uint32_t (*image_version)(void *context, ludo_image_id image);
 
-    /* ch6 4.9.3 to 4.9.7, 4.9.15. create_pixel_image: an image whose pixels the program writes, all
-       see-through at first, which stays as create_target_image's does; LUDO_HANDLE_NONE when there
-       is no memory. get_pixels: those pixels, as read_pixels gives them but without gaps and the
-       host's own; NULL for any other image, and for a slice. They stay there while the image has
-       this size, and what was lent is there to the frame's end also after another one, or for the
-       run if top level asked for it. Asking says that they may change. What an image shows in a
-       frame is settled at its first drawing call there, or at the end: the host takes the pixels
-       then, if they changed, and so once a frame at most. What changes later shows in the next.
-       resize_image: another size, and see-through; what
-       does not succeed leaves the image as it was. image_behind: the one that a slice is
-       of, and any other image itself. */
+    /* ch6 4.9.3 to 4.9.7, 4.9.15, 4.9.16. create_pixel_image: an image whose pixels the program
+       writes, all see-through at first, which stays as create_target_image's does; LUDO_HANDLE_NONE
+       when there is no memory. get_pixels: those pixels, as read_pixels gives them but without gaps
+       and the host's own; NULL for any other image, and for a slice. They stay there while the
+       image has this size, and what was lent is there to the frame's end also after another one, or
+       for the run if top level asked for it. Asking says that they may change. What an image shows
+       in a frame is settled at its first drawing call there, or at the end: the host takes the
+       pixels then, if they changed, and so once a frame at most. What changes later shows in the
+       next. resize_image: another size, and see-through. decode_image: the picture in a PNG's
+       bytes, and its size, as get_pixels would then have it written. Neither changes anything if it
+       does not succeed. image_behind: the one that a slice is of, and any other image itself. */
     ludo_image_id (*create_pixel_image)(void *context, int32_t width, int32_t height);
     uint32_t *(*get_pixels)(void *context, ludo_image_id image);
     ludo_resized (*resize_image)(void *context, ludo_image_id image, int32_t width, int32_t height);
+    ludo_decode_status (*decode_image)(void *context, ludo_image_id image, const uint8_t *bytes,
+                                       size_t len);
     ludo_image_id (*image_behind)(void *context, ludo_image_id image);
 
     /* ch6 4.12. create_target_image: an image to draw into, which stays until the program ends,
@@ -759,7 +776,7 @@ ludo_host_status ludo_host_check(const ludo_host *host);
    cannot demand. This assertion is that demand: the struct is one context
    pointer plus this many function pointers, so a new member breaks the build
    here and the author is sent to the places that mirror the list. */
-#define LUDO_HOST_ENTRY_POINT_COUNT 40
+#define LUDO_HOST_ENTRY_POINT_COUNT 41
 _Static_assert(sizeof(ludo_host) ==
                    sizeof(void *) + LUDO_HOST_ENTRY_POINT_COUNT * sizeof(void (*)(void)),
                "a ludo_host member was added or removed: update "

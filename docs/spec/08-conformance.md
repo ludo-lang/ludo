@@ -879,6 +879,10 @@ token accompanies it. (ADR-0100 §7.)
 grammar token accompanies them. ADR-0099 §6 counts 7 functions: the two that are left come with
 [#361](https://github.com/ludo-lang/ludo/issues/361). (ADR-0099 §6.)
 
+**9.3.1.10 `decode_image` moves nothing** (ch6 §4.9.16). It and `DecodeError` have been in these counts since
+ADR-0033 §9, which took them from ADR-0015 before any chapter had them. ADR-0100 §7 names both as gained, and
+they are not to be added again. (Authored by repair — [#364](https://github.com/ludo-lang/ludo/issues/364).)
+
 **9.3.2 LÖVE2D is the comparator for this count, and not for §9.2's.** It adds
 **21 stdlib roots** to LuaJIT for **zero grammar tokens**, which is #24 call 5's
 escape route in its purest observed form. A grammar comparison against LÖVE2D is
