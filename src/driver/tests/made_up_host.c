@@ -67,14 +67,14 @@ static uint32_t host_image_version(void *context, ludo_image_id image) {
 
 static bool (*stub_read_pixels)(void *context, ludo_image_id image, uint32_t *out);
 
-/* Every pixel of a declared image says which picture it is in. */
+/* Every pixel of a declared image says which picture it is in, and is opaque. */
 static bool host_read_pixels(void *context, ludo_image_id image, uint32_t *out) {
     if (image == LUDO_HANDLE_NONE || image > (ludo_image_id)host.image_count) {
         return stub_read_pixels(context, image, out);
     }
     const ludo_vec2 size = host_image_size(context, image);
     for (size_t i = 0; i < (size_t)size.x * (size_t)size.y; i++) {
-        out[i] = host_image_version(context, image);
+        out[i] = 0xff000000u | host_image_version(context, image);
     }
     return true;
 }

@@ -1314,11 +1314,9 @@ static void check_lists_that_were_rebuilt_for_nothing(void) {
     LUDO_CHECK(finish(r) == 0);
 }
 
-/* A text file of the reference program's, for the test to change. */
-static const char *read_reference(const char *name) {
+/* A text file of the project's, until the next one is read. */
+static const char *read_text(const char *path) {
     static char text[1 << 17];
-    char path[128];
-    (void)snprintf(path, sizeof path, "docs/spec/reference/%s", name);
     FILE *file = fopen(path, "rb");
     LUDO_CHECK(file != NULL);
     text[file != NULL ? fread(text, 1, sizeof text - 1, file) : 0] = '\0';
@@ -1326,6 +1324,13 @@ static const char *read_reference(const char *name) {
         (void)fclose(file);
     }
     return text;
+}
+
+/* One of the reference program's, for the test to change. */
+static const char *read_reference(const char *name) {
+    char path[128];
+    (void)snprintf(path, sizeof path, "docs/spec/reference/%s", name);
+    return read_text(path);
 }
 
 /* The rocks of the reference program fly on where they were when a Rock gains a field: the game
@@ -1878,7 +1883,7 @@ static void check_an_edited_image_has_another_version(void) {
          "})\n" FRAME("  return if part.image_version() == seen\n  seen! = rock.image_version()\n"
                       "  text: ![64]u8 = { [_] = 0 }\n"
                       "  $.print(format(text!, \"{}: {} of {}\", seen, rock.read_pixels().len,\n"
-                      "    rock.read_pixels()[0]))\n"));
+                      "    rock.read_pixels()[0] & 0xffffff))\n"));
     host = (ludo_platform){.now = 5 * SECOND, .shortest = UINT64_MAX, .has_slots = true};
     host.stub.memory = &kept;
     runner *r = run_open(at("main.ludo"), NULL, 0, RUN_FILES_BY_PATH, &compiled);
@@ -1893,6 +1898,53 @@ static void check_an_edited_image_has_another_version(void) {
     LUDO_CHECK(heard() == 1 && printed_is("1: 4 of 1 2: 15 of 2 "));
     LUDO_CHECK(run_reloaded(r).count == 0 && finish(r) == 0);
     ludo_arena_destroy(&kept);
+}
+
+/* Sprites follow their palette (#365), after a save of the palette and after one of the PNG. The
+   made-up host paints every pixel of a PNG in its version: 0x000001, and 0x000002 once edited. */
+static void check_sprites_follow_their_palette(void) {
+#define PALETTE(first)                                                                             \
+    "use \"nekomata\"\npub const SLOTS: [2]nekomata.PaletteSlot = {\n"                             \
+    "  { name = \"coat\", painted = 1, colour = " first " },\n"                                    \
+    "  { name = \"scarf\", painted = 2, colour = 7 },\n}\n"
+    static const char *const parts[] = {"nekomata", "letters", "palettes", "pause", "pause_look",
+                                        "picture",  "players", "prompts",  "saves", "sheets"};
+    char to[512];
+    (void)snprintf(to, sizeof to, "%s/libs", folder);
+    (void)mkdir(to, 0777);
+    (void)snprintf(to, sizeof to, "%s/libs/nekomata", folder);
+    (void)mkdir(to, 0777);
+    ludo_arena kept = {0};
+    for (size_t i = 0; i < sizeof parts / sizeof parts[0]; i++) {
+        char from[128];
+        (void)snprintf(from, sizeof from, "libs/nekomata/%s.ludo", parts[i]);
+        save(from, read_text(from));
+    }
+    save("cat.png", PICTURE "2x2");
+    save("palette.ludo", PALETTE("1"));
+    save("main.ludo",
+         "use \"nekomata\"\nuse \"./palette.ludo\"\nextern image cat = \"cat.png\"\n"
+         "persist cats: !nekomata.Recoloured = nekomata.recoloured(cat, palette.SLOTS)\n"
+         "persist seen: !u32 = 0\n" FRAME(
+             "  cats!.follow(cat, palette.SLOTS)\n  pixels := cats.image.read_pixels()\n"
+             "  now := pixels[pixels.len - 1] & 0xffffff\n  return if now == seen\n"
+             "  seen! = now\n  text: ![64]u8 = { [_] = 0 }\n"
+             "  $.print(format(text!, \"{} of {}\", pixels.len, now))\n"));
+    host = (ludo_platform){.now = 5 * SECOND, .shortest = UINT64_MAX, .has_slots = true};
+    host.stub.memory = &kept;
+    runner *r = run_open(at("main.ludo"), NULL, 0, RUN_FILES_BY_PATH, &compiled);
+    frames(r, NOTICED);
+    LUDO_CHECK(printed_is("4 of 1 "));
+    save("palette.ludo", PALETTE("9"));
+    frames(r, NOTICED);
+    LUDO_CHECK(printed_is("4 of 1 4 of 9 "));
+    save("cat.png", PICTURE "3x5");
+    frames(r, NOTICED);
+    LUDO_CHECK(printed_is("4 of 1 4 of 9 15 of 7 "));
+    LUDO_CHECK(host.stub.pixel_images.count == 1);
+    LUDO_CHECK(finish(r) == 0);
+    ludo_arena_destroy(&kept);
+#undef PALETTE
 }
 
 /* ch6 4.12.2: an image to draw into is its `persist`'s, so a save goes on with the same one, and
@@ -2509,6 +2561,7 @@ int main(int argc, char **argv) {
     check_an_edited_image_shows_in_its_slices();
     check_an_edited_image_has_its_new_size();
     check_an_edited_image_has_another_version();
+    check_sprites_follow_their_palette();
     check_a_target_image_outlives_a_save();
     check_a_pixel_image_outlives_a_save();
     check_a_broken_image_keeps_the_last_good_one();
