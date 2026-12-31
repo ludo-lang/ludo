@@ -679,15 +679,14 @@ the declared images and slots, and turn the loop.
   ([#362](https://github.com/ludo-lang/ludo/issues/362), ch6 §4.9.13), so it asks nothing of the GPU. SDL's
   `ARGB8888` is the number a program reads. The copy lies in the frame's memory. The interpreter makes a
   value of each pixel, which takes 48 bytes or so. `interp/pixels.c` has what both engines do.
-- **A pixel image has its pixels twice** ([#363](https://github.com/ludo-lang/ludo/issues/363), ch6
-  §4.9.3): the program's, and a copy as they were at the last upload, which outlines are made of. Compiled
-  code writes the host's memory. The interpreter's view is of values, so it gives them back when somebody
-  looks: before the image is first drawn, before it is read, and at the end of the frame. A colour's
-  silhouette is made on the GPU from the texture, so that it is no second upload, but for a renderer that lacks the blend mode. At the
-  end of a frame that took a view, the two copies are compared, which finds what
-  was written too late. What `resize_image` leaves
-  behind stays until the frame ends, or for the run if top level had a view of it, because a second name
-  for the image may still have one.
+- **A pixel image has its pixels twice** ([#363](https://github.com/ludo-lang/ludo/issues/363), ch6 §4.9.3):
+  the program's, and a copy as they were at the last upload, which outlines are made of. Compiled code
+  writes the host's memory. The interpreter's view is of values, so it gives them back when somebody looks:
+  before the image is first drawn, before it is read, and at the end of the frame. A colour's silhouette is
+  made on the GPU from the texture, so that it is no second upload, but for a renderer that lacks the blend
+  mode. At the end of a frame that took a view, the two copies are compared, which finds what was written
+  too late. What `resize_image` leaves behind stays until the frame ends, or for the run if top level had a
+  view of it, because a second name for the image may still have one.
 - **The camera is taken in where a shape becomes pixels** (`look` in `draw.c`,
   [#269](https://github.com/ludo-lang/ludo/issues/269), ch6 §4.2.9). `set_camera` reaches the host,
   and each engine keeps a copy for `to_world` and `to_logical`, which `interp/camera.c` works out

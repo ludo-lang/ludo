@@ -758,11 +758,11 @@ which it does causes **at most one**. (ADR-0022 §1, restating ADR-0004's
 upload-cost guarantee; §4.9.5.1 has one exception.)
 
 **4.9.5.1 What a pixel image shows in a frame is settled at its first drawing call there**, a slice's too,
-and the upload is then; or at the end of the frame if it is not drawn. So a program writes the pixels
-first and draws then. **What it writes after that shows in the next frame**, which then has the upload that this needs, even if it does not
-call `get_pixels`: the one exception to §4.9.5, and only where such a pixel did change. What top level writes
-shows in the first frame. `read_pixels` gives what is written, whether it shows yet or not. (Authored by
-repair — [#363](https://github.com/ludo-lang/ludo/issues/363).)
+and the upload is then; or at the end of the frame if it is not drawn. So a program writes the pixels first
+and draws then. **What it writes after that shows in the next frame**, which then has the upload that this
+needs, even if it does not call `get_pixels`: the one exception to §4.9.5, and only where such a pixel did
+change. What top level writes shows in the first frame. `read_pixels` gives what is written, whether it
+shows yet or not. (Authored by repair — [#363](https://github.com/ludo-lang/ludo/issues/363).)
 
 **4.9.6** `get_pixels` takes **no region parameter**, and MUST NOT be given one.
 (ADR-0022 §1; §1.1.6.)
@@ -835,10 +835,10 @@ top level takes it (ch5 §2.6). No binding of the program is its origin, so noth
 moves ends it (ch3 §7), and it is never writable (ch3 §6.8), whatever is marked in the call. A function that
 returns it is held to its own parameters, as every function is (ch3 §6.5). (ADR-0100 §1.)
 
-**4.9.13.3** **To read a target image (§4.12), or a slice of one, is a bug**, and faults as `$.assert`
-does: only the graphics device has its pixels. (ADR-0100 §1.) While an image is too small to have the region of a
-slice (§4.9.8.3), what is missing of it reads as `0`.
-(Authored by repair — [#362](https://github.com/ludo-lang/ludo/issues/362).)
+**4.9.13.3** **To read a target image (§4.12), or a slice of one, is a bug**, and faults as `$.assert` does:
+only the graphics device has its pixels. (ADR-0100 §1.) While an image is too small to have the region of a
+slice (§4.9.8.3), what is missing of it reads as `0`. (Authored by repair —
+[#362](https://github.com/ludo-lang/ludo/issues/362).)
 
 **4.9.14** `image_version(image: Image) -> u32` says **which picture of a declared image shows**. It is
 `1` at first, and one more from each frame boundary at which the new picture of an edited file shows (ch5
