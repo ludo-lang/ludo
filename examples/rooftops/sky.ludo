@@ -3,6 +3,7 @@
 use "precise"
 use "random"
 use "./colours.ludo"
+use "./palette.ludo"
 use "./pen.ludo"
 use "./tuning.ludo"
 
@@ -47,16 +48,16 @@ end
 -- `time` is how long the game has run, in seconds.
 pub fn draw(screen: !Target, stars: Stars, scroll: f64, time: f64)
   -- Past the edges, so that a shake uncovers sky.
-  pen.rect(screen!, -8.0, -8.0, tuning.WIDTH + 16.0, tuning.HEIGHT + 16.0, colours.dark_blue())
+  pen.rect(screen!, -8.0, -8.0, tuning.WIDTH + 16.0, tuning.HEIGHT + 16.0, palette.dark_blue())
   for star in stars.all do
-    colour: $.Color = colours.indigo()
-    colour = colours.white() if precise.sin(2.0 * time + star.phase) > -0.4
+    colour: $.Color = palette.indigo()
+    colour = palette.white() if precise.sin(2.0 * time + star.phase) > -0.4
     pen.rect(screen!, star.x, star.y, 1.0, 1.0, colour)
   end
   pen.disc(screen!, 232.0, 62.0, 44.0, colours.faint_peach())
-  pen.disc(screen!, 232.0, 62.0, 36.0, colours.peach())
-  pen.disc(screen!, 222.0, 52.0, 6.0, colours.white())
-  pen.disc(screen!, 246.0, 70.0, 9.0, colours.white())
-  draw_skyline(screen!, scroll, 0.15, 118.0, 46.0, colours.indigo())
-  draw_skyline(screen!, scroll, 0.35, 142.0, 62.0, colours.dark_purple())
+  pen.disc(screen!, 232.0, 62.0, 36.0, palette.peach())
+  pen.disc(screen!, 222.0, 52.0, 6.0, palette.white())
+  pen.disc(screen!, 246.0, 70.0, 9.0, palette.white())
+  draw_skyline(screen!, scroll, 0.15, 118.0, 46.0, palette.indigo())
+  draw_skyline(screen!, scroll, 0.35, 142.0, 62.0, palette.dark_purple())
 end

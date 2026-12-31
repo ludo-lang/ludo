@@ -1663,6 +1663,12 @@ static ludo_resized record_resize_image(void *context, ludo_image_id image, int3
     return out->stub.resize_image(out->stub.context, image, width, height);
 }
 
+static ludo_decode_status record_decode_image(void *context, ludo_image_id image,
+                                              const uint8_t *bytes, size_t len) {
+    recorder *out = context;
+    return out->stub.decode_image(out->stub.context, image, bytes, len);
+}
+
 static ludo_image_id record_image_behind(void *context, ludo_image_id image) {
     recorder *out = context;
     return out->stub.image_behind(out->stub.context, image);
@@ -1913,6 +1919,7 @@ static void recording_host(recorder *out, ludo_stub_state *state, ludo_host *hos
                         .create_pixel_image = record_create_pixel_image,
                         .get_pixels = record_get_pixels,
                         .resize_image = record_resize_image,
+                        .decode_image = record_decode_image,
                         .image_behind = record_image_behind,
                         .create_target_image = record_create_target_image,
                         .draw_into = record_draw_into,
@@ -4489,12 +4496,26 @@ static void check_nekomata_library(void) {
          "nekomata.sprite: there is no sprite 9, only 1 to 8"},
         {WITH_SHEET "_ = nekomata.sprite(sheet, 0)\n",
          "nekomata.sprite: there is no sprite 0, only 1 to 8"},
+        {WITH_ENGINE "_ = nekomata.colour({ name = \"sky\", colour = 0xff1d2b53 })\n",
+         "nekomata.colour: \"sky\" has more than the six digits of a colour"},
+        {WITH_ENGINE "slots: [1]nekomata.PaletteSlot = "
+                     "{ { name = \"sky\", painted = 0xff1d2b53, colour = 0x1d2b53 } }\n"
+                     "_ = nekomata.recoloured($.graphics.debug_image, slots)\n",
+         "nekomata.recoloured: \"sky\" has more than the six digits of a colour"},
+        {WITH_ENGINE "slots: [257]nekomata.PaletteSlot = "
+                     "{ [_] = { name = \"sky\", colour = 0x1d2b53 } }\n"
+                     "_ = nekomata.recoloured($.graphics.debug_image, slots)\n",
+         "nekomata.recoloured: a palette has 256 slots at most"},
+        {WITH_ENGINE "r: !nekomata.Recoloured = nekomata.recoloured($.graphics.debug_image, {})\n"
+                     "slots: [1]nekomata.PaletteSlot = "
+                     "{ { name = \"sky\", painted = 1, colour = 0xff1d2b53 } }\n"
+                     "r!.follow($.graphics.debug_image, slots)\n",
+         "nekomata.follow: \"sky\" has more than the six digits of a colour"},
     };
     static const char *const files[] = {
-        "libs/nekomata/nekomata.ludo",  "libs/nekomata/picture.ludo",
-        "libs/nekomata/players.ludo",   "libs/nekomata/saves.ludo",
-        "libs/nekomata/sheets.ludo",    "libs/nekomata/letters.ludo",
-        "libs/nekomata/prompts.ludo",   "libs/nekomata/pause.ludo",
+        "libs/nekomata/nekomata.ludo",  "libs/nekomata/picture.ludo", "libs/nekomata/players.ludo",
+        "libs/nekomata/saves.ludo",     "libs/nekomata/sheets.ludo",  "libs/nekomata/letters.ludo",
+        "libs/nekomata/palettes.ludo",  "libs/nekomata/prompts.ludo", "libs/nekomata/pause.ludo",
         "libs/nekomata/pause_look.ludo"};
     library with = open_library(files, sizeof files / sizeof files[0]);
     with.draws = true;

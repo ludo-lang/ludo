@@ -43,14 +43,15 @@ typedef enum support_which {
     SUPPORT_IMAGE_SIZE, /* the image, where to write the vec2 */
     SUPPORT_IMAGE_VERSION,
     /* The ones that may be a bug
-       (ch6 4.2.9.4, 4.9.3.1, 4.9.8.1, 4.9.13.3, 4.9.15, 4.12.2, 4.12.3, 5.7.8) take the call's node
-       last. */
+       (ch6 4.2.9.4, 4.9.3.1, 4.9.8.1, 4.9.13.3, 4.9.15, 4.9.16.3, 4.12.2, 4.12.3, 5.7.8) take the
+       call's node last. */
     SUPPORT_SET_CAMERA,          /* the target, the address of a ludo_camera */
     SUPPORT_SLICE_IMAGE,         /* the image, the address of a ludo_rect */
     SUPPORT_READ_PIXELS,         /* the image, where to write the support_view */
     SUPPORT_CREATE_PIXEL_IMAGE,  /* the address of a vec2 */
     SUPPORT_GET_PIXELS,          /* the image, where to write the support_view */
     SUPPORT_RESIZE_IMAGE,        /* the image, the address of a vec2 */
+    SUPPORT_DECODE_IMAGE,        /* the image, the bytes, where the `() rescue DecodeError` goes */
     SUPPORT_CREATE_TARGET_IMAGE, /* the address of a vec2 */
     SUPPORT_DRAW_INTO,           /* the image */
     SUPPORT_PLAY,
@@ -161,6 +162,7 @@ bool ludo_support_slice_image(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_create_pixel_image(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_get_pixels(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_resize_image(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_decode_image(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_create_target_image(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_draw_into(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_play(ludo_compiled *run, uint64_t *cells);
@@ -373,10 +375,10 @@ typedef struct support_voice_patch {
     support_maybe_f32 resonance;
 } support_voice_patch;
 
-typedef struct support_written { /* a `() rescue` WriteError or FileError */
+typedef struct support_done { /* a `() rescue E`, where no variant of E has a payload */
     bool failed;
     uint8_t error;
-} support_written;
+} support_done;
 
 typedef struct support_maybe_view { /* a `?[]u8` */
     bool is_there;

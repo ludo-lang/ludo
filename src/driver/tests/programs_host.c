@@ -296,6 +296,37 @@ static const compiled_program items[] = {
                  "  text: ![32]u8 = { [_] = 0 }\n  $.print(format(text!, \"{}\", at_first[0]))\n"),
      .frames = 4,
      .says = "44"},
+    /* The stub's pictures: `P`, the width, the height, and what each pixel is. */
+    {.name = "pictures decoded into a pixel image: of other sizes, drawn, held, and refused",
+     .source =
+         OWN "persist turn: !u8 = 0\n"
+             "fn told(name: string, of: []u32)\n"
+             "  text: ![64]u8 = { [_] = 0 }\n  sum: !u64 = 0\n"
+             "  for p in of do\n    sum! += p as u64\n  end\n"
+             "  $.print(format(text!, \"{} {} {}\", name, of.len, sum))\nend\n"
+             "fn decoded(image: !$.graphics.Image, bytes: []u8)\n"
+             "  image!.decode_image(bytes) rescue err then\n    match err do\n"
+             "      malformed then\n        $.print(\"malformed\")\n      end\n"
+             "      oversize then\n        $.print(\"oversize\")\n      end\n"
+             "      OutOfMemory then\n        $.print(\"no memory\")\n      end\n"
+             "    end\n    return\n  end\nend\n"
+             "fn show(screen: !Target, image: $.graphics.Image)\n"
+             "  screen!.fill_sprite({ image = image, position = $.vec2(0.0, 0.0),\n"
+             "    size = $.vec2(8.0, 8.0) })\nend\n"
+             "top: !$.graphics.Image = own\nat_first := top!.get_pixels()\n"
+             "decoded(own!, { 80, 2, 3, 7 })\ntold(\"top\", own.read_pixels())\n"
+             "told(\"what it was\", at_first)\n"
+             "frame(screen: !Target, scratch: !Scratch)\n"
+             "  turn! += 1\n  alias: !$.graphics.Image = own\n"
+             "  pixels: ![]u32 = own!.get_pixels()\n  pixels![0] = 100\n"
+             "  show(screen!, own) if turn == 2\n"
+             "  decoded(own!, \"\")\n  decoded(own!, \"no picture\")\n  decoded(own!, \"L\")\n"
+             "  told(\"as it was\", own.read_pixels())\n"
+             "  decoded(alias!, { 80, turn, 4, turn })\n  told(\"other\", own.read_pixels())\n"
+             "  again: ![]u32 = own!.get_pixels()\n  again![0] += 1\n  show(screen!, own)\n"
+             "  told(\"written\", alias.read_pixels())\nend\n",
+     .frames = 3,
+     .says = "written 12 37"},
     {.name = "what a frame that faults wrote",
      .source = OWN "none_of: []u32 = own.read_pixels()[0..<0]\n" FRAME(
          "  pixels: ![]u32 = own!.get_pixels()\n  pixels![3] = 1\n  _ = none_of[pixels.len]\n"),
@@ -343,6 +374,20 @@ static const compiled_program items[] = {
      .frames = 1,
      .fault = "assert",
      .says = "`get_pixels` takes only an image that `create_pixel_image` made"},
+    {.name = "a picture decoded into a declared image",
+     .source = "extern image sheet = \"art/sheet.png\"\n"
+               "persist worn: !$.graphics.Image = sheet\n" FRAME(
+                   "  _ = worn!.decode_image(\"no picture\")\n"),
+     .frames = 1,
+     .fault = "assert",
+     .says = "`decode_image` takes only an image that `create_pixel_image` made"},
+    {.name = "a picture decoded into a part",
+     .source = OWN "persist part: !$.graphics.Image = own.slice_image({\n"
+                   "  position = $.vec2(0.0, 0.0), size = $.vec2(4.0, 4.0) })\n" FRAME(
+                       "  _ = part!.decode_image({ 80, 1, 1, 1 })\n"),
+     .frames = 1,
+     .fault = "assert",
+     .says = "`decode_image` takes only an image that `create_pixel_image` made"},
     {.name = "another size for a part",
      .source = OWN "persist part: !$.graphics.Image = own.slice_image({\n"
                    "  position = $.vec2(0.0, 0.0), size = $.vec2(4.0, 4.0) })\n" FRAME(

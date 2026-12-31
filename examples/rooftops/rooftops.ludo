@@ -4,15 +4,16 @@
 -- J, Space, a click or a gamepad's A jumps. Hold it for a higher jump. Enter, Esc, P or Start pauses,
 -- for the volume.
 --
--- tuning.ludo has the numbers to play with, run.ludo and roofs.ludo the rules, sky.ludo and
--- street.ludo draw, sounds.ludo is what you hear, and saved.ludo what it keeps. It is a port of
+-- tuning.ludo has the numbers to play with, and palette.ludo the colours, which the cat follows too:
+-- save another one while it plays. run.ludo and roofs.ludo have the rules, sky.ludo and street.ludo
+-- draw, sounds.ludo is what you hear, and saved.ludo what it keeps. It is a port of
 -- github.com/nekomata-engine/rooftops on the `nekomata` library, and its sprites are the original's
 -- (art/LICENSE-MIT or art/LICENSE-APACHE, as you prefer).
 
 use "nekomata"
 use "precise"
-use "./colours.ludo"
 use "./controls.ludo"
+use "./palette.ludo"
 use "./pen.ludo"
 use "./run.ludo"
 use "./saved.ludo"
@@ -21,7 +22,7 @@ use "./sounds.ludo"
 use "./street.ludo"
 use "./tuning.ludo"
 
-extern image sprites = "art/sprites.png"
+extern image art = "art/sprites.png"
 extern storage settings
 
 const CAT: usize = 1 -- its number in the sheet
@@ -38,12 +39,12 @@ fn start() -> nekomata.Engine
   n
 end
 
-fn sheet() -> nekomata.Sheet
-  { image = sprites, cell = $.vec2(16.0, 16.0) }
+fn sheet(image: $.graphics.Image) -> nekomata.Sheet
+  { image = image, cell = $.vec2(16.0, 16.0) }
 end
 
 -- Trotting is a bob of one pixel, and the cat tips up as it rises.
-fn draw_cat(screen: !Target, r: run.Run)
+fn draw_cat(screen: !Target, cats: nekomata.Sheet, r: run.Run)
   bob:  f64 = 0.0
   tilt: f64 = 0.0
   if r.grounded then
@@ -53,9 +54,9 @@ fn draw_cat(screen: !Target, r: run.Run)
   end
   half := tuning.CAT_SIZE / 2.0
   screen!.fill_sprite({
-    image           = sheet().sprite(CAT),
+    image           = cats.sprite(CAT),
     position        = $.vec2((tuning.CAT_X + half) as f32, (r.y - bob + half) as f32),
-    size            = sheet().cell,
+    size            = cats.cell,
     angle           = tilt as f32 as $.Radians,
     flip_horizontal = true,
   })
@@ -72,7 +73,7 @@ fn draw_prompt(screen: !Target, n: nekomata.Engine)
     nekomata.Item.words(how), nekomata.Item.keys(controls.jump_keys(n.players)),
   }
   x := (tuning.WIDTH as f32 - nekomata.prompt_width(items)) / 2.0
-  nekomata.draw_prompt(screen!, items, $.vec2(x, 10.0), colours.white(), n.settings.look.caps)
+  nekomata.draw_prompt(screen!, items, $.vec2(x, 10.0), palette.white(), n.settings.look.caps)
 end
 
 fn draw_words(screen: !Target, n: nekomata.Engine, r: run.Run)
@@ -80,21 +81,22 @@ fn draw_words(screen: !Target, n: nekomata.Engine, r: run.Run)
   if r.phase == run.Phase.itself then
     draw_prompt(screen!, n)
   else
-    pen.write(screen!, format(room!, "{}", r.score), 8.0, 6.0, colours.yellow())
+    pen.write(screen!, format(room!, "{}", r.score), 8.0, 6.0, palette.yellow())
   end
   if r.phase == run.Phase.over then
-    pen.rect(screen!, 90.0, 66.0, 140.0, 48.0, colours.black())
-    pen.centred(screen!, format(room!, "{} lanterns, best {}", r.score, r.best), 74.0, colours.white())
-    pen.centred(screen!, "jump to try again", 92.0, colours.pink())
+    pen.rect(screen!, 90.0, 66.0, 140.0, 48.0, palette.black())
+    pen.centred(screen!, format(room!, "{} lanterns, best {}", r.score, r.best), 74.0, palette.white())
+    pen.centred(screen!, "jump to try again", 92.0, palette.pink())
   end
 end
 
 $.graphics.set_canvas($.graphics.Style.crisp)
 $.input.set_keyboard_player(none) -- its keys are read by name, beside the gamepads
 
-persist engine: !nekomata.Engine = start()
-persist game:   !run.Run = run.start(7)
-persist frames: !u64 = 0 -- those played: the stars and lanterns go by it, after a fall too
+persist engine:  !nekomata.Engine = start()
+persist sprites: !nekomata.Recoloured = nekomata.recoloured(art, palette.SLOTS)
+persist game:    !run.Run = run.start(7)
+persist frames:  !u64 = 0 -- those played: the stars and lanterns go by it, after a fall too
 
 frame(screen: !Target, scratch: !Scratch)
   controls.read_players(engine!.players)
@@ -107,10 +109,11 @@ frame(screen: !Target, scratch: !Scratch)
     sounds.play(game.happened, engine.volumes.loudness(engine.volumes.effects))
     if game.happened.fell then
       engine!.shake.screen_shake(0.3, 4.0)
-      engine!.flash(0.1, colours.red())
+      engine!.flash(0.1, palette.red())
     end
   end
 
+  sprites!.follow(art, palette.SLOTS)
   time := frames as f64 * tuning.DT
   still := $.vec2(0.0, 0.0)
   behind: !Target = nekomata.begin(engine, screen!, still)
@@ -119,7 +122,7 @@ frame(screen: !Target, scratch: !Scratch)
   world: !Target = nekomata.begin(engine, screen!, $.vec2((game.scroll - from) as f32, 0.0))
   street.draw(world!, game, from, time)
   front: !Target = nekomata.begin(engine, screen!, still)
-  draw_cat(front!, game)
+  draw_cat(front!, sheet(sprites.image), game)
   draw_words(front!, engine, game)
   nekomata.finish(engine, screen!)
 end

@@ -960,14 +960,16 @@ static ludo_image_id add_image(ludo_platform *p, SDL_Surface *rgba) {
                                                      : LUDO_HANDLE_NONE;
 }
 
-/* The picture in a PNG file, or NULL. */
-static SDL_Surface *decode(const char *path) {
-    SDL_Surface *decoded = SDL_LoadPNG(path);
+/* The picture in a PNG, or NULL, also for no stream. It closes the stream. */
+static SDL_Surface *decode_from(SDL_IOStream *png) {
+    SDL_Surface *decoded = png != NULL ? SDL_LoadPNG_IO(png, true) : NULL;
     SDL_Surface *rgba =
         decoded != NULL ? SDL_ConvertSurface(decoded, SDL_PIXELFORMAT_RGBA32) : NULL;
     SDL_DestroySurface(decoded);
     return rgba;
 }
+
+static SDL_Surface *decode(const char *path) { return decode_from(SDL_IOFromFile(path, "rb")); }
 
 ludo_image_id ludo_platform_load_image(ludo_platform *platform, const char *path) {
     SDL_Surface *rgba = decode(path);
@@ -1073,14 +1075,18 @@ static platform_image *pixel_image(const ludo_platform *p, ludo_image_id image) 
     return it != NULL && it->own != NULL ? it : NULL;
 }
 
-/* All see-through. The program sees one row right after the other, so NULL if SDL has gaps. */
-static SDL_Surface *empty_surface(int width, int height) {
-    SDL_Surface *made = SDL_CreateSurface(width, height, SHAPE_FORMAT);
-    if (made != NULL && made->pitch != width * (int)sizeof(uint32_t)) {
+/* The program sees one row right after the other, so NULL if SDL has gaps. */
+static SDL_Surface *without_gaps(SDL_Surface *made) {
+    if (made != NULL && made->pitch != made->w * (int)sizeof(uint32_t)) {
         SDL_DestroySurface(made);
         return NULL;
     }
     return made;
+}
+
+/* All see-through. */
+static SDL_Surface *empty_surface(int width, int height) {
+    return without_gaps(SDL_CreateSurface(width, height, SHAPE_FORMAT));
 }
 
 static ludo_image_id host_create_pixel_image(void *context, int32_t width, int32_t height) {
@@ -1105,18 +1111,16 @@ static uint32_t *host_get_pixels(void *context, ludo_image_id image) {
     return it->own->pixels;
 }
 
-static ludo_resized host_resize_image(void *context, ludo_image_id image, int32_t width,
-                                      int32_t height) {
-    ludo_platform *p = context;
-    platform_image *it = pixel_image(p, image);
-    if (it == NULL) {
-        return LUDO_RESIZED_NO_PIXEL_IMAGE;
-    }
-    platform_retired *retired = ludo_arena_grow(&p->arena, p->retired, p->retired_count,
-                                                &p->retired_capacity, sizeof *retired);
-    SDL_Surface *own = retired != NULL ? empty_surface(width, height) : NULL;
-    if (own == NULL) {
-        return LUDO_RESIZED_NO_MEMORY;
+/* Other pixels for a pixel image, which takes them. With no memory for that, or if there are none,
+   they are gone and it is as it was. */
+static bool replace_own(ludo_platform *p, platform_image *it, SDL_Surface *own) {
+    platform_retired *retired = own != NULL
+                                    ? ludo_arena_grow(&p->arena, p->retired, p->retired_count,
+                                                      &p->retired_capacity, sizeof *retired)
+                                    : NULL;
+    if (retired == NULL) {
+        SDL_DestroySurface(own);
+        return false;
     }
     p->retired = retired;
     retired[p->retired_count++] = (platform_retired){.pixels = it->own, .for_run = it->lent_at_top};
@@ -1124,7 +1128,57 @@ static ludo_resized host_resize_image(void *context, ludo_image_id image, int32_
     drop_image(it); /* nothing shows until it is written to */
     it->own = own;
     it->lent_at_top = false;
-    return LUDO_RESIZED;
+    return true;
+}
+
+static ludo_resized host_resize_image(void *context, ludo_image_id image, int32_t width,
+                                      int32_t height) {
+    ludo_platform *p = context;
+    platform_image *it = pixel_image(p, image);
+    if (it == NULL) {
+        return LUDO_RESIZED_NO_PIXEL_IMAGE;
+    }
+    return replace_own(p, it, empty_surface(width, height)) ? LUDO_RESIZED : LUDO_RESIZED_NO_MEMORY;
+}
+
+/* Why SDL had no picture for a PNG whose chunks are in order. */
+static ludo_decode_status undecoded(uint32_t width, uint32_t height) {
+    enum { MOST_BYTES_A_PIXEL = 8 }; /* its decoder has no more than INT_MAX for them all */
+    if ((uint64_t)width * height > INT32_MAX / MOST_BYTES_A_PIXEL) {
+        return LUDO_DECODE_OVERSIZE;
+    }
+    return SDL_strcmp(SDL_GetError(), "Out of memory") == 0 ? LUDO_DECODE_NO_MEMORY
+                                                            : LUDO_DECODE_MALFORMED;
+}
+
+/* Its colours come the way that a declared image's do. */
+static ludo_decode_status host_decode_image(void *context, ludo_image_id image,
+                                            const uint8_t *bytes, size_t len) {
+    ludo_platform *p = context;
+    platform_image *it = pixel_image(p, image);
+    if (it == NULL) {
+        return LUDO_DECODE_NO_PIXEL_IMAGE;
+    }
+    uint32_t width = 0;
+    uint32_t height = 0;
+    if (!ludo_png_chunks_are_good(bytes, len, &width, &height)) {
+        return LUDO_DECODE_MALFORMED;
+    }
+    const uint32_t largest = (uint32_t)ludo_draw_largest_image(p);
+    if (width > largest || height > largest) {
+        return LUDO_DECODE_OVERSIZE;
+    }
+    SDL_Surface *rgba = decode_from(SDL_IOFromConstMem(bytes, len));
+    if (rgba == NULL) {
+        return undecoded(width, height);
+    }
+    SDL_Surface *own = without_gaps(SDL_ConvertSurface(rgba, SHAPE_FORMAT));
+    SDL_DestroySurface(rgba);
+    if (!replace_own(p, it, own)) {
+        return LUDO_DECODE_NO_MEMORY;
+    }
+    it->stale = true;
+    return LUDO_DECODE_OK;
 }
 
 /* Whether the program wrote what is not uploaded. */
@@ -1817,6 +1871,7 @@ void ludo_draw_wire(ludo_host *host) {
     host->create_pixel_image = host_create_pixel_image;
     host->get_pixels = host_get_pixels;
     host->resize_image = host_resize_image;
+    host->decode_image = host_decode_image;
     host->image_behind = host_image_behind;
     host->create_target_image = host_create_target_image;
     host->draw_into = host_draw_into;

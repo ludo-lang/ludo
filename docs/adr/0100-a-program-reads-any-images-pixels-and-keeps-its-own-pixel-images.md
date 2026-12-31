@@ -3,7 +3,7 @@ status: accepted
 ---
 
 > **Absorbed by [spec ch6 §4.9](../spec/06-stdlib.md):** the chapter is normative; this ADR
-> keeps the argument. §3 is not in it yet: it lands with #364.
+> keeps the argument.
 
 # A program reads any image's pixels, and keeps its own pixel images
 
@@ -11,14 +11,13 @@ A palette that the sprites follow ([#358](https://github.com/ludo-lang/ludo/issu
 of a sheet, and a second picture with other colours. `create_pixel_image` and `get_pixels` have been in the
 spec since [ADR-0009](0009-the-drawing-facades-call-spellings.md), unbuilt, and they only reach an image
 that the program computed. The driving dev chose general calls over a call that recolours on 2026-12-30.
-The details of §2 to §4 were chosen in writing this. **Nothing here is built yet**, and chapters 5, 6 and 8
-take it in with the change that builds it.
+The details of §2 to §4 were chosen in writing this. It was built in three steps, #362 to #364.
 
 ## 1. The calls
 
 ```
-$.graphics.create_pixel_image(size: Vec2) -> Image        -- in the spec, not built
-$.graphics.get_pixels(image: !Image) -> []u32             -- in the spec, not built
+$.graphics.create_pixel_image(size: Vec2) -> Image        -- in the spec before
+$.graphics.get_pixels(image: !Image) -> []u32             -- in the spec before
 $.graphics.read_pixels(image: Image) -> []u32
 $.graphics.resize_image(image: !Image, size: Vec2)
 $.graphics.decode_image(image: !Image, bytes: []u8) -> !

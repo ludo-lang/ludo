@@ -7,6 +7,8 @@ static const char only_drawn_into[] =
     "is drawn there";
 const char ludo_pixels_none_to_write[] =
     "`get_pixels` takes only an image that `create_pixel_image` made, and no slice of one";
+const char ludo_pixels_none_to_decode_into[] =
+    "`decode_image` takes only an image that `create_pixel_image` made, and no slice of one";
 static const char none_to_resize[] =
     "`resize_image` takes only an image that `create_pixel_image` made, and no slice of one";
 

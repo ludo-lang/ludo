@@ -296,6 +296,29 @@ static ludo_resized stub_resize_image(void *context, ludo_image_id image, int32_
     return LUDO_RESIZED;
 }
 
+/* No PNG: a letter, `P`, and a byte each for the width, the height and what every pixel is. After
+   an `L` it is too large. */
+static ludo_decode_status stub_decode_image(void *context, ludo_image_id image,
+                                            const uint8_t *bytes, size_t len) {
+    if (pixel_image_of(state_of(context), image) == NULL) {
+        return LUDO_DECODE_NO_PIXEL_IMAGE;
+    }
+    if (len > 0 && bytes[0] == 'L') {
+        return LUDO_DECODE_OVERSIZE;
+    }
+    if (len != 4 || bytes[0] != 'P' || bytes[1] == 0 || bytes[2] == 0) {
+        return LUDO_DECODE_MALFORMED;
+    }
+    if (stub_resize_image(context, image, bytes[1], bytes[2]) != LUDO_RESIZED) {
+        return LUDO_DECODE_NO_MEMORY;
+    }
+    uint32_t *pixels = pixel_image_of(state_of(context), image)->pixels;
+    for (size_t i = 0; i < (size_t)bytes[1] * bytes[2]; i++) {
+        pixels[i] = bytes[3];
+    }
+    return LUDO_DECODE_OK;
+}
+
 static ludo_image_id stub_create_pixel_image(void *context, int32_t width, int32_t height) {
     ludo_stub_state *state = state_of(context);
     ludo_stub_pixel_image *made =
@@ -757,6 +780,7 @@ void ludo_stub_host(ludo_stub_state *state, ludo_host *host, const ludo_stub_ans
     host->create_pixel_image = stub_create_pixel_image;
     host->get_pixels = stub_get_pixels;
     host->resize_image = stub_resize_image;
+    host->decode_image = stub_decode_image;
     host->image_behind = stub_image_behind;
     host->create_target_image = stub_create_target_image;
     host->draw_into = stub_draw_into;

@@ -345,6 +345,16 @@ static ludo_resized on_resize_image(void *context, ludo_image_id image, int32_t 
     return out->stub.resize_image(out->stub.context, image, width, height);
 }
 
+static ludo_decode_status on_decode_image(void *context, ludo_image_id image, const uint8_t *bytes,
+                                          size_t len) {
+    recorder *out = context;
+    begin(out, "decode_image");
+    add_integer(out, "image", image);
+    add_bytes(out, "bytes", bytes, len);
+    end(out);
+    return out->stub.decode_image(out->stub.context, image, bytes, len);
+}
+
 static ludo_image_id on_image_behind(void *context, ludo_image_id image) {
     recorder *out = context; /* only the interpreter asks */
     return out->stub.image_behind(out->stub.context, image);
@@ -796,6 +806,7 @@ static void play_once(recorder *out, side on, const play *how) {
                             .create_pixel_image = on_create_pixel_image,
                             .get_pixels = on_get_pixels,
                             .resize_image = on_resize_image,
+                            .decode_image = on_decode_image,
                             .image_behind = on_image_behind,
                             .create_target_image = on_create_target_image,
                             .draw_into = on_draw_into,

@@ -793,7 +793,7 @@ it outlives a reload the way §4.5.9's constant blob does. (ADR-0015 §5.)
 **8.9** The **decode-from-bytes calls** that cover content the program produces,
 and the mandated debug value a call site may `rescue` to, are names under `$.`
 and are chapter 6's. What is stated here is that neither takes a path.
-(ADR-0015 §5, §6; ch6 §4.9.2.)
+(ADR-0015 §5, §6; ch6 §4.9.10, §4.9.16.)
 
 ---
 

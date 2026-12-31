@@ -1790,7 +1790,8 @@ static void check_the_project_libraries(const char *folder) {
         {.name = "text", .files = {"text.ludo"}},
         {.name = "nekomata",
          .files = {"nekomata.ludo", "picture.ludo", "players.ludo", "saves.ludo", "sheets.ludo",
-                   "letters.ludo", "prompts.ludo", "pause.ludo", "pause_look.ludo"},
+                   "letters.ludo", "palettes.ludo", "prompts.ludo", "pause.ludo",
+                   "pause_look.ludo"},
          .frames = 1,
          .shows = {"frame 1, print\tline='the library keeps its promises'",
                    /* The first and the last sprite of a sheet of 16 by 16, in cells of 8 by 4. */

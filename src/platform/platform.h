@@ -277,6 +277,13 @@ void ludo_draw_wire(ludo_host *host);
 /* Remembers the first request of a frame that the host cannot serve. */
 void ludo_draw_refuse(ludo_platform *p, const char *what, const char *with);
 
+/* ---- png.c ----------------------------------------------------------------------- */
+
+/* Whether the bytes are chunks of a PNG, from the first to the last, each with its right check
+   value, which SDL's decoder does not look at. And what size the picture has. Whether its pixels
+   are all there is for the decoder to say. */
+bool ludo_png_chunks_are_good(const uint8_t *bytes, size_t len, uint32_t *width, uint32_t *height);
+
 /* ---- overlay.c ------------------------------------------------------------------- */
 
 /* Onto the window, over a finished picture. view is the window's. */

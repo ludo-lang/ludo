@@ -560,7 +560,7 @@ source already half-spent without a record.
 | #26 | `persist` initialisers are cold-start-only and entry-file-only, which is what confines `heap` | §9.12 |
 | #108 | The mandated set has no front-drop or FIFO — a stated absence, backlogged under ADR-0044 §7 rather than fogged | §11.13.9 |
 | ADR-0008 §4, ADR-0029 §8 | The attribute mechanism is one production and names cost nothing | §8.3 |
-| ADR-0015 | `decode_image(allocator, bytes)` is the mandated signature the allocator type has to fit | §9.1, §9.6.1 |
+| ADR-0015 | `decode_font(allocator, bytes)` is the mandated signature the allocator type has to fit (`decode_image` takes none since ADR-0100 §3) | §9.1, §9.6.1 |
 | ADR-0016 §1 | The blessed math set is aligned by declaration, which is why alignment is a call parameter | §9.3 |
 | ADR-0018 | A compile error is reported under chapter 7's envelope | §0.2 |
 | ADR-0021 §1 | The const-eval floor an `#align` argument must fold under | §8.3.1 |

@@ -690,8 +690,13 @@ the declared images and slots, and turn the loop.
   before the image is first drawn, before it is read, and at the end of the frame. A colour's silhouette is
   made on the GPU from the texture, so that it is no second upload, but for a renderer that lacks the blend
   mode. At the end of a frame that took a view, the two copies are compared, which finds what was written
-  too late. What `resize_image` leaves behind stays until the frame ends, or for the run if top level had a
+  too late. What `resize_image` and `decode_image` leave behind stays until the frame ends, or for the run if top level had a
   view of it, because a second name for the image may still have one.
+- **A PNG is checked before it is decoded** ([#364](https://github.com/ludo-lang/ludo/issues/364), ch6
+  §4.9.16.2): `png.c` goes over its chunks and their check values, which SDL's decoder skips, so a
+  damaged one would give wrong pixels and no error. The size is known then too, before any memory is
+  taken for it. A declared image goes to the decoder unchecked, as before, and the colours of both come the same way.
+  The stub host decodes a made-up format of four bytes, because the libraries have no PNG decoder.
 - **The camera is taken in where a shape becomes pixels** (`look` in `draw.c`,
   [#269](https://github.com/ludo-lang/ludo/issues/269), ch6 §4.2.9). `set_camera` reaches the host,
   and each engine keeps a copy for `to_world` and `to_logical`, which `interp/camera.c` works out

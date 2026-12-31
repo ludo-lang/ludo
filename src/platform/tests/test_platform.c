@@ -2890,6 +2890,143 @@ static void a_pixel_image_gets_another_size(void) {
     close_host(&f);
 }
 
+static ludo_decode_status decoded(const fixture *f, ludo_image_id image, const uint8_t *png,
+                                  size_t len) {
+    return f->host.decode_image(f->host.context, image, png, len);
+}
+
+/* A picture of 200 pixels and few colours, one of them see-through, saved with a palette. */
+static bool save_with_palette(const char *path) {
+    static const SDL_Color colours[] = {
+        {255, 163, 0, 255}, {41, 173, 255, 128}, {18, 52, 86, 0}, {0, 228, 54, 255}};
+    SDL_Surface *s = SDL_CreateSurface(20, 10, SDL_PIXELFORMAT_INDEX8);
+    SDL_Palette *palette = s != NULL ? SDL_CreateSurfacePalette(s) : NULL;
+    bool made = palette != NULL && SDL_SetPaletteColors(palette, colours, 0, 4);
+    for (int i = 0; made && i < 200; i++) {
+        ((uint8_t *)s->pixels)[i / 20 * s->pitch + i % 20] = (uint8_t)(i % 7 % 4);
+    }
+    made = made && SDL_SavePNG(s, path);
+    SDL_DestroySurface(s);
+    return made;
+}
+
+/* ch6 4.9.16: the same file, declared, is the measure. */
+static void a_decoded_picture_is_the_declared_one(void) {
+    fixture f;
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    const ludo_host *host = &f.host;
+    const ludo_image_id own = pixel_image_of(&f, 1, 1);
+    for (int turn = 0; turn < 3; turn++) {
+        char path[512];
+        (void)snprintf(path, sizeof path, "%s/decoded%d.png", files, turn);
+        LUDO_CHECK(turn == 1 ? save_with_palette(path)
+                             : save_pixels(path, turn == 0 ? 3 : 2, turn == 0 ? 2 : 3,
+                                           patterns[turn / 2]));
+        const ludo_image_id declared = ludo_platform_load_image(f.platform, path);
+        size_t len = 0;
+        uint8_t *png = SDL_LoadFile(path, &len);
+        LUDO_CHECK(declared != LUDO_HANDLE_NONE && png != NULL);
+        begin(&f);
+        draw_every_way(&f, declared);
+        SDL_Surface *wanted = copy_of_frame(&f);
+        present(&f);
+
+        begin(&f); /* in a frame, and drawn there */
+        LUDO_CHECK(decoded(&f, own, png, len) == LUDO_DECODE_OK);
+        SDL_free(png);
+        uint32_t found[2][200] = {{0}, {0}};
+        const ludo_vec2 size = host->image_size(host->context, declared);
+        const ludo_vec2 got = host->image_size(host->context, own);
+        LUDO_CHECK(size.x == got.x && size.y == got.y);
+        LUDO_CHECK(host->read_pixels(host->context, declared, found[0]) &&
+                   host->read_pixels(host->context, own, found[1]) &&
+                   memcmp(found[0], found[1], sizeof found[0]) == 0);
+        const uint64_t before = f.platform->uploads;
+        draw_every_way(&f, own);
+        read_frame(&f);
+        LUDO_CHECK(same_frame(wanted, f.frame));
+        present(&f);
+        LUDO_CHECK(f.platform->uploads == before + 1);
+        SDL_DestroySurface(wanted);
+    }
+
+    char path[512];
+    (void)snprintf(path, sizeof path, "%s/green.png", files);
+    static const uint32_t green[2] = {0xFF00FF00, 0xFF00FF00};
+    LUDO_CHECK(save_pixels(path, 2, 1, green));
+    size_t len = 0;
+    uint8_t *png = SDL_LoadFile(path, &len);
+    static const uint32_t red[6] = {0xFFFF0000, 0xFFFF0000, 0xFFFF0000,
+                                    0xFFFF0000, 0xFFFF0000, 0xFFFF0000};
+    write_pixels(&f, own, red, 6);
+    begin(&f); /* after a drawing it shows in the next frame, and nothing until then */
+    sprite(&f, sprite_of(own, 320, 360, 640, 720));
+    LUDO_CHECK(decoded(&f, own, png, len) == LUDO_DECODE_OK);
+    sprite(&f, sprite_of(own, 960, 360, 640, 720));
+    read_frame(&f);
+    LUDO_CHECK(shows_rect(&f, (SDL_Rect){0, 0, 640, 720}, RED, BLACK));
+    present(&f);
+    LUDO_CHECK(draws_as(&f, own, GREEN));
+    SDL_free(png);
+    close_host(&f);
+}
+
+static void put_number(uint8_t *at, uint32_t number) {
+    for (int i = 0; i < 4; i++) {
+        at[i] = (uint8_t)(number >> (24 - 8 * i));
+    }
+}
+
+/* ch6 4.9.16.1, 4.9.16.2: whichever byte is wrong or missing, the image is as it was. */
+static void what_is_no_picture_changes_nothing(void) {
+    fixture f;
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    const ludo_host *host = &f.host;
+    const ludo_image_id own = pixel_image_of(&f, 3, 2);
+    char path[512];
+    (void)snprintf(path, sizeof path, "%s/damaged.png", files);
+    LUDO_CHECK(save_pixels(path, 2, 3, patterns[1]));
+    size_t len = 0;
+    uint8_t *png = SDL_LoadFile(path, &len);
+    if (png == NULL) {
+        LUDO_CHECK(png != NULL);
+        close_host(&f);
+        return;
+    }
+    write_pixels(&f, own, patterns[0], 6);
+    uint32_t *held = host->get_pixels(host->context, own);
+    size_t wrong = 0;
+    for (size_t i = 0; i < len; i++) {
+        uint8_t *cut = SDL_malloc(i + 1); /* of that length, so that ASan sees a byte too far */
+        SDL_memcpy(cut, png, i);
+        wrong += decoded(&f, own, cut, i) != LUDO_DECODE_MALFORMED;
+        SDL_free(cut);
+        png[i] ^= 0x10;
+        wrong += decoded(&f, own, png, len) != LUDO_DECODE_MALFORMED;
+        png[i] ^= 0x10;
+    }
+    LUDO_CHECK(wrong == 0);
+
+    enum { HEADER = 12, WIDTH = 16, HEIGHT = 20, HEADER_CHECK = 29 };
+    put_number(png + HEIGHT, 4); /* one row more than there is */
+    put_number(png + HEADER_CHECK, SDL_crc32(0, png + HEADER, HEADER_CHECK - HEADER));
+    LUDO_CHECK(decoded(&f, own, png, len) == LUDO_DECODE_MALFORMED);
+    put_number(png + WIDTH, (uint32_t)f.constants.largest_image + 1);
+    put_number(png + HEADER_CHECK, SDL_crc32(0, png + HEADER, HEADER_CHECK - HEADER));
+    LUDO_CHECK(decoded(&f, own, png, len) == LUDO_DECODE_OVERSIZE);
+    SDL_free(png);
+
+    LUDO_CHECK(has_pixels(&f, own, patterns[0], 6));
+    LUDO_CHECK(host->get_pixels(host->context, own) == held);
+    LUDO_CHECK(decoded(&f, f.constants.debug_image, NULL, 0) == LUDO_DECODE_NO_PIXEL_IMAGE);
+    LUDO_CHECK(decoded(&f, slice(&f, own, 0, 0, 1, 1), NULL, 0) == LUDO_DECODE_NO_PIXEL_IMAGE);
+    close_host(&f);
+}
+
 /* ---- Target images (ch6 4.12) ------------------------------------------------------ */
 
 /* Where the drawing helpers draw from here on. */
@@ -5032,6 +5169,8 @@ int main(int argc, char **argv) {
     a_pixel_image_is_drawn_as_any_other(false);
     a_pixel_image_is_uploaded_once_a_frame();
     a_pixel_image_gets_another_size();
+    a_decoded_picture_is_the_declared_one();
+    what_is_no_picture_changes_nothing();
     a_target_image_is_drawn_every_way();
     targets_do_not_disturb_each_other();
     a_target_image_keeps_its_picture_until_it_is_drawn_into();

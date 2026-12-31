@@ -19,6 +19,7 @@ bool ludo_pixels_read(const ludo_host *host, ludo_arena *arena, ludo_image_id im
 
 /* What the assert says of an image that is no pixel image. */
 extern const char ludo_pixels_none_to_write[];
+extern const char ludo_pixels_none_to_decode_into[];
 
 /* Another size for a pixel image (ch6 4.9.15). False as ludo_pixels_read is, and then the image is
    as it was. */
