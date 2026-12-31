@@ -37,10 +37,11 @@ bool ludo_target_storage_failure(char *why, size_t capacity) {
 const char ludo_target_separator = '/';
 const char *const ludo_target_path_marks = "/";
 
-char *ludo_target_real_path(ludo_arena *arena, const char *path) {
+ludo_file_status ludo_target_real_path(ludo_arena *arena, const char *path, char **real) {
     (void)arena;
     (void)path;
-    return NULL;
+    (void)real;
+    return LUDO_FILE_MISSING;
 }
 
 /* The time that requestAnimationFrame gives its callback, which Emscripten keeps from SDL. */

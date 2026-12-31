@@ -499,17 +499,23 @@ static const uint8_t *literal_bytes(ludo_interp *in, ludo_node_id literal, size_
 }
 
 /* A []u8 over a copy of the bytes. */
-static flow view_bytes(ludo_interp *in, ludo_type_id view, const uint8_t *bytes, size_t count,
+static bool copy_bytes(ludo_interp *in, ludo_type_id view, const uint8_t *bytes, size_t count,
                        ludo_value *out) {
     ludo_value *made = items(in, count);
     if (count != 0 && made == NULL) {
-        return stop(in, LUDO_INTERP_OUT_OF_MEMORY);
+        return false;
     }
     for (size_t i = 0; i < count; i++) {
         made[i] = integer(LUDO_TYPE_ID_OF(LUDO_TYPE_U8), bytes[i]);
     }
     *out = (ludo_value){.kind = LUDO_VALUE_VIEW, .type = view, .count = count, .items = made};
-    return FLOW_NORMAL;
+    return true;
+}
+
+static flow view_bytes(ludo_interp *in, ludo_type_id view, const uint8_t *bytes, size_t count,
+                       ludo_value *out) {
+    return copy_bytes(in, view, bytes, count, out) ? FLOW_NORMAL
+                                                   : stop(in, LUDO_INTERP_OUT_OF_MEMORY);
 }
 
 /* ch2 17.2: a string where a []u8 is expected is a view of its bytes. */
@@ -1141,7 +1147,7 @@ static flow outcome(ludo_interp *in, ludo_type_id type, bool failed, ludo_value 
 static flow file_outcome(ludo_interp *in, ludo_type_id type, ludo_file_status status,
                          ludo_value success, ludo_value *out) {
     const bool failed = status != LUDO_FILE_OK;
-    return outcome_of(in, type, failed, failed ? (uint32_t)status - 1u : 0u, success, out);
+    return outcome_of(in, type, failed, failed ? ludo_file_error_of(status) : 0u, success, out);
 }
 
 /* Room for `more` items beyond the live ones (ch3 11.7), or false. The items
@@ -1985,14 +1991,14 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
             return stop(in, LUDO_INTERP_OUT_OF_MEMORY);
         }
         const uint8_t *bytes = NULL;
-        const ludo_file_status status =
+        ludo_file_status status =
             host->read_file(host->context, args[0].as.handle, path, length, &bytes, &length);
-        if (status != LUDO_FILE_OK) {
-            return file_outcome(in, type, status, unit(), out);
+        ludo_value view = unit();
+        if (status == LUDO_FILE_OK &&
+            !copy_bytes(in, type_at(in, type)->inner, bytes, length, &view)) {
+            status = LUDO_FILE_NO_MEMORY;
         }
-        ludo_value view;
-        result = view_bytes(in, type_at(in, type)->inner, bytes, length, &view);
-        return result == FLOW_NORMAL ? file_outcome(in, type, status, view, out) : result;
+        return file_outcome(in, type, status, view, out);
     }
     }
     /* What only a frame has, asked for before the first one: the latch, or an image's target. The
@@ -3302,14 +3308,14 @@ bool ludo_program_reads_text(const ludo_checked_program *program) {
     return false;
 }
 
-ludo_node_id ludo_program_folder(const ludo_checked_program *program) {
+bool ludo_program_is_tool(const ludo_checked_program *program) {
     for (ludo_node_id it = 1; it < program->ast.count; it++) {
         if (program->ast.nodes[it].kind == LUDO_AST_EXTERN_ITEM &&
             program->types[program->facts[it].type].extern_class == LUDO_EXTERN_FOLDER) {
-            return it;
+            return true;
         }
     }
-    return 0;
+    return false;
 }
 
 static ludo_node_id type_body(ludo_interp *in, const char *type_name, ludo_ast_kind kind) {

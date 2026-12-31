@@ -1925,7 +1925,7 @@ $.storage.write(slot: Slot, bytes: []u8) -> !
 $.storage.read(slot: Slot)               -> ?[]u8
 ```
 
-Two functions under one root name. (ADR-0026 §4.)
+A slot has these two functions, and a folder has its own (§8.22, §8.23). (ADR-0026 §4.)
 
 **8.4.1** `write`'s error set is `$.storage.WriteError`, whose variants are
 `oversize`, §8.10's refusal, and the `OutOfMemory` every mandated facade error set
@@ -2027,7 +2027,8 @@ between two names, on every system. There is one spelling for each file. A path
 that starts at a root, that has a part `..`, or that a link leads out of the
 folder by, is **`outside`** (§8.23.1), and an implementation MUST NOT read what is
 there. An empty path, and one with an empty part or a part `.`, names nothing and
-is `missing`. (ADR-0099 §2, §4.)
+is `missing`. (ADR-0099 §2, §4; one spelling authored by repair —
+[#360](https://github.com/ludo-lang/ludo/issues/360).)
 
 **8.21.1** A `..` is refused also where the path would come back. What else a
 system reads as more than a name is `outside` too: on Windows, a `\` and a `:`.
@@ -2043,12 +2044,14 @@ $.storage.listed_file(folder: Folder, index: usize) -> []u8
 **`list_files` takes a listing, and gives how many files are in it. `listed_file`
 gives the path of one**, from 0. A listing has the files in the folder and in the
 folders inside it, in the order of their paths' bytes. Folders themselves are not
-in it. (ADR-0099 §4.)
+in it. Where the system does not let the tool list one of them, the call fails. (ADR-0099 §4; the last rule authored by repair —
+[#360](https://github.com/ludo-lang/ludo/issues/360).)
 
 **8.22.1 A listing stays as it is until the next one**, whatever becomes of the
 files, so a loop over it is not disturbed. A `list_files` that fails leaves the one
 before it. An index outside the listing is a **fault**, as it is for a view (ch3
-§6.11), and before the first `list_files` every index is. (ADR-0099 §4.)
+§6.11), and before the first `list_files` every index is. (ADR-0099 §4; the fault
+authored by repair — [#360](https://github.com/ludo-lang/ludo/issues/360).)
 
 **8.22.2 A name that begins with a dot is left out**, with everything in a folder
 that has one. So is a link: what it leads to is outside the folder, or in the
@@ -2065,9 +2068,11 @@ $.storage.read_file(folder: Folder, path: []u8) -> []u8 rescue FileError
 empty file reads present and empty. (ADR-0099 §4.)
 
 **8.23.1** `$.storage.FileError` is the error set of a folder's calls. Its variants
-are `missing`, no file at the path; `outside` (§8.21); `failed`, the system did not
-do it; and the `OutOfMemory` every mandated facade error set absorbs (ch3 §9.6.1).
-A folder is no file, so reading one is `missing`. (ADR-0099 §4.)
+are `missing`, no file at the path, or none that the system lets the tool see;
+`outside` (§8.21); `failed`, the system did not do it; and the `OutOfMemory` every
+mandated facade error set absorbs (ch3 §9.6.1). A folder is no file, so reading one
+is `missing`, and so is a link that leads to nothing. (ADR-0099 §4; what is
+`missing` authored by repair — [#360](https://github.com/ludo-lang/ludo/issues/360).)
 
 **8.24 What `listed_file` and `read_file` give is runner-owned memory**, valid as
 long as a slot's bytes are and with §8.6.1's other rules: no later call and no

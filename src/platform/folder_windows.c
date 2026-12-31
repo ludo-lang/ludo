@@ -11,47 +11,60 @@ const char *const ludo_target_path_marks = "\\/:";
 /* The longest path there is, with its end. */
 enum { WIDE_MAX = 32768 };
 
-static WCHAR *widened(ludo_arena *arena, const char *path) {
+/* Bytes that are no UTF-8 name nothing here. */
+static ludo_file_status widened(ludo_arena *arena, const char *path, WCHAR **wide) {
     const int length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, NULL, 0);
-    WCHAR *wide = length > 0 ? ludo_arena_alloc(arena, (size_t)length * sizeof *wide) : NULL;
-    return wide != NULL && MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide,
-                                               length) == length
-               ? wide
-               : NULL;
+    if (length <= 0) {
+        return LUDO_FILE_MISSING;
+    }
+    *wide = ludo_arena_alloc(arena, (size_t)length * sizeof **wide);
+    if (*wide == NULL) {
+        return LUDO_FILE_NO_MEMORY;
+    }
+    return MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, *wide, length) == length
+               ? LUDO_FILE_OK
+               : LUDO_FILE_MISSING;
 }
 
-static char *narrowed(ludo_arena *arena, const WCHAR *wide) {
+static ludo_file_status narrowed(ludo_arena *arena, const WCHAR *wide, char **path) {
     const int length = WideCharToMultiByte(CP_UTF8, 0, wide, -1, NULL, 0, NULL, NULL);
-    char *path = length > 0 ? ludo_arena_alloc(arena, (size_t)length) : NULL;
-    return path != NULL &&
-                   WideCharToMultiByte(CP_UTF8, 0, wide, -1, path, length, NULL, NULL) == length
-               ? path
-               : NULL;
+    if (length <= 0) {
+        return LUDO_FILE_MISSING;
+    }
+    *path = ludo_arena_alloc(arena, (size_t)length);
+    if (*path == NULL) {
+        return LUDO_FILE_NO_MEMORY;
+    }
+    return WideCharToMultiByte(CP_UTF8, 0, wide, -1, *path, length, NULL, NULL) == length
+               ? LUDO_FILE_OK
+               : LUDO_FILE_MISSING;
 }
 
 /* It begins with `\\?\`, after which Windows takes every name as it is written: none is a device,
    and none loses a dot at its end. The handle is of the file that every link leads to. */
-static char *real_path(ludo_arena *arena, ludo_arena *passing, const char *path) {
-    const WCHAR *asked = widened(passing, path);
-    WCHAR *real = ludo_arena_alloc(passing, WIDE_MAX * sizeof *real);
-    if (asked == NULL || real == NULL) {
-        return NULL;
+static ludo_file_status real_path(ludo_arena *arena, ludo_arena *passing, const char *path,
+                                  char **real) {
+    WCHAR *asked = NULL;
+    WCHAR *found = ludo_arena_alloc(passing, WIDE_MAX * sizeof *found);
+    const ludo_file_status status = widened(passing, path, &asked);
+    if (status != LUDO_FILE_OK || found == NULL) {
+        return found == NULL ? LUDO_FILE_NO_MEMORY : status;
     }
     HANDLE file = CreateFileW(
         asked, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
         OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL); /* which opens a folder too */
     if (file == INVALID_HANDLE_VALUE) {
-        return NULL;
+        return LUDO_FILE_MISSING;
     }
-    const DWORD length = GetFinalPathNameByHandleW(file, real, WIDE_MAX, FILE_NAME_NORMALIZED);
+    const DWORD length = GetFinalPathNameByHandleW(file, found, WIDE_MAX, FILE_NAME_NORMALIZED);
     (void)CloseHandle(file);
-    return length != 0 && length < WIDE_MAX ? narrowed(arena, real) : NULL;
+    return length != 0 && length < WIDE_MAX ? narrowed(arena, found, real) : LUDO_FILE_MISSING;
 }
 
 /* The room for the longest path is given back at once: a listing asks this for each file. */
-char *ludo_target_real_path(ludo_arena *arena, const char *path) {
+ludo_file_status ludo_target_real_path(ludo_arena *arena, const char *path, char **real) {
     ludo_arena passing = {0};
-    char *real = real_path(arena, &passing, path);
+    const ludo_file_status status = real_path(arena, &passing, path, real);
     ludo_arena_destroy(&passing);
-    return real;
+    return status;
 }

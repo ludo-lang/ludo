@@ -4242,8 +4242,6 @@ static bool window_is(const fixture *f, int width, int height) {
     return w == width && h == height;
 }
 
-/* ch5 11.3, 11.5 and ch6 7.16. The display is whatever the X server has, and has no
-   window manager, so no title bar. */
 /* ---- A tool's folder (ch6 8.19 to 8.24) ------------------------------------------- */
 
 static const char *under(const char *name) {
@@ -4348,9 +4346,15 @@ static void a_folder_is_listed_and_read_and_nothing_outside_is(void) {
     for (size_t i = 0; i < sizeof missing / sizeof missing[0]; i++) {
         LUDO_CHECK(read_in(&f, missing[i], "") == LUDO_FILE_MISSING);
     }
-    static const char *const outside[] = {
-        "out",           "out-folder/secret", "beside/secret", "../secret", "a/../../secret",
-        "/etc/hostname", "round/../secret"};
+    static const char *const outside[] = {"out",
+                                          "out-folder/secret",
+                                          "beside/secret",
+                                          "../secret",
+                                          "a/../../secret",
+                                          "/etc/hostname",
+                                          "round/../secret",
+                                          "out-folder/none",
+                                          "out-folder/none/x"};
     for (size_t i = 0; i < sizeof outside / sizeof outside[0]; i++) {
         LUDO_CHECK(read_in(&f, outside[i], "") == LUDO_FILE_OUTSIDE);
     }
@@ -4384,6 +4388,8 @@ static void a_folder_is_listed_and_read_and_nothing_outside_is(void) {
     }
 }
 
+/* ch5 11.3, 11.5 and ch6 7.16. The display is whatever the X server has, and has no
+   window manager, so no title bar. */
 static void the_window_opens_as_it_was_left(void) {
     char path[512];
     fixture f;

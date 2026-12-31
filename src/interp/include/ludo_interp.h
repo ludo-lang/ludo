@@ -312,6 +312,9 @@ typedef enum {
     LUDO_FILE_NO_MEMORY
 } ludo_file_status;
 
+/* The variant of FileError that a failure is. */
+static inline uint32_t ludo_file_error_of(ludo_file_status failed) { return (uint32_t)failed - 1u; }
+
 /* ---------------------------------------------------------------------- */
 /* Negotiated once, at host creation                                       */
 /* ---------------------------------------------------------------------- */
@@ -968,8 +971,8 @@ ludo_style ludo_program_style(const ludo_checked_program *program);
    (ch6 6.5.6.3). */
 bool ludo_program_reads_text(const ludo_checked_program *program);
 
-/* The declaration of the folder that makes the program a tool, or 0 (ch6 8.19). */
-ludo_node_id ludo_program_folder(const ludo_checked_program *program);
+/* Whether the program declares a folder, and so is a tool (ch6 8.19). */
+bool ludo_program_is_tool(const ludo_checked_program *program);
 
 /* Whether a run gets past its top level and into its frame, as far as this build goes:
    false when it is sure to be UNCHECKED, for a font or a shader, or for something of top

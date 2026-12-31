@@ -94,9 +94,14 @@ static SDL_EnumerationResult SDLCALL visit(void *context, const char *directory,
         w->status = LUDO_FILE_NO_MEMORY;
         return SDL_ENUM_FAILURE;
     }
-    const char *real = ludo_target_real_path(&w->passing, path);
+    char *real = NULL;
+    const ludo_file_status found = ludo_target_real_path(&w->passing, path, &real);
+    if (found == LUDO_FILE_NO_MEMORY) {
+        w->status = found;
+        return SDL_ENUM_FAILURE;
+    }
     SDL_PathInfo info;
-    if (real == NULL || SDL_strcmp(real, path) != 0 || !SDL_GetPathInfo(path, &info)) {
+    if (found != LUDO_FILE_OK || SDL_strcmp(real, path) != 0 || !SDL_GetPathInfo(path, &info)) {
         return SDL_ENUM_CONTINUE;
     }
     if (info.type == SDL_PATHTYPE_DIRECTORY) {
@@ -185,6 +190,24 @@ static ludo_file_status load(platform_folder *folder, const char *path, const ui
     return failed ? LUDO_FILE_FAILED : LUDO_FILE_OK;
 }
 
+/* What nothing at this path is: the nearest folder above it that is there says whether a link had
+   led out by then, so a tool learns nothing of what is outside. Cuts the path. */
+static ludo_file_status missing_or_outside(platform_folder *folder, char *path) {
+    ludo_file_status found = LUDO_FILE_MISSING;
+    char *real = NULL;
+    while (found == LUDO_FILE_MISSING && SDL_strlen(path) > SDL_strlen(folder->root)) {
+        *SDL_strrchr(path, ludo_target_separator) = '\0';
+        if (path[0] == '\0') {
+            break; /* the root of a disk, which all is in */
+        }
+        found = ludo_target_real_path(&folder->read, path, &real);
+    }
+    if (found == LUDO_FILE_OK && !is_under(folder->root, real)) {
+        return LUDO_FILE_OUTSIDE;
+    }
+    return found == LUDO_FILE_NO_MEMORY ? found : LUDO_FILE_MISSING;
+}
+
 static ludo_file_status host_read_file(void *context, ludo_folder_id id, const uint8_t *path,
                                        size_t path_len, const uint8_t **bytes, size_t *len) {
     platform_folder *folder = &((ludo_platform *)context)->folder;
@@ -198,13 +221,17 @@ static ludo_file_status host_read_file(void *context, ludo_folder_id id, const u
     }
     ludo_arena_destroy(&folder->read);
     folder->read = (ludo_arena){0};
-    const char *asked = joined(&folder->read, folder->root, (const char *)path, path_len);
+    char *asked = joined(&folder->read, folder->root, (const char *)path, path_len);
     if (asked == NULL) {
         return LUDO_FILE_NO_MEMORY;
     }
-    const char *real = ludo_target_real_path(&folder->read, asked);
-    if (real == NULL) {
-        return LUDO_FILE_MISSING;
+    char *real = NULL;
+    const ludo_file_status found = ludo_target_real_path(&folder->read, asked, &real);
+    if (found == LUDO_FILE_MISSING) {
+        return missing_or_outside(folder, asked);
+    }
+    if (found != LUDO_FILE_OK) {
+        return found;
     }
     return is_under(folder->root, real) ? load(folder, real, bytes, len) : LUDO_FILE_OUTSIDE;
 }
@@ -220,8 +247,8 @@ bool ludo_folder_open(ludo_platform *p) {
     if (p->config.folder == NULL) {
         return true;
     }
-    char *root = ludo_target_real_path(&p->arena, p->config.folder);
-    if (root == NULL) {
+    char *root = NULL;
+    if (ludo_target_real_path(&p->arena, p->config.folder, &root) != LUDO_FILE_OK) {
         return SDL_SetError("there is no folder %s", p->config.folder);
     }
     const size_t length = SDL_strlen(root);

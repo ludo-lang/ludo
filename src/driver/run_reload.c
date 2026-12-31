@@ -14,7 +14,7 @@ static const char *cannot_follow(const runner *r, const version *next) {
     if (ludo_program_style(next->checked) != ludo_program_style(now->checked)) {
         return "change the canvas's style while the program runs";
     }
-    if (ludo_program_folder(next->checked) != 0 && r->folder == NULL) {
+    if (ludo_program_is_tool(next->checked) && r->folder == NULL) {
         return "become a tool while the program runs: `ludo tool` starts one";
     }
     return NULL;

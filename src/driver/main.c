@@ -193,7 +193,7 @@ static int list_files(const char *path) {
                       "declarations it leaves out, and it loads no font or shader\n",
                       path);
         status = 2;
-    } else if (status == 0 && ludo_program_folder(checked) != 0) {
+    } else if (status == 0 && ludo_program_is_tool(checked)) {
         status = report_browser_tool(path);
     }
     if (status != 0) {

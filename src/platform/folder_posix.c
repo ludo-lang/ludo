@@ -9,14 +9,15 @@
 const char ludo_target_separator = '/';
 const char *const ludo_target_path_marks = "/";
 
-char *ludo_target_real_path(ludo_arena *arena, const char *path) {
-    char real[PATH_MAX];
-    if (realpath(path, real) == NULL) {
-        return NULL;
+ludo_file_status ludo_target_real_path(ludo_arena *arena, const char *path, char **real) {
+    char found[PATH_MAX];
+    if (realpath(path, found) == NULL) {
+        return LUDO_FILE_MISSING;
     }
-    char *kept = ludo_arena_alloc(arena, SDL_strlen(real) + 1);
-    if (kept != NULL) {
-        SDL_memcpy(kept, real, SDL_strlen(real) + 1);
+    *real = ludo_arena_alloc(arena, SDL_strlen(found) + 1);
+    if (*real == NULL) {
+        return LUDO_FILE_NO_MEMORY;
     }
-    return kept;
+    SDL_memcpy(*real, found, SDL_strlen(found) + 1);
+    return LUDO_FILE_OK;
 }

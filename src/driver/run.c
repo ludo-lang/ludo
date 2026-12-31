@@ -93,7 +93,7 @@ static int open_host(runner *r, run_files files) {
 /* ch5 1.8.1: a tool starts on a folder, any other program starts on none, and a browser has none to
    give. */
 static int check_folder(const runner *r, run_files files) {
-    const bool is_tool = ludo_program_folder(r->now->checked) != 0;
+    const bool is_tool = ludo_program_is_tool(r->now->checked);
     if (is_tool && files == RUN_FILES_BY_NAME) {
         return report_browser_tool(r->path);
     }

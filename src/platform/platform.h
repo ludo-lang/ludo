@@ -192,9 +192,9 @@ uint64_t ludo_target_picture_time(void);
    there and not only a name's. */
 extern const char ludo_target_separator;
 extern const char *const ludo_target_path_marks;
-/* The one path of what is there, which no link is part of. NULL when nothing is, or without
-   memory. */
-char *ludo_target_real_path(ludo_arena *arena, const char *path);
+/* The one path of what is there, which no link is part of. LUDO_FILE_MISSING when nothing is, or
+   nothing that the system lets this process see. */
+ludo_file_status ludo_target_real_path(ludo_arena *arena, const char *path, char **real);
 
 /* What the key that went down prints with no modifier held (ch6 6.5.2.3). */
 SDL_Keycode ludo_target_printed(const SDL_KeyboardEvent *key);

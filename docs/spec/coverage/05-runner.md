@@ -24,7 +24,7 @@ fixes.
 
 ---
 
-**Absorbed here:** ADR-0013, ADR-0015, ADR-0024, ADR-0025, ADR-0030, ADR-0031, ADR-0032, ADR-0035, ADR-0036, ADR-0039, ADR-0040, ADR-0041, ADR-0072, ADR-0076, ADR-0077.
+**Absorbed here:** ADR-0013, ADR-0015, ADR-0024, ADR-0025, ADR-0030, ADR-0031, ADR-0032, ADR-0035, ADR-0036, ADR-0039, ADR-0040, ADR-0041, ADR-0072, ADR-0076, ADR-0077, ADR-0099.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -563,8 +563,8 @@ something at each of these, and the driving dev accepted what it did on 2026-12-
 None reverses a decision, so there is no ADR (ADR-0044 §6), and the repair opens no new hole.
 
 **A second kind of program has a second way to start**
-([#360](https://github.com/ludo-lang/ludo/issues/360)). ADR-0099 is absorbed by chapter 6, and these of
-its clauses are this chapter's.
+([#360](https://github.com/ludo-lang/ludo/issues/360)). ADR-0099 is absorbed here and by chapter 6, and
+these of its clauses are this chapter's.
 
 | ADR-0099 clause | Landed |
 |---|---|
