@@ -510,5 +510,6 @@ P17, and no ADR is needed because nothing is minted or reversed.
 | [#162](https://github.com/ludo-lang/ludo/issues/162) | §13.5's `match` entry listed two ways a misspelled variant could bind | ADR-0062 closes the whole arm; §13.5 and §5.19 now name the one case left |
 | [#340](https://github.com/ludo-lang/ludo/issues/340) | §9.3.1's total for the five modules did not count ADR-0094's two functions | §9.3.1, §9.3.1.6 |
 | [#360](https://github.com/ludo-lang/ludo/issues/360) | §9.3.1 had no row for a tool's folder (ADR-0099 §6) | §9.3.1, §9.3.1.9: three functions and two types; [#361](https://github.com/ludo-lang/ludo/issues/361) brings the other two functions |
+| [#364](https://github.com/ludo-lang/ludo/issues/364) | ADR-0100 §7 counts `decode_image` and `DecodeError` as new, and §9.3.1 had both already | §9.3.1.10; no figure moves |
 
 The rule #147's row follows is chapter 6 §12.6; coverage/06 §19 has the reason.

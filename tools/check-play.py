@@ -954,6 +954,38 @@ def a_pixel_image_is_written_and_read(r):
           "the pixels of a pixel image", result.stdout + result.stderr)
 
 
+def a_picture_is_decoded_from_its_bytes(r):
+    """#364: as the same file declared, at top level and in a frame, and what is damaged is refused."""
+    glass, leaf = png((16, 32, 48, 0), 5), png((10, 250, 20), 7)
+    damaged = leaf[:-20] + bytes([leaf[-20] ^ 1]) + leaf[-19:]
+
+    def constant(name, data):
+        return f"const {name}: [{len(data)}]u8 = {{ {', '.join(map(str, data))} }}\n"
+
+    path = r.program("decoded", 'extern image glass = "glass.png"\nextern image leaf = "leaf.png"\n'
+                     + constant("GLASS", glass) + constant("LEAF", leaf) + constant("DAMAGED", damaged)
+                     + "persist own: !$.graphics.Image = "
+                     "$.graphics.create_pixel_image($.vec2(1.0, 1.0))\n"
+                     "fn compare(name: string, wanted: []u32, got: []u32)\n"
+                     "  same: !u64 = 0\n  for i, p in got.pairs() do\n"
+                     "    same! += 1 if p == wanted[i]\n  end\n  text: ![64]u8 = { [_] = 0 }\n"
+                     '  $.print(format(text!, "{} {} {}", name, got.len, same))\nend\n'
+                     "fn decode(image: !$.graphics.Image, bytes: []u8)\n"
+                     "  image!.decode_image(bytes) rescue err then\n"
+                     '    $.print("malformed") if err == $.graphics.DecodeError.malformed\n    return\n  end\nend\n'
+                     'decode(own!, GLASS)\ncompare("top", glass.read_pixels(), own.read_pixels())\n'
+                     + FRAME + '  decode(own!, "no picture")\n  decode(own!, DAMAGED)\n'
+                     '  compare("kept", glass.read_pixels(), own.read_pixels())\n'
+                     '  decode(own!, LEAF)\n  compare("frame", leaf.read_pixels(), own.read_pixels())\n'
+                     "end\n")
+    path.with_name("glass.png").write_bytes(glass)
+    path.with_name("leaf.png").write_bytes(leaf)
+    result = r.run(path, "--frames", "1")
+    check((result.stdout, result.stderr)
+          == ("top 25 25\nmalformed\nmalformed\nkept 25 25\nframe 49 49\n", ""),
+          "pictures decoded from their bytes", result.stdout + result.stderr)
+
+
 def a_pixel_image_goes_on_through_a_save(r):
     """#363: the picture that a program made once is there after an edit of its code."""
     if not GENERATOR:
@@ -1120,6 +1152,7 @@ def main():
             a_slot_of_a_mebibyte_reads_back(r)
             the_pixels_of_images_are_read(r)
             a_pixel_image_is_written_and_read(r)
+            a_picture_is_decoded_from_its_bytes(r)
             a_program_with_no_frame_needs_no_display(r)
             a_fault_is_reported_and_keeps_the_save(r)
             what_the_host_cannot_draw_stops_the_run(r)

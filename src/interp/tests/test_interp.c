@@ -1631,6 +1631,12 @@ static ludo_resized record_resize_image(void *context, ludo_image_id image, int3
     return out->stub.resize_image(out->stub.context, image, width, height);
 }
 
+static ludo_decode_status record_decode_image(void *context, ludo_image_id image,
+                                              const uint8_t *bytes, size_t len) {
+    recorder *out = context;
+    return out->stub.decode_image(out->stub.context, image, bytes, len);
+}
+
 static ludo_image_id record_image_behind(void *context, ludo_image_id image) {
     recorder *out = context;
     return out->stub.image_behind(out->stub.context, image);
@@ -1861,6 +1867,7 @@ static void recording_host(recorder *out, ludo_stub_state *state, ludo_host *hos
                         .create_pixel_image = record_create_pixel_image,
                         .get_pixels = record_get_pixels,
                         .resize_image = record_resize_image,
+                        .decode_image = record_decode_image,
                         .image_behind = record_image_behind,
                         .create_target_image = record_create_target_image,
                         .draw_into = record_draw_into,

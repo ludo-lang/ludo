@@ -985,11 +985,12 @@ no clause said which bits of a pixel are its red.
 | §1 `resize_image` | §4.4.2, §4.9.15 |
 | §2 Made before the first frame, and kept to the end; its slices | §4.9.3.1, §4.9.9.1 |
 | §2 Another size | §4.9.15, §4.9.8.3 |
-| §1, §3 `decode_image` | **Not yet**: with [#364](https://github.com/ludo-lang/ludo/issues/364), which builds it |
+| §1, §3 `decode_image`: into a pixel image, which takes the picture's size | §4.4.2, §4.9.16, §4.9.2, §4.9.5 |
+| §3 What fails leaves the image as it was, and is a `DecodeError` | §4.9.16.1, §4.9.16.2 |
 | §4 A pixel is `0xAARRGGBB` | §4.9.13.1 |
 | §5 The rejected answers | Rationale. **Explicitly dropped** |
 | §6 The cost | Rationale. **Explicitly dropped** |
-| §7 The #24 delta | ch8 §9.3.1, §9.3.1.7, §9.3.1.8, for the calls above |
+| §7 The #24 delta | ch8 §9.3.1, §9.3.1.7, §9.3.1.8; `decode_image` and `DecodeError` were counted before, §9.3.1.10 |
 
 ADR-0100 did not say where the version starts, or what a slice reads where its image has shrunk. §4.9.14 and
 §4.9.13.3 now do. Nor did a clause say when in a frame the upload is, what is seen of a pixel that is written
@@ -998,6 +999,11 @@ after it, or what `get_pixels` and `resize_image` do with an image of another ki
 uploaded in the next frame, which may not have called `get_pixels`. Without it such a pixel would never show,
 or the frame that wrote it would upload twice, which the same clause forbids. The guarantee stays for every
 program that writes first and draws then. The repair opens no new hole.
+
+Nor did the ADR name `DecodeError`'s variants, say when a PNG is damaged, or what `decode_image` does with an
+image of another kind ([#364](https://github.com/ludo-lang/ludo/issues/364)). §4.9.16.2 and §4.9.16.3 now do. A
+picture larger than the device can show has a variant of its own, because the file is good and only
+the program can say so. That repair opens no new hole either.
 
 
 **A program could name no file, so an editor could not be written in ludo**

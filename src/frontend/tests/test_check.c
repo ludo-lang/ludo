@@ -2513,7 +2513,7 @@ static const struct {
                                      "$.graphics.set_canvas(pick())\n"},
     /* the rest of the facades */
     {"pending", "fn f()\n"
-                "  $.graphics.decode_image(1)\n"
+                "  $.graphics.decode_font(1)\n"
                 "end\n"},
     /* persist */
     {"", "persist tick: !u64 = 0\n"
@@ -3155,6 +3155,19 @@ static const struct {
                     " size = $.vec2(8.0, 8.0) })\n")},
     {"bootstrap:check-unmarked-mutation", PIXELS FRAME("  _ = own.get_pixels()\n")},
     {"bootstrap:check-unmarked-mutation", PIXELS FRAME("  own.resize_image($.vec2(1.0, 1.0))\n")},
+    /* ch6 4.9.16: it may fail, and the view is of what the image was. */
+    {"", PIXELS "fn show(image: !$.graphics.Image, bytes: []u8)\n"
+                "  $.graphics.decode_image(image!, bytes) rescue err then\n    match err do\n"
+                "      malformed then\n      end\n      oversize then\n      end\n"
+                "      OutOfMemory then\n      end\n    end\n    return\n  end\nend\n"
+                "show(own!, \"no picture\")\n" FRAME(
+                    "  own!.decode_image(\"\") rescue err then\n"
+                    "    return if err == $.graphics.DecodeError.malformed\n    return\n  end\n")},
+    {"bootstrap:check-unmarked-mutation", PIXELS FRAME("  _ = own.decode_image(\"\")\n")},
+    {"bootstrap:check-mismatch", PIXELS FRAME("  _ = own!.decode_image(own.read_pixels())\n")},
+    {"bootstrap:check-dead-view",
+     PIXELS FRAME("  pixels: ![]u32 = own!.get_pixels()\n  _ = own!.decode_image(\"\")\n"
+                  "  pixels![0] = 1\n")},
     {"bootstrap:check-mismatch", FRAME("  _ = $.graphics.create_pixel_image(8.0)\n")},
     {"bootstrap:check-dead-view",
      PIXELS FRAME("  pixels: ![]u32 = own!.get_pixels()\n  own!.resize_image($.vec2(1.0, 1.0))\n"
