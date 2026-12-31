@@ -5,13 +5,15 @@ second repository later.
 
 This is **operational, not a language decision**. It is deliberately not an ADR:
 nothing in the spec depends on GitHub, and an ADR about repository layout would
-sit oddly in a series that is otherwise grammar, memory and conformance. It is
+sit oddly in a series that is otherwise grammar, memory and conformance. (ADR-0101
+is one because it amends another.) It is
 written down because a reader needs one file that answers *is there a `stdlib`
 repo?* with a plain no.
 
 ## One repository
 
-**[`ludo-lang/ludo`](https://github.com/ludo-lang/ludo) holds everything**:
+**[`ludo-lang/ludo`](https://github.com/ludo-lang/ludo) holds everything** but one library, `nekomata`
+([below](#nekomata-is-elsewhere)):
 `docs/adr/`, `docs/spec/`, `docs/research/`, `GLOSSARY.md`, `docs/agents/`, the C
 bootstrap under `src/`, the games written in ludo under `examples/`, the project libraries under
 `libs/`, and one issue tracker.
@@ -60,7 +62,7 @@ Note the discoverability cost this exposed, which belongs to issue #34 rather th
 here: *ludo* is a board game (the Pachisi variant) and a common given name, so
 domain availability and search discoverability are one problem, not two.
 
-**Naming, should a second repository ever exist: bare nouns.** The organisation is
+**Naming, should this organisation ever have a second repository: bare nouns.** The organisation is
 the namespace, so `ludo-lang/ludo-renderer` stutters. Precedent is unanimous:
 `rust-lang/{rust,cargo,rfcs}`, `ziglang/{zig,zig-bootstrap}`, `golang/{go,tools}`.
 
@@ -93,6 +95,17 @@ sits beneath.
 `$.audio` in the spec is the **mandated facade** (ch6 §5), not this tier, and it
 is implemented in `src/` like every other normative surface.
 
+## nekomata is elsewhere
+
+The library `nekomata` and its tools are in
+[`nekomata-engine/nekomata-ludo`](https://github.com/nekomata-engine/nekomata-ludo), because the tools are
+built there ([ADR-0101](adr/0101-nekomata-has-a-repository-of-its-own.md)). mypong and Rooftops keep copies
+in their `libs/`. Each says its version, and `tools/check-play.py` fails when the two differ.
+
+**Change the library there and copy it here**, never the other way. A change to ludo that breaks it fails
+the tests of the two games. To change both at once, run `make check LUDO=../ludo` there: its readme says
+how.
+
 ## Not repositories
 
 - **The keeper compiler.** Issue [#49](https://github.com/ludo-lang/ludo/issues/49)
@@ -111,7 +124,7 @@ is implemented in `src/` like every other normative surface.
   is a perfectly good test of it. It is normative (spec ch6), so no
   mandate-status argument pulls it out either.
 - **The project libraries** — `libs/<name>/`, one folder for each: `math`, `precise`,
-  `random` and `nekomata`. They are optional, and a game copies the folder it wants into its own
+  `random` and `text`. They are optional, and a game copies the folder it wants into its own
   `libs/` ([ADR-0066](adr/0066-a-project-library-is-optional-and-a-game-copies-it.md)).
   They get repositories of their own when there is an installer
   ([#211](https://github.com/ludo-lang/ludo/issues/211)) or contributors from

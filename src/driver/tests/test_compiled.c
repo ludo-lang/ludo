@@ -1772,122 +1772,26 @@ static void check_the_rules_of_rooftops(void) {
     }
 }
 
-/* A rectangle by its place and size on the canvas. */
-#define PUT(x, y, w, h) "position.x=" x "\tposition.y=" y "\tsize.x=" w "\tsize.y=" h
-
 /* Each project library's own test program asserts what it promises: the numbers of a seed are
-   Python's. A game's own copies are the same files, which tools/check-play.py checks. */
+   Python's. A game's own copies are the same files, which tools/check-play.py checks. nekomata's
+   is in its own repository (ADR-0101); here the games play it. */
 static void check_the_project_libraries(const char *folder) {
-    static const struct {
-        const char *name;
-        const char *files[12]; /* all it has: without one, the `use` of it does not check */
-        uint64_t frames;
-        const char *shows[60]; /* the rest is NULL */
-    } libraries[] = {
-        {.name = "math", .files = {"math.ludo"}},
-        {.name = "precise", .files = {"precise.ludo"}},
-        {.name = "random", .files = {"random.ludo"}},
-        {.name = "text", .files = {"text.ludo"}},
-        {.name = "nekomata",
-         .files = {"nekomata.ludo", "picture.ludo", "players.ludo", "saves.ludo", "sheets.ludo",
-                   "letters.ludo", "palettes.ludo", "prompts.ludo", "pause.ludo",
-                   "pause_look.ludo"},
-         .frames = 1,
-         .shows = {"frame 1, print\tline='the library keeps its promises'",
-                   /* The first and the last sprite of a sheet of 16 by 16, in cells of 8 by 4. */
-                   "position.x=0 (0x00000000)\tposition.y=0 (0x00000000)\tsize.x=8 (0x41000000)\t"
-                   "size.y=4 (0x40800000)",
-                   "position.x=8 (0x41000000)\tposition.y=12 (0x41400000)\tsize.x=8 (0x41000000)\t"
-                   "size.y=4 (0x40800000)",
-                   /* A key: its side, its top and its shine. */
-                   PUT("40 (0x42200000)", "172 (0x432c0000)", "44 (0x42300000)",
-                       "44 (0x42300000)") "\tpaint.r=51\tpaint.g=0\tpaint.b=0",
-                   PUT("40 (0x42200000)", "168 (0x43280000)", "44 (0x42300000)",
-                       "40 (0x42200000)") "\tpaint.r=0\tpaint.g=51\tpaint.b=0",
-                   PUT("44 (0x42300000)", "164 (0x43240000)", "36 (0x42100000)",
-                       "4 (0x40800000)") "\tpaint.r=0\tpaint.g=0\tpaint.b=51",
-                   /* The heads of the arrows: up, down, left and right. */
-                   PUT("56 (0x42600000)", "260 (0x43820000)", "12 (0x41400000)", "4 (0x40800000)"),
-                   PUT("52 (0x42500000)", "264 (0x43840000)", "20 (0x41a00000)", "4 (0x40800000)"),
-                   PUT("108 (0x42d80000)", "268 (0x43860000)", "12 (0x41400000)", "4 (0x40800000)"),
-                   PUT("104 (0x42d00000)", "264 (0x43840000)", "20 (0x41a00000)", "4 (0x40800000)"),
-                   PUT("56 (0x42600000)", "340 (0x43aa0000)", "4 (0x40800000)", "12 (0x41400000)"),
-                   PUT("60 (0x42700000)", "336 (0x43a80000)", "4 (0x40800000)", "20 (0x41a00000)"),
-                   PUT("116 (0x42e80000)", "340 (0x43aa0000)", "4 (0x40800000)", "12 (0x41400000)"),
-                   PUT("112 (0x42e00000)", "336 (0x43a80000)", "4 (0x40800000)", "20 (0x41a00000)"),
-                   /* Words alone, the button and the key of two controls, and words after a key. */
-                   WRITE("words", "40 (0x42200000)", "106 (0x42d40000)"),
-                   WRITE("A", "52 (0x42500000)", "186 (0x433a0000)"),
-                   WRITE("C", "52 (0x42500000)", "426 (0x43d50000)"),
-                   WRITE("cheat", "104 (0x42d00000)", "426 (0x43d50000)"),
-                   /* A flash as it begins, halfway, and there in another colour. */
-                   RED_OVER_THE_CANVAS(ON_SCREEN) "255", RED_OVER_THE_CANVAS(ON_SCREEN) "128",
-                   OVER_THE_CANVAS(ON_SCREEN) "255\tpaint.g=255\tpaint.b=255\tpaint.a=128",
-                   OVER_THE_CANVAS(ON_SCREEN) "255\tpaint.g=255\tpaint.b=255\tpaint.a=50",
-                   /* The pause menu: its veil and its box, its head, the light and the words of the
-                      row it is at, and a volume of 3, the third step of it and the fourth. */
-                   OVER_THE_CANVAS(ON_SCREEN) "0\tpaint.g=0\tpaint.b=0\tpaint.a=140",
-                   PUT("136 (0x43080000)", "96 (0x42c00000)", "1008 (0x447c0000)",
-                       "528 (0x44040000)") "\tpaint.r=0\tpaint.g=51\tpaint.b=51",
-                   "text='PAUSED'\tfont=1\tfont_size=48 (0x42400000)\tposition.x=496 "
-                   "(0x43f80000)\tposition.y=180 (0x43340000)",
-                   PUT("160 (0x43200000)", "320 (0x43a00000)", "960 (0x44700000)",
-                       "60 (0x42700000)"),
-                   WRITE("Sound effects", "224 (0x43600000)", "350 (0x43af0000)"),
-                   PUT("800 (0x44480000)", "336 (0x43a80000)", "20 (0x41a00000)",
-                       "28 (0x41e00000)") "\tpaint.r=51\tpaint.g=0\tpaint.b=51",
-                   PUT("824 (0x444e0000)", "356 (0x43b20000)", "20 (0x41a00000)", "8 (0x41000000)"),
-                   /* Its question. */
-                   "text='CLEAR SAVED DATA?'\tfont=1\tfont_size=48 (0x42400000)\tposition.x=232 "
-                   "(0x43680000)\tposition.y=152 (0x43180000)",
-                   WRITE("The best run is lost.", "388 (0x43c20000)", "238 (0x436e0000)"),
-                   WRITE("No, keep it", "224 (0x43600000)", "438 (0x43db0000)"),
-                   /* With seven rows: the last of its own, and a button. */
-                   WRITE("Quit", "224 (0x43600000)", "498 (0x43f90000)"),
-                   WRITE("B", "850 (0x44548000)", "662 (0x44258000)"),
-                   /* A game of even pixels: the flash and the menu are in its picture, once each,
-                      and that is put on the screen last. */
-                   RED_OVER_THE_CANVAS(ON_PAGE) "255",
-                   OVER_THE_CANVAS(ON_PAGE) "0\tpaint.g=0\tpaint.b=0\tpaint.a=140",
-                   "fill_text\t" ON_PAGE "text='PAUSED'", "frame 1, " PAGE_ON_THE_SCREEN}},
-    };
-    make_folders(folder, (const char *const[]){"", "/libs"}, 2);
+    static const char *const libraries[] = {"math", "precise", "random", "text"};
     for (size_t i = 0; i < sizeof libraries / sizeof libraries[0]; i++) {
-        const char *const name = libraries[i].name;
-        const size_t most = sizeof libraries[i].files / sizeof libraries[i].files[0];
+        const char *const name = libraries[i];
         char from[512];
         char to[512];
         (void)snprintf(to, sizeof to, "/libs/%s", name);
         make_folders(folder, (const char *const[]){to}, 1);
-        for (size_t k = 0; k < most && libraries[i].files[k] != NULL; k++) {
-            (void)snprintf(from, sizeof from, "libs/%s/%s", name, libraries[i].files[k]);
-            (void)snprintf(to, sizeof to, "%s/%s", folder, from);
-            LUDO_CHECK(copy_file(from, to, NULL, NULL));
-        }
+        (void)snprintf(from, sizeof from, "libs/%s/%s.ludo", name, name);
+        (void)snprintf(to, sizeof to, "%s/%s", folder, from);
+        LUDO_CHECK(copy_file(from, to, NULL, NULL));
         (void)snprintf(from, sizeof from, "src/interp/tests/libraries/%s.ludo", name);
         (void)snprintf(to, sizeof to, "%s/plays_%s.ludo", folder, name);
         LUDO_CHECK(copy_file(from, to, NULL, NULL));
-        size_t shown = 0;
-        while (shown < sizeof libraries[i].shows / sizeof libraries[i].shows[0] &&
-               libraries[i].shows[shown] != NULL) {
-            shown++;
-        }
-        const play how = {
-            .frames = libraries[i].frames, .shows = libraries[i].shows, .show_count = shown};
+        static const play how = {0};
         check_plays(to, &how);
     }
-}
-
-/* The number that an entry of a save may not have is in the message. The library is where the check
-   above put it. */
-static void check_a_full_save_names_the_entry(const char *folder) {
-    static const char *const shows[] = {
-        "nekomata.put_entry: there is no entry 13, as the save has room for 13 from 0"};
-    static const play how = {.shows = shows, .show_count = 1, .fault = "assert"};
-    char to[512];
-    (void)snprintf(to, sizeof to, "%s/full_save.ludo", folder);
-    LUDO_CHECK(copy_file("src/interp/tests/libraries/nekomata_full_save.ludo", to, NULL, NULL));
-    check_plays(to, &how);
 }
 
 /* A save that mypong itself wrote before nekomata had its entries (#316): a player's must be found
@@ -2615,7 +2519,6 @@ static void check_what_plays(const char *folder) {
     check_a_play_of_rooftops();
     check_the_pause_of_rooftops();
     check_the_project_libraries(folder);
-    check_a_full_save_names_the_entry(folder);
     check_a_save_from_before_nekomata();
     check_a_missing_image();
     check_no_memory_is_open_to_both();

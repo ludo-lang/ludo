@@ -1900,9 +1900,12 @@ static void check_an_edited_image_has_another_version(void) {
     ludo_arena_destroy(&kept);
 }
 
-/* Sprites follow their palette (#365), after a save of the palette and after one of the PNG. The
-   made-up host paints every pixel of a PNG in its version: 0x000001, and 0x000002 once edited. */
+/* Sprites follow their palette (#365), by the copy of nekomata that Rooftops has: after a save of
+   the palette and after one of the PNG. It is here too, as a reload that loses the image is ludo's
+   mistake. The made-up host paints every pixel of a PNG in its version: 0x000001, and 0x000002 once
+   edited. */
 static void check_sprites_follow_their_palette(void) {
+#define ROOFTOPS "examples/rooftops/"
 #define PALETTE(first)                                                                             \
     "use \"nekomata\"\npub const SLOTS: [2]nekomata.PaletteSlot = {\n"                             \
     "  { name = \"coat\", painted = 1, colour = " first " },\n"                                    \
@@ -1917,8 +1920,8 @@ static void check_sprites_follow_their_palette(void) {
     ludo_arena kept = {0};
     for (size_t i = 0; i < sizeof parts / sizeof parts[0]; i++) {
         char from[128];
-        (void)snprintf(from, sizeof from, "libs/nekomata/%s.ludo", parts[i]);
-        save(from, read_text(from));
+        (void)snprintf(from, sizeof from, ROOFTOPS "libs/nekomata/%s.ludo", parts[i]);
+        save(from + strlen(ROOFTOPS), read_text(from));
     }
     save("cat.png", PICTURE "2x2");
     save("palette.ludo", PALETTE("1"));
@@ -1945,6 +1948,7 @@ static void check_sprites_follow_their_palette(void) {
     LUDO_CHECK(finish(r) == 0);
     ludo_arena_destroy(&kept);
 #undef PALETTE
+#undef ROOFTOPS
 }
 
 /* ch6 4.12.2: an image to draw into is its `persist`'s, so a save goes on with the same one, and
