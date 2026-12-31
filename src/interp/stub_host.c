@@ -285,6 +285,31 @@ static ludo_image_id stub_slice_image(void *context, ludo_image_id image, const 
                : LUDO_HANDLE_NONE;
 }
 
+/* Each pixel says which image it is of, and where: 0xIIYYYXXX. */
+static bool stub_read_pixels(void *context, ludo_image_id image, uint32_t *out) {
+    const ludo_stub_state *state = state_of(context);
+    const ludo_slice *part = state != NULL ? ludo_slice_of(&state->slices, image) : NULL;
+    const ludo_image_id whole = part != NULL ? part->image : image;
+    if (target_image_of(state, whole) != NULL) {
+        return false;
+    }
+    const ludo_vec2 size = stub_image_size(context, image);
+    const uint32_t left = part != NULL ? (uint32_t)part->x : 0;
+    const uint32_t top = part != NULL ? (uint32_t)part->y : 0;
+    for (uint32_t y = 0; y < (uint32_t)size.y; y++) {
+        for (uint32_t x = 0; x < (uint32_t)size.x; x++) {
+            *out++ = whole << 24 | (top + y) << 12 | (left + x);
+        }
+    }
+    return true;
+}
+
+static uint32_t stub_image_version(void *context, ludo_image_id image) {
+    (void)context;
+    (void)image;
+    return 1; /* no file is ever edited */
+}
+
 /* ch6 5.1's play returns a Voice, and ch6 5.1.3 leaves no cap to exhaust, so it
    never reports absence -- and LUDO_HANDLE_NONE is never one a host mints. A
    counter, not a voice registry. */
@@ -469,6 +494,8 @@ void ludo_stub_host(ludo_stub_state *state, ludo_host *host, const ludo_stub_ans
     host->measure_text = stub_measure_text;
     host->image_size = stub_image_size;
     host->slice_image = stub_slice_image;
+    host->read_pixels = stub_read_pixels;
+    host->image_version = stub_image_version;
     host->create_target_image = stub_create_target_image;
     host->draw_into = stub_draw_into;
     host->draws_itself = stub_draws_itself;

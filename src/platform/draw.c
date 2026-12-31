@@ -853,6 +853,9 @@ static void host_stroke_triangle(void *context, ludo_target_id target,
 
 /* ---- Images ---------------------------------------------------------------------- */
 
+/* A shape's: each pixel is the number that a program reads (ch6 4.9.13). */
+#define SHAPE_FORMAT SDL_PIXELFORMAT_ARGB8888
+
 static SDL_Texture *texture_of(ludo_platform *p, SDL_Surface *surface) {
     SDL_Texture *texture = SDL_CreateTextureFromSurface(p->renderer, surface);
     if (texture != NULL && !SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST)) {
@@ -860,6 +863,11 @@ static SDL_Texture *texture_of(ludo_platform *p, SDL_Surface *surface) {
         return NULL;
     }
     return texture;
+}
+
+/* A row of a surface that is SHAPE_FORMAT. */
+static uint32_t *row_of_shape(const SDL_Surface *shape, int y) {
+    return (uint32_t *)(void *)((uint8_t *)shape->pixels + (ptrdiff_t)y * shape->pitch);
 }
 
 /* Keeps the alpha and turns every pixel white, so a colour can tint it. */
@@ -872,23 +880,27 @@ static void whiten(SDL_Surface *rgba) {
     }
 }
 
-/* What a colour and an outline need of an image. It changes the surface, and keeps it if all goes
-   well. */
+/* What a colour, an outline and a program that reads the pixels need of an image. It changes the
+   surface, which is RGBA32. */
 static bool keep_shape(ludo_platform *p, SDL_Surface *rgba, platform_image *out) {
+    out->shape = SDL_ConvertSurface(rgba, SHAPE_FORMAT);
+    if (out->shape == NULL) {
+        return false;
+    }
     whiten(rgba);
     out->silhouette = texture_of(p, rgba);
     if (out->silhouette == NULL) {
+        SDL_DestroySurface(out->shape);
+        out->shape = NULL;
         return false;
     }
-    rgba->refcount++; /* the caller lets go of its own */
-    out->shape = rgba;
     return true;
 }
 
 /* Takes an RGBA32 surface, which it changes. Both textures are made now: a
    program decides at a call which one it draws, and that is no time to upload. */
 static bool make_image(ludo_platform *p, SDL_Surface *rgba, platform_image *out) {
-    *out = (platform_image){0};
+    *out = (platform_image){.version = 1};
     out->pixels = texture_of(p, rgba);
     if (out->pixels == NULL) {
         return false;
@@ -946,6 +958,7 @@ bool ludo_platform_reload_image(ludo_platform *platform, ludo_image_id image, co
     const bool read = rgba != NULL && make_image(platform, rgba, &made);
     SDL_DestroySurface(rgba);
     if (read) {
+        made.version = platform->images[image - 1].version + 1;
         drop_image(&platform->images[image - 1]);
         platform->images[image - 1] = made;
     }
@@ -994,6 +1007,31 @@ static ludo_image_id host_slice_image(void *context, ludo_image_id image, const 
     return ludo_slices_add(&p->slices, &p->arena, image, region);
 }
 
+/* From the shape, which every image but a target one has from the start. */
+static bool host_read_pixels(void *context, ludo_image_id image, uint32_t *out) {
+    const ludo_slice *part = NULL;
+    const platform_image *behind = image_behind(context, image, &part);
+    if (behind == NULL || behind->is_target) {
+        return false;
+    }
+    const SDL_Surface *shape = behind->shape;
+    const ludo_slice region =
+        part != NULL ? *part : (ludo_slice){.width = shape->w, .height = shape->h};
+    for (int y = 0; y < region.height; y++) {
+        for (int x = 0; x < region.width; x++) {
+            const bool there = region.x + x < shape->w && region.y + y < shape->h;
+            *out++ = there ? row_of_shape(shape, region.y + y)[region.x + x] : 0;
+        }
+    }
+    return true;
+}
+
+static uint32_t host_image_version(void *context, ludo_image_id image) {
+    const ludo_slice *part = NULL;
+    const platform_image *behind = image_behind(context, image, &part);
+    return behind != NULL ? behind->version : 0;
+}
+
 /* ---- Target images (ch6 4.12) ---------------------------------------------------------- */
 
 int32_t ludo_draw_largest_target_image(const ludo_platform *p) {
@@ -1018,7 +1056,7 @@ static ludo_image_id host_create_target_image(void *context, int32_t width, int3
     (void)SDL_SetRenderTarget(p->renderer, pixels);
     clear(p->renderer, SDL_ALPHA_TRANSPARENT);
     (void)SDL_SetRenderTarget(p->renderer, before);
-    *made = (platform_image){.pixels = pixels, .is_target = true};
+    *made = (platform_image){.pixels = pixels, .version = 1, .is_target = true};
     return (ludo_image_id)++p->image_count;
 }
 
@@ -1234,9 +1272,7 @@ static bool is_solid(const sprite_source *from, int x, int y) {
     if (x < 0 || y < 0 || x >= region->width || y >= region->height) {
         return false;
     }
-    const SDL_Surface *shape = from->image->shape;
-    const uint8_t *row = (const uint8_t *)shape->pixels + (ptrdiff_t)(region->y + y) * shape->pitch;
-    return row[(ptrdiff_t)(region->x + x) * 4 + 3] >= 128;
+    return row_of_shape(from->image->shape, region->y + y)[region->x + x] >> 24 >= 128;
 }
 
 /* A corner between the pixels of the region. */
@@ -1605,6 +1641,8 @@ void ludo_draw_wire(ludo_host *host) {
     host->measure_text = host_measure_text;
     host->image_size = host_image_size;
     host->slice_image = host_slice_image;
+    host->read_pixels = host_read_pixels;
+    host->image_version = host_image_version;
     host->create_target_image = host_create_target_image;
     host->draw_into = host_draw_into;
     host->draws_itself = host_draws_itself;

@@ -1867,6 +1867,34 @@ static void check_an_edited_image_has_its_new_size(void) {
 #undef TOLD
 }
 
+/* ch6 4.9.14: what a program made of the pixels is made again when the file was edited, and only
+   then. In a slice of the image it asks the same. */
+static void check_an_edited_image_has_another_version(void) {
+    ludo_arena kept = {0};
+    save("rock.png", PICTURE "2x2");
+    save("main.ludo",
+         "extern image rock = \"rock.png\"\npersist seen: !u32 = 0\n"
+         "part := rock.slice_image({ position = $.vec2(0.0, 0.0), size = $.vec2(2.0, 2.0) "
+         "})\n" FRAME("  return if part.image_version() == seen\n  seen! = rock.image_version()\n"
+                      "  text: ![64]u8 = { [_] = 0 }\n"
+                      "  $.print(format(text!, \"{}: {} of {}\", seen, rock.read_pixels().len,\n"
+                      "    rock.read_pixels()[0]))\n"));
+    host = (ludo_platform){.now = 5 * SECOND, .shortest = UINT64_MAX, .has_slots = true};
+    host.stub.memory = &kept;
+    runner *r = run_open(at("main.ludo"), 0, RUN_FILES_BY_PATH, &compiled);
+    frames(r, NOTICED);
+    LUDO_CHECK(printed_is("1: 4 of 1 "));
+    save("rock.png", PICTURE "3x5");
+    frames(r, NOTICED);
+    LUDO_CHECK(printed_is("1: 4 of 1 2: 15 of 2 "));
+    listen();
+    save("rock.png", "half");
+    frames(r, NOTICED);
+    LUDO_CHECK(heard() == 1 && printed_is("1: 4 of 1 2: 15 of 2 "));
+    LUDO_CHECK(run_reloaded(r).count == 0 && finish(r) == 0);
+    ludo_arena_destroy(&kept);
+}
+
 /* ch6 4.12.2: an image to draw into is its `persist`'s, so a save goes on with the same one, and
    new code may ask for another before its first frame. */
 static void check_a_target_image_outlives_a_save(void) {
@@ -2367,6 +2395,7 @@ int main(int argc, char **argv) {
     check_an_edited_image_shows();
     check_an_edited_image_shows_in_its_slices();
     check_an_edited_image_has_its_new_size();
+    check_an_edited_image_has_another_version();
     check_a_target_image_outlives_a_save();
     check_a_broken_image_keeps_the_last_good_one();
     check_a_restart_keeps_the_last_good_image();

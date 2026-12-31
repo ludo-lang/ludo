@@ -205,6 +205,35 @@ static const compiled_program items[] = {
          "  kept! = look(kept.image, kept.image.image_size().x - 1.0, 40.0)\n"
          "end\n",
      .frames = 1},
+    {.name = "the pixels of images: whole, parts, empty, at top level and in a frame",
+     .source =
+         "extern image sheet = \"art/sheet.png\"\n"
+         "fn part(of: $.graphics.Image, x: f32, y: f32, w: f32, h: f32) -> $.graphics.Image\n"
+         "  of.slice_image({ position = $.vec2(x, y), size = $.vec2(w, h) })\nend\n"
+         "fn told(name: string, of: []u32)\n"
+         "  text: ![64]u8 = { [_] = 0 }\n  sum: !u64 = 0\n"
+         "  for p in of do\n    sum! += p as u64\n  end\n"
+         "  $.print(format(text!, \"{} {} {}\", name, of.len, sum))\nend\n"
+         "persist kept: !$.graphics.Image = part(sheet, 60.0, 32.0, 4.0, 2.0)\n"
+         "first := sheet.read_pixels()\n"
+         "told(\"top level\", first)\n"
+         "told(\"a constant\", $.graphics.read_pixels($.graphics.debug_image)[63..<65])\n"
+         "frame(screen: !Target, scratch: !Scratch)\n"
+         "  told(\"still\", first)\n"
+         "  told(\"a part\", kept.read_pixels())\n"
+         "  told(\"of a part\", part(kept, 3.0, 1.0, 1.0, 1.0).read_pixels())\n"
+         "  told(\"nothing\", $.graphics.read_pixels(part(sheet, 0.0, 0.0, 0.0, 64.0)))\n"
+         "  if kept.image_version() == $.graphics.image_version($.graphics.debug_image) then\n"
+         "    $.print(\"one version\")\n  end\n"
+         "end\n",
+     .frames = 2,
+     .says = "of a part 1 "},
+    {.name = "the pixels of what is drawn into",
+     .source = "persist small: !$.graphics.Image = $.graphics.create_target_image($.vec2(8.0, "
+               "8.0))\n" FRAME("  _ = small.read_pixels()\n"),
+     .frames = 1,
+     .fault = "assert",
+     .says = "`read_pixels` reads no target image"},
     {.name = "a part that leaves its image",
      .source = SLICED("$.vec2(x, 0.0)", "$.vec2(1.0, 1.0)", "64.0"),
      .frames = 1,

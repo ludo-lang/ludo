@@ -61,7 +61,8 @@ typedef struct platform_world {
 typedef struct platform_image {
     SDL_Texture *pixels;     /* NULL for a target image of a run that has ended */
     SDL_Texture *silhouette; /* white, with the image's alpha (ch6 4.7.4) */
-    SDL_Surface *shape;      /* the same, for this side to read (4.7.8) */
+    SDL_Surface *shape;      /* the pixels, for this side to read (4.7.8, 4.9.13) */
+    uint32_t version;        /* how many pictures it has had (4.9.14) */
 
     /* A target image (ch6 4.12). It has no silhouette and no shape until one is asked for, and
        none again once it is drawn into. What is drawn over nothing leaves the colour multiplied by

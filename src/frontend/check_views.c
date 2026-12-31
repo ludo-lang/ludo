@@ -165,6 +165,10 @@ origins ludo_check_derive(checker *c, ludo_node_id id) {
     if (!ludo_check_carries_view(c, c->facts[id].type)) {
         return (origins){.temporary = !soft(c, c->facts[id].type)};
     }
+    /* ch6 4.9.13, 8.6.1: what the host lends to look at is no binding's. */
+    if (c->facts[child].ref == LUDO_REF_FACADE && !ludo_check_writable(c, receiver)) {
+        return (origins){0};
+    }
     /* ch3 6.5: a returned view derives from the receiver, the first argument.
        A generic may return a view it knows only as a T, so any argument may
        be where it came from. */

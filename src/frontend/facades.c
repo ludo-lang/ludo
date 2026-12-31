@@ -479,6 +479,22 @@ const facade_call_row ludo_facade_calls[] = {
      .result = {LUDO_TYPE_VEC2, 0},
      .params = {{LUDO_TYPE_EXTERN, LUDO_EXTERN_IMAGE}},
      .count = 1},
+    /* ch6 4.9.13 */
+    {.module = "graphics",
+     .name = "read_pixels",
+     .ref = LUDO_REF_FACADE,
+     .index = LUDO_FACADE_READ_PIXELS,
+     .result = {LUDO_TYPE_VIEW, LUDO_TYPE_U32},
+     .params = {{LUDO_TYPE_EXTERN, LUDO_EXTERN_IMAGE}},
+     .count = 1},
+    /* ch6 4.9.14 */
+    {.module = "graphics",
+     .name = "image_version",
+     .ref = LUDO_REF_FACADE,
+     .index = LUDO_FACADE_IMAGE_VERSION,
+     .result = {LUDO_TYPE_U32, 0},
+     .params = {{LUDO_TYPE_EXTERN, LUDO_EXTERN_IMAGE}},
+     .count = 1},
     /* ch6 4.9.8 */
     {.module = "graphics",
      .name = "slice_image",
