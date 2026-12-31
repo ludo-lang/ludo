@@ -33,6 +33,16 @@ bool ludo_target_storage_failure(char *why, size_t capacity) {
     return browser_failure(why, capacity);
 }
 
+/* No tool runs here, so no path is asked about (ch6 8.19). */
+const char ludo_target_separator = '/';
+const char *const ludo_target_path_marks = "/";
+
+char *ludo_target_real_path(ludo_arena *arena, const char *path) {
+    (void)arena;
+    (void)path;
+    return NULL;
+}
+
 /* The time that requestAnimationFrame gives its callback, which Emscripten keeps from SDL. */
 // clang-format off
 EM_JS(double, picture_milliseconds, (void), {

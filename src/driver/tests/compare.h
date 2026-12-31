@@ -36,6 +36,14 @@ typedef struct held {
     const struct held *beside; /* another player's buttons and sticks meanwhile, or NULL */
 } held;
 
+/* What becomes of a tool's folder before a frame, as if another program did it. */
+typedef struct file_change {
+    uint64_t frame;           /* 0 is before the program starts */
+    const char *path;         /* NULL when it is about every call */
+    const char *text;         /* what the file then holds; NULL takes it away */
+    ludo_file_status failing; /* with no path: what list_files and read_file answer from then on */
+} file_change;
+
 typedef struct play {
     uint64_t frames; /* 0 for a program that is only top level */
 
@@ -51,6 +59,10 @@ typedef struct play {
     /* Which of the program's allocating calls finds no memory, counted from 1; 0 is none
        (ludo_host_constants). */
     size_t failing_allocation;
+
+    /* In the order of their frames. The folder is empty at first. */
+    const file_change *changes;
+    size_t change_count;
 
     /* The declared image that the host does not find, or NULL. */
     const char *missing_image;

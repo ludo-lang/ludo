@@ -1,0 +1,5 @@
+-- rejects: ch6 §8.19
+-- Only the entry file declares a folder; a module is handed one.
+-- expect: bootstrap:check-module-folder files.ludo:1:1-1:22 project
+
+use "./files.ludo"

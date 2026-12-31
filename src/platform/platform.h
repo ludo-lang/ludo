@@ -77,6 +77,15 @@ typedef struct platform_picture {
     SDL_FRect canvas;
 } platform_picture;
 
+/* A tool's (ch6 8.19). */
+typedef struct platform_folder {
+    char *root; /* the real path, with no separator at its end; NULL: the program is no tool */
+    ludo_arena listing;
+    char **listed; /* from the root, with `/`, in the order of their bytes */
+    size_t listed_count;
+    ludo_arena read; /* the last file that was */
+} platform_folder;
+
 typedef struct platform_audio {
     SDL_AudioDeviceID device;
     SDL_AudioStream *stream;
@@ -121,6 +130,8 @@ struct ludo_platform {
     size_t slot_count;
     size_t slot_capacity;
 
+    platform_folder folder;
+
     /* A key or button is down for a frame if it was at the latch, or went down
        and up again since the last one. */
     bool keys[SDL_SCANCODE_COUNT];
@@ -163,7 +174,9 @@ struct ludo_platform {
 /* One line on the log: what happened, and why. */
 void ludo_platform_log(ludo_platform *p, const char *what, const char *why);
 
-/* ---- native.c or web.c: the build has the one for its target ----------------------- */
+/* ---- native.c or web.c: the build has the one for its target -----------------------
+
+   On a desktop, where a path leads is folder_posix.c's or folder_windows.c's. */
 
 /* For a window that is shown. SDL's error says why it did not open. */
 bool ludo_target_open_renderer(ludo_platform *p);
@@ -174,6 +187,14 @@ bool ludo_target_storage_failure(char *why, size_t capacity);
 
 /* ludo_platform_picture_time. */
 uint64_t ludo_target_picture_time(void);
+
+/* What this system writes between two names of a path, and every character that means something
+   there and not only a name's. */
+extern const char ludo_target_separator;
+extern const char *const ludo_target_path_marks;
+/* The one path of what is there, which no link is part of. NULL when nothing is, or without
+   memory. */
+char *ludo_target_real_path(ludo_arena *arena, const char *path);
 
 /* What the key that went down prints with no modifier held (ch6 6.5.2.3). */
 SDL_Keycode ludo_target_printed(const SDL_KeyboardEvent *key);
@@ -249,5 +270,12 @@ void ludo_input_show_cursor(const ludo_platform *p);
 
 void ludo_storage_flush(ludo_platform *p);
 void ludo_storage_wire(ludo_host *host);
+
+/* ---- folder.c -------------------------------------------------------------------- */
+
+bool ludo_folder_open(ludo_platform *p); /* config.folder, if there is one */
+void ludo_folder_close(ludo_platform *p);
+void ludo_folder_restart(ludo_platform *p); /* nothing is listed */
+void ludo_folder_wire(const ludo_platform *p, ludo_host *host, ludo_host_constants *constants);
 
 #endif

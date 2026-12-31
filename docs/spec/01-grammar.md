@@ -286,11 +286,12 @@ source (`ExternDecl`). Two shapes:
   verbatim and **MAY NOT rename**. (#29 / ADR-0019.)
 - **`extern <class> <name>` or `extern <class> <name> = "<path>"`**
   (`ExternItem`) declares an item the runner resolves. The classes are `image`,
-  `font`, `shader` and `storage`. (ADR-0015; ADR-0026; ADR-0008 §8.)
+  `font`, `shader`, `storage` and `folder`. (ADR-0015; ADR-0026; ADR-0008 §8;
+  ADR-0099 §1.)
 
 **5.15** The extern classes are **ordinary identifiers in that position, not
-reserved words.** This is what makes ADR-0015's, ADR-0026's and ADR-0008 §11's
-zero-keyword claims true, and it is why they do not appear in §2.3.
+reserved words.** This is what makes ADR-0015's, ADR-0026's, ADR-0008 §11's and
+ADR-0099 §6's zero-keyword claims true, and it is why they do not appear in §2.3.
 
 **5.16** `extern shader <name> = "<path>"` is the spelling of ADR-0008 §8's
 extern shader declaration. The spelling is authored by this chapter — see
@@ -861,8 +862,8 @@ checkable property. (#24 call 3; ADR-0029 §8.)
 6. Primitive type names and prelude identifiers are **not** counted: they are
    identifiers, not tokens. This covers `ValueParam`'s `usize` terminal, which
    the grammar quotes only because ADR-0045 §1 admits no other value type.
-7. Extern class words (`image`, `font`, `shader`, `storage`) are **not**
-   counted: §5.15 makes them identifiers.
+7. Extern class words (`image`, `font`, `shader`, `storage`, `folder`) are
+   **not** counted: §5.15 makes them identifiers.
 
 **13.6 The counts.**
 

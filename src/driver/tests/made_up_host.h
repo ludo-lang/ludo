@@ -43,11 +43,16 @@ struct ludo_platform {
     char sprite[32];        /* the picture in the last one drawn */
     ludo_slice sprite_part; /* {0} for a whole one */
     ludo_vec2 sprite_position;
-    uint64_t asked;     /* a hash of every call the program made, and what was in it */
-    char overlay[2048]; /* the last frame's, a line each; empty for none */
+    uint64_t asked;          /* a hash of every call the program made, and what was in it */
+    char works_in[64];       /* the folder that the runner gave, or empty */
+    ludo_stub_folder folder; /* what is in it; the test's to destroy */
+    char overlay[2048];      /* the last frame's, a line each; empty for none */
 };
 
 extern ludo_platform host;
+
+/* The one folder that there is, for a tool. */
+#define MADE_UP_FOLDER "made/up"
 
 /* An image file is good when it starts so. */
 #define PICTURE "PNG "

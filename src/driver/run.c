@@ -3,6 +3,7 @@
 #include "run.h"
 
 #include "ludo_platform.h"
+#include "report.h"
 #include "runner.h"
 #include "turn.h"
 
@@ -78,6 +79,7 @@ static int open_host(runner *r, run_files files) {
                                          .style = ludo_program_style(r->now->checked),
                                          .keeps_picture = pauses(r),
                                          .storage_directory = kept,
+                                         .folder = r->folder,
                                          .refused = note_the_call,
                                          .context = r,
                                          .output = stdout,
@@ -88,8 +90,34 @@ static int open_host(runner *r, run_files files) {
     return start_program(r);
 }
 
+/* ch5 1.8.1: a tool starts on a folder, any other program starts on none, and a browser has none to
+   give. */
+static int check_folder(const runner *r, run_files files) {
+    const bool is_tool = ludo_program_folder(r->now->checked) != 0;
+    if (is_tool && files == RUN_FILES_BY_NAME) {
+        return report_browser_tool(r->path);
+    }
+    if (is_tool && r->folder == NULL) {
+        (void)fprintf(stderr, "ludo: %s is a tool, and works in a folder: ludo tool %s FOLDER\n",
+                      r->path, r->path);
+        return HOST_FAILED;
+    }
+    if (!is_tool && r->folder != NULL) {
+        (void)fprintf(stderr, "ludo: %s declares no folder, so it is no tool: ludo %s\n", r->path,
+                      r->path);
+        return HOST_FAILED;
+    }
+    if (is_tool && !ludo_platform_is_folder(r->folder)) {
+        return host_failed("there is no folder", r->folder);
+    }
+    return RAN;
+}
+
 static int open_program(runner *r, run_files files) {
-    const int result = read_version(r, &r->now);
+    int result = read_version(r, &r->now);
+    if (result == RAN) {
+        result = check_folder(r, files);
+    }
     if (result != RAN) {
         return result;
     }
@@ -98,7 +126,8 @@ static int open_program(runner *r, run_files files) {
     return ready == RAN ? open_host(r, files) : ready; /* refused before there is a window */
 }
 
-runner *run_open(const char *path, uint64_t frames, run_files files, const engine *on) {
+runner *run_open(const char *path, const char *folder, uint64_t frames, run_files files,
+                 const engine *on) {
     ludo_arena arena = {0};
     runner *r = ludo_arena_alloc(&arena, sizeof *r);
     if (r == NULL) {
@@ -108,7 +137,9 @@ runner *run_open(const char *path, uint64_t frames, run_files files, const engin
     *r = (runner){.arena = arena, .engine = on, .frames = frames};
     r->images.watches = on->reload != NULL;
     r->path = ludo_arena_text(&r->arena, path, strlen(path));
-    r->status = r->path != NULL ? open_program(r, files) : exhausted();
+    r->folder = folder != NULL ? ludo_arena_text(&r->arena, folder, strlen(folder)) : NULL;
+    r->status = r->path != NULL && (r->folder != NULL || folder == NULL) ? open_program(r, files)
+                                                                         : exhausted();
     r->over = r->status != RAN || r->now->frame == 0;
     if (r->over) {
         let_go(r);
@@ -234,8 +265,8 @@ int run_close(runner *r) {
     return status;
 }
 
-int run(const char *path, uint64_t frames, const engine *on) {
-    runner *r = run_open(path, frames, RUN_FILES_BY_PATH, on);
+int run(const char *path, const char *folder, uint64_t frames, const engine *on) {
+    runner *r = run_open(path, folder, frames, RUN_FILES_BY_PATH, on);
     while (run_turn(r)) {
         ludo_platform_wait_until(next_turn(&r->pace));
     }

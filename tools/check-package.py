@@ -190,6 +190,16 @@ def a_program_with_diagnostics_is_refused(a):
     check("hud.ludo" in json.dumps(got), "the message does not name the file", got)
 
 
+def a_tool_is_refused(a):
+    """#360: a browser has no folder to give."""
+    a.write({"editor.ludo": "extern folder project\n" + FRAME})
+    result = a.package("editor.ludo")
+    check(result.returncode != 0
+          and "editor.ludo is a tool, and no tool runs in a browser" in result.stderr,
+          "a tool was not refused by name", result.stderr)
+    check(not a.out.exists(), "a tool left something behind")
+
+
 def a_missing_image_is_refused(a):
     a.write({"main.ludo": 'use "./sub/hud.ludo"\n' + FRAME,
              "sub/hud.ludo": 'extern image rock = "art/rock.png"\n'})
@@ -230,6 +240,7 @@ CASES = [
     a_path_from_the_disk_s_root_is_refused,
     a_program_with_diagnostics_is_refused,
     a_missing_image_is_refused,
+    a_tool_is_refused,
     what_this_build_cannot_run_is_refused,
     a_refusal_takes_the_older_folder_away,
     a_folder_that_is_not_a_game_stays,

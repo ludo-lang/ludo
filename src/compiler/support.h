@@ -86,7 +86,10 @@ typedef enum support_which {
     SUPPORT_SET_RENDER_SCALE,
     SUPPORT_STORAGE_WRITE, /* the slot, the text, where the `() rescue WriteError` goes */
     SUPPORT_STORAGE_READ,  /* the slot, where the `?[]u8` goes */
-    SUPPORT_DECLARED,      /* an image's or a slot's declaration: its id, or NONE */
+    SUPPORT_LIST_FILES,    /* the folder, where the `usize rescue FileError` goes */
+    SUPPORT_LISTED_FILE,   /* the folder, an index, where the `[]u8` goes, the node */
+    SUPPORT_READ_FILE,     /* the folder, the path, where the `[]u8 rescue FileError` goes */
+    SUPPORT_DECLARED,      /* an image's, a slot's or the folder's declaration: its id, or NONE */
     SUPPORT_DEFAULT_FONT,
     SUPPORT_DEBUG_IMAGE,
     SUPPORT_TAKE_ROOM,        /* a size and an alignment: the address of a room */
@@ -184,6 +187,9 @@ bool ludo_support_render_scale(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_set_render_scale(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_storage_write(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_storage_read(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_list_files(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_listed_file(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_read_file(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_declared(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_default_font(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_debug_image(ludo_compiled *run, uint64_t *cells);
@@ -361,6 +367,22 @@ typedef struct support_maybe_view { /* a `?[]u8` */
     bool is_there;
     support_view value;
 } support_maybe_view;
+
+typedef struct support_file_count { /* a `usize rescue $.storage.FileError` */
+    bool failed;
+    union {
+        uint64_t value;
+        uint8_t error;
+    } is;
+} support_file_count;
+
+typedef struct support_file_bytes { /* a `[]u8 rescue $.storage.FileError` */
+    bool failed;
+    union {
+        support_view value;
+        uint8_t error;
+    } is;
+} support_file_bytes;
 
 /* ---- Cells ------------------------------------------------------------------------------ */
 

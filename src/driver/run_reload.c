@@ -6,12 +6,16 @@
 #include <unistd.h>
 
 /* Why a version that checks cannot follow the one that plays, or NULL. */
-static const char *cannot_follow(const version *now, const version *next) {
+static const char *cannot_follow(const runner *r, const version *next) {
+    const version *now = r->now;
     if (next->frame == 0) {
         return "go on without a `frame`";
     }
     if (ludo_program_style(next->checked) != ludo_program_style(now->checked)) {
         return "change the canvas's style while the program runs";
+    }
+    if (ludo_program_folder(next->checked) != 0 && r->folder == NULL) {
+        return "become a tool while the program runs: `ludo tool` starts one";
     }
     return NULL;
 }
@@ -37,7 +41,7 @@ static bool refuse_to_follow(runner *r, version *next, const char *why) {
 
 /* Whether next plays now. If not, the reason is reported and nothing has changed. */
 static bool follow(runner *r, version *next) {
-    const char *why = cannot_follow(r->now, next);
+    const char *why = cannot_follow(r, next);
     if (why != NULL) {
         return refuse_to_follow(r, next, why);
     }
@@ -124,7 +128,7 @@ static bool take_over(runner *r, version *next, int *result) {
         go_on(r); /* with the state that the fault left (ch5 6.2.3) */
         return true;
     }
-    const char *why = cannot_follow(r->now, next);
+    const char *why = cannot_follow(r, next);
     if (why != NULL) {
         return refuse_to_follow(r, next, why);
     }

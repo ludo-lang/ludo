@@ -25,6 +25,7 @@ typedef struct facade_call_row {
     ludo_ref_kind ref;
     uint32_t index; /* with FACADE: the ludo_facade_call */
     ludo_signature_type result;
+    ludo_signature_type yields; /* what a FALLIBLE result holds, or {0} for nothing */
     ludo_signature_type params[4];
     size_t count;
     size_t optional; /* how many of the last parameters have a default */

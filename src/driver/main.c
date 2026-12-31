@@ -193,6 +193,8 @@ static int list_files(const char *path) {
                       "declarations it leaves out, and it loads no font or shader\n",
                       path);
         status = 2;
+    } else if (status == 0 && ludo_program_folder(checked) != 0) {
+        status = report_browser_tool(path);
     }
     if (status != 0) {
         goto done;
@@ -429,18 +431,21 @@ static int print_compiled(const char *path, ludo_compiled_form form) {
 /* `ludo main.ludo` runs it: the bare command is the runner (ch5 1.2). What is
    before the file is the runner's; `--frames N` stops it after N of them, which is
    how a run with nobody at it ends. It is compiled where the machine code can run, and
-   interpreted elsewhere, unless `--compiled` or `--interpreted` says which.
+   interpreted elsewhere, unless `--compiled` or `--interpreted` says which. `ludo tool` runs a
+   tool so, on the folder behind it.
    False when this is no such command. */
 static bool run_command(int argc, char **argv, int *status) {
     unsigned long long frames = 0;
     const engine *on = NULL;
-    int at = 1;
-    for (; at + 1 < argc; at++) {
+    const bool tool = argc > 1 && strcmp(argv[1], "tool") == 0;
+    const int last = tool ? argc - 2 : argc - 1; /* where the program is */
+    int at = tool ? 2 : 1;
+    for (; at < last; at++) {
         if (strcmp(argv[at], "--compiled") == 0 && on == NULL) {
             on = &compiled;
         } else if (strcmp(argv[at], "--interpreted") == 0 && on == NULL) {
             on = &interpreter;
-        } else if (strcmp(argv[at], "--frames") == 0 && frames == 0 && at + 2 < argc) {
+        } else if (strcmp(argv[at], "--frames") == 0 && frames == 0 && at + 1 < last) {
             char *end = argv[++at];
             frames = *end >= '1' && *end <= '9' ? strtoull(argv[at], &end, 10) : 0;
             if (frames == 0 || *end != '\0') {
@@ -450,7 +455,7 @@ static bool run_command(int argc, char **argv, int *status) {
             return false;
         }
     }
-    if (at + 1 != argc) {
+    if (at != last) {
         return false;
     }
     const char *path = argv[at];
@@ -468,7 +473,7 @@ static bool run_command(int argc, char **argv, int *status) {
         *status = 2;
         return true;
     }
-    *status = run(path, frames, on);
+    *status = run(path, tool ? argv[last + 1] : NULL, frames, on);
     return true;
 }
 
@@ -500,6 +505,7 @@ int main(int argc, char **argv) {
     }
     if (argc != 1) {
         (void)fputs("usage: ludo [--compiled | --interpreted] [--frames N] FILE.ludo\n"
+                    "       ludo tool [--compiled | --interpreted] [--frames N] TOOL.ludo FOLDER\n"
                     "       ludo tokens FILE | ast FILE | check FILE | files FILE\n"
                     "       ludo list FILE | code FILE\n"
                     "       ludo coverage FILE EXEMPT\n",

@@ -56,7 +56,7 @@ second consumer appears.
 | `frontend/` | Lexer, parser, typechecker, diagnostics. A library. **No ambient I/O** — no reading files, no writing to stdout, no assumed threads. Sources arrive as buffers the caller owns; diagnostics leave as values the caller renders. Parsing is error-tolerant and spans stay stable. |
 | `interp/` | The tree-walking interpreter. A library, on the **same no-ambient-I/O rule** as `frontend/`; it never links SDL3. It reaches the five facades through a **host interface the caller injects**, and it declares that interface itself. |
 | `compiler/` | The keeper compiler's back end ([ADR-0071](../docs/adr/0071-the-keeper-compiler-generates-its-own-code-from-a-simple-instruction-list.md)): from a checked program to an instruction list, to x86-64 machine code, and its run. A library on the same no-ambient-I/O rule, over the same host interface; the memory that holds code is the one thing it asks of the system. |
-| `platform/` | The SDL3 host — the platform layer ([ADR-0057](../docs/adr/0057-the-delegated-platform-layer-is-sdl3.md)). Implements `interp/`'s header; nothing depends on it but the wiring. `native.c` or `web.c` is what differs by target, and the build takes one of them. |
+| `platform/` | The SDL3 host — the platform layer ([ADR-0057](../docs/adr/0057-the-delegated-platform-layer-is-sdl3.md)). Implements `interp/`'s header; nothing depends on it but the wiring. `native.c` or `web.c` is what differs by target, and so is `folder_posix.c` or `folder_windows.c`, which finds where a path in a tool's folder leads. The build takes one of each, and the web has no folders. |
 | `driver/` | The CLI. Owns the filesystem, the terminal and the process; one consumer of `frontend/` among several, and the thing that wires the three together. `main.c` is its entry, and `web.c` is the entry of the web build. |
 | `web/` | The page a web game plays in, and the JavaScript that is linked into the web runner ([ADR-0069](../docs/adr/0069-the-web-build-is-a-second-compiler-and-one-shared-web-runner.md)). No C. |
 
@@ -159,6 +159,11 @@ the program in memory and plays it. Try it with
 | `ludo --compiled FILE.ludo` | compiles | is refused, with status 2 |
 
 Both options at once are a usage error. The web build has no options, and interprets.
+
+**A tool is started with `ludo tool TOOL.ludo FOLDER`**, with the same options after `tool` (ch5 §1.8,
+[ADR-0099](../docs/adr/0099-a-tool-declares-the-one-folder-it-works-in.md)). It is a program that
+declares an `extern folder`, and it lists and reads the files in that folder through `$.storage`.
+The two commands each refuse the other's programs with status 2, and say what to type.
 
 - **What it cannot do yet is refused before the window opens**, with the construct and its place, as
   the diagnostic `bootstrap:compile-unsupported`. Only what the program can reach counts. It never

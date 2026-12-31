@@ -2682,6 +2682,10 @@ static const struct {
     {"bootstrap:check-extern-path", "extern image rock\n"},
     /* a slot has none */
     {"bootstrap:check-extern-path", "extern storage save = \"a\"\n"},
+    /* ch6 8.19: nor has a folder, and a tool has one */
+    {"", "extern folder project\n"},
+    {"bootstrap:check-extern-path", "extern folder project = \"art\"\n"},
+    {"bootstrap:check-second-folder", "extern folder project\nextern folder other\n"},
 };
 
 /* A file's name is the caller's: with no mapping to say what the module is
@@ -2749,6 +2753,11 @@ static void check_band5(void) {
         {"bootstrap:check-module-persist", "persist n: i32 = 1\n"},
         {"bootstrap:check-module-persist", "persist n: i32\n"},
         {"bootstrap:check-module-storage", "extern storage save1\n"},
+        {"bootstrap:check-module-folder", "extern folder project\n"},
+        {"", "pub fn first(folder: $.storage.Folder) -> []u8 rescue $.storage.FileError\n"
+             "  count := folder.list_files() rescue return\n"
+             "  return $.storage.FileError.missing if count == 0\n"
+             "  $.storage.read_file(folder, folder.listed_file(0))\nend\n"},
         {"", "pub fn keep(slot: $.storage.Slot) -> ?[]u8\n"
              "  _ = $.storage.write(slot, \"a\")\n  slot.read()\nend\n"},
     };
@@ -3272,6 +3281,27 @@ static const struct {
      "type Save = struct\n  slot: $.storage.Slot\nend\n" FRAME("  s: Save = {}\n  _ = s\n")},
     {"bootstrap:check-mismatch",
      "extern image rock = \"rock.png\"\n" FRAME("  s: $.storage.Slot = rock\n  _ = s\n")},
+    /* ch6 8.20 to 8.24: a folder is listed and read, and every failure is a value. */
+    {"", "extern folder project\n" FRAME(
+             "  count := $.storage.list_files(project) rescue return\n"
+             "  for i in 0..<count do\n    $.print(project.listed_file(i))\n  end\n"
+             "  bytes := project.read_file(\"a/b.txt\") rescue err then\n"
+             "    match err do\n      missing then\n        $.print(\"m\")\n      end\n"
+             "      outside then\n        $.print(\"o\")\n      end\n"
+             "      failed then\n        $.print(\"f\")\n      end\n"
+             "      OutOfMemory then\n        $.print(\"n\")\n      end\n    end\n"
+             "    return\n  end\n  $.print(bytes)\n")},
+    {"bootstrap:check-unused-fallible",
+     "extern folder project\n" FRAME("  project.list_files()\n")},
+    {"bootstrap:check-mismatch",
+     "extern storage slot\n" FRAME("  _ = $.storage.list_files(slot) rescue return\n")},
+    {"bootstrap:check-mismatch",
+     "extern folder project\n" FRAME("  _ = $.storage.read(project)\n")},
+    {"bootstrap:check-mismatch",
+     "extern folder project\n" FRAME("  b: []u8 = project.read_file(\"a\")\n  _ = b\n")},
+    {"bootstrap:check-stored-view",
+     "extern folder project\npersist kept: ![]u8 = project.read_file(\"a\") rescue return\n"},
+    {"bootstrap:check-operator", "extern folder project\n" FRAME("  _ = project == project\n")},
     /* Still later: the calls the program does not make. */
     {"pending", FRAME("  _ = $.audio.play({ waveform = $.audio.Waveform.saw, frequency = 1.0,"
                       " amplitude = 1.0, pan = 0.0, seed = 1 })\n")},

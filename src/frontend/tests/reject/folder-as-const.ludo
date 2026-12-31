@@ -1,0 +1,7 @@
+-- rejects: ch6 §8.20.1
+-- A folder is no constant.
+-- expect: bootstrap:check-not-constant 7:33-7:40 PLACE
+
+extern folder project
+
+const PLACE: $.storage.Folder = project

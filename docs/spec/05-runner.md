@@ -76,6 +76,25 @@ readable call stack, memory outside the swapped code — the clause is stated in
 terms every host can satisfy, and the browser's convention is fixed rather than
 left open. (ADR-0041 §1; §5.2, §5.9, §6.3.3, §6.5.2.)
 
+**1.8 A tool is a program that declares a folder** (ch6 §8.19), and
+**`ludo tool TOOL.ludo FOLDER`** starts it. The person who starts it says which
+folder that is, and what the bare command takes before the file, `tool` takes
+there too. Nothing else about a tool is another language or another runner: it
+has a top level, a frame entry and `persist`, and a save reloads it. (ADR-0099
+§1.)
+
+**1.8.1 Every other start is refused, before the top level runs:**
+
+- the bare command given a tool, with a message that says the right command;
+- `tool` given a program that declares no folder, likewise;
+- `tool` given a folder that is not there;
+- a **browser** given a tool, and so the build that packages a program for one,
+  with a message that names the program. (ADR-0099 §1, §3.)
+
+**1.8.2** A reload keeps the folder. A program that was not started as a tool
+cannot become one by a reload: the save is refused as §5.6.1 has it. (ADR-0099
+§1; authored by repair — [#360](https://github.com/ludo-lang/ludo/issues/360).)
+
 ---
 
 ## 2. The entry file and its top level
@@ -390,9 +409,10 @@ effects therefore happen again on every reload.** (#17 §9.)
 **5.6 A build that fails to compile never touches `persist`**, and the program
 keeps running the old code. (#17 §9.)
 
-**5.6.1** **So does a build that compiles and cannot take over.** There are three:
+**5.6.1** **So does a build that compiles and cannot take over.** There are four:
 one with no frame entry, one whose `set_canvas` gives another style than the window
-has (§9.4), and one whose top level faults (§6.2.6). The program goes on with the
+has (§9.4), one that declares a folder where the running program was given none
+(§1.8.2), and one whose top level faults (§6.2.6). The program goes on with the
 old code and the old state. The runner MUST tell the developer why.
 (Authored by repair, [#262](https://github.com/ludo-lang/ludo/issues/262).)
 

@@ -42,9 +42,10 @@ typedef struct opened_list {
 } opened_list;
 
 struct runner {
-    ludo_arena arena; /* this struct, and what the host was given and has opened */
-    const char *path; /* the entry file, as the user wrote it */
-    version *now;     /* the one that plays */
+    ludo_arena arena;   /* this struct, and what the host was given and has opened */
+    const char *path;   /* the entry file, as the user wrote it */
+    const char *folder; /* a tool's, likewise, or NULL */
+    version *now;       /* the one that plays */
     ludo_platform *platform;
     ludo_host host;
     ludo_host_constants constants; /* the host's, without what a version declares */

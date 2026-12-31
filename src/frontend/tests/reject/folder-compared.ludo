@@ -1,0 +1,7 @@
+-- rejects: ch6 §8.20.2
+-- A folder is handed to a call, and never compared.
+-- expect: bootstrap:check-operator 7:9-7:27 $.storage.Folder
+
+extern folder project
+
+same := project == project

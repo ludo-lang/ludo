@@ -154,13 +154,14 @@ static bool check_enum_comparison(checker *c, ludo_node_id id, ludo_type_id type
     return true;
 }
 
-/* ch6 8.2.5: a slot has no operator, and neither has a distinct type over one. */
-static bool is_slot(const checker *c, ludo_type_id type) {
+/* ch6 8.2.5, 8.20.2: a slot and a folder have no operator, and neither has a distinct type over
+ * one.
+ */
+static bool is_of_class(const checker *c, ludo_type_id type, ludo_extern_class class_id) {
     while (tkind(c, type) == LUDO_TYPE_DISTINCT) {
         type = type_at(c, type)->inner;
     }
-    return tkind(c, type) == LUDO_TYPE_EXTERN &&
-           type_at(c, type)->extern_class == LUDO_EXTERN_STORAGE;
+    return tkind(c, type) == LUDO_TYPE_EXTERN && type_at(c, type)->extern_class == class_id;
 }
 
 /* What a value of this type is multiplied by, which a literal there is then typed as. */
@@ -267,9 +268,12 @@ ludo_type_id ludo_check_binary(checker *c, ludo_node_id id, ludo_type_id expecte
             /* ch2 5.5: an interface provides functions, never an operator. */
             ludo_check_report_type(c, id, "bootstrap:check-operator",
                                    "this operator is not defined on these types", lt);
-        } else if (is_slot(c, lt)) {
+        } else if (is_of_class(c, lt, LUDO_EXTERN_STORAGE)) {
             ludo_check_report_type(c, id, "bootstrap:check-operator",
                                    "a storage slot is only read and written, never compared", lt);
+        } else if (is_of_class(c, lt, LUDO_EXTERN_FOLDER)) {
+            ludo_check_report_type(c, id, "bootstrap:check-operator",
+                                   "a folder is only handed to `$.storage`, never compared", lt);
         } else if (!check_enum_comparison(c, id, lt, ordering) && !comparable(c, lt, ordering)) {
             (void)ludo_check_pending_type(c, id, "a comparison of two values of type ",
                                           lt); /* equality on aggregates is not this band's */

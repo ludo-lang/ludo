@@ -84,7 +84,7 @@ reported again, so fix these first.
 | `bootstrap:check-unknown-attribute` — no attribute of this name marks this declaration | The attributes are a closed set (ch1 §12.2): `#align(n)` on a `type`, `#vertex` and `#fragment` on a `fn`, and `#explicit` as the file's first line only. | `#align(16)` above the `type` |
 | `bootstrap:check-explicit-binding` — an #explicit module writes every binding's type | `x := …` in a file marked `#explicit` (ch1 §11.3). | `x: i32 = 1` |
 | `bootstrap:check-discard-value` — `_` discards a value and is never one | `_` read as a value; it is only a binding target or a pattern (ch1 §2.2). | Name the value: `x: i32 = n` |
-| `bootstrap:check-extern-class` — an extern item is an image, font, shader or storage | The word after `extern` is not one of the four asset classes (ch1 §5.14). | `extern image rock = "art/rock.png"` |
+| `bootstrap:check-extern-class` — an extern item is an image, font, shader, storage or folder | The word after `extern` is not one of the five classes (ch1 §5.14). | `extern image rock = "art/rock.png"` |
 
 ## Literals and constants
 
@@ -111,6 +111,7 @@ reported again, so fix these first.
 | `bootstrap:check-operator` — `==` and `!=` take an enum without a payload: read this one with `match` | `==` or `!=` on an enum where some variant carries a payload, whichever variant is compared (ch2 §16.2.1). `secondary` is that variant. | `match s do` / `point then` … `end` / `_ then` … `end` / `end` |
 | `bootstrap:check-operator` — an enum has no order: only `==` and `!=` compare one | `<`, `<=`, `>` or `>=` on an enum (ch2 §16.2.1). | `p == Phase.over`, or a `match` that gives each variant a number |
 | `bootstrap:check-operator` — a storage slot is only read and written, never compared | An operator between two `$.storage.Slot`s, or a `distinct` type over one (ch6 §8.2.5). | Keep an enum beside the slot, and compare that. |
+| `bootstrap:check-operator` — a folder is only handed to `$.storage`, never compared | An operator between two `$.storage.Folder`s (ch6 §8.20.2). A tool has one folder. | Compare paths, or a value of your own. |
 | `bootstrap:check-operator` — bitwise operators take matching integers | Bitwise operands of different widths. | `a & b as u32` |
 | `bootstrap:check-operator` — this operator is not defined on this type | A unary operator on the wrong type: `-b` on a `bool`, or a negative literal as an unsigned type, `-1 as u8` (ch1 §3.2.2). | `not b`; `255 as u8` |
 | `bootstrap:check-mismatch` — the two sides have different types | A comparison between different types. | `a as f32 < b` |
@@ -277,6 +278,7 @@ payload as `on(Shape.point)`, where a misspelling is an error.
 | `bootstrap:check-module-statement` — a module that is used never runs, so it holds no statement | A call or a binding at the top level of a file reached through `use` (ch5 §2.3). The subject is the module. | `pub const WIDTH: i32 = 1`, or a `pub fn` the entry file calls |
 | `bootstrap:check-module-persist` — only the entry file declares a `persist`: take the state as a parameter | `persist` in a module or a library (ch5 §4.2.1). | `pub fn add(score: !i32)`, with the `persist` in the entry file |
 | `bootstrap:check-module-storage` — a storage slot outlives the program, so only the entry file declares one | `extern storage` in a file reached through `use` (ch6 §8.2.1). An asset may be declared there. | Declare it in the entry file, `extern storage save1`, and take it as a parameter: `pub fn load(slot: $.storage.Slot)` |
+| `bootstrap:check-module-folder` — only the entry file declares a folder: take it as a parameter | `extern folder` in a file reached through `use` (ch6 §8.19). | `pub fn load(folder: $.storage.Folder)`, and the entry file hands it over. |
 | `bootstrap:check-persist-initialiser` — a `persist` declaration carries an initialiser | `persist tick: !u64` (ch5 §4.3.1). | `persist tick: !u64 = 0` |
 | `bootstrap:check-persist-scope` — a function names no `persist`: take it as a parameter | A function body that names a `persist` (ch5 §4.2.5). A top-level binding named there is `check-unknown-name`. | `fn step(tick: !u64)`, called as `step(tick!)` |
 | `bootstrap:check-persist-scope` — top level runs in order, and this `persist` is declared below | A top-level statement or another initialiser above the declaration (ch5 §4.2.5). | Move the `persist` above its first use. |
@@ -295,6 +297,8 @@ payload as `on(Shape.point)`, where a misspelling is an error.
 | `bootstrap:check-canvas-style` — the window opens with this style before top level runs, so write it here | A binding or a call as the argument (ch5 §9.3.1). | `$.graphics.set_canvas($.graphics.Style.crisp)` |
 | `bootstrap:check-extern-path` — an asset names the file its bytes are in | `extern image rock` with no path. | `extern image rock = "rock.png"` |
 | `bootstrap:check-extern-path` — a storage slot has a name and no path | `extern storage save1 = "…"` (ch6 §8.2). | `extern storage save1` |
+| `bootstrap:check-extern-path` — a folder has a name and no path: whoever starts the tool says which | `extern folder project = "…"` (ch6 §8.19). | `extern folder project`, started with `ludo tool TOOL.ludo FOLDER` |
+| `bootstrap:check-second-folder` — a tool works in one folder, and declares it once | A second `extern folder` (ch6 §8.19). `secondary` is the first. | Delete one. |
 | `bootstrap:check-library-boundary` — an asset's path stays inside its library, which carries its own content | An asset path from a program into a library, or out of one (ch5 §8.2). | Copy the file beside the declaration: `"rock.png"` |
 
 ## The frame and the standard library

@@ -344,7 +344,7 @@ static void lower_extern(lowering *l, ludo_node_id it) {
         ludo_lower_refuse_pending(l, it);
         return;
     }
-    if (class_id != LUDO_EXTERN_IMAGE && class_id != LUDO_EXTERN_STORAGE) {
+    if (class_id == LUDO_EXTERN_FONT || class_id == LUDO_EXTERN_SHADER) {
         (void)ludo_lower_refuse(
             l, it, class_id == LUDO_EXTERN_FONT ? "a declared font" : "a declared shader");
         return;

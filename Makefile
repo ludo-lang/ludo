@@ -284,11 +284,13 @@ SDL3_PREFIX ?= .deps/sdl3
 SDL3_STAMP = $(SDL3_PREFIX)/ludo-sdl3.stamp
 HOST_SRC = src/platform/platform.c src/platform/draw.c src/platform/input.c \
            src/platform/storage.c src/platform/font.c src/platform/audio.c src/platform/window.c \
-           src/platform/overlay.c \
+           src/platform/overlay.c src/platform/folder.c \
            $(MIXER_SRC)
 # What differs between a desktop and a browser is a file for each, and not a conditional
 # (ADR-0006 R3).
-PLATFORM_SRC = $(HOST_SRC) src/platform/native.c
+DESKTOP_SRC = $(HOST_SRC) src/platform/native.c
+PLATFORM_SRC = $(DESKTOP_SRC) src/platform/folder_posix.c
+WINDOWS_PLATFORM_SRC = $(DESKTOP_SRC) src/platform/folder_windows.c
 WEB_PLATFORM_SRC = $(HOST_SRC) src/platform/web.c
 PLATFORM_HEADERS = $(wildcard src/platform/include/*.h) src/platform/platform.h src/platform/mixer.h
 # -isystem: our warning set is not SDL's. The libraries are what a static SDL
@@ -326,9 +328,9 @@ play-windows: $(BUILD)/windows/ludo.exe
 $(WINDOWS_SDL3_STAMP): tools/build-sdl3.sh
 	tools/build-sdl3.sh $(WINDOWS_SDL3_PREFIX) windows
 
-$(BUILD)/windows/ludo.exe: $(DRIVER_SRC) $(RUNNER_SRC) $(DRIVER_HEADERS) $(PLATFORM_SRC) $(PLATFORM_HEADERS) $(COMPILER_SRC) $(COMPILER_HEADERS) $(LIB_SRC) $(HEADERS) src/driver/ludo.rc src/driver/ludo.manifest $(WINDOWS_SDL3_STAMP) | $(BUILD)
+$(BUILD)/windows/ludo.exe: $(DRIVER_SRC) $(RUNNER_SRC) $(DRIVER_HEADERS) $(WINDOWS_PLATFORM_SRC) $(PLATFORM_HEADERS) $(COMPILER_SRC) $(COMPILER_HEADERS) $(LIB_SRC) $(HEADERS) src/driver/ludo.rc src/driver/ludo.manifest $(WINDOWS_SDL3_STAMP) | $(BUILD)
 	mkdir -p $(BUILD)/windows
-	$(WINDOWS_CC) -o $@ $(DRIVER_SRC) $(RUNNER_SRC) $(PLATFORM_SRC) $(COMPILER_SRC) $(LIB_SRC) src/driver/ludo.rc $(WINDOWS_LDLIBS)
+	$(WINDOWS_CC) -o $@ $(DRIVER_SRC) $(RUNNER_SRC) $(WINDOWS_PLATFORM_SRC) $(COMPILER_SRC) $(LIB_SRC) src/driver/ludo.rc $(WINDOWS_LDLIBS)
 
 # The web build (#227, ADR-0069): the same host and runner, compiled by Emscripten, which
 # only these targets need. One web runner serves every game, and a game's folder is

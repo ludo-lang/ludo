@@ -2,14 +2,18 @@
 status: accepted
 ---
 
+> **Absorbed by [spec ch6 §8](../spec/06-stdlib.md):** the chapter is normative; this ADR
+> keeps the argument. `ludo tool` is [ch5 §1.8](../spec/05-runner.md)'s. What §2 to §4 say of writing
+> and of `file_version` comes with [#361](https://github.com/ludo-lang/ludo/issues/361).
+
 # A tool declares the one folder it works in
 
 The second stage of nekomata in ludo ([#358](https://github.com/ludo-lang/ludo/issues/358)) is a
 palette editor, and an editor has to write the game's files. No program can: a game writes bytes to
 declared slots and never names a file
 ([ADR-0026](0026-a-program-writes-bytes-to-declared-storage-slots.md)). The driving dev chose the rules
-in §1 to §3 on 2026-12-30. The names in §4 were chosen in writing this. **Nothing here is built yet**, and
-chapters 1, 5, 6 and 8 take it in with the change that builds it.
+in §1 to §3 on 2026-12-30. The names in §4 were chosen in writing this. Listing and reading are built
+([#360](https://github.com/ludo-lang/ludo/issues/360)), and writing is not yet.
 
 ## 1. The rule
 

@@ -37,7 +37,7 @@ static bool open_window(ludo_platform *p) {
 }
 
 static bool start(ludo_platform *p) {
-    return start_sdl(p) && open_window(p) && open_renderer(p) &&
+    return ludo_folder_open(p) && start_sdl(p) && open_window(p) && open_renderer(p) &&
            SDL_GetRenderOutputSize(p->renderer, &p->output_width, &p->output_height) &&
            ludo_draw_open(p) && ludo_audio_open(p);
 }
@@ -47,6 +47,7 @@ static void stop(ludo_platform *p) {
     ludo_audio_close(p);
     ludo_input_close(p);
     ludo_draw_close(p);
+    ludo_folder_close(p);
     SDL_DestroyRenderer(p->renderer);
     SDL_DestroyWindow(p->window);
     SDL_Quit();
@@ -167,6 +168,7 @@ void ludo_platform_wire(ludo_platform *platform, ludo_host *host, ludo_host_cons
         .sample_rate = platform->audio.mixer.rate,
         .largest_target_image = ludo_draw_largest_target_image(platform),
     };
+    ludo_folder_wire(platform, host, constants);
 }
 
 /* ---- One turn of the loop -------------------------------------------------------- */
@@ -216,4 +218,5 @@ void ludo_platform_restart(ludo_platform *platform) {
     ludo_platform_free_pointer(platform);
     ludo_audio_clear(platform);
     ludo_draw_forget(platform);
+    ludo_folder_restart(platform);
 }

@@ -88,6 +88,8 @@ bool ludo_platform_open(const ludo_platform_config *config, ludo_platform **out)
     host.keeps_picture = config->keeps_picture;
     host.refused = config->refused;
     host.context = config->context;
+    (void)snprintf(host.works_in, sizeof host.works_in, "%s",
+                   config->folder != NULL ? config->folder : "");
     host.open++;
     *out = &host;
     return true;
@@ -98,6 +100,8 @@ void ludo_platform_close(ludo_platform *p) { p->open--; }
 bool ludo_platform_user_directory(const char *name, char *out, size_t capacity) {
     return snprintf(out, capacity, "%s", name) < (int)capacity;
 }
+
+bool ludo_platform_is_folder(const char *path) { return strcmp(path, MADE_UP_FOLDER) == 0; }
 
 uint64_t ludo_platform_now(void) { return host.now; }
 uint64_t ludo_platform_picture_time(void) { return host.now; }
@@ -113,7 +117,9 @@ void ludo_platform_wire(ludo_platform *p, ludo_host *vtable, ludo_host_constants
     p->stub.slots = before.slots;
     p->stub.slices = before.slices;
     p->stub.target_images = before.target_images;
+    p->stub.folder = &p->folder;
     ludo_stub_constants(constants);
+    constants->folder = p->works_in[0] != '\0' ? 1u : LUDO_HANDLE_NONE;
     stub_draw_into = vtable->draw_into;
     stub_image_size = vtable->image_size;
     vtable->image_size = host_image_size;
@@ -207,6 +213,7 @@ bool ludo_platform_present_last(ludo_platform *p, const ludo_overlay *overlay) {
 void ludo_platform_restart(ludo_platform *p) {
     p->restarted++;
     p->keyboard_player = 0;
+    p->folder.listed_count = 0;
 }
 
 const char *ludo_platform_unsupported(const ludo_platform *p) { return p->unsupported; }

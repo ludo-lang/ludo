@@ -12,4 +12,7 @@ bool print_diagnostics(const ludo_session *session, const ludo_diagnostic *diagn
 int load_and_check(const char *path, const load_observer *observer, loaded_program *program,
                    const ludo_checked_program **checked);
 
+/* Says that the program is a tool, which no browser runs (ch5 1.8.1). The process's status. */
+int report_browser_tool(const char *path);
+
 #endif

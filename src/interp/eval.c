@@ -1111,18 +1111,17 @@ static flow declare_bug(ludo_interp *in, ludo_node_id args_node, const ludo_valu
     return count == 2 ? blame(in, args_node, result) : result;
 }
 
-/* A fallible call's value: its success, or variant 0 of its error set, which
-   is the only one a call here makes: ch6 8.4.1's oversize, ch3 9.6.3's one. */
-static flow outcome(ludo_interp *in, ludo_type_id type, bool failed, ludo_value success,
-                    ludo_value *out) {
+/* A fallible call's value: its success, or this variant of its error set. */
+static flow outcome_of(ludo_interp *in, ludo_type_id type, bool failed, uint32_t variant,
+                       ludo_value success, ludo_value *out) {
     ludo_value *payload = items(in, 1);
     if (payload == NULL) {
         return stop(in, LUDO_INTERP_OUT_OF_MEMORY);
     }
     payload[0] = success;
     if (failed) {
-        payload[0] =
-            (ludo_value){.kind = LUDO_VALUE_AGGREGATE, .type = type_at(in, type)->error, .tag = 0};
+        payload[0] = (ludo_value){
+            .kind = LUDO_VALUE_AGGREGATE, .type = type_at(in, type)->error, .tag = variant};
     }
     *out = (ludo_value){.kind = LUDO_VALUE_AGGREGATE,
                         .type = type,
@@ -1130,6 +1129,19 @@ static flow outcome(ludo_interp *in, ludo_type_id type, bool failed, ludo_value 
                         .count = 1,
                         .items = payload};
     return FLOW_NORMAL;
+}
+
+/* The same for an error set whose variant 0 is all that the call makes: ch6 8.4.1's oversize,
+   ch3 9.6.3's one. */
+static flow outcome(ludo_interp *in, ludo_type_id type, bool failed, ludo_value success,
+                    ludo_value *out) {
+    return outcome_of(in, type, failed, 0, success, out);
+}
+
+static flow file_outcome(ludo_interp *in, ludo_type_id type, ludo_file_status status,
+                         ludo_value success, ludo_value *out) {
+    const bool failed = status != LUDO_FILE_OK;
+    return outcome_of(in, type, failed, failed ? (uint32_t)status - 1u : 0u, success, out);
 }
 
 /* Room for `more` items beyond the live ones (ch3 11.7), or false. The items
@@ -1954,6 +1966,33 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
         ludo_value view;
         result = view_bytes(in, type_at(in, type)->inner, bytes, length, &view);
         return result == FLOW_NORMAL ? optional(in, type, &view, out) : result;
+    }
+    case LUDO_FACADE_LIST_FILES: { /* ch6 8.22 */
+        const ludo_file_status status = host->list_files(host->context, args[0].as.handle, &length);
+        return file_outcome(in, type, status, integer(LUDO_TYPE_ID_OF(LUDO_TYPE_USIZE), length),
+                            out);
+    }
+    case LUDO_FACADE_LISTED_FILE: { /* copied, so no later listing shows (ch6 8.24) */
+        const uint8_t *path = NULL;
+        const size_t listed = host->listed_file(host->context, args[0].as.handle,
+                                                (size_t)args[1].as.bits, &path, &length);
+        return path != NULL ? view_bytes(in, type, path, length, out)
+                            : out_of_bounds(in, args[1].as.bits, listed);
+    }
+    case LUDO_FACADE_READ_FILE: {
+        const uint8_t *path = bytes_of(in, &args[1], &length);
+        if (path == NULL) {
+            return stop(in, LUDO_INTERP_OUT_OF_MEMORY);
+        }
+        const uint8_t *bytes = NULL;
+        const ludo_file_status status =
+            host->read_file(host->context, args[0].as.handle, path, length, &bytes, &length);
+        if (status != LUDO_FILE_OK) {
+            return file_outcome(in, type, status, unit(), out);
+        }
+        ludo_value view;
+        result = view_bytes(in, type_at(in, type)->inner, bytes, length, &view);
+        return result == FLOW_NORMAL ? file_outcome(in, type, status, view, out) : result;
     }
     }
     /* What only a frame has, asked for before the first one: the latch, or an image's target. The
@@ -2875,7 +2914,8 @@ static flow call(ludo_interp *in, ludo_node_id decl, const ludo_type_id *type_ar
 
 /* Not a font or a shader: the reference program declares neither. */
 static bool loads(ludo_extern_class class_id) {
-    return class_id == LUDO_EXTERN_IMAGE || class_id == LUDO_EXTERN_STORAGE;
+    return class_id == LUDO_EXTERN_IMAGE || class_id == LUDO_EXTERN_STORAGE ||
+           class_id == LUDO_EXTERN_FOLDER;
 }
 
 static flow load_extern(ludo_interp *in, ludo_node_id id) {
@@ -2886,6 +2926,8 @@ static flow load_extern(ludo_interp *in, ludo_node_id id) {
     }
     if (class_id == LUDO_EXTERN_IMAGE) {
         handle = ludo_image_of(in->constants, in->program, id);
+    } else if (class_id == LUDO_EXTERN_FOLDER) {
+        handle = in->constants->folder;
     } else {
         handle = ludo_storage_of(in->constants, in->program, id);
     }
@@ -3258,6 +3300,16 @@ bool ludo_program_reads_text(const ludo_checked_program *program) {
         }
     }
     return false;
+}
+
+ludo_node_id ludo_program_folder(const ludo_checked_program *program) {
+    for (ludo_node_id it = 1; it < program->ast.count; it++) {
+        if (program->ast.nodes[it].kind == LUDO_AST_EXTERN_ITEM &&
+            program->types[program->facts[it].type].extern_class == LUDO_EXTERN_FOLDER) {
+            return it;
+        }
+    }
+    return 0;
 }
 
 static ludo_node_id type_body(ludo_interp *in, const char *type_name, ludo_ast_kind kind) {

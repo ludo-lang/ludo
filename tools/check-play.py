@@ -74,6 +74,12 @@ class Runner:
         return subprocess.run([self.ludo, *self.engine, *options, str(path)], capture_output=True,
                               encoding="utf-8", env=environment, timeout=120)
 
+    def tool(self, path, folder, *options, cwd=None):
+        """`ludo tool`, for a program that draws nothing."""
+        return subprocess.run([self.ludo, "tool", *self.engine, *options, str(path), str(folder)],
+                              capture_output=True, encoding="utf-8", env=self.environment,
+                              cwd=cwd, timeout=120)
+
     def program(self, name, source):
         path = self.directory / f"{name}.ludo"
         path.parent.mkdir(exist_ok=True)
@@ -512,6 +518,73 @@ def a_program_is_compiled_where_it_can_be(r):
                   and "`--interpreted`" in got[0]["message"]
                   and got[0]["primary"]["name"] == path.as_posix(),
                   f"an unsupported program was not refused with {options}", said)
+
+
+def a_tool_lists_a_folder_and_reads_its_files(r):
+    """#360: a real folder, with links out of it, through a library's function."""
+    path = r.program("lister/main", 'use "reading"\nextern folder project\n'
+                     "count := $.storage.list_files(project) rescue 0\n"
+                     "for i in 0..<count do\n  $.print(project.listed_file(i))\nend\n"
+                     + "".join(f'reading.show(project, "{name}")\n' for name in (
+                         "a.txt", "art/deep/è.txt", ".hidden", "none", "art", "out.txt",
+                         "outside/secret.txt", "../secret.txt", "art/../../secret.txt",
+                         "/a.txt", "C:/a.txt", "art\\\\..\\\\a.txt")))
+    library = path.parent / "libs/reading/reading.ludo"
+    library.parent.mkdir(parents=True, exist_ok=True)
+    library.write_text(
+        "library reading\npub fn show(folder: $.storage.Folder, path: []u8)\n"
+        "  bytes := folder.read_file(path) rescue err then\n"
+        '    $.print("missing") if err == $.storage.FileError.missing\n'
+        '    $.print("outside") if err == $.storage.FileError.outside\n'
+        '    $.print("failed") if err == $.storage.FileError.failed\n'
+        "    return\n  end\n  $.print(bytes)\nend\n", encoding="utf-8")
+    top = r.directory / "worked on"
+    folder = top / "però"
+    (folder / "art/deep").mkdir(parents=True)
+    (folder / ".git").mkdir()
+    (top / "away").mkdir()
+    for name, text in (("però/a.txt", "one"), ("però/art/deep/è.txt", "two"),
+                       ("però/art-1", ""), ("però/.hidden", "three"), ("però/.git/x", ""),
+                       ("secret.txt", "secret"), ("away/secret.txt", "secret")):
+        (top / name).write_text(text, encoding="utf-8")
+    os.symlink(top / "secret.txt", folder / "out.txt")
+    if WINDOWS:  # a junction needs no rights, so it is the link a folder there may have
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(folder / "outside"), str(top / "away")],
+                       check=True, capture_output=True)
+    else:
+        os.symlink("../away", folder / "outside")
+    here = ("outside", "outside") if WINDOWS else ("missing", "missing")
+    expected = ["a.txt", "art-1", "art/deep/è.txt", "one", "two", "three", "missing", "missing",
+                *["outside"] * 5, *here]
+    for shown, cwd in ((folder, None), ("però", top), (f"{folder}/", None)):
+        result = r.tool(path, shown, cwd=cwd)
+        check((result.returncode, result.stdout.splitlines(), result.stderr) == (0, expected, ""),
+              f"a tool on {shown}", result.stdout + result.stderr)
+
+
+def a_tool_is_started_on_a_folder(r):
+    tool = r.program("tool", 'extern folder project\n$.print("ran")\n' + FRAME + "end\n")
+    game = r.program("game", '$.print("ran")\n')
+    for result, says in (
+            (r.run(tool, display=False),
+             f"ludo: {tool} is a tool, and works in a folder: ludo tool {tool} FOLDER\n"),
+            (r.tool(game, r.directory),
+             f"ludo: {game} declares no folder, so it is no tool: ludo {game}\n"),
+            (r.tool(tool, r.directory / "none"),
+             f"ludo: there is no folder: {r.directory / 'none'}\n"),
+            (r.tool(tool, tool), f"ludo: there is no folder: {tool}\n")):
+        check((result.returncode, result.stdout, result.stderr) == (2, "", says),
+              "a tool was not refused with its reason", result.stdout + result.stderr)
+    for engine in ENGINES:
+        result = r.tool(tool, r.directory, engine, "--frames", "3")
+        check((result.returncode, result.stdout, result.stderr) == (0, "ran\n", ""),
+              f"a tool with {engine} and --frames", result.stdout + result.stderr)
+    for words in (["tool"], ["tool", str(tool)], ["tool", "--frames", str(tool), "."],
+                  ["--interpreted", "tool", str(tool), "."], ["tool", str(tool), ".", "."]):
+        result = subprocess.run([r.ludo, *words], capture_output=True, encoding="utf-8",
+                                timeout=120)
+        check(result.returncode == 2 and result.stderr.startswith("usage: ludo "),
+              f"ludo {words} is no usage error", result.stdout + result.stderr)
 
 
 def a_run_has_one_engine(r):
@@ -961,6 +1034,7 @@ def main():
             a_failed_save_is_a_warning_and_the_game_goes_on(r)
             a_folder_may_have_any_name(r)
             printing_is_not_held_back(r)
+            a_tool_lists_a_folder_and_reads_its_files(r)
             if failures != before:
                 print(f"check-play: the failures above are {r.engine[0]}", file=sys.stderr)
         r = Runner(sys.argv[1], Path(directory) / "both")
@@ -974,6 +1048,7 @@ def main():
         a_save_goes_from_one_engine_to_the_other(r)
         a_program_is_compiled_where_it_can_be(r)
         a_run_has_one_engine(r)
+        a_tool_is_started_on_a_folder(r)
         a_fault_reports_the_same_compiled(r)
         a_save_changes_the_running_game(r)
         a_save_of_rooftops_reaches_its_picture(r)

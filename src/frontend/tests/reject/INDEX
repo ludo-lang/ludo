@@ -296,6 +296,8 @@ ch4 13.4    case        persist-in-module persist-in-library
 
 # Chapter 5
 ch5 1.2     none        a rule for implementations, not programs
+ch5 1.8.1   none        which command starts a program; the program itself is well formed
+ch5 1.8.2   none        a reload refused at run time; the program itself is well formed
 ch5 2.2.1   case        return-at-top-level.ludo rescue-return-at-top-level.ludo
 ch5 2.3     case        statement-in-module binding-in-module
 ch5 2.5     none        a rule for implementations, not programs
@@ -393,6 +395,12 @@ ch6 8.2.3   case        slot-made-from-number.ludo
 ch6 8.2.4   case        slot-as-const.ludo
 ch6 8.2.5   case        slot-compared.ludo
 ch6 8.9     none        an over-long write is an error value at run time
+ch6 8.19    case        folder-with-path.ludo folder-declared-twice.ludo folder-in-module
+ch6 8.20    case        folder-made-from-number.ludo
+ch6 8.20.1  case        folder-as-const.ludo
+ch6 8.20.2  case        folder-compared.ludo
+ch6 8.21    none        a path is a value, so a wrong one is an error value at run time
+ch6 8.21.1  none        a path is a value, so a wrong one is an error value at run time
 ch6 9.3     unscheduled a shader declaration built without the shader rung; shaders are in no band's region
 ch6 9.13    none        a rule for implementations, not programs
 ch6 9.17    unscheduled a `#vertex` or `#fragment` function called from CPU code; shaders are in no band's region

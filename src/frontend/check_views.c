@@ -155,6 +155,9 @@ origins ludo_check_derive(checker *c, ludo_node_id id) {
     if (is_some(c, id)) {
         return ludo_check_derive(c, next(c, child));
     }
+    if (c->facts[child].ref == LUDO_REF_FACADE && ludo_check_carries_view(c, c->facts[id].type)) {
+        return (origins){0}; /* the runner's memory, and no binding's (ch6 8.6.1) */
+    }
     arguments args = call_arguments(c, id);
     ludo_node_id receiver = first_argument(args);
     if (c->facts[child].ref == LUDO_REF_LIST_FROM ||

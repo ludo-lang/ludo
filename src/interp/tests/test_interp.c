@@ -183,6 +183,101 @@ static void check_stub_tables(void) {
     }
 }
 
+/* ch6 8.21: what every host refuses before it asks a disk. */
+static void check_file_paths(void) {
+    static const struct {
+        const char *path;
+        size_t length;
+        ludo_file_status status;
+    } cases[] = {
+        {"a", 1, LUDO_FILE_OK},
+        {"art/rock.png", 12, LUDO_FILE_OK},
+        {".hidden", 7, LUDO_FILE_OK}, /* no listing has it, and a program may know of it */
+        {"a..b/...", 8, LUDO_FILE_OK},
+        {"C:\\a", 4, LUDO_FILE_OK}, /* a name like any other, but to a Windows host */
+        {"/", 1, LUDO_FILE_OUTSIDE},
+        {"/etc/passwd", 11, LUDO_FILE_OUTSIDE},
+        {"..", 2, LUDO_FILE_OUTSIDE},
+        {"../a", 4, LUDO_FILE_OUTSIDE},
+        {"art/../a", 8, LUDO_FILE_OUTSIDE}, /* it stays inside, and it goes up */
+        {"art//..", 7, LUDO_FILE_OUTSIDE},
+        {"", 0, LUDO_FILE_MISSING},
+        {"art/", 4, LUDO_FILE_MISSING},
+        {"art//a", 6, LUDO_FILE_MISSING},
+        {".", 1, LUDO_FILE_MISSING},
+        {"./a", 3, LUDO_FILE_MISSING},
+        {"a\0b", 3, LUDO_FILE_MISSING},
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        LUDO_CHECK(ludo_file_path_status((const uint8_t *)cases[i].path, cases[i].length) ==
+                   cases[i].status);
+    }
+}
+
+static bool lists(const ludo_host *host, size_t index, size_t count, const char *path) {
+    const uint8_t *listed = NULL;
+    size_t length = 0;
+    return host->listed_file(host->context, 1u, index, &listed, &length) == count &&
+           (path == NULL
+                ? listed == NULL
+                : listed != NULL && length == strlen(path) && memcmp(listed, path, length) == 0);
+}
+
+static ludo_file_status reads(const ludo_host *host, const char *path, const char *expected) {
+    const uint8_t *bytes = NULL;
+    size_t length = 0;
+    const ludo_file_status status =
+        host->read_file(host->context, 1u, (const uint8_t *)path, strlen(path), &bytes, &length);
+    LUDO_CHECK(status != LUDO_FILE_OK ||
+               (length == strlen(expected) && memcmp(bytes, expected, length) == 0));
+    return status;
+}
+
+/* The folder in memory answers as a real one does. */
+static void check_stub_folder(void) {
+    ludo_stub_state state;
+    ludo_host host;
+    ludo_stub_folder folder = {0};
+    size_t count = 9;
+    ludo_stub_host(&state, &host, &ludo_stub_answers_quiet);
+
+    /* Without one, it is empty. */
+    LUDO_CHECK(host.list_files(host.context, 1u, &count) == LUDO_FILE_OK && count == 0);
+    LUDO_CHECK(lists(&host, 0, 0, NULL));
+    LUDO_CHECK(reads(&host, "a.txt", "") == LUDO_FILE_MISSING);
+
+    state.folder = &folder;
+    LUDO_CHECK(ludo_stub_folder_put(&folder, "b.txt", "bee", 3));
+    LUDO_CHECK(ludo_stub_folder_put(&folder, "a/deep/z", "", 0));
+    LUDO_CHECK(ludo_stub_folder_put(&folder, "a-b", "dash", 4));
+    LUDO_CHECK(ludo_stub_folder_put(&folder, ".git/config", "dot", 3));
+    LUDO_CHECK(ludo_stub_folder_put(&folder, "a/.hidden", "dot", 3));
+    LUDO_CHECK(lists(&host, 0, 0, NULL)); /* nothing is listed yet */
+    LUDO_CHECK(host.list_files(host.context, 1u, &count) == LUDO_FILE_OK && count == 3);
+    LUDO_CHECK(lists(&host, 0, 3, "a-b") && lists(&host, 1, 3, "a/deep/z"));
+    LUDO_CHECK(lists(&host, 2, 3, "b.txt") && lists(&host, 3, 3, NULL));
+    LUDO_CHECK(reads(&host, "b.txt", "bee") == LUDO_FILE_OK);
+    LUDO_CHECK(reads(&host, "a/deep/z", "") == LUDO_FILE_OK);
+    LUDO_CHECK(reads(&host, "a/.hidden", "dot") == LUDO_FILE_OK);
+    LUDO_CHECK(reads(&host, "a", "") == LUDO_FILE_MISSING);
+    LUDO_CHECK(reads(&host, "../b.txt", "") == LUDO_FILE_OUTSIDE);
+
+    /* Another program changes the files, and the listing is what it was. */
+    LUDO_CHECK(ludo_stub_folder_put(&folder, "b.txt", "buzz", 4));
+    LUDO_CHECK(ludo_stub_folder_put(&folder, "c", "sea", 3));
+    ludo_stub_folder_remove(&folder, "a-b");
+    ludo_stub_folder_remove(&folder, "not there");
+    LUDO_CHECK(lists(&host, 0, 3, "a-b") && reads(&host, "a-b", "") == LUDO_FILE_MISSING);
+    LUDO_CHECK(reads(&host, "b.txt", "buzz") == LUDO_FILE_OK);
+    folder.failing = LUDO_FILE_FAILED;
+    LUDO_CHECK(host.list_files(host.context, 1u, &count) == LUDO_FILE_FAILED);
+    LUDO_CHECK(reads(&host, "b.txt", "") == LUDO_FILE_FAILED && lists(&host, 0, 3, "a-b"));
+    folder.failing = LUDO_FILE_OK;
+    LUDO_CHECK(host.list_files(host.context, 1u, &count) == LUDO_FILE_OK && count == 3);
+    LUDO_CHECK(lists(&host, 0, 3, "a/deep/z") && lists(&host, 2, 3, "c"));
+    ludo_stub_folder_destroy(&folder);
+}
+
 /* The two counters a spec clause forces, and nothing more: minted handles, and
    a cursor that advances per frame. */
 static void check_stub_state(void) {
@@ -1687,6 +1782,30 @@ static bool record_storage_read(void *context, ludo_storage_id slot, const uint8
     return out->stub.storage_read(out->stub.context, slot, bytes, len);
 }
 
+static ludo_file_status record_list_files(void *context, ludo_folder_id folder, size_t *count) {
+    recorder *out = context;
+    record_line(out, "list files");
+    return out->stub.list_files(out->stub.context, folder, count);
+}
+
+static size_t record_listed_file(void *context, ludo_folder_id folder, size_t index,
+                                 const uint8_t **path, size_t *len) {
+    recorder *out = context;
+    char line[64];
+    (void)snprintf(line, sizeof line, "listed file %zu", index);
+    record_line(out, line);
+    return out->stub.listed_file(out->stub.context, folder, index, path, len);
+}
+
+static ludo_file_status record_read_file(void *context, ludo_folder_id folder, const uint8_t *path,
+                                         size_t path_len, const uint8_t **bytes, size_t *len) {
+    recorder *out = context;
+    char line[256];
+    (void)snprintf(line, sizeof line, "read file '%.*s'", (int)path_len, (const char *)path);
+    record_line(out, line);
+    return out->stub.read_file(out->stub.context, folder, path, path_len, bytes, len);
+}
+
 static void recording_host(recorder *out, ludo_stub_state *state, ludo_host *host,
                            const ludo_stub_answers *answers) {
     *out = (recorder){0};
@@ -1722,7 +1841,10 @@ static void recording_host(recorder *out, ludo_stub_state *state, ludo_host *hos
                         .release_pointer_lock = record_release_pointer_lock,
                         .set_keyboard_player = record_set_keyboard_player,
                         .storage_write = record_storage_write,
-                        .storage_read = record_storage_read};
+                        .storage_read = record_storage_read,
+                        .list_files = record_list_files,
+                        .listed_file = record_listed_file,
+                        .read_file = record_read_file};
 }
 
 /* The lines since the last call of this, checked and dropped. */
@@ -4352,6 +4474,8 @@ LUDO_TEST_MAIN({
     check_render_scale_grid();
     check_stub_tables();
     check_stub_state();
+    check_file_paths();
+    check_stub_folder();
     check_slices();
     check_exempt_parse();
     check_regions();

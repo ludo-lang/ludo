@@ -1999,6 +1999,86 @@ ADR-0038 §10.)
 **core, headless** conformance test. The rung wording is chapter 8's. (ADR-0026
 §6.)
 
+**8.19 A tool declares the folder it works in**, in a slot's form:
+
+```ludo
+extern folder project
+```
+
+**Only the entry file declares a folder, and it declares one.** An
+`extern folder` in an imported module, a second one, and one with a path are
+each a **compile error**. The person who starts the tool says which folder it is
+(ch5 §1.8). A program that declares none can name no file. (ADR-0099 §1.)
+
+**8.20 The type of a declared folder is `$.storage.Folder`.** Like a `Slot`
+(§8.2.3), it comes from its declaration and from nowhere else, so **a library
+reaches the folder that it is handed and no other**. It is a name and not the
+files, so a call that takes one takes no mark. (ADR-0099 §1.)
+
+**8.20.1** It may be kept wherever a `Slot` may (§8.2.4), and it is no constant.
+It stays the same folder until the process ends, through a reload too. (ADR-0099
+§1; authored by repair — [#360](https://github.com/ludo-lang/ludo/issues/360).)
+
+**8.20.2** **It has no operator**, as a `Slot` has none (§8.2.5). (Authored by
+repair — [#360](https://github.com/ludo-lang/ludo/issues/360).)
+
+**8.21 A file is named by its path from the folder**, as UTF-8 bytes with `/`
+between two names, on every system. There is one spelling for each file. A path
+that starts at a root, that has a part `..`, or that a link leads out of the
+folder by, is **`outside`** (§8.23.1), and an implementation MUST NOT read what is
+there. An empty path, and one with an empty part or a part `.`, names nothing and
+is `missing`. (ADR-0099 §2, §4.)
+
+**8.21.1** A `..` is refused also where the path would come back. What else a
+system reads as more than a name is `outside` too: on Windows, a `\` and a `:`.
+(Authored by repair — [#360](https://github.com/ludo-lang/ludo/issues/360).)
+
+**8.22**
+
+```
+$.storage.list_files(folder: Folder)                -> usize rescue FileError
+$.storage.listed_file(folder: Folder, index: usize) -> []u8
+```
+
+**`list_files` takes a listing, and gives how many files are in it. `listed_file`
+gives the path of one**, from 0. A listing has the files in the folder and in the
+folders inside it, in the order of their paths' bytes. Folders themselves are not
+in it. (ADR-0099 §4.)
+
+**8.22.1 A listing stays as it is until the next one**, whatever becomes of the
+files, so a loop over it is not disturbed. A `list_files` that fails leaves the one
+before it. An index outside the listing is a **fault**, as it is for a view (ch3
+§6.11), and before the first `list_files` every index is. (ADR-0099 §4.)
+
+**8.22.2 A name that begins with a dot is left out**, with everything in a folder
+that has one. So is a link: what it leads to is outside the folder, or in the
+listing by its own path. Either may still be read. (ADR-0099 §4; links authored by
+repair — [#360](https://github.com/ludo-lang/ludo/issues/360).)
+
+**8.23**
+
+```
+$.storage.read_file(folder: Folder, path: []u8) -> []u8 rescue FileError
+```
+
+**It gives what the file holds now**, after a change by another program too. An
+empty file reads present and empty. (ADR-0099 §4.)
+
+**8.23.1** `$.storage.FileError` is the error set of a folder's calls. Its variants
+are `missing`, no file at the path; `outside` (§8.21); `failed`, the system did not
+do it; and the `OutOfMemory` every mandated facade error set absorbs (ch3 §9.6.1).
+A folder is no file, so reading one is `missing`. (ADR-0099 §4.)
+
+**8.24 What `listed_file` and `read_file` give is runner-owned memory**, valid as
+long as a slot's bytes are and with §8.6.1's other rules: no later call and no
+change to the file shows in it. (ADR-0099 §4.)
+
+**8.25 Each of these calls finishes before it returns, and says how it went.**
+There is nothing to poll. This is an exception to R1 and R7 (§10.2, §10.11), which
+exist because a browser cannot wait for a file. A tool does not run in one (ch5
+§1.8.1), and a slow disk holds up the tool's own frame and nobody's game.
+(ADR-0099 §3.)
+
 ---
 
 ## 9. Shader ludo and the `extern shader` declaration
@@ -2128,7 +2208,7 @@ mandated surface above it or is observable through it. (ADR-0006, *scope*.)
 
 **10.2 R1 — Nothing in the platform-layer API may block.** Every wait is a poll or
 a host-driven callback. A blocking read is not permitted in loading either.
-(ADR-0006 R1.)
+The files of a tool are the one exception (§8.25). (ADR-0006 R1; ADR-0099 §3.)
 
 **10.3** R1's asset case is resolved by the entry file's top level running to
 completion **before any frame** (chapter 5). In-frame streaming is the deferred
@@ -2170,7 +2250,8 @@ visible number rather than a hidden backend property. (ADR-0006 R6.)
 
 **10.11 R7 — File IO is request-and-poll, never a blocking read.** Compressed audio
 is decoded by the implementation, not by the host's decoder, and an underrunning
-stream outputs silence and reports (§5.7.6). (ADR-0006 R7.)
+stream outputs silence and reports (§5.7.6). The files of a tool are read at the
+call (§8.25). (ADR-0006 R7; ADR-0099 §3.)
 
 **10.12 R8 — Two runner guarantees.** **The ring buffer is runner-owned and
 survives reload**, so **reload is click-free**. **After a fault the backend drains

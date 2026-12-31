@@ -2,7 +2,8 @@
 
 #include <stdio.h>
 
-int run(const char *path, uint64_t frames, const engine *on) {
+int run(const char *path, const char *folder, uint64_t frames, const engine *on) {
+    (void)folder;
     (void)on;
     (void)frames;
     (void)fprintf(
