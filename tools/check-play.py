@@ -602,7 +602,8 @@ def a_tool_writes_files_in_its_folder(r):
         os.symlink("../away", folder / "outside")
         result = r.tool(path, folder, restore_signals=False,  # so SIGXFSZ stays ignored
                         preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_FSIZE, (1000, 1000)))
-    check((result.returncode, result.stdout.splitlines(), result.stderr) == (0, expected, ""),
+    # stderr is not looked at: a graphics driver may say there that the limit stopped it too.
+    check((result.returncode, result.stdout.splitlines()) == (0, expected),
           "a tool that writes", result.stdout + result.stderr)
     held = {str(it.relative_to(top).as_posix()): it.read_text(encoding="utf-8")
             for it in top.rglob("*") if it.is_file()}
