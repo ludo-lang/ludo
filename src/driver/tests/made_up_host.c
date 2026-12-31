@@ -65,8 +65,13 @@ static uint32_t host_image_version(void *context, ludo_image_id image) {
                : 1;
 }
 
-/* Every pixel says which picture it is in. */
+static bool (*stub_read_pixels)(void *context, ludo_image_id image, uint32_t *out);
+
+/* Every pixel of a declared image says which picture it is in. */
 static bool host_read_pixels(void *context, ludo_image_id image, uint32_t *out) {
+    if (image == LUDO_HANDLE_NONE || image > (ludo_image_id)host.image_count) {
+        return stub_read_pixels(context, image, out);
+    }
     const ludo_vec2 size = host_image_size(context, image);
     for (size_t i = 0; i < (size_t)size.x * (size_t)size.y; i++) {
         out[i] = host_image_version(context, image);
@@ -131,9 +136,11 @@ void ludo_platform_wire(ludo_platform *p, ludo_host *vtable, ludo_host_constants
     p->stub.slots = before.slots;
     p->stub.slices = before.slices;
     p->stub.target_images = before.target_images;
+    p->stub.pixel_images = before.pixel_images;
     ludo_stub_constants(constants);
     stub_draw_into = vtable->draw_into;
     stub_image_size = vtable->image_size;
+    stub_read_pixels = vtable->read_pixels;
     vtable->image_size = host_image_size;
     vtable->image_version = host_image_version;
     vtable->read_pixels = host_read_pixels;

@@ -345,8 +345,9 @@ typedef struct {
     ludo_font_id default_font;
     ludo_image_id debug_image;
     ludo_target_id screen;
-    int32_t sample_rate;          /* ch6 5.2.1: a device fact, fixed for the run */
-    int32_t largest_target_image; /* ch6 4.12.2: either side's most, in pixels */
+    int32_t sample_rate;   /* ch6 5.2.1: a device fact, fixed for the run */
+    int32_t largest_image; /* ch6 4.9.3.1, 4.12.2: what a program makes: either side's most, in
+                              pixels */
 
     const ludo_image_binding *images;
     size_t image_count;
@@ -599,6 +600,12 @@ typedef struct {
 /* Flat, and every member is required: ludo_host_check rejects a partial vtable
    at wiring time rather than mid-frame, so "the empty host" is something a
    caller states rather than something it gets by omitting a member (#134). */
+typedef enum ludo_resized {
+    LUDO_RESIZED,
+    LUDO_RESIZED_NO_MEMORY,
+    LUDO_RESIZED_NO_PIXEL_IMAGE /* any other image, and a slice */
+} ludo_resized;
+
 typedef struct ludo_host {
     void *context; /* platform/'s own state; the evaluator never reads it */
 
@@ -644,6 +651,22 @@ typedef struct ludo_host {
        another picture shows behind a declared image or its slices (ch5 8.6). */
     bool (*read_pixels)(void *context, ludo_image_id image, uint32_t *out);
     uint32_t (*image_version)(void *context, ludo_image_id image);
+
+    /* ch6 4.9.3 to 4.9.7, 4.9.15. create_pixel_image: an image whose pixels the program writes, all
+       see-through at first, which stays as create_target_image's does; LUDO_HANDLE_NONE when there
+       is no memory. get_pixels: those pixels, as read_pixels gives them but without gaps and the
+       host's own; NULL for any other image, and for a slice. They stay there while the image has
+       this size, and what was lent is there to the frame's end also after another one, or for the
+       run if top level asked for it. Asking says that they may change. What an image shows in a
+       frame is settled at its first drawing call there, or at the end: the host takes the pixels
+       then, if they changed, and so once a frame at most. What changes later shows in the next.
+       resize_image: another size, and see-through; what
+       does not succeed leaves the image as it was. image_behind: the one that a slice is
+       of, and any other image itself. */
+    ludo_image_id (*create_pixel_image)(void *context, int32_t width, int32_t height);
+    uint32_t *(*get_pixels)(void *context, ludo_image_id image);
+    ludo_resized (*resize_image)(void *context, ludo_image_id image, int32_t width, int32_t height);
+    ludo_image_id (*image_behind)(void *context, ludo_image_id image);
 
     /* ch6 4.12. create_target_image: an image to draw into, which stays until the program ends,
        and through a reload of it; LUDO_HANDLE_NONE when there is no memory. The evaluator has
@@ -705,7 +728,7 @@ ludo_host_status ludo_host_check(const ludo_host *host);
    cannot demand. This assertion is that demand: the struct is one context
    pointer plus this many function pointers, so a new member breaks the build
    here and the author is sent to the places that mirror the list. */
-#define LUDO_HOST_ENTRY_POINT_COUNT 33
+#define LUDO_HOST_ENTRY_POINT_COUNT 37
 _Static_assert(sizeof(ludo_host) ==
                    sizeof(void *) + LUDO_HOST_ENTRY_POINT_COUNT * sizeof(void (*)(void)),
                "a ludo_host member was added or removed: update "
@@ -848,6 +871,22 @@ typedef struct {
     size_t capacity;
 } ludo_stub_target_images;
 
+/* Each pixel image that was made, with its pixels. */
+typedef struct {
+    int32_t width;
+    int32_t height;
+    uint32_t *pixels;
+} ludo_stub_pixel_image;
+
+/* The id of the first; the next one's is one more. */
+#define LUDO_STUB_PIXEL_IMAGE 0x20000000u
+
+typedef struct {
+    ludo_stub_pixel_image *items;
+    size_t count;
+    size_t capacity;
+} ludo_stub_pixel_images;
+
 /* The stub's own state. Stateless answers, with what a spec clause forces. Two
    counters: ch6 5.1's play returns a Voice and ch6 5.1.3 leaves no cap to exhaust,
    so something must mint; and the cursor advances (ch6 5.2.6, 5.2.7), so
@@ -869,6 +908,7 @@ typedef struct {
     ludo_stub_slot *slots;
     ludo_slices slices;
     ludo_stub_target_images target_images;
+    ludo_stub_pixel_images pixel_images;
 } ludo_stub_state;
 
 /* Wires state and host together from a table. The host's context is the state,
@@ -902,7 +942,7 @@ void ludo_stub_next_frame(ludo_stub_state *state);
 /* ---------------------------------------------------------------------- */
 
 /* LUDO_HOST_ERR_INCOMPLETE if the screen or the default font is LUDO_HANDLE_NONE,
-   if sample_rate or largest_target_image is not positive, or if a binding count has no array. Run
+   if sample_rate or largest_image is not positive, or if a binding count has no array. Run
    once, at wiring, beside ludo_host_check. */
 ludo_host_status ludo_constants_check(const ludo_host_constants *constants);
 

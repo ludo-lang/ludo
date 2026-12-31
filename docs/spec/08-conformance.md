@@ -816,7 +816,7 @@ figure, not a grammar figure. (#24 call 5's second consequence; ch1 §13.11.)
 
 | Root name | Kind | Contents |
 |---|---|---:|
-| `$.graphics` | module | 25 functions, 3 values, 22 types |
+| `$.graphics` | module | 26 functions, 3 values, 22 types |
 | `$.audio` | module | 12 functions, 6 types |
 | `$.input` | module | 25 functions, 5 types |
 | `$.video` | module | 4 functions, 0 types |
@@ -832,11 +832,11 @@ figure, not a grammar figure. (#24 call 5's second consequence; ch1 §13.11.)
 | `Radians` `Seconds` `SampleFrames` | types | the shipped quantities |
 | `Color` | type | `distinct`, from #28 |
 
-**Functions under the five modules total 68.** (ADR-0033 §9's reconciled base of
+**Functions under the five modules total 69.** (ADR-0033 §9's reconciled base of
 55 across four modules, plus ADR-0038's `$.video` at 4, ADR-0074's `set_camera`, ADR-0080's
 `set_keyboard_player`, ADR-0084's `gamepad_present`, ADR-0085's `any_pressed`, ADR-0094's
-`create_target_image` and `draw_into`, ADR-0095's `image_size`, and ADR-0100's `read_pixels` and
-`image_version`; ch6 §4–§8, §3.2, §1.4.)
+`create_target_image` and `draw_into`, ADR-0095's `image_size`, and ADR-0100's `read_pixels`,
+`image_version` and `resize_image`; ch6 §4–§8, §3.2, §1.4.)
 
 **9.3.1.1 The figure moved from 13 to 31 when the root was first enumerated**
 ([#119](https://github.com/ludo-lang/ludo/issues/119); ch6 §12). `+18`: the two
@@ -869,6 +869,9 @@ came, and is 66 with all three. (ADR-0095 §5.)
 
 **9.3.1.7 They moved from 23 to 25** with `read_pixels` and `image_version` (ch6 §4.9.13,
 §4.9.14). No root name and no grammar token accompanies either. (ADR-0100 §7.)
+
+**9.3.1.8 They moved from 25 to 26** with `resize_image` (ch6 §4.9.15). No root name and no grammar
+token accompanies it. (ADR-0100 §7.)
 
 **9.3.2 LÖVE2D is the comparator for this count, and not for §9.2's.** It adds
 **21 stdlib roots** to LuaJIT for **zero grammar tokens**, which is #24 call 5's

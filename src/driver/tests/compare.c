@@ -28,7 +28,9 @@ typedef struct recorder {
     ludo_vec2 canvas;
     ludo_targets targets;    /* of this frame, so far */
     ludo_target_id drawn_on; /* the last one; what is measured is measured for it */
-    bool turned;             /* one of them was, which on_canvas does not know */
+    ludo_image_id taken[8];  /* the pixel images it drew, whose pixels a host took then */
+    size_t taken_count;
+    bool turned; /* one of them was, which on_canvas does not know */
 } recorder;
 
 /* ---- Writing it down --------------------------------------------------------------- */
@@ -314,6 +316,83 @@ static uint32_t on_image_version(void *context, ludo_image_id image) {
     return out->stub.image_version(out->stub.context, image);
 }
 
+static ludo_image_id on_create_pixel_image(void *context, int32_t width, int32_t height) {
+    recorder *out = context;
+    begin(out, "create_pixel_image");
+    add_integer(out, "width", (uint64_t)width);
+    add_integer(out, "height", (uint64_t)height);
+    end(out);
+    return out->stub.create_pixel_image(out->stub.context, width, height);
+}
+
+static uint32_t *on_get_pixels(void *context, ludo_image_id image) {
+    recorder *out = context;
+    begin(out, "get_pixels");
+    add_integer(out, "image", image);
+    end(out);
+    return out->stub.get_pixels(out->stub.context, image);
+}
+
+static ludo_resized on_resize_image(void *context, ludo_image_id image, int32_t width,
+                                    int32_t height) {
+    recorder *out = context;
+    begin(out, "resize_image");
+    add_integer(out, "image", image);
+    add_integer(out, "width", (uint64_t)width);
+    add_integer(out, "height", (uint64_t)height);
+    end(out);
+    return out->stub.resize_image(out->stub.context, image, width, height);
+}
+
+static ludo_image_id on_image_behind(void *context, ludo_image_id image) {
+    recorder *out = context; /* only the interpreter asks */
+    return out->stub.image_behind(out->stub.context, image);
+}
+
+/* What a pixel image has now, as one number. Nothing for any other. */
+static void add_pixels_of(recorder *out, ludo_image_id image) {
+    const uint32_t *pixels = out->stub.get_pixels(out->stub.context, image);
+    if (pixels == NULL) {
+        return;
+    }
+    const ludo_vec2 size = out->stub.image_size(out->stub.context, image);
+    uint64_t hash = 14695981039346656037u;
+    for (size_t i = 0; i < (size_t)size.x * (size_t)size.y; i++) {
+        hash = (hash ^ pixels[i]) * 1099511628211u;
+    }
+    begin(out, "its pixels");
+    add_integer(out, "image", image);
+    add_integer(out, "hash", hash);
+    end(out);
+}
+
+/* ch6 4.9.5.1: what a pixel image shows in a frame is settled at its first drawing call. */
+static void take_pixels(recorder *out, ludo_image_id drawn) {
+    const ludo_image_id image = out->stub.image_behind(out->stub.context, drawn);
+    if (out->stub.get_pixels(out->stub.context, image) == NULL) {
+        return;
+    }
+    for (size_t i = 0; i < out->taken_count; i++) {
+        if (out->taken[i] == image) {
+            return;
+        }
+    }
+    if (out->taken_count == sizeof out->taken / sizeof out->taken[0]) {
+        out->out_of_memory = true;
+        return;
+    }
+    out->taken[out->taken_count++] = image;
+    add_pixels_of(out, image);
+}
+
+/* And at the end of a frame, or of top level. */
+static void take_all_pixels(recorder *out) {
+    for (size_t i = 0; i < out->state.pixel_images.count; i++) {
+        add_pixels_of(out, LUDO_STUB_PIXEL_IMAGE + (ludo_image_id)i);
+    }
+    out->taken_count = 0;
+}
+
 static ludo_image_id on_create_target_image(void *context, int32_t width, int32_t height) {
     recorder *out = context;
     begin(out, "create_target_image");
@@ -356,6 +435,7 @@ static void add_sprite_desc(recorder *out, const ludo_sprite_desc *desc) {
 
 static void on_fill_sprite(void *context, ludo_target_id target, const ludo_sprite_desc *desc) {
     recorder *out = context;
+    take_pixels(out, desc->image);
     begin(out, "fill_sprite");
     add_target(out, target);
     add_sprite_desc(out, desc);
@@ -365,6 +445,7 @@ static void on_fill_sprite(void *context, ludo_target_id target, const ludo_spri
 static void on_stroke_sprite(void *context, ludo_target_id target,
                              const ludo_sprite_stroke_desc *desc) {
     recorder *out = context;
+    take_pixels(out, desc->sprite.image);
     begin(out, "stroke_sprite");
     add_target(out, target);
     add_float(out, "thickness", scaled(out, desc->thickness));
@@ -644,6 +725,10 @@ static void play_once(recorder *out, side on, const play *how) {
                             .slice_image = on_slice_image,
                             .read_pixels = on_read_pixels,
                             .image_version = on_image_version,
+                            .create_pixel_image = on_create_pixel_image,
+                            .get_pixels = on_get_pixels,
+                            .resize_image = on_resize_image,
+                            .image_behind = on_image_behind,
                             .create_target_image = on_create_target_image,
                             .draw_into = on_draw_into,
                             .draws_itself = on_draws_itself,
@@ -679,12 +764,14 @@ static void play_once(recorder *out, side on, const play *how) {
     if (out->status == LUDO_INTERP_OK) {
         out->status = on.engine->start(run, &host, &constants);
     }
+    take_all_pixels(out);
     while (out->status == LUDO_INTERP_OK && out->frame < how->frames) {
         out->frame++;
         ludo_targets_begin(&out->targets, &constants);
         out->drawn_on = constants.screen;
         const ludo_frame_input input = input_for(out, how, &down);
         out->status = on.engine->frame(run, &input);
+        take_all_pixels(out);
         ludo_stub_next_frame(&out->state);
     }
     ludo_diagnostic fault;

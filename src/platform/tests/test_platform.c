@@ -2693,6 +2693,197 @@ static void each_frame_has_a_first_unsupported_request(void) {
     close_host(&f);
 }
 
+/* Read while drawing goes into it. */
+static SDL_Surface *copy_of_frame(fixture *f) {
+    read_frame(f);
+    SDL_Surface *copy = f->frame;
+    f->frame = NULL;
+    return copy;
+}
+
+/* ---- Pixel images (ch6 4.9.3) ------------------------------------------------------ */
+
+static ludo_image_id pixel_image_of(fixture *f, int width, int height) {
+    const ludo_image_id made = f->host.create_pixel_image(f->host.context, width, height);
+    LUDO_CHECK(made != LUDO_HANDLE_NONE);
+    return made;
+}
+
+static void write_pixels(fixture *f, ludo_image_id image, const uint32_t *pixels, size_t count) {
+    uint32_t *own = f->host.get_pixels(f->host.context, image);
+    LUDO_CHECK(own != NULL);
+    if (own != NULL) {
+        memcpy(own, pixels, count * sizeof *pixels);
+    }
+}
+
+/* Large and turned, flipped and cut, tinted, and outlined both ways. */
+static void draw_every_way(fixture *f, ludo_image_id image) {
+    const ludo_image_id part = slice(f, image, 1, 0, 2, 2);
+    fill(f, 0, 0, 1280, 720, (ludo_color){40, 60, 80, 255});
+    ludo_sprite_desc turned = sprite_of(image, 200, 200, 210, 140);
+    turned.angle = 0.4f;
+    sprite(f, turned);
+    ludo_sprite_desc flipped = sprite_of(part, 600, 200, 140, 140);
+    flipped.flip_horizontal = true;
+    sprite(f, flipped);
+    ludo_sprite_desc tinted = silhouette_of(image, 1000, 200, 210, 140);
+    tinted.angle = -0.7f;
+    sprite(f, tinted);
+    outline(f, tinted, 9);
+    outline(f, sprite_of(part, 300, 500, 200, 200), 24);
+    ludo_sprite_desc added = sprite_of(image, 800, 500, 300, 200);
+    added.blend = LUDO_BLEND_ADDITIVE;
+    sprite(f, added);
+}
+
+static const uint32_t patterns[2][6] = {
+    {0xFFFF0000, 0x00123456, 0x801D2B53, 0xFF00FF00, 0x40FFFFFF, 0xFF0000FF},
+    {0x00FFFFFF, 0xFFFFA300, 0xFF29ADFF, 0xC0FF77A8, 0xFF83769C, 0x00000000}};
+
+/* The same pixels from a file are the measure. Then it is changed, and nothing of before shows. */
+static void a_pixel_image_is_drawn_as_any_other(bool windowed) {
+    fixture f = {.output = tmpfile(), .log = tmpfile()};
+    ludo_platform_config config = config_of(1280, 720, f.output, f.log);
+    config.windowed = windowed; /* else SDL's own renderer, which cannot blend all that a GPU can */
+    if (!open_with(&f, &config)) {
+        return;
+    }
+    const ludo_image_id own = pixel_image_of(&f, 3, 2);
+    static const uint32_t nothing[6] = {0};
+    LUDO_CHECK(has_pixels(&f, own, nothing, 6));
+    begin(&f);
+    sprite(&f, sprite_of(own, 640, 360, 640, 360));
+    outline(&f, silhouette_of(own, 640, 360, 640, 360), 9);
+    read_frame(&f);
+    LUDO_CHECK(shows_nothing(&f));
+    present(&f);
+    for (int turn = 0; turn < 2; turn++) {
+        char path[512];
+        (void)snprintf(path, sizeof path, "%s/pattern%d.png", files, turn);
+        LUDO_CHECK(save_pixels(path, 3, 2, patterns[turn]));
+        const ludo_image_id declared = ludo_platform_load_image(f.platform, path);
+        begin(&f);
+        draw_every_way(&f, declared);
+        SDL_Surface *wanted = copy_of_frame(&f);
+        present(&f);
+        begin(&f);
+        write_pixels(&f, own, patterns[turn], 6);
+        LUDO_CHECK(has_pixels(&f, own, patterns[turn], 6));
+        draw_every_way(&f, own);
+        read_frame(&f);
+        LUDO_CHECK(same_frame(wanted, f.frame));
+        present(&f);
+        SDL_DestroySurface(wanted);
+    }
+    close_host(&f);
+}
+
+/* ch6 4.9.5, 4.9.5.1: a frame that takes the view uploads once at most, at its first drawing or at
+   its end, and one that does not uploads nothing but what was written too late for that. */
+static void a_pixel_image_is_uploaded_once_a_frame(void) {
+    fixture f;
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    const ludo_image_id own = pixel_image_of(&f, 3, 2);
+    static const uint32_t red[6] = {0xFFFF0000, 0xFFFF0000, 0xFFFF0000,
+                                    0xFFFF0000, 0xFFFF0000, 0xFFFF0000};
+    static const uint32_t green[6] = {0xFF00FF00, 0xFF00FF00, 0xFF00FF00,
+                                      0xFF00FF00, 0xFF00FF00, 0xFF00FF00};
+    write_pixels(&f, own, green, 6);
+    LUDO_CHECK(draws_as(&f, own, GREEN) && f.platform->uploads == 1); /* top level's */
+    LUDO_CHECK(draws_as(&f, own, GREEN) && f.platform->uploads == 1);
+    begin(&f);
+    write_pixels(&f, own, red, 6);
+    present(&f); /* written and not drawn */
+    LUDO_CHECK(f.platform->uploads == 2);
+    LUDO_CHECK(draws_as(&f, own, RED) && f.platform->uploads == 2);
+
+    begin(&f);
+    write_pixels(&f, own, green, 6);
+    sprite(&f, sprite_of(own, 320, 360, 640, 720));
+    write_pixels(&f, own, red, 6); /* too late for this frame */
+    sprite(&f, sprite_of(own, 960, 360, 640, 720));
+    read_frame(&f);
+    LUDO_CHECK(shows_rect(&f, (SDL_Rect){0, 0, 1280, 720}, GREEN, BLACK));
+    present(&f);
+    LUDO_CHECK(f.platform->uploads == 3);
+    LUDO_CHECK(draws_as(&f, own, RED) && f.platform->uploads == 4);
+    LUDO_CHECK(draws_as(&f, own, RED) && f.platform->uploads == 4);
+    LUDO_CHECK(has_pixels(&f, own, red, 6) && f.platform->uploads == 4);
+
+    for (int first = 0; first < 2; first++) { /* through the view that the frame has already */
+        begin(&f);
+        uint32_t *held = first == 0 ? f.host.get_pixels(f.host.context, own) : NULL;
+        sprite(&f, sprite_of(own, 320, 360, 640, 720));
+        held = held != NULL ? held : f.host.get_pixels(f.host.context, own);
+        memcpy(held, first == 0 ? green : red, sizeof green);
+        sprite(&f, sprite_of(own, 960, 360, 640, 720));
+        read_frame(&f);
+        LUDO_CHECK(shows_rect(&f, (SDL_Rect){0, 0, 1280, 720}, first == 0 ? RED : GREEN, BLACK));
+        present(&f);
+        LUDO_CHECK(draws_as(&f, own, first == 0 ? GREEN : RED));
+    }
+    LUDO_CHECK(f.platform->uploads == 7); /* the first of the two took what it had */
+    close_host(&f);
+}
+
+/* ch6 4.9.15. What was lent before is still memory, though nothing shows it. */
+static void a_pixel_image_gets_another_size(void) {
+    fixture f;
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    const ludo_host *host = &f.host;
+    static const uint32_t nothing[6] = {0};
+    const ludo_image_id own = pixel_image_of(&f, 3, 2);
+    const ludo_image_id corner = slice(&f, own, 2, 1, 1, 1);
+    write_pixels(&f, own, patterns[1], 6);
+    uint32_t *at_top = host->get_pixels(host->context, own);
+    begin(&f);
+    sprite(&f, sprite_of(own, 640, 360, 640, 360));
+    LUDO_CHECK(host->resize_image(host->context, own, 2, 2) == LUDO_RESIZED);
+    LUDO_CHECK(has_pixels(&f, own, nothing, 4) && has_pixels(&f, corner, nothing, 1));
+    present(&f);
+    LUDO_CHECK(at_top[1] == patterns[1][1]);
+
+    begin(&f); /* it is see-through, and so is the slice that no longer fits */
+    sprite(&f, sprite_of(own, 640, 360, 640, 360));
+    sprite(&f, sprite_of(corner, 640, 360, 640, 360));
+    read_frame(&f);
+    LUDO_CHECK(shows_nothing(&f));
+    present(&f);
+    begin(&f);
+    uint32_t *before = host->get_pixels(host->context, own);
+    before[0] = 0xFFFFFFFF;
+    LUDO_CHECK(host->resize_image(host->context, own, 1, 2) == LUDO_RESIZED);
+    before[3] = 7; /* the frame has it still */
+    static const uint32_t green[2] = {0xFF00FF00, 0xFF00FF00};
+    write_pixels(&f, own, green, 2);
+    sprite(&f, sprite_of(own, 640, 360, 1280, 720));
+    read_frame(&f);
+    LUDO_CHECK(shows_rect(&f, (SDL_Rect){0, 0, 1280, 720}, GREEN, BLACK));
+    present(&f);
+    LUDO_CHECK(draws_as(&f, own, GREEN));
+
+    LUDO_CHECK(host->resize_image(host->context, own, 3, 2) ==
+               LUDO_RESIZED); /* where the slice fits again */
+    write_pixels(&f, own, patterns[0], 6);
+    LUDO_CHECK(draws_as(&f, corner, (ludo_color){0, 0, 255, 255}));
+
+    begin(&f);
+    write_pixels(&f, own, patterns[1], 6); /* and the frame does not end, as after a fault */
+    ludo_platform_restart(f.platform);
+    LUDO_CHECK(!draws_as(&f, own, BLACK) && host->get_pixels(host->context, own) == NULL);
+    LUDO_CHECK(host->get_pixels(host->context, f.constants.debug_image) == NULL);
+    const ludo_image_id next = pixel_image_of(&f, 1, 1);
+    const ludo_image_id part = slice(&f, next, 0, 0, 1, 1);
+    LUDO_CHECK(host->get_pixels(host->context, part) == NULL);
+    LUDO_CHECK(host->resize_image(host->context, part, 1, 1) == LUDO_RESIZED_NO_PIXEL_IMAGE);
+    close_host(&f);
+}
+
 /* ---- Target images (ch6 4.12) ------------------------------------------------------ */
 
 /* Where the drawing helpers draw from here on. */
@@ -2727,14 +2918,6 @@ static void draw_small_scene(fixture *f, ludo_image_id sheet) {
     ring(f, (SDL_FRect){200, 90, 41, 33}, 1, WHITE);
     ludo_text_desc text = text_of("small", 8, 20, 150);
     f->host.fill_text(f->host.context, f->constants.screen, &text);
-}
-
-/* Read while drawing goes into it. */
-static SDL_Surface *copy_of_frame(fixture *f) {
-    read_frame(f);
-    SDL_Surface *copy = f->frame;
-    f->frame = NULL;
-    return copy;
 }
 
 static ludo_color surface_pixel(SDL_Surface *s, int x, int y) {
@@ -4499,6 +4682,10 @@ int main(int argc, char **argv) {
     the_render_scale_changes_the_pixels_and_not_the_world();
     a_small_picture_has_even_pixels();
     a_see_through_picture_shows_as_drawn_directly();
+    a_pixel_image_is_drawn_as_any_other(true);
+    a_pixel_image_is_drawn_as_any_other(false);
+    a_pixel_image_is_uploaded_once_a_frame();
+    a_pixel_image_gets_another_size();
     a_target_image_is_drawn_every_way();
     targets_do_not_disturb_each_other();
     a_target_image_keeps_its_picture_until_it_is_drawn_into();

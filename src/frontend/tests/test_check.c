@@ -2513,7 +2513,7 @@ static const struct {
                                      "$.graphics.set_canvas(pick())\n"},
     /* the rest of the facades */
     {"pending", "fn f()\n"
-                "  $.graphics.create_pixel_image(1)\n"
+                "  $.graphics.decode_image(1)\n"
                 "end\n"},
     /* persist */
     {"", "persist tick: !u64 = 0\n"
@@ -2776,6 +2776,8 @@ static void check_band5(void) {
 /* Band 6 (#148): the frame body and what it calls. Each case is a whole entry
    file; "pending" is one a later ticket still owns. */
 #define FRAME(body) "frame(screen: !Target, scratch: !Scratch)\n" body "end\n"
+
+#define PIXELS "persist own: !$.graphics.Image = $.graphics.create_pixel_image($.vec2(8.0, 8.0))\n"
 
 static const struct {
     const char *code;
@@ -3130,8 +3132,24 @@ static const struct {
     {"bootstrap:check-mismatch", FRAME("  screen!.set_camera({ angle = 1.0 })\n")},
     {"bootstrap:check-arity", FRAME("  screen!.set_camera()\n")},
     {"bootstrap:check-arity", FRAME("  _ = screen.to_world(1.0, 2.0)\n")},
-    /* An image of the program's own, whose slices could outlive it (ch6 4.9.9), is not built. */
-    {"pending", FRAME("  _ = $.graphics.create_pixel_image($.vec2(8.0, 8.0))\n")},
+    /* ch6 4.9.3, 4.9.15: a pixel image is made at top level and kept, and its view is written. Its
+       slices are kept as any other's (4.9.9.1). */
+    {"", PIXELS "persist part: !$.graphics.Image = own.slice_image({ position = $.vec2(0.0, 0.0),\n"
+                "  size = $.vec2(4.0, 4.0) })\n"
+                "fn fill(image: !$.graphics.Image, colour: u32)\n"
+                "  pixels: ![]u32 = image!.get_pixels()\n  pixels![0] = colour\nend\n"
+                "fill(own!, 0xff000000)\n" FRAME(
+                    "  own!.resize_image($.vec2(4.0, 2.0))\n  fill(own!, 7)\n"
+                    "  pixels: ![]u32 = $.graphics.get_pixels(own!)\n"
+                    "  for p in pixels! do\n    p! = 0xff102030\n  end\n"
+                    "  screen!.fill_sprite({ image = part, position = $.vec2(0.0, 0.0),"
+                    " size = $.vec2(8.0, 8.0) })\n")},
+    {"bootstrap:check-unmarked-mutation", PIXELS FRAME("  _ = own.get_pixels()\n")},
+    {"bootstrap:check-unmarked-mutation", PIXELS FRAME("  own.resize_image($.vec2(1.0, 1.0))\n")},
+    {"bootstrap:check-mismatch", FRAME("  _ = $.graphics.create_pixel_image(8.0)\n")},
+    {"bootstrap:check-dead-view",
+     PIXELS FRAME("  pixels: ![]u32 = own!.get_pixels()\n  own!.resize_image($.vec2(1.0, 1.0))\n"
+                  "  pixels![0] = 1\n")},
     /* ch6 5.2, 3.7 */
     {"", FRAME("  v := $.audio.play({ waveform = $.audio.Waveform.saw, frequency = 1.0,"
                " amplitude = 1.0, pan = 0.0 })\n  $.audio.set(v, { pan = 0.5 })\n"

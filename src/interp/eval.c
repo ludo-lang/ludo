@@ -16,6 +16,7 @@
 #include "fault.h"
 #include "ludo_arena.h"
 #include "ludo_interp.h"
+#include "made_image.h"
 #include "pixels.h"
 #include "slice.h"
 #include "stack.h"
@@ -54,6 +55,17 @@ typedef struct store {
     bool marked; /* by this turn, so it may reach the turn's memory */
 } store;
 
+/* The view that a program has of a pixel image, as values: `memory` is the host's, and gets them
+   when somebody looks (ch6 4.9.3, 4.9.5). */
+typedef struct own_pixels {
+    ludo_image_id image; /* NONE once the image has another size */
+    ludo_value *items;
+    size_t count;
+    uint32_t *memory;
+    bool lent;  /* in this frame, or by top level while that runs */
+    bool drawn; /* in this frame, which does not look again */
+} own_pixels;
+
 struct ludo_interp {
     ludo_arena arena;   /* for the interpreter's life */
     ludo_arena turn;    /* until the running frame ends */
@@ -81,8 +93,12 @@ struct ludo_interp {
     ludo_node_id host_call; /* the call under `$.` that is being made, or 0 */
     const void *stack_low;  /* stack.h */
     uintptr_t stack_end;
-    size_t nesting;                /* the expressions and statements that are being evaluated */
-    ludo_targets targets;          /* what each shows now (ch6 4.2.9) */
+    size_t nesting;       /* the expressions and statements that are being evaluated */
+    ludo_targets targets; /* what each shows now (ch6 4.2.9) */
+    own_pixels *own;      /* top level's, and then this frame's */
+    size_t own_count;
+    size_t own_at_top;
+    size_t own_capacity;
     const ludo_frame_input *input; /* this turn's latch (ch6 6.8.1); NULL outside a frame */
 };
 
@@ -1534,11 +1550,100 @@ static ludo_sprite_desc host_sprite(const ludo_value *fields) {
     };
 }
 
+/* ---- Pixel images (ch6 4.9.3) */
+
+static own_pixels *own_pixels_of(ludo_interp *in, ludo_image_id image) {
+    for (size_t i = 0; i < in->own_count; i++) {
+        if (in->own[i].image == image) {
+            return &in->own[i];
+        }
+    }
+    return NULL;
+}
+
+/* What the program wrote, for the host to have. */
+static void give_back(const own_pixels *it) {
+    for (size_t i = 0; it->lent && it->image != LUDO_HANDLE_NONE && i < it->count; i++) {
+        it->memory[i] = (uint32_t)it->items[i].as.bits;
+    }
+}
+
+/* At the end of top level or of a frame. A view of top level's stays, to be looked at. */
+static void give_all_back(ludo_interp *in) {
+    for (size_t i = 0; i < in->own_count; i++) {
+        give_back(&in->own[i]);
+        in->own[i].lent = in->own[i].drawn = false;
+    }
+    if (in->frames == 0) {
+        in->own_at_top = in->own_count;
+    }
+    in->own_count = in->own_at_top;
+}
+
+/* The host takes the pixels at the first drawing call of the frame (ch6 4.9.5). */
+static void show_own_pixels(ludo_interp *in, ludo_image_id image) {
+    if (in->own_count == 0) {
+        return;
+    }
+    own_pixels *it = own_pixels_of(in, in->host->image_behind(in->host->context, image));
+    if (it != NULL && !it->drawn) {
+        give_back(it);
+        it->drawn = true;
+    }
+}
+
+/* All that were lent of one image are the same items, as they are the same memory in compiled
+   code. */
+static flow get_pixels(ludo_interp *in, ludo_image_id image, ludo_type_id type, ludo_value *out) {
+    const ludo_host *host = in->host;
+    uint32_t *memory = host->get_pixels(host->context, image);
+    if (memory == NULL) {
+        return refuse(in, ludo_pixels_none_to_write);
+    }
+    const ludo_vec2 size = host->image_size(host->context, image);
+    own_pixels *it = own_pixels_of(in, image);
+    if (it == NULL) {
+        own_pixels made = {
+            .image = image, .count = (size_t)size.x * (size_t)size.y, .memory = memory};
+        own_pixels *own =
+            ludo_arena_grow(&in->arena, in->own, in->own_count, &in->own_capacity, sizeof *own);
+        made.items = items(in, made.count);
+        if (own == NULL || made.items == NULL) {
+            return stop(in, LUDO_INTERP_OUT_OF_MEMORY);
+        }
+        for (size_t i = 0; i < made.count; i++) {
+            made.items[i] = integer(LUDO_TYPE_ID_OF(LUDO_TYPE_U32), memory[i]);
+        }
+        in->own = own;
+        it = &own[in->own_count++];
+        *it = made;
+    }
+    it->lent = true;
+    *out =
+        (ludo_value){.kind = LUDO_VALUE_VIEW, .type = type, .count = it->count, .items = it->items};
+    return FLOW_NORMAL;
+}
+
+/* ch6 4.9.15. */
+static flow resize_image(ludo_interp *in, ludo_image_id image, ludo_vec2 size, ludo_value *out) {
+    const char *problem = NULL;
+    if (!ludo_pixels_resize(in->host, in->constants, &in->arena, image, size, &problem)) {
+        return problem != NULL ? refuse(in, problem) : stop(in, LUDO_INTERP_OUT_OF_MEMORY);
+    }
+    own_pixels *it = own_pixels_of(in, image);
+    if (it != NULL) {
+        it->image = LUDO_HANDLE_NONE;
+    }
+    *out = unit();
+    return FLOW_NORMAL;
+}
+
 static flow fill_sprite(ludo_interp *in, ludo_target_id target, const ludo_value *fields) {
     const ludo_sprite_desc desc = host_sprite(fields);
     if (in->host->draws_itself(in->host->context, target, desc.image)) {
         return refuse(in, ludo_target_into_itself);
     }
+    show_own_pixels(in, desc.image);
     in->host->fill_sprite(in->host->context, target, &desc);
     return FLOW_NORMAL;
 }
@@ -1549,25 +1654,22 @@ static flow stroke_sprite(ludo_interp *in, ludo_target_id target, const ludo_val
     if (in->host->draws_itself(in->host->context, target, desc.sprite.image)) {
         return refuse(in, ludo_target_into_itself);
     }
+    show_own_pixels(in, desc.sprite.image);
     in->host->stroke_sprite(in->host->context, target, &desc);
     return FLOW_NORMAL;
 }
 
-/* ch6 4.12.1, 4.12.2. */
-static flow create_target_image(ludo_interp *in, ludo_vec2 size, ludo_type_id type,
-                                ludo_value *out) {
-    const int32_t largest = in->constants->largest_target_image;
-    if (in->input != NULL) {
-        return refuse(in, ludo_target_made_in_a_frame);
+/* ch6 4.9.3.1, 4.12.2. */
+static flow make_image(ludo_interp *in, ludo_made_kind kind, ludo_vec2 size, ludo_type_id type,
+                       ludo_value *out) {
+    const char *problem = NULL;
+    const ludo_image_id made = ludo_made_image(in->host, in->constants, &in->arena, kind,
+                                               in->input != NULL, size, &problem);
+    if (problem != NULL) {
+        return refuse(in, problem);
     }
-    if (!ludo_target_size_fits(size, largest)) {
-        return refuse(in, ludo_target_size_problem(&in->arena, size, largest));
-    }
-    *out = (ludo_value){.kind = LUDO_VALUE_HANDLE,
-                        .type = type,
-                        .as.handle = in->host->create_target_image(
-                            in->host->context, (int32_t)size.x, (int32_t)size.y)};
-    return out->as.handle != LUDO_HANDLE_NONE ? FLOW_NORMAL : stop(in, LUDO_INTERP_OUT_OF_MEMORY);
+    *out = (ludo_value){.kind = LUDO_VALUE_HANDLE, .type = type, .as.handle = made};
+    return made != LUDO_HANDLE_NONE ? FLOW_NORMAL : stop(in, LUDO_INTERP_OUT_OF_MEMORY);
 }
 
 /* ch6 4.12.3. */
@@ -1622,6 +1724,10 @@ static flow slice_image(ludo_interp *in, const ludo_value *args, ludo_type_id ty
 static flow read_pixels(ludo_interp *in, ludo_image_id image, ludo_type_id type, ludo_value *out) {
     ludo_pixels found;
     const char *problem = NULL;
+    const own_pixels *own = own_pixels_of(in, in->host->image_behind(in->host->context, image));
+    if (own != NULL) {
+        give_back(own);
+    }
     if (!ludo_pixels_read(in->host, in->into, image, &found, &problem)) {
         return problem != NULL ? refuse(in, problem) : stop(in, LUDO_INTERP_OUT_OF_MEMORY);
     }
@@ -1807,7 +1913,13 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
     case LUDO_FACADE_SLICE_IMAGE:
         return slice_image(in, args, type, out);
     case LUDO_FACADE_CREATE_TARGET_IMAGE:
-        return create_target_image(in, host_vec2(&args[0]), type, out);
+        return make_image(in, LUDO_MADE_TARGET_IMAGE, host_vec2(&args[0]), type, out);
+    case LUDO_FACADE_CREATE_PIXEL_IMAGE:
+        return make_image(in, LUDO_MADE_PIXEL_IMAGE, host_vec2(&args[0]), type, out);
+    case LUDO_FACADE_GET_PIXELS:
+        return get_pixels(in, args[0].as.handle, type, out);
+    case LUDO_FACADE_RESIZE_IMAGE:
+        return resize_image(in, args[0].as.handle, host_vec2(&args[1]), out);
     case LUDO_FACADE_DRAW_INTO:
         if (in->input == NULL) {
             break;
@@ -3031,7 +3143,11 @@ static flow load(ludo_interp *in) {
     if (result == FLOW_NORMAL) {
         result = load_each(in, LUDO_AST_EXTERN_ITEM, load_extern);
     }
-    return result == FLOW_NORMAL ? run_top_level(in) : result;
+    if (result == FLOW_NORMAL) {
+        result = run_top_level(in);
+        give_all_back(in);
+    }
+    return result;
 }
 
 /* ---- The public surface ------------------------------------------------------- */
@@ -3230,6 +3346,7 @@ ludo_interp_status ludo_interp_frame(ludo_interp *interp, const ludo_frame_input
     ludo_targets_begin(&interp->targets, interp->constants);
     interp->into = &interp->turn;
     flow result = run_frame(interp, decl);
+    give_all_back(interp);
     interp->input = NULL;
     settle(interp);
     return result == FLOW_STOP ? interp->status : LUDO_INTERP_OK;

@@ -1326,6 +1326,47 @@ async function aProgramReadsThePixelsOfAnImage(site) {
   await visit.close();
 }
 
+// ch6 4.9.3, 4.9.15: a picture that the program works out, turned by a quarter, tinted, outlined and cut.
+// It changes while it runs, and then has another size.
+async function aProgramDrawsPixelsOfItsOwn(site) {
+  const [red, green, grey, black] = [[230, 40, 60], [10, 250, 20], [90, 90, 90], [0, 0, 0]];
+  const visit = await site.play(site.build(await site.program("own",
+    "persist own: !$.graphics.Image = $.graphics.create_pixel_image($.vec2(2.0, 2.0))\n" +
+    "persist left: !$.graphics.Image = own.slice_image({ position = $.vec2(0.0, 0.0), size = $.vec2(1.0, 2.0) })\n" +
+    "persist turn: !i32 = 0\n" +
+    "fn paint(image: !$.graphics.Image, colour: u32)\n  pixels: ![]u32 = image!.get_pixels()\n" +
+    "  pixels![0] = colour\nend\n" +
+    "frame(screen: !Target, scratch: !Scratch)\n  turn! += 1\n" +
+    "  paint(own!, 0xffe6283c) if turn == 1\n  paint(own!, 0xff0afa14) if turn == 90\n" +
+    "  if turn == 180 then\n    own!.resize_image($.vec2(1.0, 1.0))\n    paint(own!, 0xff0afa14)\n  end\n" +
+    "  screen!.fill_sprite({ image = own, position = $.vec2(200.0, 200.0), size = $.vec2(200.0, 200.0) })\n" +
+    "  screen!.fill_sprite({ image = own, position = $.vec2(500.0, 200.0), size = $.vec2(200.0, 200.0),\n" +
+    "    angle = 1.5707964 as $.Radians })\n" +
+    "  screen!.fill_sprite({ image = own, position = $.vec2(800.0, 200.0), size = $.vec2(200.0, 200.0),\n" +
+    "    paint = $.rgb8(90, 90, 90) })\n" +
+    "  screen!.stroke_sprite({ image = own, position = $.vec2(200.0, 500.0), size = $.vec2(200.0, 200.0),\n" +
+    "    thickness = 10.0, paint = $.rgb8(90, 90, 90) })\n" +
+    "  screen!.fill_sprite({ image = left, position = $.vec2(500.0, 500.0), size = $.vec2(200.0, 200.0) })\nend\n")));
+  const wrong = (seen, places) => {
+    for (const [x, y, colour, what] of places) {
+      check(same(seen.at(x, y), colour), `a pixel image: ${what}`, `${seen.at(x, y)}, not ${colour}`);
+    }
+  };
+  wrong(await visit.until((picture) => same(picture.at(150, 150), red)), [
+    [150, 150, red, "its pixel"], [250, 150, black, "beside it, which is see-through"], [150, 250, black, "below it"],
+    [550, 150, red, "turned"], [450, 150, black, "where it was before the turn"],
+    [750, 150, grey, "tinted"], [850, 250, black, "tinted, where it is see-through"],
+    [150, 401, grey, "its outline"], [150, 450, black, "inside its outline"], [200, 450, grey, "the outline's right side"],
+    [450, 450, red, "a slice"], [500, 550, black, "a slice, where it is see-through"]]);
+  wrong(await visit.until((picture) => same(picture.at(150, 150), green)), [
+    [150, 150, green, "another colour"], [550, 150, green, "another colour, turned"], [580, 450, green, "another in a slice"]]);
+  wrong(await visit.until((picture) => same(picture.at(250, 250), green)), [
+    [250, 250, green, "one pixel over the whole"], [850, 250, grey, "that, tinted"],
+    [580, 450, black, "a slice that no longer fits"], [200, 598, grey, "the outline of one pixel"]]);
+  visit.noError("a pixel image");
+  await visit.close();
+}
+
 // The camera of ch6 4.2.9 turned by a quarter, so that the world's right is up, and twice as large. The
 // places are worked out by hand. The last shape is at what the pointer points at.
 async function theCameraTurnsWhatIsDrawn(site) {
@@ -1626,6 +1667,7 @@ const CASES = [
   aPathMayLeaveAFolderAndComeBack,
   aSliceShowsNothingOfItsNeighbours,
   aProgramReadsThePixelsOfAnImage,
+  aProgramDrawsPixelsOfItsOwn,
   theCameraTurnsWhatIsDrawn,
   aColourCanBeSeeThrough,
   trianglesAndOutlinesAreDrawn,
