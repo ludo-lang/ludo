@@ -6,7 +6,7 @@ status: accepted
 > keeps the argument.
 
 > **Absorbed by [spec ch6 §8](../spec/06-stdlib.md):** the chapter is normative; this ADR
-> keeps the argument. Writing and `file_version` come with [#361](https://github.com/ludo-lang/ludo/issues/361).
+> keeps the argument.
 
 # A tool declares the one folder it works in
 
@@ -14,8 +14,8 @@ The second stage of nekomata in ludo ([#358](https://github.com/ludo-lang/ludo/i
 palette editor, and an editor has to write the game's files. No program can: a game writes bytes to
 declared slots and never names a file
 ([ADR-0026](0026-a-program-writes-bytes-to-declared-storage-slots.md)). The driving dev chose the rules
-in §1 to §3 on 2026-12-30. The names in §4 were chosen in writing this. **Nothing here is built yet**, and
-chapters 1, 5, 6 and 8 take it in with the change that builds it.
+in §1 to §3 on 2026-12-30. The names in §4 were chosen in writing this. Chapters 1, 5, 6 and 8
+took it in with the changes that built it.
 
 ## 1. The rule
 

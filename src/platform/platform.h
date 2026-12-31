@@ -90,6 +90,16 @@ typedef struct platform_retired {
     bool for_run; /* else until the frame ends */
 } platform_retired;
 
+/* What a tool was told of a file. The rest is what the system said of the file then: when one of
+   them is another, it was changed. */
+typedef struct platform_file_version {
+    const char *path; /* the real one */
+    uint64_t version;
+    uint64_t size;
+    SDL_Time modified;
+    SDL_Time created; /* on Linux and macOS, when anything about it was changed */
+} platform_file_version;
+
 /* A tool's (ch6 8.19). */
 typedef struct platform_folder {
     char *root; /* the real path, with no separator at its end; NULL: the program is no tool */
@@ -97,6 +107,10 @@ typedef struct platform_folder {
     char **listed; /* from the root, with `/`, in the order of their bytes */
     size_t listed_count;
     ludo_arena read; /* the last file that was */
+    ludo_arena asked;
+    platform_file_version *versions; /* of each file that the program asked about */
+    size_t version_count;
+    size_t version_capacity;
 } platform_folder;
 
 typedef struct platform_audio {
@@ -212,6 +226,12 @@ extern const char *const ludo_target_path_marks;
 /* The one path of what is there, which no link is part of. LUDO_FILE_MISSING when nothing is, or
    nothing that the system lets this process see. */
 ludo_file_status ludo_target_real_path(ludo_arena *arena, const char *path, char **real);
+/* Whether anything has this path, a link that leads to nothing too. */
+bool ludo_target_is_taken(ludo_arena *arena, const char *path);
+/* Makes the file `beside`, which is not there, with the bytes, and puts it in the place of `path`
+   once the disk has them. False leaves `path` as it was, and nothing beside it. */
+bool ludo_target_save(ludo_arena *arena, const char *beside, const char *path, const uint8_t *bytes,
+                      size_t len);
 
 /* What the key that went down prints with no modifier held (ch6 6.5.2.3). */
 SDL_Keycode ludo_target_printed(const SDL_KeyboardEvent *key);

@@ -38,10 +38,12 @@ typedef struct held {
 
 /* What becomes of a tool's folder before a frame, as if another program did it. */
 typedef struct file_change {
-    uint64_t frame;           /* 0 is before the program starts */
-    const char *path;         /* NULL when it is about every call */
-    const char *text;         /* what the file then holds; NULL takes it away */
-    ludo_file_status failing; /* with no path: what list_files and read_file answer from then on */
+    uint64_t frame;   /* 0 is before the program starts */
+    const char *path; /* NULL when it is about every call */
+    const char *text; /* what the file then holds; NULL takes it away */
+    /* With no path, what they answer from then on: every call but listed_file, and write_file. */
+    ludo_file_status failing;
+    ludo_file_status failing_writes;
 } file_change;
 
 typedef struct play {

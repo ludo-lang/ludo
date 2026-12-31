@@ -74,11 +74,11 @@ class Runner:
         return subprocess.run([self.ludo, *self.engine, *options, str(path)], capture_output=True,
                               encoding="utf-8", env=environment, timeout=120)
 
-    def tool(self, path, folder, *options, cwd=None):
+    def tool(self, path, folder, *options, cwd=None, **more):
         """`ludo tool`, for a program that draws nothing."""
         return subprocess.run([self.ludo, "tool", *self.engine, *options, str(path), str(folder)],
                               capture_output=True, encoding="utf-8", env=self.environment,
-                              cwd=cwd, timeout=120)
+                              cwd=cwd, timeout=120, **more)
 
     def program(self, name, source):
         path = self.directory / f"{name}.ludo"
@@ -560,6 +560,50 @@ def a_tool_lists_a_folder_and_reads_its_files(r):
         result = r.tool(path, shown, cwd=cwd)
         check((result.returncode, result.stdout.splitlines(), result.stderr) == (0, expected, ""),
               f"a tool on {shown}", result.stdout + result.stderr)
+
+
+def a_tool_writes_files_in_its_folder(r):
+    """#361: on a real disk, with a write that cannot finish."""
+    path = r.program("writer", "extern folder project\n"
+                     "fn save(path: string, bytes: []u8)\n"
+                     "  before := $.storage.file_version(project, path) rescue 0\n"
+                     "  $.storage.write_file(project, path, bytes) rescue err then\n"
+                     '    $.print("missing") if err == $.storage.FileError.missing\n'
+                     '    $.print("outside") if err == $.storage.FileError.outside\n'
+                     '    $.print("failed") if err == $.storage.FileError.failed\n'
+                     "    return\n  end\n"
+                     "  after := $.storage.file_version(project, path) rescue 0\n"
+                     '  $.print("unchanged") if after == before\n'
+                     '  $.print("saved")\nend\n'
+                     "large: [5000]u8 = { [_] = 120 }\n"
+                     'save("held.txt", large)\n'
+                     + "".join(f'save("{name}", "new")\n' for name in (
+                         "old.txt", "old.txt", "però/due/è.txt", "outside/new.txt", "../new.txt",
+                         "/new.txt", "però", "old.txt/x", "")))
+    top = r.directory / "written in"
+    folder = top / "qui"
+    folder.mkdir(parents=True)
+    (top / "away").mkdir()
+    (folder / "old.txt").write_text("a longer text", encoding="utf-8")
+    (folder / "held.txt").write_text("whole", encoding="utf-8")
+    expected = ["failed", "saved", "saved", "saved", "outside", "outside", "outside", "failed",
+                "failed", "missing"]
+    if WINDOWS:
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(folder / "outside"), str(top / "away")],
+                       check=True, capture_output=True)
+        with open(folder / "held.txt", encoding="utf-8"):  # which Windows then does not replace
+            result = r.tool(path, folder)
+    else:
+        import resource
+        os.symlink("../away", folder / "outside")
+        result = r.tool(path, folder, restore_signals=False,  # so SIGXFSZ stays ignored
+                        preexec_fn=lambda: resource.setrlimit(resource.RLIMIT_FSIZE, (1000, 1000)))
+    check((result.returncode, result.stdout.splitlines(), result.stderr) == (0, expected, ""),
+          "a tool that writes", result.stdout + result.stderr)
+    held = {str(it.relative_to(top).as_posix()): it.read_text(encoding="utf-8")
+            for it in top.rglob("*") if it.is_file()}
+    check(held == {"qui/held.txt": "whole", "qui/old.txt": "new", "qui/però/due/è.txt": "new"},
+          "the files that a tool wrote", str(held))
 
 
 def a_tool_is_started_on_a_folder(r):
@@ -1127,6 +1171,7 @@ def main():
             a_folder_may_have_any_name(r)
             printing_is_not_held_back(r)
             a_tool_lists_a_folder_and_reads_its_files(r)
+            a_tool_writes_files_in_its_folder(r)
             if failures != before:
                 print(f"check-play: the failures above are {r.engine[0]}", file=sys.stderr)
         r = Runner(sys.argv[1], Path(directory) / "both")

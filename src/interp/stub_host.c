@@ -526,6 +526,7 @@ struct ludo_stub_file {
     const char *path;
     const uint8_t *bytes;
     size_t length;
+    uint64_t version;
 };
 
 /* Where the file is linked from, or where it would be. */
@@ -555,8 +556,11 @@ bool ludo_stub_folder_put(ludo_stub_folder *folder, const char *path, const char
     if (len != 0) {
         memcpy(copy, bytes, len);
     }
-    *file = (ludo_stub_file){
-        .next = exists ? (*place)->next : *place, .path = name, .bytes = copy, .length = len};
+    *file = (ludo_stub_file){.next = exists ? (*place)->next : *place,
+                             .path = name,
+                             .bytes = copy,
+                             .length = len,
+                             .version = ++folder->changes};
     *place = file;
     return true;
 }
@@ -619,11 +623,11 @@ static size_t stub_listed_file(void *context, ludo_folder_id id, size_t index, c
     return folder->listed_count;
 }
 
-static ludo_file_status stub_read_file(void *context, ludo_folder_id id, const uint8_t *path,
-                                       size_t path_len, const uint8_t **bytes, size_t *len) {
+/* The file at the path, or why there is none for this call. */
+static ludo_file_status stub_find_file(void *context, const uint8_t *path, size_t path_len,
+                                       const ludo_stub_file **file) {
     const ludo_stub_state *state = state_of(context);
     const ludo_stub_folder *folder = state != NULL ? state->folder : NULL;
-    (void)id;
     const ludo_file_status status = ludo_file_path_status(path, path_len);
     if (status != LUDO_FILE_OK) {
         return status;
@@ -636,12 +640,70 @@ static ludo_file_status stub_read_file(void *context, ludo_folder_id id, const u
     }
     for (const ludo_stub_file *it = folder->files; it != NULL; it = it->next) {
         if (strlen(it->path) == path_len && memcmp(it->path, path, path_len) == 0) {
-            *bytes = it->bytes;
-            *len = it->length;
+            *file = it;
             return LUDO_FILE_OK;
         }
     }
     return LUDO_FILE_MISSING;
+}
+
+static ludo_file_status stub_read_file(void *context, ludo_folder_id id, const uint8_t *path,
+                                       size_t path_len, const uint8_t **bytes, size_t *len) {
+    const ludo_stub_file *file = NULL;
+    const ludo_file_status status = stub_find_file(context, path, path_len, &file);
+    (void)id;
+    if (status == LUDO_FILE_OK) {
+        *bytes = file->bytes;
+        *len = file->length;
+    }
+    return status;
+}
+
+static ludo_file_status stub_file_version(void *context, ludo_folder_id id, const uint8_t *path,
+                                          size_t path_len, uint64_t *version) {
+    const ludo_stub_file *file = NULL;
+    const ludo_file_status status = stub_find_file(context, path, path_len, &file);
+    (void)id;
+    if (status == LUDO_FILE_OK) {
+        *version = file->version;
+    }
+    return status;
+}
+
+/* Whether one of the two is a folder in the other's path. */
+static bool is_in_the_way(const char *path, const char *other) {
+    const size_t length = strlen(path);
+    return strncmp(path, other, length) == 0 && other[length] == '/';
+}
+
+static ludo_file_status stub_write_file(void *context, ludo_folder_id id, const uint8_t *path,
+                                        size_t path_len, const uint8_t *bytes, size_t len) {
+    const ludo_stub_state *state = state_of(context);
+    ludo_stub_folder *folder = state != NULL ? state->folder : NULL;
+    const ludo_stub_file *file = NULL;
+    const ludo_file_status found = stub_find_file(context, path, path_len, &file);
+    (void)id;
+    if (folder == NULL) {
+        return found != LUDO_FILE_MISSING ? found : LUDO_FILE_FAILED; /* nowhere to keep it */
+    }
+    if ((found != LUDO_FILE_OK && found != LUDO_FILE_MISSING) ||
+        ludo_file_path_status(path, path_len) != LUDO_FILE_OK) {
+        return found;
+    }
+    if (folder->failing_writes != LUDO_FILE_OK) {
+        return folder->failing_writes;
+    }
+    char *name = ludo_arena_text(&folder->memory, (const char *)path, path_len);
+    if (name == NULL) {
+        return LUDO_FILE_NO_MEMORY;
+    }
+    for (const ludo_stub_file *it = folder->files; it != NULL; it = it->next) {
+        if (is_in_the_way(it->path, name) || is_in_the_way(name, it->path)) {
+            return LUDO_FILE_FAILED;
+        }
+    }
+    return ludo_stub_folder_put(folder, name, (const char *)bytes, len) ? LUDO_FILE_OK
+                                                                        : LUDO_FILE_NO_MEMORY;
 }
 
 /* Discarded: a headless run is read for what it executed, and #139's report is
@@ -714,6 +776,8 @@ void ludo_stub_host(ludo_stub_state *state, ludo_host *host, const ludo_stub_ans
     host->list_files = stub_list_files;
     host->listed_file = stub_listed_file;
     host->read_file = stub_read_file;
+    host->write_file = stub_write_file;
+    host->file_version = stub_file_version;
     host->print = stub_print;
 }
 

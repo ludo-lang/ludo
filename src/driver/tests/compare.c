@@ -623,6 +623,27 @@ static ludo_file_status on_read_file(void *context, ludo_folder_id folder, const
     return out->stub.read_file(out->stub.context, folder, path, path_length, bytes, length);
 }
 
+static ludo_file_status on_write_file(void *context, ludo_folder_id folder, const uint8_t *path,
+                                      size_t path_length, const uint8_t *bytes, size_t length) {
+    recorder *out = context;
+    begin(out, "write_file");
+    add_integer(out, "folder", folder);
+    add_bytes(out, "path", path, path_length);
+    add_bytes(out, "bytes", bytes, length);
+    end(out);
+    return out->stub.write_file(out->stub.context, folder, path, path_length, bytes, length);
+}
+
+static ludo_file_status on_file_version(void *context, ludo_folder_id folder, const uint8_t *path,
+                                        size_t path_length, uint64_t *version) {
+    recorder *out = context;
+    begin(out, "file_version");
+    add_integer(out, "folder", folder);
+    add_bytes(out, "path", path, path_length);
+    end(out);
+    return out->stub.file_version(out->stub.context, folder, path, path_length, version);
+}
+
 static void on_print(void *context, const uint8_t *bytes, size_t length) {
     recorder *out = context;
     begin(out, "print");
@@ -744,6 +765,7 @@ static void change_files(recorder *out, const play *how) {
         }
         if (it->path == NULL) {
             out->folder.failing = it->failing;
+            out->folder.failing_writes = it->failing_writes;
         } else if (it->text == NULL) {
             ludo_stub_folder_remove(&out->folder, it->path);
         } else if (!ludo_stub_folder_put(&out->folder, it->path, it->text, strlen(it->text))) {
@@ -794,6 +816,8 @@ static void play_once(recorder *out, side on, const play *how) {
                             .list_files = on_list_files,
                             .listed_file = on_listed_file,
                             .read_file = on_read_file,
+                            .write_file = on_write_file,
+                            .file_version = on_file_version,
                             .print = on_print};
     ludo_host_constants constants;
     ludo_stub_constants(&constants);

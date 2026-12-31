@@ -1980,7 +1980,7 @@ $.storage.write(slot: Slot, bytes: []u8) -> !
 $.storage.read(slot: Slot)               -> ?[]u8
 ```
 
-A slot has these two functions, and a folder has its own (§8.22, §8.23). (ADR-0026 §4.)
+A slot has these two functions, and a folder has its own (§8.22, §8.23, §8.26, §8.27). (ADR-0026 §4.)
 
 **8.4.1** `write`'s error set is `$.storage.WriteError`, whose variants are
 `oversize`, §8.10's refusal, and the `OutOfMemory` every mandated facade error set
@@ -2080,7 +2080,7 @@ repair — [#360](https://github.com/ludo-lang/ludo/issues/360).)
 **8.21 A file is named by its path from the folder**, as UTF-8 bytes with `/`
 between two names, on every system. There is one spelling for each file. A path
 that starts at a root, that has a part `..`, or that a link leads out of the
-folder by, is **`outside`** (§8.23.1), and an implementation MUST NOT read what is
+folder by, is **`outside`** (§8.23.1), and an implementation MUST NOT read or write
 there. An empty path, and one with an empty part or a part `.`, names nothing and
 is `missing`. (ADR-0099 §2, §4; one spelling authored by repair —
 [#360](https://github.com/ludo-lang/ludo/issues/360).)
@@ -2138,6 +2138,50 @@ There is nothing to poll. This is an exception to R1 and R7 (§10.2, §10.11), w
 exist because a browser cannot wait for a file. A tool does not run in one (ch5
 §1.8.1), and a slow disk holds up the tool's own frame and nobody's game.
 (ADR-0099 §3.)
+
+**8.26**
+
+```
+$.storage.write_file(folder: Folder, path: []u8, bytes: []u8) -> !
+```
+
+**The file then holds these bytes and no others.** The file, and the folders of its
+path, are made where there are none. The error set is `FileError`. A tool cannot
+delete a file or rename one.
+(ADR-0099 §2, §4.)
+
+**8.26.1 A write that fails leaves the old file whole**, and makes none where there
+was none. The bytes go to a new file beside the old one, which takes its place once
+the disk has them, so that a full disk or a crash loses nothing. Folders that the
+write had made may stay. (ADR-0099 §3; the folders authored by repair —
+[#361](https://github.com/ludo-lang/ludo/issues/361).)
+
+**8.26.2** What is `outside` or `missing` by §8.21 is so here, and nothing is written. Where a folder has
+the path, or a file has the path of one of its folders, the write is `failed`, and so
+is one to a file that may not be written. Through a link that stays inside, the file
+that it leads to is written, and the link stays. A link that leads to nothing is
+`missing`, as it is for reading, and so is every path once the tool's folder itself is
+gone. (Authored by repair — [#361](https://github.com/ludo-lang/ludo/issues/361).)
+
+**8.27**
+
+```
+$.storage.file_version(folder: Folder, path: []u8) -> u64 rescue FileError
+```
+
+**It is another number once the file was changed**, by this program or by any other,
+and the same number otherwise. A tool asks it instead of reading each file again. It
+is never `0`, which is free to mean that the tool has not read the file yet, and it
+reads `missing` where `read_file` would. (ADR-0099 §4; `0` authored by repair —
+[#361](https://github.com/ludo-lang/ludo/issues/361).)
+
+**8.27.1** A change gives a number greater than every one before it for that file, so
+a file that went and came back has a new one too. Every `write_file` that succeeds is
+a change, with the same bytes too. One by another program is known by what the system
+says of the file, its size and its times, so a write that leaves the bytes as they
+were may count, and two within one tick of the system's clock may count as one. A
+version means something only until the process ends, through a reload and a restart.
+(Authored by repair — [#361](https://github.com/ludo-lang/ludo/issues/361).)
 
 ---
 

@@ -95,7 +95,9 @@ typedef enum support_which {
     SUPPORT_LIST_FILES,    /* the folder, where the `usize rescue FileError` goes */
     SUPPORT_LISTED_FILE,   /* the folder, an index, where the `[]u8` goes, the node */
     SUPPORT_READ_FILE,     /* the folder, the path, where the `[]u8 rescue FileError` goes */
-    SUPPORT_DECLARED,      /* an image's, a slot's or the folder's declaration: its id, or NONE */
+    SUPPORT_WRITE_FILE, /* the folder, the path, the bytes, where the `() rescue FileError` goes */
+    SUPPORT_FILE_VERSION, /* the folder, the path, where the `u64 rescue FileError` goes */
+    SUPPORT_DECLARED,     /* an image's, a slot's or the folder's declaration: its id, or NONE */
     SUPPORT_DEFAULT_FONT,
     SUPPORT_DEBUG_IMAGE,
     SUPPORT_TAKE_ROOM,        /* a size and an alignment: the address of a room */
@@ -201,6 +203,8 @@ bool ludo_support_storage_read(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_list_files(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_listed_file(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_read_file(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_write_file(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_file_version(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_declared(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_default_font(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_debug_image(ludo_compiled *run, uint64_t *cells);
@@ -369,7 +373,7 @@ typedef struct support_voice_patch {
     support_maybe_f32 resonance;
 } support_voice_patch;
 
-typedef struct support_written { /* a `() rescue $.storage.WriteError` */
+typedef struct support_written { /* a `() rescue` WriteError or FileError */
     bool failed;
     uint8_t error;
 } support_written;
@@ -379,13 +383,13 @@ typedef struct support_maybe_view { /* a `?[]u8` */
     support_view value;
 } support_maybe_view;
 
-typedef struct support_file_count { /* a `usize rescue $.storage.FileError` */
+typedef struct support_file_number { /* a `usize` or `u64 rescue $.storage.FileError` */
     bool failed;
     union {
         uint64_t value;
         uint8_t error;
     } is;
-} support_file_count;
+} support_file_number;
 
 typedef struct support_file_bytes { /* a `[]u8 rescue $.storage.FileError` */
     bool failed;

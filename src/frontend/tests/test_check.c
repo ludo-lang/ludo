@@ -3350,6 +3350,19 @@ static const struct {
     {"bootstrap:check-stored-view",
      "extern folder project\npersist kept: ![]u8 = project.read_file(\"a\") rescue return\n"},
     {"bootstrap:check-operator", "extern folder project\n" FRAME("  _ = project == project\n")},
+    /* ch6 8.26, 8.27: a file is written, and has a version. */
+    {"",
+     "extern folder project\n" FRAME(
+         "  $.storage.write_file(project, \"a.txt\", \"one\") rescue return\n"
+         "  version: u64 = project.file_version(\"a.txt\") rescue 0\n"
+         "  project.write_file(\"b.txt\", project.read_file(\"a.txt\") rescue return) rescue err"
+         " then\n"
+         "    $.print(\"no\") if err == $.storage.FileError.failed\n    return\n  end\n"
+         "  $.print(\"yes\") if version > 0\n")},
+    {"bootstrap:check-unused-fallible",
+     "extern folder project\n" FRAME("  project.write_file(\"a\", \"b\")\n")},
+    {"bootstrap:check-mismatch",
+     "extern storage slot\n" FRAME("  $.storage.write_file(slot, \"a\", \"b\") rescue return\n")},
     /* Still later: the calls the program does not make. */
     {"pending", FRAME("  _ = $.audio.play({ waveform = $.audio.Waveform.saw, frequency = 1.0,"
                       " amplitude = 1.0, pan = 0.0, seed = 1 })\n")},

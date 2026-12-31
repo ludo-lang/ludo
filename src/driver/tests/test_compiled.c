@@ -329,6 +329,96 @@ static void check_a_tools_folder(void) {
     subject_close(&program);
 }
 
+/* It writes, another program writes too, and a version tells (ch6 8.26, 8.27). */
+static void check_a_tool_writes(void) {
+    static const char source[] =
+        "extern folder project\n"
+        "type Job = struct\n  to: $.storage.Folder\n  path: string\nend\n"
+        "persist turn: !i32 = 0\n"
+        "persist seen: !u64 = 0\n"
+        "$.storage.write_file(project, \"made/log.txt\", \"top\") rescue err then\n"
+        "  why(err)\n  $.panic(\"not at top\")\nend\n"
+        "fn why(err: $.storage.FileError)\n"
+        "  match err do\n"
+        "    missing then\n      $.print(\"missing\")\n    end\n"
+        "    outside then\n      $.print(\"outside\")\n    end\n"
+        "    failed then\n      $.print(\"failed\")\n    end\n"
+        "    OutOfMemory then\n      $.print(\"no memory\")\n    end\n"
+        "  end\nend\n"
+        "fn keep(job: Job, bytes: []u8) -> usize rescue $.storage.FileError\n"
+        "  job.to.write_file(job.path, bytes) rescue return\n  0\nend\n"
+        "fn save(path: string, bytes: []u8)\n"
+        "  job: Job = { to = project, path = path }\n"
+        "  _ = keep(job, bytes) rescue err then\n    why(err)\n    return\n  end\n"
+        "  $.print(\"saved\")\nend\n"
+        "fn text_of(from: $.storage.Folder, path: string) -> []u8\n"
+        "  from.read_file(path) rescue err then\n    _ = err\n    return \"none\"\n  end\nend\n"
+        "fn show(path: string)\n"
+        "  bytes := project.read_file(path) rescue err then\n    why(err)\n    return\n  end\n"
+        "  $.print(bytes)\nend\n" FRAME(
+            "  turn! += 1\n"
+            "  text: ![32]u8 = { [_] = 0 }\n"
+            "  version := project.file_version(\"made/log.txt\") rescue 0\n"
+            "  $.print(\"as before\") if version == seen\n"
+            "  $.print(\"changed\") if version != seen\n"
+            "  show(\"made/log.txt\")\n"
+            "  old := text_of(project, \"made/log.txt\")\n"
+            "  save(\"made/log.txt\", format(text!, \"turn {}\", turn)) if turn != 2\n"
+            "  $.print(old)\n" /* no write shows in what was read (8.24) */
+            "  show(\"made/log.txt\")\n"
+            "  save(\"../out.txt\", \"x\")\n"
+            "  save(\"made\", \"x\")\n"
+            "  save(\"\", \"x\")\n"
+            "  save(\"empty\", \"\")\n"
+            "  seen! = project.file_version(\"made/log.txt\") rescue 0\n");
+    static const file_change changes[] = {
+        {.frame = 3, .path = "made/log.txt", .text = "outside"},
+        {.frame = 4, .failing_writes = LUDO_FILE_FAILED},
+        {.frame = 5, .failing_writes = LUDO_FILE_NO_MEMORY},
+        {.frame = 6, .path = "made/log.txt", .text = NULL},
+    };
+    static const char *const shows[] = {
+        "write_file\tfolder=1\tpath='made/log.txt'\tbytes='top'",
+        "line='changed'",
+        "line='top'",
+        "bytes='turn 1'",
+        "line='saved'",
+        "line='top'",
+        "line='turn 1'",
+        "line='outside'",
+        "line='failed'",
+        "line='missing'",
+        "path='empty'\tbytes=''",
+        "file_version\tfolder=1\tpath='made/log.txt'",
+        "line='as before'",
+        "line='turn 1'",
+        "line='changed'",
+        "line='outside'",
+        "bytes='turn 3'",
+        "line='turn 3'",
+        "line='as before'",
+        "bytes='turn 4'",
+        "line='failed'",
+        "line='turn 3'",
+        "line='no memory'",
+        "line='turn 3'",
+        "line='changed'",
+        "line='missing'",
+        "line='none'",
+    };
+    subject program;
+    LUDO_CHECK(subject_from_source(&program, "tool.ludo", source));
+    const play how = {.frames = 6,
+                      .changes = changes,
+                      .change_count = sizeof changes / sizeof changes[0],
+                      .shows = shows,
+                      .show_count = sizeof shows / sizeof shows[0]};
+    if (program.checked != NULL) {
+        LUDO_CHECK(plays_the_same(&program, &interpreter, &compiled, &how));
+    }
+    subject_close(&program);
+}
+
 static void check_the_rectangle(void) {
     subject rectangle;
     LUDO_CHECK(subject_open(&rectangle, "examples/rectangle/rectangle.ludo"));
@@ -2484,6 +2574,7 @@ static void check_what_plays(const char *folder) {
     check_under_every_host(&programs_host);
     check_saves_cross();
     check_a_tools_folder();
+    check_a_tool_writes();
     check_input();
     check_the_pointer();
     check_typed_text();
