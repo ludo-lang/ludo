@@ -6,7 +6,7 @@ status: accepted
 > keeps the argument.
 
 > **Absorbed by [spec ch6 §8](../spec/06-stdlib.md):** the chapter is normative; this ADR
-> keeps the argument. Writing and `file_version` come with [#361](https://github.com/ludo-lang/ludo/issues/361).
+> keeps the argument.
 
 # A tool declares the one folder it works in
 

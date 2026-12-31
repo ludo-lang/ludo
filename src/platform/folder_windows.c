@@ -1,4 +1,5 @@
-/* Where a path leads, on Windows. folder_posix.c is in its place on Linux and macOS. */
+/* Where a path leads, and how a file is replaced, on Windows. folder_posix.c is in its place on
+ * Linux and macOS. */
 #include "platform.h"
 
 #define WIN32_LEAN_AND_MEAN
@@ -67,4 +68,61 @@ ludo_file_status ludo_target_real_path(ludo_arena *arena, const char *path, char
     const ludo_file_status status = real_path(arena, &passing, path, real);
     ludo_arena_destroy(&passing);
     return status;
+}
+
+bool ludo_target_is_taken(ludo_arena *arena, const char *path) {
+    WCHAR *wide = NULL;
+    return widened(arena, path, &wide) != LUDO_FILE_OK ||
+           GetFileAttributesW(wide) != INVALID_FILE_ATTRIBUTES;
+}
+
+static bool write_all(HANDLE file, const uint8_t *bytes, size_t len) {
+    enum { MOST = 1 << 30 };
+    while (len != 0) {
+        const DWORD part = len < MOST ? (DWORD)len : MOST;
+        DWORD written = 0;
+        if (!WriteFile(file, bytes, part, &written, NULL) || written == 0) {
+            return false;
+        }
+        bytes += written;
+        len -= written;
+    }
+    return true;
+}
+
+/* Whether the file may be written, or is not there. To replace one, Windows asks only for the right
+   to delete it. */
+static bool may_write(const WCHAR *path) {
+    HANDLE file =
+        CreateFileW(path, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                    NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE) {
+        return GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES;
+    }
+    return CloseHandle(file);
+}
+
+/* Fails for a file that another program has open and does not let anyone delete. The new file has
+   the rights that its folder gives, and not those that the old one had of its own. */
+ludo_file_status ludo_target_save(ludo_arena *arena, const char *spare, const char *path,
+                                  const uint8_t *bytes, size_t len) {
+    WCHAR *from = NULL;
+    WCHAR *to = NULL;
+    if (widened(arena, spare, &from) != LUDO_FILE_OK || widened(arena, path, &to) != LUDO_FILE_OK) {
+        return LUDO_FILE_NO_MEMORY; /* the paths were widened before */
+    }
+    if (!may_write(to)) {
+        return LUDO_FILE_FAILED;
+    }
+    HANDLE file =
+        CreateFileW(from, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (file == INVALID_HANDLE_VALUE) {
+        return LUDO_FILE_FAILED;
+    }
+    const bool written = write_all(file, bytes, len) && FlushFileBuffers(file);
+    if (CloseHandle(file) && written && MoveFileExW(from, to, MOVEFILE_REPLACE_EXISTING)) {
+        return LUDO_FILE_OK;
+    }
+    (void)DeleteFileW(from);
+    return LUDO_FILE_FAILED;
 }

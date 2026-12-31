@@ -2163,6 +2163,28 @@ static flow eval_facade(ludo_interp *in, ludo_facade_call which, const ludo_valu
         }
         return file_outcome(in, type, status, view, out);
     }
+    case LUDO_FACADE_WRITE_FILE: { /* ch6 8.26 */
+        size_t path_length = 0;
+        const uint8_t *path = bytes_of(in, &args[1], &path_length);
+        const uint8_t *bytes = bytes_of(in, &args[2], &length);
+        if (path == NULL || bytes == NULL) {
+            return stop(in, LUDO_INTERP_OUT_OF_MEMORY);
+        }
+        const ludo_file_status status =
+            host->write_file(host->context, args[0].as.handle, path, path_length, bytes, length);
+        return file_outcome(in, type, status, unit(), out);
+    }
+    case LUDO_FACADE_FILE_VERSION: { /* ch6 8.27 */
+        const uint8_t *path = bytes_of(in, &args[1], &length);
+        if (path == NULL) {
+            return stop(in, LUDO_INTERP_OUT_OF_MEMORY);
+        }
+        uint64_t version = 0;
+        const ludo_file_status status =
+            host->file_version(host->context, args[0].as.handle, path, length, &version);
+        return file_outcome(in, type, status, integer(LUDO_TYPE_ID_OF(LUDO_TYPE_U64), version),
+                            out);
+    }
     }
     /* What only a frame has, asked for before the first one: the latch, or an image's target. The
        checker refuses it (ch6 6.8.2.1, 4.12.3) but for what it leaves to the engines

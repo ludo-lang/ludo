@@ -44,6 +44,22 @@ ludo_file_status ludo_target_real_path(ludo_arena *arena, const char *path, char
     return LUDO_FILE_MISSING;
 }
 
+bool ludo_target_is_taken(ludo_arena *arena, const char *path) {
+    (void)arena;
+    (void)path;
+    return false;
+}
+
+ludo_file_status ludo_target_save(ludo_arena *arena, const char *spare, const char *path,
+                                  const uint8_t *bytes, size_t len) {
+    (void)arena;
+    (void)spare;
+    (void)path;
+    (void)bytes;
+    (void)len;
+    return LUDO_FILE_FAILED;
+}
+
 /* The time that requestAnimationFrame gives its callback, which Emscripten keeps from SDL. */
 // clang-format off
 EM_JS(double, picture_milliseconds, (void), {

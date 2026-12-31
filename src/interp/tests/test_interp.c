@@ -233,6 +233,20 @@ static ludo_file_status reads(const ludo_host *host, const char *path, const cha
     return status;
 }
 
+static ludo_file_status writes(const ludo_host *host, const char *path, const char *text) {
+    return host->write_file(host->context, 1u, (const uint8_t *)path, strlen(path),
+                            (const uint8_t *)text, strlen(text));
+}
+
+/* 0 when there is no such file. */
+static uint64_t version_of(const ludo_host *host, const char *path) {
+    uint64_t version = 0;
+    const ludo_file_status status =
+        host->file_version(host->context, 1u, (const uint8_t *)path, strlen(path), &version);
+    LUDO_CHECK((status == LUDO_FILE_OK) == (version != 0));
+    return version;
+}
+
 /* The folder in memory answers as a real one does. */
 static void check_stub_folder(void) {
     ludo_stub_state state;
@@ -275,6 +289,24 @@ static void check_stub_folder(void) {
     folder.failing = LUDO_FILE_OK;
     LUDO_CHECK(host.list_files(host.context, 1u, &count) == LUDO_FILE_OK && count == 3);
     LUDO_CHECK(lists(&host, 0, 3, "a/deep/z") && lists(&host, 2, 3, "c"));
+
+    /* The program writes, and each change is another version. */
+    const uint64_t before = version_of(&host, "b.txt");
+    LUDO_CHECK(before != 0 && version_of(&host, "b.txt") == before);
+    LUDO_CHECK(writes(&host, "c", "see") == LUDO_FILE_OK && version_of(&host, "b.txt") == before);
+    LUDO_CHECK(writes(&host, "b.txt", "") == LUDO_FILE_OK);
+    LUDO_CHECK(reads(&host, "b.txt", "") == LUDO_FILE_OK && version_of(&host, "b.txt") > before);
+    LUDO_CHECK(writes(&host, "new/x", "x") == LUDO_FILE_OK && reads(&host, "new/x", "x") == 0);
+    LUDO_CHECK(writes(&host, "a", "") == LUDO_FILE_FAILED &&
+               writes(&host, "c/x", "") == LUDO_FILE_FAILED &&
+               writes(&host, "../c", "") == LUDO_FILE_OUTSIDE &&
+               writes(&host, "", "") == LUDO_FILE_MISSING);
+    const uint64_t written = version_of(&host, "c");
+    LUDO_CHECK(ludo_stub_folder_put(&folder, "c", "see", 3));
+    LUDO_CHECK(version_of(&host, "c") > written && version_of(&host, "none") == 0);
+    folder.failing_writes = LUDO_FILE_FAILED;
+    LUDO_CHECK(writes(&host, "c", "lost") == LUDO_FILE_FAILED);
+    LUDO_CHECK(reads(&host, "c", "see") == LUDO_FILE_OK);
     ludo_stub_folder_destroy(&folder);
 }
 
@@ -1843,6 +1875,26 @@ static ludo_file_status record_read_file(void *context, ludo_folder_id folder, c
     return out->stub.read_file(out->stub.context, folder, path, path_len, bytes, len);
 }
 
+static ludo_file_status record_write_file(void *context, ludo_folder_id folder, const uint8_t *path,
+                                          size_t path_len, const uint8_t *bytes, size_t len) {
+    recorder *out = context;
+    char line[256];
+    (void)snprintf(line, sizeof line, "write file '%.*s' '%.*s'", (int)path_len, (const char *)path,
+                   (int)len, (const char *)bytes);
+    record_line(out, line);
+    return out->stub.write_file(out->stub.context, folder, path, path_len, bytes, len);
+}
+
+static ludo_file_status record_file_version(void *context, ludo_folder_id folder,
+                                            const uint8_t *path, size_t path_len,
+                                            uint64_t *version) {
+    recorder *out = context;
+    char line[256];
+    (void)snprintf(line, sizeof line, "file version '%.*s'", (int)path_len, (const char *)path);
+    record_line(out, line);
+    return out->stub.file_version(out->stub.context, folder, path, path_len, version);
+}
+
 static void recording_host(recorder *out, ludo_stub_state *state, ludo_host *host,
                            const ludo_stub_answers *answers) {
     *out = (recorder){0};
@@ -1888,7 +1940,9 @@ static void recording_host(recorder *out, ludo_stub_state *state, ludo_host *hos
                         .storage_read = record_storage_read,
                         .list_files = record_list_files,
                         .listed_file = record_listed_file,
-                        .read_file = record_read_file};
+                        .read_file = record_read_file,
+                        .write_file = record_write_file,
+                        .file_version = record_file_version};
 }
 
 /* The lines since the last call of this, checked and dropped. */

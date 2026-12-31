@@ -29,7 +29,8 @@ ludo_host_status ludo_host_check(const ludo_host *host) {
         host->set_cursor_visible == NULL || host->request_pointer_lock == NULL ||
         host->release_pointer_lock == NULL || host->set_keyboard_player == NULL ||
         host->storage_write == NULL || host->storage_read == NULL || host->list_files == NULL ||
-        host->listed_file == NULL || host->read_file == NULL || host->print == NULL) {
+        host->listed_file == NULL || host->read_file == NULL || host->write_file == NULL ||
+        host->file_version == NULL || host->print == NULL) {
         return LUDO_HOST_ERR_INCOMPLETE;
     }
     return LUDO_HOST_OK;

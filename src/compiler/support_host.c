@@ -765,15 +765,20 @@ bool ludo_support_storage_read(ludo_compiled *run, uint64_t *cells) {
     return !out->is_there || copy_bytes(run, bytes, count, &out->value);
 }
 
+static support_file_number file_number(ludo_file_status status, uint64_t value) {
+    support_file_number out = {.failed = status != LUDO_FILE_OK, .is.value = value};
+    if (out.failed) {
+        out.is.error = (uint8_t)ludo_file_error_of(status);
+    }
+    return out;
+}
+
 bool ludo_support_list_files(ludo_compiled *run, uint64_t *cells) {
-    support_file_count *out = ludo_cell_address(cells[1]);
+    support_file_number *out = ludo_cell_address(cells[1]);
     size_t count = 0;
     const ludo_file_status status =
         run->host->list_files(run->host->context, (ludo_folder_id)cells[0], &count);
-    *out = (support_file_count){.failed = status != LUDO_FILE_OK, .is.value = count};
-    if (out->failed) {
-        out->is.error = (uint8_t)ludo_file_error_of(status);
-    }
+    *out = file_number(status, count);
     return true;
 }
 
@@ -810,5 +815,28 @@ bool ludo_support_read_file(ludo_compiled *run, uint64_t *cells) {
     if (out->failed) {
         out->is.error = (uint8_t)ludo_file_error_of(status);
     }
+    return true;
+}
+
+bool ludo_support_write_file(ludo_compiled *run, uint64_t *cells) {
+    const support_view *path = ludo_cell_address(cells[1]);
+    const support_view *bytes = ludo_cell_address(cells[2]);
+    support_done *out = ludo_cell_address(cells[3]);
+    const ludo_file_status status =
+        run->host->write_file(run->host->context, (ludo_folder_id)cells[0], path->items,
+                              (size_t)path->count, bytes->items, (size_t)bytes->count);
+    *out = (support_done){.failed = status != LUDO_FILE_OK};
+    if (out->failed) {
+        out->error = (uint8_t)ludo_file_error_of(status);
+    }
+    return true;
+}
+
+bool ludo_support_file_version(ludo_compiled *run, uint64_t *cells) {
+    const support_view *path = ludo_cell_address(cells[1]);
+    uint64_t version = 0;
+    const ludo_file_status status = run->host->file_version(
+        run->host->context, (ludo_folder_id)cells[0], path->items, (size_t)path->count, &version);
+    *(support_file_number *)ludo_cell_address(cells[2]) = file_number(status, version);
     return true;
 }

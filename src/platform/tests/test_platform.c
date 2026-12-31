@@ -9,8 +9,11 @@
 #include "test.h"
 
 #include <SDL3/SDL.h>
+#include <fcntl.h>
 #include <math.h>
+#include <signal.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -4778,6 +4781,200 @@ static void a_folder_is_listed_and_read_and_nothing_outside_is(void) {
     }
 }
 
+static ludo_file_status write_in(const fixture *f, const char *path, const char *text) {
+    return f->host.write_file(f->host.context, f->constants.folder, (const uint8_t *)path,
+                              SDL_strlen(path), (const uint8_t *)text, SDL_strlen(text));
+}
+
+/* 0 when there is no such file. */
+static uint64_t version_in(const fixture *f, const char *path) {
+    uint64_t version = 0;
+    const ludo_file_status status = f->host.file_version(
+        f->host.context, f->constants.folder, (const uint8_t *)path, SDL_strlen(path), &version);
+    LUDO_CHECK((status == LUDO_FILE_OK) == (version != 0));
+    return version;
+}
+
+static bool file_holds(const char *name, const char *want) {
+    size_t length = 0;
+    char *bytes = SDL_LoadFile(under(name), &length);
+    const bool same =
+        bytes != NULL && length == SDL_strlen(want) && SDL_memcmp(bytes, want, length) == 0;
+    SDL_free(bytes);
+    return same;
+}
+
+/* With the dot files, which no listing of a tool has. */
+static int names_in(const char *folder) {
+    int count = 0;
+    char **names = SDL_GlobDirectory(under(folder), NULL, 0, &count);
+    LUDO_CHECK(names != NULL);
+    SDL_free(names);
+    return count;
+}
+
+static bool open_tool(fixture *f, const char *folder) {
+    *f = (fixture){.output = tmpfile(), .log = tmpfile()};
+    ludo_platform_config config = config_of(64, 36, f->output, f->log);
+    config.folder = under(folder);
+    return open_with(f, &config);
+}
+
+static void a_tool_writes_in_its_folder_and_nowhere_else(void) {
+    fixture f;
+    LUDO_CHECK(SDL_CreateDirectory(under("writer/in/art")) &&
+               SDL_CreateDirectory(under("writer/away")));
+    (void)SDL_RemovePath(under("writer/away/new"));
+    keep("writer/secret", "outside");
+    keep("writer/in/old", "a longer text");
+    keep("writer/in/art/real", "real");
+    link_to("writer/in/out", "../secret");
+    link_to("writer/in/out-folder", "../away");
+    link_to("writer/in/inside", "art/real");
+    link_to("writer/in/round", "art");
+    link_to("writer/in/nowhere", "gone");
+    link_to("writer/in/nowhere-outside", "../away/new");
+    LUDO_CHECK(chmod(under("writer/in/old"), 0750) == 0);
+    /* What a crash left is in no one's way, and is not written through. */
+    link_to("writer/in/.ludo-new-1", "../away/new");
+    if (!open_tool(&f, "writer/in")) {
+        return;
+    }
+    LUDO_CHECK(write_in(&f, "old", "new") == LUDO_FILE_OK && file_holds("writer/in/old", "new"));
+    struct stat info = {0};
+    LUDO_CHECK(stat(under("writer/in/old"), &info) == 0 && (info.st_mode & 0777) == 0750);
+    LUDO_CHECK(read_in(&f, "old", "new") == LUDO_FILE_OK);
+    LUDO_CHECK(write_in(&f, "made/deep/\xC3\xA9.txt", "") == LUDO_FILE_OK &&
+               file_holds("writer/in/made/deep/\xC3\xA9.txt", ""));
+    LUDO_CHECK(write_in(&f, "round/made/x", "x") == LUDO_FILE_OK &&
+               file_holds("writer/in/art/made/x", "x"));
+    /* A link inside stays a link, and what it leads to is written. */
+    LUDO_CHECK(write_in(&f, "inside", "through") == LUDO_FILE_OK &&
+               file_holds("writer/in/art/real", "through"));
+    LUDO_CHECK(lstat(under("writer/in/inside"), &info) == 0 && S_ISLNK(info.st_mode));
+
+    static const char *const outside[] = {"out",       "out-folder/new", "out-folder/new/x",
+                                          "../secret", "art/../../x",    "/tmp/ludo-outside"};
+    for (size_t i = 0; i < sizeof outside / sizeof outside[0]; i++) {
+        LUDO_CHECK(write_in(&f, outside[i], "x") == LUDO_FILE_OUTSIDE);
+        LUDO_CHECK(version_in(&f, outside[i]) == 0);
+    }
+    static const char *const missing[] = {"",        "art//x",    "./x",
+                                          "nowhere", "nowhere/x", "nowhere-outside"};
+    for (size_t i = 0; i < sizeof missing / sizeof missing[0]; i++) {
+        LUDO_CHECK(write_in(&f, missing[i], "x") == LUDO_FILE_MISSING);
+    }
+    static const char *const failed[] = {"art", "round", "old/x", "old/x/y"};
+    for (size_t i = 0; i < sizeof failed / sizeof failed[0]; i++) {
+        LUDO_CHECK(write_in(&f, failed[i], "x") == LUDO_FILE_FAILED);
+    }
+    LUDO_CHECK(file_holds("writer/secret", "outside") && names_in("writer/away") == 0);
+    LUDO_CHECK(names_in("writer/in/art") == 3); /* real, made and made/x */
+
+    /* The folder goes, and is not made again. */
+    LUDO_CHECK(SDL_RenamePath(under("writer/in"), under("writer/moved")));
+    LUDO_CHECK(write_in(&f, "x", "x") == LUDO_FILE_MISSING &&
+               !ludo_platform_is_folder(under("writer/in")));
+    /* Nor is a link in its place followed. */
+    link_to("writer/in", "away");
+    LUDO_CHECK(write_in(&f, "x", "x") == LUDO_FILE_OUTSIDE && names_in("writer/away") == 0);
+    LUDO_CHECK(SDL_RemovePath(under("writer/in")) &&
+               SDL_RenamePath(under("writer/moved"), under("writer/in")));
+    close_host(&f);
+}
+
+/* A limit on a file's size stops a write in the middle, as a full disk does. */
+static void a_write_that_cannot_finish_leaves_the_old_file(void) {
+    static char large[64 * 1024];
+    SDL_memset(large, 'x', sizeof large - 1);
+    fixture f;
+    LUDO_CHECK(SDL_CreateDirectory(under("full/in")));
+    keep("full/in/old", "whole");
+    if (!open_tool(&f, "full/in")) {
+        return;
+    }
+    const uint64_t version = version_in(&f, "old");
+    const int names = names_in("full/in");
+    struct rlimit before;
+    LUDO_CHECK(getrlimit(RLIMIT_FSIZE, &before) == 0);
+    struct rlimit small = {.rlim_cur = 1000, .rlim_max = before.rlim_max};
+    void (*handler)(int) = signal(SIGXFSZ, SIG_IGN);
+    LUDO_CHECK(setrlimit(RLIMIT_FSIZE, &small) == 0);
+    const ludo_file_status over = write_in(&f, "old", large);
+    const ludo_file_status fresh = write_in(&f, "fresh", large);
+    LUDO_CHECK(setrlimit(RLIMIT_FSIZE, &before) == 0);
+    (void)signal(SIGXFSZ, handler);
+    LUDO_CHECK(over == LUDO_FILE_FAILED && fresh == LUDO_FILE_FAILED);
+    LUDO_CHECK(file_holds("full/in/old", "whole") && names_in("full/in") == names);
+    LUDO_CHECK(version_in(&f, "old") == version);
+    LUDO_CHECK(write_in(&f, "old", large) == LUDO_FILE_OK && file_holds("full/in/old", large));
+
+    /* A file that may not be written is not replaced either. Root may write any. */
+    keep("full/in/kept", "kept");
+    LUDO_CHECK(chmod(under("full/in/kept"), 0444) == 0);
+    if (geteuid() != 0) {
+        LUDO_CHECK(write_in(&f, "kept", "x") == LUDO_FILE_FAILED &&
+                   file_holds("full/in/kept", "kept"));
+    }
+    close_host(&f);
+}
+
+static void a_file_has_another_version_after_each_change(void) {
+    fixture f;
+    LUDO_CHECK(SDL_CreateDirectory(under("versions/in")));
+    keep("versions/in/a", "one");
+    keep("versions/in/b", "bee");
+    link_to("versions/in/alias", "a");
+    if (!open_tool(&f, "versions/in")) {
+        return;
+    }
+    uint64_t last = version_in(&f, "a");
+    const uint64_t other = version_in(&f, "b");
+    uint64_t linked = version_in(&f, "alias");
+    LUDO_CHECK(last != 0 && version_in(&f, "a") == last && read_in(&f, "a", "one") == 0);
+    LUDO_CHECK(version_in(&f, "a") == last && version_in(&f, "none") == 0);
+    /* By this program: at once, with as many bytes, and with the same ones. */
+    static const char *const texts[] = {"two", "six", "six"};
+    for (size_t i = 0; i < sizeof texts / sizeof texts[0]; i++) {
+        LUDO_CHECK(write_in(&f, "a", texts[i]) == LUDO_FILE_OK);
+        const uint64_t now = version_in(&f, "a");
+        LUDO_CHECK(now > last && version_in(&f, "a") == now);
+        const uint64_t alias = version_in(&f, "alias"); /* which is the same file */
+        LUDO_CHECK(alias > linked && version_in(&f, "alias") == alias);
+        last = now;
+        linked = alias;
+    }
+    /* By another: in place, and with a file moved there that has the size and time of the old. */
+    keep("versions/in/a", "seven");
+    LUDO_CHECK(version_in(&f, "a") > last);
+    last = version_in(&f, "a");
+    const struct timespec then[2] = {{.tv_sec = 1000}, {.tv_sec = 1000}};
+    LUDO_CHECK(utimensat(AT_FDCWD, under("versions/in/a"), then, 0) == 0);
+    LUDO_CHECK(version_in(&f, "a") > last);
+    last = version_in(&f, "a");
+    SDL_Delay(20); /* longer than a file system's clock may stand still */
+    keep("versions/in/next", "eight");
+    LUDO_CHECK(utimensat(AT_FDCWD, under("versions/in/next"), then, 0) == 0);
+    LUDO_CHECK(SDL_RenamePath(under("versions/in/next"), under("versions/in/a")));
+    LUDO_CHECK(version_in(&f, "a") > last && version_in(&f, "b") == other);
+    /* It goes and comes back, and F5 starts the program again. */
+    last = version_in(&f, "a");
+    LUDO_CHECK(SDL_RemovePath(under("versions/in/a")) && version_in(&f, "a") == 0);
+    LUDO_CHECK(write_in(&f, "a", "back") == LUDO_FILE_OK && version_in(&f, "a") > last);
+    last = version_in(&f, "a");
+    /* A link that leads to another file is a change of what is at its path. */
+    const uint64_t alias = version_in(&f, "alias");
+    LUDO_CHECK(alias != 0 && version_in(&f, "alias") == alias);
+    link_to("versions/in/alias", "b");
+    const uint64_t beside = version_in(&f, "alias");
+    LUDO_CHECK(beside > alias);
+    link_to("versions/in/alias", "a");
+    LUDO_CHECK(version_in(&f, "alias") > beside && version_in(&f, "a") == last);
+    ludo_platform_restart(f.platform);
+    LUDO_CHECK(version_in(&f, "a") == last);
+    close_host(&f);
+}
+
 /* ch5 11.3, 11.5 and ch6 7.16. The display is whatever the X server has, and has no
    window manager, so no title bar. */
 static void the_window_opens_as_it_was_left(void) {
@@ -5006,6 +5203,9 @@ int main(int argc, char **argv) {
     a_storage_slot_survives_a_restart();
     a_write_the_disk_refuses_is_reported_and_not_returned();
     a_folder_is_listed_and_read_and_nothing_outside_is();
+    a_tool_writes_in_its_folder_and_nowhere_else();
+    a_write_that_cannot_finish_leaves_the_old_file();
+    a_file_has_another_version_after_each_change();
     the_window_opens_as_it_was_left();
     without_a_window_the_rest_is_there();
     the_clock_is_waited_for();

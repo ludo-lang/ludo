@@ -739,8 +739,8 @@ typedef struct ludo_host {
     void (*set_keyboard_player)(void *context, int player);
 
     /* $.storage. ch6 8.8: never blocks and reports no completion. ch6 8.10:
-       oversize is the one failure the program can see, which is why this is the
-       only entry point that returns a status. */
+       oversize is the one failure the program can see, which is what the
+       status is for. */
     ludo_host_status (*storage_write)(void *context, ludo_storage_id slot, const uint8_t *bytes,
                                       size_t len);
     /* False for a slot never written (ch6 8.6), else what it holds, the last write
@@ -761,6 +761,16 @@ typedef struct ludo_host {
     ludo_file_status (*read_file)(void *context, ludo_folder_id folder, const uint8_t *path,
                                   size_t path_len, const uint8_t **bytes, size_t *len);
 
+    /* And writing in it (ch6 8.26, 8.27). write_file makes the file, and the folders of its path,
+       where there are none; unless it is LUDO_FILE_OK, the file holds what it held. A path that is
+       LUDO_FILE_OUTSIDE for reading is so for writing; one that a folder has is LUDO_FILE_FAILED.
+       file_version: never 0, and greater than every one before it for this path once the file
+       there was changed, by write_file or by anyone else. */
+    ludo_file_status (*write_file)(void *context, ludo_folder_id folder, const uint8_t *path,
+                                   size_t path_len, const uint8_t *bytes, size_t len);
+    ludo_file_status (*file_version)(void *context, ludo_folder_id folder, const uint8_t *path,
+                                     size_t path_len, uint64_t *version);
+
     /* $.print (ch6 12.6): one line of the program's output, without its line
        end, which is the host's to add. The bytes are valid only for the call,
        and need not be UTF-8. It cannot fail that the program would learn of. */
@@ -776,7 +786,7 @@ ludo_host_status ludo_host_check(const ludo_host *host);
    cannot demand. This assertion is that demand: the struct is one context
    pointer plus this many function pointers, so a new member breaks the build
    here and the author is sent to the places that mirror the list. */
-#define LUDO_HOST_ENTRY_POINT_COUNT 41
+#define LUDO_HOST_ENTRY_POINT_COUNT 43
 _Static_assert(sizeof(ludo_host) ==
                    sizeof(void *) + LUDO_HOST_ENTRY_POINT_COUNT * sizeof(void (*)(void)),
                "a ludo_host member was added or removed: update "
@@ -922,7 +932,9 @@ typedef struct {
     const char **listed;
     size_t listed_count;
     size_t listed_capacity;
-    ludo_file_status failing; /* what list_files and read_file answer, if it is not OK */
+    uint64_t changes;                /* to all files so far; the last one is a file's version */
+    ludo_file_status failing;        /* what every call but listed_file answers, if it is not OK */
+    ludo_file_status failing_writes; /* what write_file answers, likewise */
 } ludo_stub_folder;
 
 /* Makes the file, or replaces what it holds. False when there is no memory. */
