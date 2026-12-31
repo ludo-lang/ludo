@@ -1029,7 +1029,7 @@ static bool host_read_pixels(void *context, ludo_image_id image, uint32_t *out) 
 static uint32_t host_image_version(void *context, ludo_image_id image) {
     const ludo_slice *part = NULL;
     const platform_image *behind = image_behind(context, image, &part);
-    return behind != NULL ? behind->version : 0;
+    return behind != NULL ? behind->version : 1;
 }
 
 /* ---- Target images (ch6 4.12) ---------------------------------------------------------- */

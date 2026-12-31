@@ -3075,6 +3075,11 @@ static const struct {
     {"bootstrap:check-unmarked-mutation",
      "extern image sheet = \"sheet.png\"\n" FRAME(
          "  pixels: ![]u32 = sheet.read_pixels()\n  pixels![0] = 1\n")},
+    {"bootstrap:check-unmarked-mutation",
+     "extern image sheet = \"sheet.png\"\npersist kept: !$.graphics.Image = sheet\n" FRAME(
+         "  pixels: ![]u32 = kept!.read_pixels()\n  pixels![0] = 1\n")},
+    {"", "extern image sheet = \"sheet.png\"\npersist kept: !$.graphics.Image = sheet\n" FRAME(
+             "  pixels := kept!.read_pixels()\n  kept! = sheet\n  _ = pixels.len\n")},
     {"bootstrap:check-mismatch",
      "extern storage slot\n" FRAME("  _ = $.graphics.read_pixels(slot)\n")},
     /* ch6 8.6.1: nor is one where a slot's bytes are from. */

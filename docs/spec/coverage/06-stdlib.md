@@ -975,17 +975,20 @@ repair changes a decision and has an ADR.
 The repair opens no new hole. `$.rgbf` still has no signature.
 
 **A program could not read the pixels of an image that it declared**
-([#358](https://github.com/ludo-lang/ludo/issues/358)). §4.9.3 gave it those of a computed image only, and
+([#358](https://github.com/ludo-lang/ludo/issues/358)). §4.9.3 gave it those of a pixel image only, and
 no clause said which bits of a pixel are its red.
 
 | ADR-0100 clause | Landed |
 |---|---|
 | §1 `read_pixels`, what it reads, and that a target image is a bug | §4.4.2, §4.9.13, §4.9.13.2, §4.9.13.3 |
 | §1 `image_version` | §4.4.2, §4.9.14 |
+| §1 `resize_image`, `decode_image` | **Not yet**: with [#363](https://github.com/ludo-lang/ludo/issues/363) and [#364](https://github.com/ludo-lang/ludo/issues/364), which build them |
+| §2 Pixel images | **Not yet**: with #363. Until then §4.9.3 to §4.9.9.1 stand as they were |
+| §3 `decode_image` | **Not yet**: with #364 |
 | §4 A pixel is `0xAARRGGBB` | §4.9.13.1 |
 | §5 The rejected answers | Rationale. **Explicitly dropped** |
 | §6 The cost | Rationale. **Explicitly dropped** |
-| §7 The #24 delta | ch8 §9.3.1, §9.3.1.7 |
+| §7 The #24 delta | ch8 §9.3.1, §9.3.1.7, for the two calls above |
 
 ADR-0100 did not say where the version starts, or what a slice reads where its image has shrunk. §4.9.14 and
 §4.9.13.3 now do. The repair opens no new hole.

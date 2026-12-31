@@ -814,17 +814,20 @@ still has a colour, the one that its file gives it. (ADR-0100 §4.)
 **4.9.13.2** The view shows the image as it was when it was read. It is **runner-owned memory valid
 until the frame entry returns**, as `storage.read`'s is (§8.6.1), or for the life of the process where
 top level takes it (ch5 §2.6). No binding of the program is its origin, so nothing the program marks or
-moves ends it (ch3 §7), and it is never writable (ch3 §6.8). (ADR-0100 §1.)
+moves ends it (ch3 §7), and it is never writable (ch3 §6.8), whatever is marked in the call. A function that
+returns it is held to its own parameters, as every function is (ch3 §6.5). (ADR-0100 §1.)
 
 **4.9.13.3** **To read a target image (§4.12), or a slice of one, is a bug**, and faults as `$.assert`
-does: only the graphics device has its pixels. While an edited picture is too small to have the region of a
-slice (§4.9.8.3), what is missing of it reads as `0`. (ADR-0100 §1.)
+does: only the graphics device has its pixels. (ADR-0100 §1.) While an edited picture is too small to have the region of a
+slice (§4.9.8.3), what is missing of it reads as `0`.
+(Authored by repair — [#362](https://github.com/ludo-lang/ludo/issues/362).)
 
 **4.9.14** `image_version(image: Image) -> u32` says **which picture of a declared image shows**. It is
 `1` at first, and one more from each frame boundary at which the new picture of an edited file shows (ch5
 §8.6). An edit that fails (ch5 §8.7) leaves it as it was. A slice gives its parent's, and an image with no file
 gives `1` always. So a program that made something of the pixels compares the version with the one it had,
-and `0` is free to mean that it has made nothing yet. (ADR-0100 §1.)
+and `0` is free to mean that it has made nothing yet. (ADR-0100 §1; that it starts at `1` is authored by
+repair — [#362](https://github.com/ludo-lang/ludo/issues/362).)
 
 ### 4.10 Reserved and refused surface
 

@@ -42,7 +42,7 @@ typedef enum support_which {
     SUPPORT_TO_LOGICAL,
     SUPPORT_IMAGE_SIZE, /* the image, where to write the vec2 */
     SUPPORT_IMAGE_VERSION,
-    /* The ones that may be a bug (ch6 4.2.9.4, 4.9.8.1, 4.9.13.1, 4.12.2, 4.12.3, 5.7.8) take the
+    /* The ones that may be a bug (ch6 4.2.9.4, 4.9.8.1, 4.9.13.3, 4.12.2, 4.12.3, 5.7.8) take the
        call's node last. */
     SUPPORT_SET_CAMERA,          /* the target, the address of a ludo_camera */
     SUPPORT_SLICE_IMAGE,         /* the image, the address of a ludo_rect */

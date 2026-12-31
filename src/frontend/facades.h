@@ -28,11 +28,15 @@ typedef struct facade_call_row {
     ludo_signature_type params[4];
     size_t count;
     size_t optional; /* how many of the last parameters have a default */
-    bool marked;     /* the first parameter is a `!` one */
+    bool marked;     /* the first parameter is a `!` one. A view that a call without it returns is
+                        the host's, lent to look at (ch6 4.9.13.2, 8.6.1) */
     bool in_frame;   /* top level may not: it reads the latch (ch6 6.8.2.1), or it draws
                         (ch5 2.7). check_early.c */
 } facade_call_row;
 extern const facade_call_row ludo_facade_calls[];
 extern const size_t ludo_facade_call_count;
+
+/* Its row. NULL where the bootstrap has none. */
+const facade_call_row *ludo_facade_row(uint32_t call);
 
 #endif

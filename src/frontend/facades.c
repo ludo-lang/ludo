@@ -806,3 +806,13 @@ const facade_call_row ludo_facade_calls[] = {
 };
 
 const size_t ludo_facade_call_count = sizeof ludo_facade_calls / sizeof ludo_facade_calls[0];
+
+const facade_call_row *ludo_facade_row(uint32_t call) {
+    for (size_t i = 0; i < ludo_facade_call_count; i++) {
+        const facade_call_row *row = &ludo_facade_calls[i];
+        if (row->ref == LUDO_REF_FACADE && row->index == call) {
+            return row;
+        }
+    }
+    return NULL;
+}

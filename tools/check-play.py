@@ -843,13 +843,18 @@ def the_pixels_of_images_are_read(r):
                      "at_first := count(glass, 0x00102030)\n" + FRAME
                      + "  corner := leaf.slice_image({ position = $.vec2(1.0, 2.0),\n"
                      "    size = $.vec2(5.0, 3.0) })\n  text: ![64]u8 = { [_] = 0 }\n"
-                     '  $.print(format(text!, "{} {} {}", at_first, count(leaf, 0xff0afa14),\n'
-                     "    count(corner, 0xff0afa14)))\nend\n")
+                     '  $.print(format(text!, "{} {} {} {}", at_first, count(leaf, 0xff0afa14),\n'
+                     "    count(corner, 0xff0afa14), count($.graphics.debug_image, 0xffff00ff)))\nend\n")
     path.with_name("glass.png").write_bytes(png((16, 32, 48, 0), 5))
     path.with_name("leaf.png").write_bytes(png((10, 250, 20), 7))
     result = r.run(path, "--frames", "1")
-    check((result.stdout, result.stderr) == ("25 49 15\n", ""), "the pixels of two images",
+    check((result.stdout, result.stderr) == ("25 49 15 128\n", ""), "the pixels of images",
           result.stdout + result.stderr)
+    target = r.program("unreadable", "picture := $.graphics.create_target_image($.vec2(8.0, 8.0))\n"
+                       + FRAME + "  _ = picture.read_pixels()\nend\n")
+    got = messages(r.run(target, "--frames", "1"))
+    check(len(got) == 1 and got[0]["severity"] == "error" and "read_pixels" in got[0]["message"],
+          "the pixels of a target image", str(got))
 
 
 def an_edited_image_has_its_new_size(r):

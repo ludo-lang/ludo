@@ -108,6 +108,14 @@ static arguments call_arguments(const checker *c, ludo_node_id call) {
     return (arguments){.receiver = ufcs ? first(c, callee) : 0, .rest = next(c, callee)};
 }
 
+/* ch6 4.9.13.2, 8.6.1: the view it returns is no binding's, and only to look at. */
+static bool is_lent_by_host(const checker *c, ludo_node_id call) {
+    const ludo_node_id callee = first(c, call);
+    const facade_call_row *row =
+        c->facts[callee].ref == LUDO_REF_FACADE ? ludo_facade_row(c->facts[callee].index) : NULL;
+    return row != NULL && !row->marked;
+}
+
 /* ch3 7.4.1-7.4.3: what a checked expression's view derives from. */
 origins ludo_check_derive(checker *c, ludo_node_id id) {
     ludo_ast_kind kind = kind_of(c, id);
@@ -165,8 +173,7 @@ origins ludo_check_derive(checker *c, ludo_node_id id) {
     if (!ludo_check_carries_view(c, c->facts[id].type)) {
         return (origins){.temporary = !soft(c, c->facts[id].type)};
     }
-    /* ch6 4.9.13, 8.6.1: what the host lends to look at is no binding's. */
-    if (c->facts[child].ref == LUDO_REF_FACADE && !ludo_check_writable(c, receiver)) {
+    if (is_lent_by_host(c, id)) {
         return (origins){0};
     }
     /* ch3 6.5: a returned view derives from the receiver, the first argument.
@@ -215,7 +222,7 @@ void ludo_check_scratch_escape(checker *c, ludo_node_id value, ludo_type_id want
 static ludo_node_id read_from(const checker *c, ludo_node_id id) {
     ludo_ast_kind kind = kind_of(c, id);
     if (kind == LUDO_AST_CALL) {
-        return first_argument(call_arguments(c, id));
+        return is_lent_by_host(c, id) ? 0 : first_argument(call_arguments(c, id));
     }
     return kind == LUDO_AST_MEMBER || kind == LUDO_AST_BRACKET || kind == LUDO_AST_GROUP
                ? first(c, id)
