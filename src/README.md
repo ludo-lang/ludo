@@ -675,6 +675,10 @@ the declared images and slots, and turn the loop.
   engines check the region with the host's `image_size`, which `$.graphics.image_size` answers from too,
   before the host is asked. A part is read 1/512 of a
   pixel inside its edges, because a renderer may take the neighbour for a pixel centre on the edge.
+- **`read_pixels` copies what the host has in memory already**
+  ([#362](https://github.com/ludo-lang/ludo/issues/362), ch6 §4.9.13), so it asks nothing of the GPU. SDL's
+  `ARGB8888` is the number a program reads. The copy lies in the frame's memory. The interpreter makes a
+  value of each pixel, which takes 48 bytes or so. `interp/pixels.c` has what both engines do.
 - **The camera is taken in where a shape becomes pixels** (`look` in `draw.c`,
   [#269](https://github.com/ludo-lang/ludo/issues/269), ch6 §4.2.9). `set_camera` reaches the host,
   and each engine keeps a copy for `to_world` and `to_logical`, which `interp/camera.c` works out

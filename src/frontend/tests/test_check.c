@@ -3059,6 +3059,36 @@ static const struct {
     {"bootstrap:check-arity", FRAME("  _ = $.graphics.image_size()\n")},
     {"bootstrap:check-mismatch",
      "extern storage slot\n" FRAME("  _ = $.graphics.image_size(slot)\n")},
+    /* ch6 4.9.13: at top level too, and only to look at. No binding is where the pixels are from,
+       so a mark on what the image was read out of does not end the view, and a function may return
+       it.
+     */
+    {"", "extern image sheet = \"sheet.png\"\n"
+         "type Look = struct\n  image: $.graphics.Image\n  turns: i32 = 0\nend\n"
+         "fn part(n: i32, of: $.graphics.Image) -> []u32\n  of.read_pixels()\nend\n"
+         "persist look: !Look = { image = sheet }\n"
+         "first := $.graphics.read_pixels(sheet)\n"
+         "seen: u32 = $.graphics.image_version(sheet)\n" FRAME(
+             "  pixels := look.image.read_pixels()\n  look!.turns += 1\n"
+             "  same := pixels[0] == first[0] and part(1, sheet).len == 0\n"
+             "  look!.turns = 0 if same and sheet.image_version() != seen\n")},
+    {"bootstrap:check-unmarked-mutation",
+     "extern image sheet = \"sheet.png\"\n" FRAME(
+         "  pixels: ![]u32 = sheet.read_pixels()\n  pixels![0] = 1\n")},
+    {"bootstrap:check-unmarked-mutation",
+     "extern image sheet = \"sheet.png\"\npersist kept: !$.graphics.Image = sheet\n" FRAME(
+         "  pixels: ![]u32 = kept!.read_pixels()\n  pixels![0] = 1\n")},
+    {"", "extern image sheet = \"sheet.png\"\npersist kept: !$.graphics.Image = sheet\n" FRAME(
+             "  pixels := kept!.read_pixels()\n  kept! = sheet\n  _ = pixels.len\n")},
+    {"bootstrap:check-mismatch",
+     "extern storage slot\n" FRAME("  _ = $.graphics.read_pixels(slot)\n")},
+    /* ch6 8.6.1: nor is one where a slot's bytes are from. */
+    {"", "extern storage slot\n"
+         "type Kept = struct\n  slot: $.storage.Slot\n  turns: i32 = 0\nend\n"
+         "fn held(n: i32, it: $.storage.Slot) -> ?[]u8\n  it.read()\nend\n"
+         "persist kept: !Kept = { slot = slot }\n" FRAME(
+             "  if bytes := kept.slot.read() then\n    kept!.turns += 1\n"
+             "    kept!.turns += 1 if bytes.len == 0\n  end\n  _ = held(1, slot)\n")},
     /* ch6 4.12: a target image is an Image, kept in a persist, and each frame asks for the Target.
      */
     {"", "type Kept = struct\n  picture: ?$.graphics.Image = none\nend\n"

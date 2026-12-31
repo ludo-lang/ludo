@@ -461,11 +461,13 @@ $.graphics.fill_text(target: !Target, desc: TextDesc)
 [#148](https://github.com/ludo-lang/ludo/issues/148): drawing writes to the
 target, and ADR-0013 §2 marks the frame entry's for that reason.)
 
-**4.4.2** Nine further names:
+**4.4.2** Eleven further names:
 
 ```
 $.graphics.measure_text(desc: TextDesc) -> TextMetrics
 $.graphics.image_size(image: Image) -> Vec2
+$.graphics.read_pixels(image: Image) -> []u32
+$.graphics.image_version(image: Image) -> u32
 $.graphics.slice_image(image: Image, region: Rect) -> Image
 $.graphics.create_pixel_image(size: Vec2) -> Image
 $.graphics.get_pixels(image: !Image) -> []u32
@@ -477,7 +479,8 @@ $.graphics.debug_image  -> Image
 ```
 
 (ADR-0009, *the mandated set*; ADR-0010, *the mandated set*; ADR-0047 §5 for
-`get_pixels`'s mark; ADR-0033 for `debug_image`'s name; ADR-0094 for the two of §4.12; ADR-0095 for `image_size`.)
+`get_pixels`'s mark; ADR-0033 for `debug_image`'s name; ADR-0094 for the two of §4.12; ADR-0095 for `image_size`;
+ADR-0100 for `read_pixels` and `image_version`.)
 
 **4.4.3 There are exactly two verbs, `fill_` and `stroke_`.** `draw_` does not
 exist, and there is no rule adjudicating between verbs — every call is a fill or
@@ -798,6 +801,33 @@ the frame boundary at which the new picture shows**, and an edit that fails (ch5
 size as it was. A slice keeps its region's size, also while the new picture is too small to have the
 region (§4.9.8.3). A size that the program kept is a number and does not change, so a program that
 is to follow an edit asks again. (ADR-0095 §3.)
+
+**4.9.13** `read_pixels(image: Image) -> []u32` gives **the pixels of an image to look at**: of a
+declared image, of `debug_image`, or of a slice of one. They are row after row from the top, each
+row from the left, as many as `image_size` says (§4.9.12), and a slice gives its region's. It may be
+called at top level and in a frame, and causes **no upload**. (ADR-0100 §1.)
+
+**4.9.13.1** **A pixel is `0xAARRGGBB`**: the alpha is in the highest byte, and `pixel & 0xffffff` is
+the colour as people write it. The alpha is **straight** (§4.1.4). A pixel that is wholly see-through
+still has a colour, the one that its file gives it. (ADR-0100 §4.)
+
+**4.9.13.2** The view shows the image as it was when it was read. It is **runner-owned memory valid
+until the frame entry returns**, as `storage.read`'s is (§8.6.1), or for the life of the process where
+top level takes it (ch5 §2.6). No binding of the program is its origin, so nothing the program marks or
+moves ends it (ch3 §7), and it is never writable (ch3 §6.8), whatever is marked in the call. A function that
+returns it is held to its own parameters, as every function is (ch3 §6.5). (ADR-0100 §1.)
+
+**4.9.13.3** **To read a target image (§4.12), or a slice of one, is a bug**, and faults as `$.assert`
+does: only the graphics device has its pixels. (ADR-0100 §1.) While an edited picture is too small to have the region of a
+slice (§4.9.8.3), what is missing of it reads as `0`.
+(Authored by repair — [#362](https://github.com/ludo-lang/ludo/issues/362).)
+
+**4.9.14** `image_version(image: Image) -> u32` says **which picture of a declared image shows**. It is
+`1` at first, and one more from each frame boundary at which the new picture of an edited file shows (ch5
+§8.6). An edit that fails (ch5 §8.7) leaves it as it was. A slice gives its parent's, and an image with no file
+gives `1` always. So a program that made something of the pixels compares the version with the one it had,
+and `0` is free to mean that it has made nothing yet. (ADR-0100 §1; that it starts at `1` is authored by
+repair — [#362](https://github.com/ludo-lang/ludo/issues/362).)
 
 ### 4.10 Reserved and refused surface
 

@@ -1510,6 +1510,16 @@ static ludo_image_id record_slice_image(void *context, ludo_image_id image,
     return made;
 }
 
+static bool record_read_pixels(void *context, ludo_image_id image, uint32_t *pixels) {
+    recorder *out = context;
+    return out->stub.read_pixels(out->stub.context, image, pixels);
+}
+
+static uint32_t record_image_version(void *context, ludo_image_id image) {
+    recorder *out = context;
+    return out->stub.image_version(out->stub.context, image);
+}
+
 static ludo_image_id record_create_target_image(void *context, int32_t width, int32_t height) {
     recorder *out = context;
     const ludo_image_id made = out->stub.create_target_image(out->stub.context, width, height);
@@ -1706,6 +1716,8 @@ static void recording_host(recorder *out, ludo_stub_state *state, ludo_host *hos
                         .measure_text = record_measure_text,
                         .image_size = record_image_size,
                         .slice_image = record_slice_image,
+                        .read_pixels = record_read_pixels,
+                        .image_version = record_image_version,
                         .create_target_image = record_create_target_image,
                         .draw_into = record_draw_into,
                         .draws_itself = record_draws_itself,

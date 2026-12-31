@@ -779,13 +779,14 @@ def a_save_of_rooftops_reaches_its_picture(r):
 
 
 def png(colour, size):
-    """A square of one colour, as the bytes of a PNG file."""
+    """A square of one colour, as the bytes of a PNG file. A colour of four has an alpha."""
     def chunk(name, data):
         return (len(data).to_bytes(4, "big") + name + data
                 + zlib.crc32(name + data).to_bytes(4, "big"))
     side = size.to_bytes(4, "big")
+    kind = b"\x08\x06\0\0\0" if len(colour) == 4 else b"\x08\x02\0\0\0"
     rows = (b"\0" + bytes(colour) * size) * size
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", side + side + b"\x08\x02\0\0\0")
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", side + side + kind)
             + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
 
 
@@ -833,14 +834,39 @@ def an_edited_image_shows_in_the_reference_program(r):
           and json.loads(lines[0])["entity"] == "rock", "what it said of the broken image", said)
 
 
+def the_pixels_of_images_are_read(r):
+    """#362: at top level and in a frame, the see-through ones too."""
+    path = r.program("pixels", 'extern image glass = "glass.png"\nextern image leaf = "leaf.png"\n'
+                     "fn count(image: $.graphics.Image, colour: u32) -> u64\n"
+                     "  found: !u64 = 0\n  for p in image.read_pixels() do\n"
+                     "    found! += 1 if p == colour\n  end\n  found\nend\n"
+                     "at_first := count(glass, 0x00102030)\n" + FRAME
+                     + "  corner := leaf.slice_image({ position = $.vec2(1.0, 2.0),\n"
+                     "    size = $.vec2(5.0, 3.0) })\n  text: ![64]u8 = { [_] = 0 }\n"
+                     '  $.print(format(text!, "{} {} {} {}", at_first, count(leaf, 0xff0afa14),\n'
+                     "    count(corner, 0xff0afa14), count($.graphics.debug_image, 0xffff00ff)))\nend\n")
+    path.with_name("glass.png").write_bytes(png((16, 32, 48, 0), 5))
+    path.with_name("leaf.png").write_bytes(png((10, 250, 20), 7))
+    result = r.run(path, "--frames", "1")
+    check((result.stdout, result.stderr) == ("25 49 15 128\n", ""), "the pixels of images",
+          result.stdout + result.stderr)
+    target = r.program("unreadable", "picture := $.graphics.create_target_image($.vec2(8.0, 8.0))\n"
+                       + FRAME + "  _ = picture.read_pixels()\nend\n")
+    got = messages(r.run(target, "--frames", "1"))
+    check(len(got) == 1 and got[0]["severity"] == "error" and "read_pixels" in got[0]["message"],
+          "the pixels of a target image", str(got))
+
+
 def an_edited_image_has_its_new_size(r):
-    """#340: a program that goes on asks again, and has the size of the file as it is now."""
+    """#340: a program that goes on asks again, and has the size of the file as it is now.
+    #362: so has it the version and the pixels."""
     if not GENERATOR:
         return
     path = r.program("size", 'extern image rock = "size.png"\npersist last: !f32 = 0.0\n' + FRAME
                      + "  size := rock.image_size()\n  return if size.x == last\n"
-                     "  last! = size.x\n  text: ![32]u8 = { [_] = 0 }\n"
-                     '  $.print(format(text!, "{} {}", size.x, size.y))\nend\n')
+                     "  last! = size.x\n  pixels := rock.read_pixels()\n  text: ![64]u8 = { [_] = 0 }\n"
+                     '  $.print(format(text!, "{} {}: {} of {}, {}", size.x, size.y,\n'
+                     "    pixels.len, pixels[pixels.len - 1], rock.image_version()))\nend\n")
     picture = path.with_suffix(".png")
     picture.write_bytes(png((10, 250, 20), 3))
     running = subprocess.Popen([r.ludo, str(path)], stdout=subprocess.PIPE,
@@ -849,10 +875,12 @@ def an_edited_image_has_its_new_size(r):
     stop.start()
     try:
         first = running.stdout.readline()
-        picture.write_bytes(png((10, 250, 20), 200))
+        picture.write_bytes(png((250, 10, 20), 200))
         second = running.stdout.readline()
-        check((first, second) == (b"3.0 3.0\n", b"200.0 200.0\n"),
-              "the size of an edited image", f"{first} {second}")
+        check((first, second) == (f"3.0 3.0: 9 of {0xFF0AFA14}, 1\n".encode(),
+                                   f"200.0 200.0: 40000 of {0xFFFA0A14}, 2\n".encode()),
+              "the size, the pixels and the version of an edited image",
+              f"{first} {second}")
     finally:
         stop.cancel()
         running.kill()
@@ -955,6 +983,7 @@ def main():
             rooftops_plays_itself(r)
             the_rectangle_plays(r)
             a_slot_of_a_mebibyte_reads_back(r)
+            the_pixels_of_images_are_read(r)
             a_program_with_no_frame_needs_no_display(r)
             a_fault_is_reported_and_keeps_the_save(r)
             what_the_host_cannot_draw_stops_the_run(r)

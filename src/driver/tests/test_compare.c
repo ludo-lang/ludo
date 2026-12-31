@@ -257,6 +257,9 @@ static void ask_for_text_and_sprites(void) {
     const ludo_text_desc measured = words();
     (void)host->measure_text(host->context, &measured);
     (void)host->image_size(host->context, whole(1));
+    static uint32_t pixels[64 * 64];
+    (void)host->read_pixels(host->context, whole(1), pixels);
+    (void)host->image_version(host->context, whole(1));
     ludo_rect region = {.position = vec2(1.0f, 2.0f)};
     region.size = vec2(3.0f, 4.0f);
     (void)host->slice_image(host->context, whole(1), &region);
