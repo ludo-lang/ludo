@@ -1669,6 +1669,7 @@ enum { FONT_COLUMNS = 16, FONT_CELL_W = LUDO_FONT_COLUMNS + 2, FONT_CELL_H = LUD
 enum { FONT_ROWS = (LUDO_FONT_GLYPH_COUNT + FONT_COLUMNS - 1) / FONT_COLUMNS };
 #define FONT_PIXEL_MAX 1e6f  /* larger is no number of pixels */
 enum { LETTER_COLUMNS = 5 }; /* of a character's six: the last is the space after it */
+#define LETTER_GAP 0.5f      /* of that space, what is always left */
 
 static SDL_Point glyph_at(int glyph) {
     return (SDL_Point){glyph % FONT_COLUMNS * FONT_CELL_W + 1,
@@ -1754,11 +1755,12 @@ void ludo_draw_glyphs(ludo_platform *p, const uint8_t *text, size_t length, SDL_
 }
 
 /* How many of the target's pixels a pixel of the font is, each way: the whole number nearest to the
-   size that was asked for, if a letter then still fits in its room (ch6 4.8.6.2). */
+   size that was asked for, if a letter and half a pixel after it then still fit in its room
+   (ch6 4.8.6.2). */
 static int text_pixel(float width, float height) {
     const float nearly = 0.001f; /* what is a whole or a half is off by a rounding */
     const float asked = SDL_min(width / (float)LUDO_FONT_ADVANCE, height / (float)LUDO_FONT_LINE);
-    const float fits = asked * (float)LUDO_FONT_ADVANCE / (float)LETTER_COLUMNS;
+    const float fits = asked * (float)LUDO_FONT_ADVANCE / ((float)LETTER_COLUMNS + LETTER_GAP);
     const float nearest = SDL_ceilf(asked - 0.5f - nearly); /* a half goes down */
     const float pixel = SDL_min(SDL_floorf(fits + nearly), nearest);
     return (int)SDL_clamp(pixel, 1.0f, FONT_PIXEL_MAX);

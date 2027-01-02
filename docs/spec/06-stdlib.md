@@ -705,13 +705,14 @@ pixel in that column to the left. ([ADR-0102](../adr/0102-monogram-is-the-defaul
 
 **4.8.6.2** **Each pixel of the font is drawn `n` by `n` device pixels**, with one whole `n`
 for all of a text, on either style. With `w` what a character advances in device pixels, `n` is
-the whole number nearest to `w / 6`, a half going down, but no more than `w / 5` has room for, and
-at least 1. No row or column of a glyph is left out, none is thicker than another, and none is
+the whole number nearest to `w / 6`, a half going down, but no more than `w / 5.5` has room for, and
+at least 1. So letters do not touch: half a pixel of the font at least is left after each, unless `n`
+is 1 and `w` under 5.5. No row or column of a glyph is left out, none is thicker than another, and none is
 blurred. **Each character stays where `measure_text` has it**, to the nearest device pixel: its
 12 rows are in the middle of the line, and its 6 columns in the middle of its advance, or from
 where that begins if they are wider. **Named costs**: text that grows slowly goes from one size
 to the next in steps; between two of them the space between the letters grows and not the letters; and
-where `n` is nearly more than fits, letters may touch, and stand a little out of the line. (ADR-0102 §2, §4.)
+where `n` is nearly more than fits, the 12 rows stand a little out of the line. (ADR-0102 §2, §4.)
 
 **4.8.6.3** **Text that comes to fewer than five device pixels to a character is drawn
 at five**, with an `n` of 1, and grows from its `anchor`. **Named cost: it takes more room than

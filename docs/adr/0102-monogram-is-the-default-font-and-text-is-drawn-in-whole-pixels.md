@@ -27,8 +27,8 @@ next. So a character advances by half of `font_size`, and a pixel of the font is
 ## 2. Whole pixels at every size
 
 **Each pixel of the font is `n` by `n` device pixels**, with the same whole `n` for all of a text. `n` is
-the whole number nearest to the size that was asked for, if the five columns of a letter then still fit in
-what the character advances, and at least 1. **Each character stays where `measure_text` has it**, to the
+the whole number nearest to the size that was asked for, if the five columns of a letter, and half of
+the column after them, then still fit in what the character advances, and at least 1. **Each character stays where `measure_text` has it**, to the
 nearest device pixel.
 
 **Under five device pixels to a character, `n` is 1**, and text grows from its `anchor`.
@@ -39,10 +39,14 @@ The two smaller drawings of ADR-0079 are gone: one drawing is whole at every siz
 
 - **The nearest whole number alone.** In a window of 1.5 times the canvas, letters ran into each other at
   some sizes.
+- **The nearest that a letter's five columns alone fit**, with no room kept after them. It was built. In a
+  window of 1100 by 734 the letters of invaders touched, and the driving dev asked for more space. Keeping
+  half a column costs the larger size where a character advances by 10 to 11, 15 to 16.5, 21 to 22 or
+  27 to 27.5 device pixels: text at 24 in that window has an `n` of 1, and not 2.
 - **The largest whole number that fits**, which the tickets asked for. It was built. At 60 on an unscaled
   canvas a letter then takes all of its room, the letters of a word join, and they stand a fifth higher than
-  their line. The two rules part from 15 device pixels to a character: on an unscaled canvas at 30, 40 to
-  42, 50 to 54, and from 60 on at most sizes. Below 15 they agree. The
+  their line. It and the rule of §2 part from 10 device pixels to a character: on an unscaled canvas
+  at 20, 21, 30 to 32, 40 to 43, 50 to 54, and from 60 on at most sizes. Below 10 they agree. The
   driving dev saw both on 2027-01-02, and chose the nearest.
 - **Another drawing of `ludo-8x8` for about 12 pixels.** It would have to be drawn for each size between.
 - **A font that the program brings.** It is a larger piece of work, and would have left ludo's own as it was.
@@ -57,8 +61,8 @@ The two smaller drawings of ADR-0079 are gone: one drawing is whole at every siz
 - **Text that grows slowly goes from one size to the next in steps**, as under a camera's `zoom`.
 - **Between two whole numbers the letters keep their size and the space between them grows.** Text at 12 is
   small and widely spaced in a window of 1.5 times the canvas.
-- Where the fit is tight, letters touch. `Ð` and `ð` are wider than five columns, so they may touch a
-  neighbour sooner.
+- Under 5.5 device pixels to a character letters may touch. `Ð` and `ð` are wider than five columns, so they
+  may touch a neighbour sooner.
 - At an angle other than a quarter turn a row of a letter may still be left out, as before.
 
 ## 5. #24 delta
