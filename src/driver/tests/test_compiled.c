@@ -1646,9 +1646,9 @@ static void check_the_looks_of_mypong(void) {
 /* The fall's colour, which fades. */
 #define RED_OVER_THE_CANVAS(on) OVER_THE_CANVAS(on) "255\tpaint.g=0\tpaint.b=77\tpaint.a="
 
-/* A text of 6 pixels on a canvas four times as large, by its place there. */
+/* A text of 12 pixels on a canvas four times as large, by its place there. */
 #define WRITE(text, x, y)                                                                          \
-    "text='" text "'\tfont=1\tfont_size=24 (0x41c00000)\tposition.x=" x "\tposition.y=" y
+    "text='" text "'\tfont=1\tfont_size=48 (0x42400000)\tposition.x=" x "\tposition.y=" y
 
 /* As large as its art/sprites.png, which its sheet asks for (ch6 4.9.12). */
 static ludo_stub_answers answers_for_rooftops(void) {
@@ -1716,9 +1716,9 @@ static void check_a_play_of_rooftops(void) {
         "frame 445, fill_text\t" ON_PAGE "text='9'",
         "frame 446, fill_text\t" ON_PAGE "text='9 lanterns, best 9'",
         "frame 450, fill_text\t" ON_PAGE WRITE("jump to try again", "444 (0x43de0000)",
-                                               "406 (0x43cb0000)"),
+                                               "380 (0x43be0000)"),
         "frame 479, fill_text\t" ON_PAGE WRITE("jump to try again", "436 (0x43da0000)",
-                                               "394 (0x43c50000)"),
+                                               "368 (0x43b80000)"),
         "frame 480, fill_text\t" ON_PAGE "text='0'",
         "fill_text\t" ON_PAGE "text='0 lanterns, best 9'",
         /* A jump, the two notes of a lantern, 70 ms apart, and the fall, which flashes. */

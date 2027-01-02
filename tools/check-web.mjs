@@ -41,7 +41,7 @@ const PATH_WITHOUT_EMSCRIPTEN = process.env.PATH.split(path.delimiter)
 // The Invaders' own colours, and where they are on the 1280 by 720 canvas.
 const BLACK = [0, 0, 0];
 const SPACE = [8, 8, 20]; // the game's background, which is not the bars' black
-const TITLE = { at: [350, 175], colour: [150, 255, 130] };
+const TITLE = { at: [420, 155], colour: [150, 255, 130] }; // the top of its I
 const FRAMED_SHIELD = { at: [105, 290], colour: [90, 230, 120] }; // in a frame half the size
 const SHIELD = { at: [210, 580], colour: [90, 230, 120] };
 const BEST = { from: [540, 14], to: [740, 44], colour: [255, 255, 255] }; // "BEST 0"
@@ -1420,7 +1420,7 @@ async function theCameraTurnsWhatIsDrawn(site) {
     "  screen!.fill_ellipse({ position = $.vec2(110.0, 0.0), size = $.vec2(20.0, 40.0), paint = red })\n" +
     "  screen!.fill_sprite({ image = $.graphics.debug_image, position = $.vec2(50.0, 50.0),\n" +
     "    size = $.vec2(20.0, 10.0), paint = red })\n" +
-    '  screen!.fill_text({ text = "E", font = $.graphics.default_font, font_size = 40.0,\n' +
+    '  screen!.fill_text({ text = "E", font = $.graphics.default_font, font_size = 48.0,\n' +
     "    position = $.vec2(60.0, 80.0), anchor = $.vec2(0.0, 0.0), paint = red })\n" +
     "  at := screen.to_world($.input.pointer_position())\n" +
     "  screen!.fill_rect({ position = at - $.vec2(4.0, 4.0), size = $.vec2(8.0, 8.0),\n" +
@@ -1438,17 +1438,17 @@ async function theCameraTurnsWhatIsDrawn(site) {
   for (const [x, y, colour, what] of places) {
     check(same(seen.at(x, y), colour), `a camera has ${what} wrong`, `${seen.at(x, y)}, not ${colour}`);
   }
-  // Sideways, the E's stem and serifs lie along the bottom of its box, in 3 of 8 columns, with over
-  // half of its 30 pixels, 10 by 10 each.
+  // Sideways, the E's stem and where its bars begin lie along the bottom of its box, in 3 of 6 columns,
+  // with over half of its 18 pixels, 8 by 8 each.
   let [stem, letter] = [0, 0];
   for (let y = 350; y < 450; y++) {
     for (let x = 690; x < 790; x++) {
       if (!same(seen.at(x, y), red)) continue;
       letter++;
-      if (y >= 410) stem++;
+      if (y >= 416) stem++;
     }
   }
-  check(letter === 3000 && stem * 2 > letter, "a camera does not turn the text", `${stem} of ${letter}`);
+  check(letter === 1152 && stem * 2 > letter, "a camera does not turn the text", `${stem} of ${letter}`);
   visit.noError("the camera");
   await visit.close();
 }
@@ -1460,7 +1460,7 @@ async function aColourCanBeSeeThrough(site) {
     `  screen!.fill_rect({ position = $.vec2(0.0, ${y}.0), size = $.vec2(80.0, 80.0), paint = ${colour} })\n` +
     `  screen!.fill_sprite({ image = $.graphics.debug_image, position = $.vec2(140.0, ${y + 40}.0),\n` +
     `    size = $.vec2(80.0, 80.0), paint = ${colour} })\n` +
-    '  screen!.fill_text({ text = "E", font = $.graphics.default_font, font_size = 80.0,\n' +
+    '  screen!.fill_text({ text = "E", font = $.graphics.default_font, font_size = 96.0,\n' +
     `    position = $.vec2(200.0, ${y}.0), anchor = $.vec2(0.0, 0.0), paint = ${colour} })\n`;
   const visit = await site.play(site.build(await site.program("faint",
     "frame(screen: !Target, scratch: !Scratch)\n" +
@@ -1484,7 +1484,7 @@ async function aColourCanBeSeeThrough(site) {
       if (!same(seen.at(x, y + 300), under)) wrong.push([x, y + 300, seen.at(x, y + 300)]);
     }
   }
-  check(letter > 2000, "the text is not there", String(letter));
+  check(letter === 1152, "the text is not there", String(letter));
   check(wrong.length === 0, "see-through colours show wrong pixels", `${wrong.length}: ${JSON.stringify(wrong.slice(0, 5))}`);
   visit.noError("see-through colours");
   await visit.close();

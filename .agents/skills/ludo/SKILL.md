@@ -50,6 +50,9 @@ the rule it exercises. Most first errors come from these differences from Lua an
   with `_ =`.
 - A literal takes its type from context, and no conversion is implicit: annotate the
   binding, or write `as`.
+- Text in `$.graphics.default_font` takes half of `font_size` for each character, and a line is
+  `font_size` high. It is equally sharp at any size. It fills its room best at 12, 24, 36
+  and so on, where the window is a whole multiple of the canvas.
 - Satisfaction is declared: `impl Rock: Ranked[Rock]`, discharged by a module-level `fn`
   with each member's name and signature.
 

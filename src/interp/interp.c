@@ -57,6 +57,19 @@ ludo_host_status ludo_constants_check(const ludo_host_constants *constants) {
 /* Linear scans. The binding tables hold one entry per declared asset in one
    program, and ch5 8.1 fixes every name at compile time, so the count is small
    and known before the program runs. */
+ludo_text_metrics ludo_measure_text(const ludo_text_desc *desc) {
+    size_t characters = 0;
+    for (size_t at = 0; at < desc->text_len; characters++) {
+        (void)ludo_utf8_decode(desc->text, desc->text_len, &at);
+    }
+    const float advance = (float)characters * desc->font_size / 2.0f;
+    return (ludo_text_metrics){
+        .advance = advance,
+        .bounds = {.position = {desc->position.x - desc->anchor.x * advance,
+                                desc->position.y - desc->anchor.y * desc->font_size},
+                   .size = {advance, desc->font_size}}};
+}
+
 ludo_image_id ludo_image_by_name(const ludo_host_constants *constants, const char *name) {
     if (constants == NULL || name == NULL) {
         return LUDO_HANDLE_NONE;

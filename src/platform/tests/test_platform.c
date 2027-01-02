@@ -705,7 +705,7 @@ static void every_paint_can_be_see_through(void) {
                                         .paint = solid(HALF),
                                         .blend = blend};
         f.host.stroke_line(f.host.context, screen, &capsule);
-        ludo_text_desc text = text_of("E", 80, 500, 0);
+        ludo_text_desc text = text_of("E", 96, 500, 0);
         text.paint = solid(HALF);
         text.blend = blend;
         f.host.fill_text(f.host.context, screen, &text);
@@ -729,7 +729,7 @@ static void every_paint_can_be_see_through(void) {
                 LUDO_CHECK(shows(&f, x, y, shown) || shows(&f, x, y, UNDER));
             }
         }
-        LUDO_CHECK(letter >= 2000);
+        LUDO_CHECK(letter == 18 * 8 * 8); /* the font's pixels in it, 8 by 8 each */
         LUDO_CHECK(shows(&f, 615, 15, shown) && shows(&f, 685, 15, shown)); /* both its checks */
         LUDO_CHECK(shows(&f, 725, 25, UNDER));
         present(&f);
@@ -1245,31 +1245,76 @@ static void sha256_hex(const uint8_t *bytes, size_t length, char out[65]) {
 }
 
 /* ch6 4.8.6.1 names the font by this digest. */
-static void the_font_is_ludo_8x8_version_1(void) {
+static void the_font_is_monogram_version_1(void) {
     char digest[65];
     sha256_hex((const uint8_t *)"abc", 3, digest); /* FIPS 180-4's own example */
     LUDO_CHECK(strcmp(digest, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad") ==
                0);
     sha256_hex(&ludo_font_glyphs[0][0], sizeof ludo_font_glyphs, digest);
-    LUDO_CHECK(strcmp(digest, "f4cad27117ce4f183ab71a79951a7140c441b1d879178fcac282387137f411a2") ==
-               0);
-    sha256_hex(&ludo_font_glyphs_6[0][0], sizeof ludo_font_glyphs_6, digest);
-    LUDO_CHECK(strcmp(digest, "97c134705b362326392145b1fee82c23cd190de4a37de87b51c4a54dcdb999c8") ==
-               0);
-    sha256_hex(&ludo_font_glyphs_5[0][0], sizeof ludo_font_glyphs_5, digest);
-    LUDO_CHECK(strcmp(digest, "3b72bfec3d0563ae7e8866288b68a544fea2a32a63416aa70d26c45416284eb8") ==
+    LUDO_CHECK(strcmp(digest, "94f05b76c5722df386117b230415fcedede4ebbdd9af49e4a58f58503b766afd") ==
                0);
 }
 
-/* Whether the 8x8 pixels at (x, y) are the glyph's. */
-static bool shows_glyph(const fixture *f, int x, int y, int glyph) {
-    for (int i = 0; i < 64; i++) {
-        bool set = glyph != LUDO_FONT_BLANK && (ludo_font_glyphs[glyph][i / 8] >> (i % 8) & 1) != 0;
-        if (!shows(f, x + i % 8, y + i / 8, set ? WHITE : BLACK)) {
+/* Whether the glyph has a pixel there. Column 0 is the character's first. */
+static bool glyph_has(int glyph, int column, int row) {
+    return glyph != LUDO_FONT_BLANK && column >= -1 && column < 7 &&
+           (ludo_font_glyphs[glyph][row] >> (column + 1) & 1) != 0;
+}
+
+/* Whether the glyph is at (x, y), each of its pixels `size` by `size`, and nothing else is in its
+   room. */
+static bool shows_glyph(const fixture *f, int x, int y, int size, int glyph) {
+    for (int i = 0; i < 6 * 12 * size * size; i++) {
+        const int across = i % (6 * size);
+        const int down = i / (6 * size);
+        const bool set = glyph_has(glyph, across / size, down / size);
+        if (!near_to(pixel_at(f, x + across, y + down), set ? WHITE : BLACK, 1)) {
             return false;
         }
     }
     return true;
+}
+
+/* Drawn by hand from the letters that nekomata shows. */
+static void text_at_twelve_is_monogram_pixel_for_pixel(void) {
+    static const char *const picture[12] = {
+        "............", "............", "............", ".###........",
+        "#...#.......", "#...#..####.", "#...#.#...#.", "#####.#...#.",
+        "#...#.#...#.", "#...#..####.", "..........#.", ".......###..",
+    };
+    fixture f;
+    if (!open_host(&f, 1280, 720)) {
+        return;
+    }
+    begin(&f);
+    const ludo_text_desc text = text_of("Ag", 12, 100, 50);
+    f.host.fill_text(f.host.context, f.constants.screen, &text);
+    read_frame(&f);
+    for (int i = 0; i < 12 * 12; i++) {
+        LUDO_CHECK(
+            shows(&f, 100 + i % 12, 50 + i / 12, picture[i / 12][i % 12] == '#' ? WHITE : BLACK));
+    }
+    present(&f);
+    close_host(&f);
+}
+
+static void every_character_has_a_glyph(void) {
+    const int box = LUDO_FONT_GLYPH_COUNT - 1;
+    for (uint32_t c = 0x21; c <= 0xFF; c++) {
+        const int glyph = ludo_font_glyph(c);
+        if (c >= 0x7F && c <= 0xA0) {
+            LUDO_CHECK(glyph == (c == 0xA0 ? LUDO_FONT_BLANK : box));
+            continue;
+        }
+        int pixels = 0;
+        for (int i = 0; i < 8 * 12; i++) {
+            pixels += glyph_has(glyph, i % 8 - 1, i / 8) ? 1 : 0;
+        }
+        LUDO_CHECK(glyph != box && pixels > 0);
+    }
+    /* U+00AD, which monogram does not have. */
+    LUDO_CHECK(memcmp(ludo_font_glyphs[ludo_font_glyph(0xAD)],
+                      ludo_font_glyphs[ludo_font_glyph('-')], LUDO_FONT_LINE) == 0);
 }
 
 static void text_is_drawn_where_it_is_measured(void) {
@@ -1280,41 +1325,45 @@ static void text_is_drawn_where_it_is_measured(void) {
     begin(&f);
     /* A, a space, e acute, then three with no glyph: a euro sign, a byte that is
        not UTF-8, and a newline. */
-    ludo_text_desc text = text_of("A \xC3\xA9\xE2\x82\xAC\xFF\n", 8, 100, 50);
+    ludo_text_desc text = text_of("A \xC3\xA9\xE2\x82\xAC\xFF\n", 12, 100, 50);
     f.host.fill_text(f.host.context, f.constants.screen, &text);
     ludo_text_metrics metrics = f.host.measure_text(f.host.context, &text);
-    LUDO_CHECK(metrics.advance == 48.0f);
+    LUDO_CHECK(metrics.advance == 36.0f);
     read_frame(&f);
-    LUDO_CHECK(shows_glyph(&f, 100, 50, 'A' - 0x21));
-    LUDO_CHECK(shows_glyph(&f, 108, 50, LUDO_FONT_BLANK));
-    LUDO_CHECK(shows_glyph(&f, 116, 50, ludo_font_glyph(0xE9)));
-    LUDO_CHECK(ludo_font_glyph(0xE9) == 0xE9 - 67); /* SDL's own index for it */
+    LUDO_CHECK(shows_glyph(&f, 100, 50, 1, 'A' - 0x21));
+    LUDO_CHECK(shows_glyph(&f, 106, 50, 1, LUDO_FONT_BLANK));
+    LUDO_CHECK(shows_glyph(&f, 112, 50, 1, ludo_font_glyph(0xE9)));
     for (int i = 3; i < 6; i++) {
-        LUDO_CHECK(shows_glyph(&f, 100 + 8 * i, 50, LUDO_FONT_GLYPH_COUNT - 1));
+        LUDO_CHECK(shows_glyph(&f, 100 + 6 * i, 50, 1, LUDO_FONT_GLYPH_COUNT - 1));
     }
-    LUDO_CHECK(shows_glyph(&f, 148, 50, LUDO_FONT_BLANK));
+    LUDO_CHECK(shows_glyph(&f, 136, 50, 1, LUDO_FONT_BLANK));
     present(&f);
+
+    text = text_of("0123456789", 12, 7, 9);
+    metrics = f.host.measure_text(f.host.context, &text);
+    LUDO_CHECK(metrics.advance == 60.0f && metrics.bounds.size.x == 60.0f);
+    LUDO_CHECK(metrics.bounds.size.y == 12.0f);
 
     /* Every drawn pixel is in the bounds, wherever the anchor puts them. */
     begin(&f);
-    text = text_of("[]", 32, 640, 360);
+    text = text_of("[]", 48, 640, 360);
     text.anchor = (ludo_vec2){1.0f, 0.5f};
     metrics = f.host.measure_text(f.host.context, &text);
-    LUDO_CHECK(metrics.advance == 64.0f);
-    LUDO_CHECK(metrics.bounds.position.x == 576.0f && metrics.bounds.position.y == 344.0f);
-    LUDO_CHECK(metrics.bounds.size.x == 64.0f && metrics.bounds.size.y == 32.0f);
+    LUDO_CHECK(metrics.advance == 48.0f);
+    LUDO_CHECK(metrics.bounds.position.x == 592.0f && metrics.bounds.position.y == 336.0f);
+    LUDO_CHECK(metrics.bounds.size.x == 48.0f && metrics.bounds.size.y == 48.0f);
     f.host.fill_text(f.host.context, f.constants.screen, &text);
     fill(&f, metrics.bounds.position.x, metrics.bounds.position.y, metrics.bounds.size.x,
          metrics.bounds.size.y, RED);
     read_frame(&f);
-    LUDO_CHECK(shows_rect(&f, (SDL_Rect){576, 344, 64, 32}, RED, BLACK));
+    LUDO_CHECK(shows_rect(&f, (SDL_Rect){592, 336, 48, 48}, RED, BLACK));
     present(&f);
 
     text = text_of("", 8, 0, 0);
     LUDO_CHECK(f.host.measure_text(f.host.context, &text).advance == 0.0f);
     /* A zero byte is a character like any other: it does not end the text. */
     text = (ludo_text_desc){.text = (const uint8_t *)"a\0b", .text_len = 3, .font_size = 10};
-    LUDO_CHECK(f.host.measure_text(f.host.context, &text).advance == 30.0f);
+    LUDO_CHECK(f.host.measure_text(f.host.context, &text).advance == 15.0f);
     close_host(&f);
 }
 
@@ -1329,24 +1378,107 @@ static int brightest(const fixture *f, SDL_Rect in) {
     return best;
 }
 
-/* The glyph in the drawing for this many pixels to a character, at this place or beside it: which
-   way half a pixel is rounded is not the test's to say. */
-static bool shows_glyph_near(const fixture *f, float x, float y, float size, int glyph) {
-    const uint8_t *rows = size < 6.0f ? ludo_font_glyphs_5[glyph] : ludo_font_glyphs_6[glyph];
-    const int side = size < 6.0f ? 5 : 6;
+/* The glyph, at this place or beside it: which way half a pixel is rounded is not the test's to
+   say. */
+static bool shows_glyph_near(const fixture *f, float x, float y, int size, int glyph) {
     for (int place = 0; place < 9; place++) {
-        const int left = (int)roundf(x) + place % 3 - 1;
-        const int top = (int)roundf(y + (size - (float)side) / 2.0f) + place / 3 - 1;
-        bool is = true;
-        for (int i = 0; i < side * side && is; i++) { /* with the space after it */
-            const bool set = (rows[i / side] >> (i % side) & 1) != 0;
-            is = near_to(pixel_at(f, left + i % side, top + i / side), set ? WHITE : BLACK, 1);
-        }
-        if (is) {
+        if (shows_glyph(f, (int)roundf(x) + place % 3 - 1, (int)roundf(y) + place / 3 - 1, size,
+                        glyph)) {
             return true;
         }
     }
     return false;
+}
+
+/* Two letters that have no pixel in their last column, so the test can look at each alone. In a
+   room of `width` by `height`, the first's at (left, top). */
+static bool shows_letters(const fixture *f, const char *two, float left, float top, float width,
+                          float height, int size) {
+    const float before = SDL_max(width - 6.0f * (float)size, 0.0f) / 2.0f;
+    const float above = (height - 12.0f * (float)size) / 2.0f;
+    for (int i = 0; i < 2; i++) {
+        if (!shows_glyph_near(f, left + (float)i * width + before, top + above, size,
+                              ludo_font_glyph((unsigned char)two[i]))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/* Where the canvas is in what is read: the picture that was drawn into, which below a render scale
+   of 1 has no bars. */
+typedef struct canvas_place {
+    float k;
+    float bar_x;
+    float bar_y;
+} canvas_place;
+
+static canvas_place place_of_canvas(int width, int height, float render_scale) {
+    const float across = (float)width / (float)LUDO_CANVAS_WIDTH;
+    const float down = (float)height / (float)LUDO_CANVAS_HEIGHT;
+    const float k = SDL_min(across, down) * render_scale;
+    if (render_scale < 1.0f) {
+        return (canvas_place){.k = k};
+    }
+    return (canvas_place){.k = k,
+                          .bar_x = ((float)width - (float)LUDO_CANVAS_WIDTH * k) / 2.0f,
+                          .bar_y = ((float)height - (float)LUDO_CANVAS_HEIGHT * k) / 2.0f};
+}
+
+/* #404: in each window, every pixel of the font is as many of the window's as the table says, with
+   none in between, where the text is measured to be. */
+static void text_is_whole_in_every_window(void) {
+    static const struct {
+        int width;
+        int height;
+        float render_scale;
+        float font_size;
+        int size;
+    } rows[] = {
+        {1100, 734, 1, 12, 1},    {1100, 734, 1, 16, 1},     {1100, 734, 1, 24, 1},
+        {1100, 734, 1, 36, 2},    {1100, 734, 1, 40, 3}, /* letters never touch */
+        {1280, 720, 1, 12, 1},    {1280, 720, 1, 16, 1},     {1280, 720, 1, 24, 2},
+        {1906, 1072, 1, 12, 1},   {1906, 1072, 1, 16, 2},    {1906, 1072, 1, 24, 3},
+        {1920, 1080, 1, 12, 1},   {1920, 1080, 1, 16, 2},    {1920, 1080, 1, 24, 3},
+        {1280, 720, 1, 36, 3},    {1280, 720, 1, 60, 5},     {1280, 720, 1, 80, 7},
+        {1280, 1000, 1, 32, 2},   {1700, 720, 1, 48, 4}, /* bars */
+        {1280, 720, 0.5f, 48, 2}, {1280, 720, 0.75f, 48, 3}, {1920, 1080, 0.5f, 40, 2},
+    };
+    for (size_t i = 0; i < SDL_arraysize(rows); i++) {
+        fixture f;
+        if (!open_host(&f, rows[i].width, rows[i].height)) {
+            return;
+        }
+        f.host.set_render_scale(f.host.context, rows[i].render_scale);
+        const canvas_place canvas =
+            place_of_canvas(rows[i].width, rows[i].height, rows[i].render_scale);
+        const float k = canvas.k;
+        for (int step = 0; step < 6; step++) {
+            const float at = 200.0f + (float)step * 0.37f;
+            const float line = rows[i].font_size;
+            begin(&f);
+            ludo_text_desc text = text_of("i:", line, at, at);
+            f.host.fill_text(f.host.context, f.constants.screen, &text);
+            text = text_of("i:", line, at + 400.0f, at + 200.0f);
+            text.anchor = (ludo_vec2){1.0f, 1.0f};
+            f.host.fill_text(f.host.context, f.constants.screen, &text);
+            read_frame(&f);
+            present(&f);
+            const float width = line / 2.0f * k;
+            const float left = canvas.bar_x + at * k;
+            const float top = canvas.bar_y + at * k;
+            const bool whole =
+                shows_letters(&f, "i:", left, top, width, line * k, rows[i].size) &&
+                shows_letters(&f, "i:", left + 400.0f * k - 2.0f * width, top + (200.0f - line) * k,
+                              width, line * k, rows[i].size);
+            LUDO_CHECK(whole);
+            if (!whole) {
+                (void)fprintf(stderr, "text at %g in %dx%d, at %g\n", (double)line, rows[i].width,
+                              rows[i].height, (double)at);
+            }
+        }
+        close_host(&f);
+    }
 }
 
 /* #257: at any window and render scale, small text has every pixel of its glyphs and none in
@@ -1365,24 +1497,19 @@ static void small_text_and_thin_strokes_are_whole(void) {
             return;
         }
         f.host.set_render_scale(f.host.context, windows[w].render_scale);
-        /* What is read is what was drawn into: below a scale of 1, a picture with no bars. */
-        const bool scaled = windows[w].render_scale < 1.0f;
-        const float fit = SDL_min((float)windows[w].width / (float)LUDO_CANVAS_WIDTH,
-                                  (float)windows[w].height / (float)LUDO_CANVAS_HEIGHT);
-        const float k = fit * windows[w].render_scale;
-        const float bar_x =
-            scaled ? 0.0f : ((float)windows[w].width - (float)LUDO_CANVAS_WIDTH * k) / 2.0f;
-        const float bar_y =
-            scaled ? 0.0f : ((float)windows[w].height - (float)LUDO_CANVAS_HEIGHT * k) / 2.0f;
+        const canvas_place canvas =
+            place_of_canvas(windows[w].width, windows[w].height, windows[w].render_scale);
+        const float k = canvas.k;
         for (int step = 0; step < 16; step++) {
             const float at = 200.0f + (float)step * 0.37f;
-            /* From four pixels to a character to just under eight. */
-            const float font_size = (4.0f + (float)step * 0.26f) / k;
-            const float size = SDL_max(font_size * k, 5.0f);
+            /* From two pixels to a character to nearly nine. */
+            const float wanted = 2.0f + (float)step * 0.43f;
+            const float font_size = 2.0f * wanted / k;
+            const float size = SDL_max(wanted, 5.0f);
             begin(&f);
-            ludo_text_desc text = text_of("Eg", font_size, at, at);
+            ludo_text_desc text = text_of("i:", font_size, at, at);
             f.host.fill_text(f.host.context, f.constants.screen, &text);
-            text = text_of("Eg", font_size, at + 100.0f, at + 100.0f);
+            text = text_of("i:", font_size, at + 100.0f, at + 180.0f);
             text.anchor = (ludo_vec2){1.0f, 1.0f};
             f.host.fill_text(f.host.context, f.constants.screen, &text);
             const ludo_rect_stroke_desc frame = {.position = {at + 200.0f, at},
@@ -1396,18 +1523,15 @@ static void small_text_and_thin_strokes_are_whole(void) {
                  0.5f, WHITE);
             read_frame(&f);
             present(&f);
-            const int x = (int)(bar_x + at * k);
-            const int y = (int)(bar_y + at * k);
+            const int x = (int)(canvas.bar_x + at * k);
+            const int y = (int)(canvas.bar_y + at * k);
             const int hundred = (int)(100.0f * k);
-            const float left = bar_x + at * k;
-            const float top = bar_y + at * k;
+            const float left = canvas.bar_x + at * k;
+            const float top = canvas.bar_y + at * k;
             /* Each letter is where it is measured to be, and grows only under five pixels. */
-            LUDO_CHECK(shows_glyph_near(&f, left, top, size, 'E' - 0x21));
-            LUDO_CHECK(shows_glyph_near(&f, left + size, top, size, 'g' - 0x21));
-            const float right = left + 100.0f * k;
-            const float bottom = top + 100.0f * k;
-            LUDO_CHECK(shows_glyph_near(&f, right - 2.0f * size, bottom - size, size, 'E' - 0x21));
-            LUDO_CHECK(shows_glyph_near(&f, right - size, bottom - size, size, 'g' - 0x21));
+            LUDO_CHECK(shows_letters(&f, "i:", left, top, size, 2.0f * size, 1));
+            LUDO_CHECK(shows_letters(&f, "i:", left + 100.0f * k - 2.0f * size,
+                                     top + 180.0f * k - 2.0f * size, size, 2.0f * size, 1));
             const int near = 4;
             const SDL_Rect sides[] = {
                 {x + hundred * 5 / 2, y - near, 1, 2 * near}, /* the frame's top */
@@ -1594,7 +1718,7 @@ static void draw_under_camera(fixture *f, int which, ludo_image_id part, ludo_im
         it.flip_horizontal = true;
         sprite(f, it);
     } else {
-        ludo_text_desc it = text_of("Eg", 80, 300, 200);
+        ludo_text_desc it = text_of("Eg", 120, 300, 200);
         it.anchor = (ludo_vec2){0.5f, 0.5f};
         f->host.fill_text(f->host.context, f->constants.screen, &it);
     }
@@ -1668,15 +1792,15 @@ static bool colour_under_camera(int which, ludo_vec2 at, float pixel, float slac
             return false;
         }
     } else {
-        const SDL_FRect words = {220, 160, 160, 80};
+        const SDL_FRect words = {240, 140, 120, 120};
         const float across = (at.x - words.x) / 10.0f; /* a glyph's pixel is 10 units */
         const float down = (at.y - words.y) / 10.0f;
+        slack += 0.71f * pixel; /* each letter is on a whole pixel of the window */
         inside = inside_box(at, words);
         if (inside > 0) {
             const int column = (int)across;
-            const int glyph = ludo_font_glyph(column < 8 ? 'E' : 'g');
-            const bool set = (ludo_font_glyphs[glyph][(int)down] >> (column % 8) & 1) != 0;
-            *out = set ? WHITE : BLACK;
+            const int glyph = ludo_font_glyph(column < 6 ? 'E' : 'g');
+            *out = glyph_has(glyph, column % 6, (int)down) ? WHITE : BLACK;
             const float side = SDL_min(fabsf(across - roundf(across)), fabsf(down - roundf(down)));
             if (side * 10.0f < slack) {
                 return false;
@@ -1746,10 +1870,13 @@ static void every_call_goes_through_the_camera(void) {
             const seen_through by = {.origin = windows[w].origin,
                                      .scale = windows[w].scale,
                                      .camera = cameras[i / CAMERA_SHAPES]};
-            /* Small text has drawings of its own: small_text_turns_with_the_camera. */
-            const bool small = 80 * by.camera.zoom * by.scale.y < 8.0f;
-            if (by.camera.zoom < 0.5f && (w != 0 || small)) {
+            if (by.camera.zoom < 0.5f && w != 0) {
                 continue; /* too little of it to look at */
+            }
+            /* Else its pixels are another size: text_turns_and_grows_with_the_camera. */
+            const float letter = 10.0f * by.camera.zoom * by.scale.y;
+            if (which == CAMERA_TEXT && (letter < 2.5f || fabsf(letter - roundf(letter)) > 0.01f)) {
+                continue;
             }
             begin(&f);
             look(&f, by.camera);
@@ -2191,41 +2318,58 @@ static void a_camera_is_replaced_and_ends_with_its_frame(void) {
     close_host(&f);
 }
 
-/* ch6 4.8.6.2 under a camera. Turned by a quarter, each pixel of a small drawing is still one of
-   the window's; and text that would be under five pixels is not. */
-static void small_text_turns_with_the_camera(void) {
+/* ch6 4.8.6.2 under a camera. Turned by a quarter, each pixel of the font is still a whole number
+   of the window's; text that would be under five pixels is not; and a zoom is a larger size. */
+static void text_turns_and_grows_with_the_camera(void) {
     fixture f;
     if (!open_host(&f, 1280, 720)) {
         return;
     }
-    begin(&f);
-    look(&f, (ludo_camera){{640, 360}, 0.5f, SDL_PI_F / 2}); /* right is up */
-    ludo_text_desc text = text_of("Eg", 12, 640, 360);       /* six pixels */
-    f.host.fill_text(f.host.context, f.constants.screen, &text);
-    const float before = f.host.measure_text(f.host.context, &text).advance;
-    LUDO_CHECK(before == 24.0f);      /* ch6 4.2.9.5 */
-    text = text_of("E", 4, 840, 360); /* two */
-    f.host.fill_text(f.host.context, f.constants.screen, &text);
-    read_frame(&f);
-    bool right = true;
-    for (int i = 0; i < 2 * 36; i++) {
-        const int column = i / 36 * 6 + i % 6;
-        const int row = i % 36 / 6;
-        const int glyph = ludo_font_glyph(i < 36 ? 'E' : 'g');
-        const bool set = (ludo_font_glyphs_6[glyph][row] >> (i % 6) & 1) != 0;
-        right = right && shows(&f, 640 + row, 359 - column, set ? WHITE : BLACK);
+    static const struct {
+        float font_size;
+        float zoom;
+        int size;
+        float room; /* what a character advances, in pixels of the window */
+    } rows[] = {
+        {24, 0.5f, 1, 6}, {24, 1, 2, 12}, {12, 3, 3, 18}, {16, 1.5f, 2, 12}, {4, 0.5f, 1, 5}};
+    for (size_t i = 0; i < SDL_arraysize(rows); i++) {
+        const int size = rows[i].size;
+        begin(&f);
+        look(&f, (ludo_camera){{640, 360}, rows[i].zoom, SDL_PI_F / 2}); /* right is up */
+        const ludo_text_desc text = text_of("i:", rows[i].font_size, 640, 360);
+        f.host.fill_text(f.host.context, f.constants.screen, &text);
+        LUDO_CHECK(f.host.measure_text(f.host.context, &text).advance ==
+                   rows[i].font_size); /* ch6 4.2.9.5 */
+        read_frame(&f);
+        present(&f);
+        const int above = (int)(2.0f * rows[i].room) - 12 * size; /* twice what it is */
+        bool right = true;
+        for (int at = 0; at < 2 * 6 * 12 * size * size; at++) {
+            const int letter = at / (6 * 12 * size * size);
+            const int across = at % (6 * size);
+            const int down = at / (6 * size) % (12 * size);
+            if (across / size == 5) {
+                continue; /* where the next letter may begin */
+            }
+            const bool set =
+                glyph_has(ludo_font_glyph(letter == 0 ? 'i' : ':'), across / size, down / size);
+            right = right &&
+                    shows(&f, 640 + above / 2 + down,
+                          359 - (int)((float)letter * rows[i].room) - across, set ? WHITE : BLACK);
+        }
+        LUDO_CHECK(right);
+        if (!right) {
+            (void)fprintf(stderr, "turned text at %g, zoom %g\n", (double)rows[i].font_size,
+                          (double)rows[i].zoom);
+        }
+        begin(&f);
+        look(&f, (ludo_camera){{640, 360}, rows[i].zoom, 0});
+        f.host.fill_text(f.host.context, f.constants.screen, &text);
+        read_frame(&f);
+        present(&f);
+        LUDO_CHECK(
+            shows_letters(&f, "i:", 640, 360, rows[i].room, 2.0f * rows[i].room, rows[i].size));
     }
-    LUDO_CHECK(right);
-    int lit = 0;
-    int bits = 0;
-    for (int i = 0; i < 400; i++) {
-        lit += near_to(pixel_at(&f, 630 + i % 20, 245 + i / 20), WHITE, 1) ? 1 : 0;
-    }
-    for (int i = 0; i < 25; i++) {
-        bits += ludo_font_glyphs_5[ludo_font_glyph('E')][i / 5] >> (i % 5) & 1;
-    }
-    LUDO_CHECK(lit == bits);
-    present(&f);
     close_host(&f);
 }
 
@@ -2290,15 +2434,14 @@ static SDL_Rect panel_of(const fixture *f, SDL_Rect canvas, ludo_color game) {
 static bool reads_at(const fixture *f, const char *text, int x, int y, int size) {
     int darkest_letter = 255 * 3;
     int lightest_ground = 0;
-    for (; *text != '\0'; text++, x += 8 * size) {
+    for (; *text != '\0'; text++, x += 6 * size) {
         const int glyph = ludo_font_glyph((unsigned char)*text);
-        for (int i = 0; i < 64 * size * size; i++) {
-            const int across = i % (8 * size);
-            const int down = i / (8 * size);
+        for (int i = 0; i < 6 * 12 * size * size; i++) {
+            const int across = i % (6 * size);
+            const int down = i / (6 * size);
             const ludo_color c = pixel_at(f, x + across, y + down);
             const int light = c.r + c.g + c.b;
-            if (glyph != LUDO_FONT_BLANK &&
-                (ludo_font_glyphs[glyph][down / size] >> (across / size) & 1) != 0) {
+            if (glyph_has(glyph, across / size, down / size)) {
                 darkest_letter = SDL_min(darkest_letter, light);
             } else {
                 lightest_ground = SDL_max(lightest_ground, light);
@@ -2312,8 +2455,8 @@ static bool reads_at(const fixture *f, const char *text, int x, int y, int size)
 }
 
 static bool reads(const fixture *f, SDL_Rect panel, const char *text, int size) {
-    const int width = (int)strlen(text) * 8 * size;
-    for (int y = panel.y; y + 8 * size <= panel.y + panel.h; y++) {
+    const int width = (int)strlen(text) * 6 * size;
+    for (int y = panel.y; y + 12 * size <= panel.y + panel.h; y++) {
         for (int x = panel.x; x + width <= panel.x + panel.w; x++) {
             if (reads_at(f, text, x, y, size)) {
                 return true;
@@ -2399,7 +2542,7 @@ static void an_overlay_too_long_for_the_window_is_cut(void) {
     LUDO_CHECK(panel.y > 0 && panel.y + panel.h < 180 && reads(&f, panel, "first", 1));
     LUDO_CHECK(reads(&f, panel, "... the rest is in the terminal", 1));
     /* As many as there is room for, and none is left out. */
-    show_over(&f, WHITE, &(ludo_overlay){many, 15});
+    show_over(&f, WHITE, &(ludo_overlay){many, 14});
     panel = panel_of(&f, canvas, WHITE);
     LUDO_CHECK(panel.y + panel.h < 180 && !reads(&f, panel, "...", 1));
     close_host(&f);
@@ -2417,7 +2560,7 @@ static void an_overlay_too_long_for_the_window_is_cut(void) {
 /* A banner's message is most often about a name, and the name is at its end (#260). */
 static void a_banner_goes_on_to_a_second_row(void) {
     fixture f;
-    if (!open_host(&f, 320, 180)) { /* 38 characters to a row */
+    if (!open_host(&f, 320, 180)) { /* 51 characters to a row */
         return;
     }
     const SDL_Rect canvas = {0, 0, 320, 180};
@@ -2428,20 +2571,20 @@ static void a_banner_goes_on_to_a_second_row(void) {
     const SDL_Rect one_row = panel_of(&f, canvas, WHITE);
     LUDO_CHECK(reads(&f, one_row, lines[1].text, 1));
 
-    lines[1].text = "nothing in scope has this name: `asteroid_speed`";
+    lines[1].text = "nothing in scope has this name: `asteroid_speed_at_start`";
     show_over(&f, WHITE, &(ludo_overlay){lines, 2});
     SDL_Rect panel = panel_of(&f, canvas, WHITE);
     LUDO_CHECK(reads(&f, panel, "nothing in scope has this name:", 1));
-    LUDO_CHECK(reads(&f, panel, "`asteroid_speed`", 1) && !reads(&f, panel, "...", 1));
-    LUDO_CHECK(panel.h == one_row.h + 11 && panel.h * 3 < canvas.h); /* the game stays in sight */
+    LUDO_CHECK(reads(&f, panel, "`asteroid_speed_at_start`", 1) && !reads(&f, panel, "...", 1));
+    LUDO_CHECK(panel.h == one_row.h + 12 && panel.h * 3 < canvas.h); /* the game stays in sight */
 
     lines[1].text = "this message says much more than two rows of the window can hold, and so its "
                     "end is only in the terminal";
     show_over(&f, WHITE, &(ludo_overlay){lines, 2});
     panel = panel_of(&f, canvas, WHITE);
-    LUDO_CHECK(reads(&f, panel, "this message says much more than two", 1));
-    LUDO_CHECK(reads(&f, panel, "rows of the window can hold, and so...", 1));
-    LUDO_CHECK(panel.h == one_row.h + 11 && panel.x + panel.w < canvas.w);
+    LUDO_CHECK(reads(&f, panel, "this message says much more than two rows of the", 1));
+    LUDO_CHECK(reads(&f, panel, "window can hold, and so its end is only in the t...", 1));
+    LUDO_CHECK(panel.h == one_row.h + 12 && panel.x + panel.w < canvas.w);
     close_host(&f);
 }
 
@@ -2449,7 +2592,7 @@ static void a_banner_goes_on_to_a_second_row(void) {
    more, and where the text has a newline. */
 static void an_overlay_wraps_where_it_is_asked_to(void) {
     fixture f;
-    if (!open_host(&f, 320, 180)) { /* 38 characters to a row */
+    if (!open_host(&f, 320, 180)) { /* 51 characters to a row */
         return;
     }
     const SDL_Rect canvas = {0, 0, 320, 180};
@@ -2457,14 +2600,15 @@ static void an_overlay_wraps_where_it_is_asked_to(void) {
         {"main.ludo:12", LUDO_OVERLAY_WRAP, true},
         {"assert failed: no more than a hundred rocks at a time\nplease", LUDO_OVERLAY_WRAP, false},
         {"", LUDO_OVERLAY_WRAP, false},
-        {"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJ", LUDO_OVERLAY_WRAP, false},
+        {"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ", LUDO_OVERLAY_WRAP,
+         false},
         {"the last", LUDO_OVERLAY_TWO_ROWS, false}};
     show_over(&f, WHITE, &(ludo_overlay){lines, SDL_arraysize(lines)});
     const SDL_Rect panel = panel_of(&f, canvas, WHITE);
-    LUDO_CHECK(reads(&f, panel, "assert failed: no more than a hundred", 1));
-    LUDO_CHECK(reads(&f, panel, "rocks at a time", 1) && reads(&f, panel, "please", 1));
-    LUDO_CHECK(reads(&f, panel, "0123456789abcdefghijklmnopqrstuvwxyzAB", 1));
-    LUDO_CHECK(reads(&f, panel, "CDEFGHIJ", 1) && reads(&f, panel, "the last", 1));
+    LUDO_CHECK(reads(&f, panel, "assert failed: no more than a hundred rocks at a", 1));
+    LUDO_CHECK(reads(&f, panel, "time", 1) && reads(&f, panel, "please", 1));
+    LUDO_CHECK(reads(&f, panel, "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNO", 1));
+    LUDO_CHECK(reads(&f, panel, "PQRSTUVWXYZ", 1) && reads(&f, panel, "the last", 1));
     LUDO_CHECK(panel.x + panel.w < 320 && !reads(&f, panel, "...", 1));
     close_host(&f);
 }
@@ -3104,6 +3248,30 @@ static void a_small_picture_has_even_pixels(void) {
         present(&f);
         close_host(&f);
     }
+}
+
+/* A target image has a pixel for each unit, whatever the window is (#404). */
+static void text_is_whole_in_a_target_image(void) {
+    static const struct {
+        float font_size;
+        int size;
+    } rows[] = {{12, 1}, {16, 1}, {20, 1}, {24, 2}, {36, 3}};
+    fixture f;
+    if (!open_host(&f, 1906, 1072)) {
+        return;
+    }
+    const ludo_image_id picture = picture_of(&f, 200, 100);
+    for (size_t i = 0; i < SDL_arraysize(rows); i++) {
+        begin(&f);
+        draw_on_picture(&f, picture);
+        const ludo_text_desc text = text_of("i:", rows[i].font_size, 20, 30);
+        f.host.fill_text(f.host.context, f.constants.screen, &text);
+        read_frame(&f);
+        LUDO_CHECK(shows_letters(&f, "i:", 20, 30, rows[i].font_size / 2, rows[i].font_size,
+                                 rows[i].size));
+        present(&f);
+    }
+    close_host(&f);
 }
 
 static void draw_see_through(fixture *f, ludo_image_id sheet) {
@@ -5313,8 +5481,11 @@ int main(int argc, char **argv) {
     an_image_that_cannot_be_read_says_why();
     an_image_is_read_again_behind_its_handle();
     the_pixels_of_an_image_are_read();
-    the_font_is_ludo_8x8_version_1();
+    the_font_is_monogram_version_1();
+    every_character_has_a_glyph();
+    text_at_twelve_is_monogram_pixel_for_pixel();
     text_is_drawn_where_it_is_measured();
+    text_is_whole_in_every_window();
     small_text_and_thin_strokes_are_whole();
     every_call_goes_through_the_camera();
     a_triangle_is_the_same_both_ways_round();
@@ -5326,7 +5497,7 @@ int main(int argc, char **argv) {
     a_sprites_own_image_paints_its_outline();
     an_outline_follows_an_edited_image();
     a_camera_is_replaced_and_ends_with_its_frame();
-    small_text_turns_with_the_camera();
+    text_turns_and_grows_with_the_camera();
     a_camera_keeps_to_the_canvas();
     an_overlay_is_read_over_a_light_and_a_dark_game();
     an_overlay_too_long_for_the_window_is_cut();
@@ -5336,6 +5507,7 @@ int main(int argc, char **argv) {
     a_paused_window_can_be_resized();
     the_render_scale_changes_the_pixels_and_not_the_world();
     a_small_picture_has_even_pixels();
+    text_is_whole_in_a_target_image();
     a_see_through_picture_shows_as_drawn_directly();
     a_pixel_image_is_drawn_as_any_other(true);
     a_pixel_image_is_drawn_as_any_other(false);

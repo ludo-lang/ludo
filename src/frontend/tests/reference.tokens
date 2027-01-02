@@ -2825,7 +2825,7 @@ ident default_font
 ,
 ident font_size
 =
-float 16.0
+float 24.0
 ,
 ident position
 =
@@ -2835,7 +2835,7 @@ ident vec2
 (
 float 8.0
 ,
-float 8.0
+float 4.0
 )
 ,
 ident anchor

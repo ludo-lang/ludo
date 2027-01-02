@@ -548,6 +548,18 @@ static const compiled_program items[] = {
          "    blend = $.graphics.Blend.additive })\n"
          "end\n",
      .frames = 2},
+    {.name = "ten characters at 12 are measured", /* ch6 4.8.6.1, and every host agrees */
+     .source =
+         "frame(screen: !Target, scratch: !Scratch)\n"
+         "  metrics := $.graphics.measure_text({ text = \"0123456789\",\n"
+         "    font = $.graphics.default_font, font_size = 12.0, position = $.vec2(7.0, 9.0),\n"
+         "    anchor = $.vec2(0.0, 0.0), paint = $.rgb8(0, 0, 0) })\n"
+         "  $.assert(metrics.advance == 60.0, \"the advance\")\n"
+         "  box := metrics.bounds\n"
+         "  $.assert(box.position.x == 7.0 and box.position.y == 9.0, \"the place\")\n"
+         "  $.assert(box.size.x == 60.0 and box.size.y == 12.0, \"the size\")\n"
+         "end\n",
+     .frames = 1},
     {.name = "voices are played, changed, kept and stopped",
      .source = "persist tone: !?$.audio.Voice = none\npersist turn: !i32 = 0\n"
                "persist kept: !$.audio.VoicePatch = { pan = 0.5 }\n"

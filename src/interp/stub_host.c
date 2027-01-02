@@ -76,18 +76,11 @@ const ludo_stub_answers ludo_stub_answers_quiet = {
         .now_seconds = 1.5,                                                                        \
     }
 
-#define LUDO_STUB_ACTIVE_METRICS                                                                   \
-    {                                                                                              \
-        .advance = 24.0f,                                                                          \
-        .bounds = {.position = {.x = 0.0f, .y = -12.0f}, .size = {.x = 24.0f, .y = 16.0f}},        \
-    }
-
 static const uint8_t stored[] = {1, 2, 3, 4};
 
 const ludo_stub_answers ludo_stub_answers_active = {
     .name = "active",
     .frame = LUDO_STUB_ACTIVE_INPUT,
-    .text_metrics = LUDO_STUB_ACTIVE_METRICS,
     .audio_cursor_step = 800u, /* one frame at 48 kHz, near enough */
     .storage_write_status = LUDO_HOST_OK,
     .grants_lock = true,
@@ -102,7 +95,6 @@ const ludo_stub_answers ludo_stub_answers_active = {
 const ludo_stub_answers ludo_stub_answers_oversize = {
     .name = "oversize",
     .frame = LUDO_STUB_ACTIVE_INPUT,
-    .text_metrics = LUDO_STUB_ACTIVE_METRICS,
     .audio_cursor_step = 800u,
     .storage_write_status = LUDO_HOST_ERR_OVERSIZE,
     .grants_lock = true,
@@ -215,16 +207,8 @@ static void stub_set_voice(void *context, ludo_voice_id voice, const ludo_voice_
 static ludo_stub_state *state_of(void *context) { return (ludo_stub_state *)context; }
 
 static ludo_text_metrics stub_measure_text(void *context, const ludo_text_desc *desc) {
-    ludo_stub_state *state = state_of(context);
-    ludo_text_metrics none = {0};
-    (void)desc;
-    if (state == NULL) {
-        return none;
-    }
-    /* ch6 4.8.1 makes it pure and takes the same descriptor fill_text does, so
-       a table answer is a constant rather than a measurement: what is measured
-       is what is drawn only in the sense that neither one looks at the text. */
-    return state->answers.text_metrics;
+    (void)context;
+    return ludo_measure_text(desc);
 }
 
 /* A target image, whose target has the same number. No declared image has this bit, and a slice

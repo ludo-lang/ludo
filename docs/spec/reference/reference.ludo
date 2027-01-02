@@ -802,8 +802,8 @@ frame(screen: !Target, scratch: !Scratch)
   score_desc: $.graphics.TextDesc = {
     text      = format(tally!, "score {}", score),
     font      = $.graphics.default_font,
-    font_size = 16.0,
-    position  = $.vec2(8.0, 8.0),
+    font_size = 24.0,
+    position  = $.vec2(8.0, 4.0),
     anchor    = $.vec2(0.0, 0.0),
     paint     = $.rgb8(255, 255, 255),
   }

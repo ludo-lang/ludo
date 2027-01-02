@@ -2,6 +2,9 @@
 status: accepted
 ---
 
+> **Amended by [ADR-0102](0102-monogram-is-the-default-font-and-text-is-drawn-in-whole-pixels.md):** §1's
+> two smaller drawings are gone. Text is whole at every size, with one drawing. What §1 says of strokes stands.
+
 > **Absorbed by [spec ch6 §4.6.1.1, §4.8.6.2](../spec/06-stdlib.md):** the chapter is normative; this
 > ADR keeps the argument.
 
