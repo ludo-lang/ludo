@@ -853,7 +853,7 @@ to launch. (ADR-0031 §2; ADR-0036 §6.)
 **9.9** **`crisp` is nearest sampling at every scale**, integer or not. A style
 token MUST NOT mean different things on different monitors. The stated cost is
 that at `k < 1` a `crisp` target drops texels rather than blurring them.
-(ADR-0031 §3; ADR-0036 §6.) **That is said of images.** Small text and thin strokes are
+(ADR-0031 §3; ADR-0036 §6.) **That is said of images.** Text and thin strokes are
 drawn whole, on either style (ch6 §4.6.1.1, §4.8.6.2).
 
 **9.10** **The device pixels outside the canvas rect are the bars.** They are

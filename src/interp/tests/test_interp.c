@@ -2351,8 +2351,8 @@ static void check_program_style(void) {
 
 /* The score, in a box as wide as the table's advance makes it. */
 #define SCORE(score, box)                                                                          \
-    "fill_text 3 'score " score "' font 1 16 (8,8) (0,0)" WHITE "measure_text 'score " score       \
-    "' font 1 16 (8,8) (0,0)" WHITE "stroke_rect 3 2 (4,4) (" box ",24)" WHITE
+    "fill_text 3 'score " score "' font 1 24 (8,4) (0,0)" WHITE "measure_text 'score " score       \
+    "' font 1 24 (8,4) (0,0)" WHITE "stroke_rect 3 2 (4,4) (" box ",24)" WHITE
 
 #define CANVAS "fill_rect 3 (0,0) (1280,720) #0c0c10ff alpha\n"
 

@@ -5,8 +5,6 @@
 
 /* In font pixels. */
 enum {
-    GLYPH = 8,
-    ROW = 11,
     MARGIN = 2, /* from the canvas's edges */
     EDGE = 1,   /* the frame around the panel, which a dark game needs */
     PADDING = 3
@@ -20,8 +18,8 @@ static const SDL_Color TEXT_COLOR = {255, 255, 255, 255};
 static const char CUT[] = "...";
 enum { CUT_LENGTH = sizeof CUT - 1 };
 
-/* How large a pixel of the font is in device pixels: 80 characters across the canvas from a
-   width of 640, and never less than a pixel, or than the desktop asks of text. */
+/* How large a pixel of the font is in device pixels: 106 characters across the canvas from
+   a width of 640, and never less than a pixel, or than the desktop asks of text. */
 static int font_pixel(const ludo_platform *p, const platform_view *view) {
     const int fitted = (int)SDL_roundf(view->scale.x * 2.0f);
     const int desktop = (int)SDL_roundf(SDL_GetWindowDisplayScale(p->window));
@@ -39,7 +37,7 @@ typedef struct shown_row {
 } shown_row;
 
 /* At 1.5 device pixels to a unit of the canvas, just before the letters grow, there is room for
-   48. */
+   44. */
 enum { ROWS_MAX = 64 };
 
 /* So many characters on, or to the end. */
@@ -122,17 +120,18 @@ static int columns_of(const shown_row *row) {
     return row->characters + (row->cut_before || row->cut_behind ? CUT_LENGTH : 0);
 }
 
-static void draw_row(ludo_platform *p, const shown_row *row, SDL_Point at, int size) {
+static void draw_row(ludo_platform *p, const shown_row *row, SDL_Point at, int pixel) {
+    const int size = LUDO_FONT_ADVANCE * pixel;
     const SDL_FPoint right = {(float)size, 0.0f};
-    const SDL_FPoint down = {0.0f, (float)size};
+    const SDL_FPoint down = {0.0f, (float)(LUDO_FONT_LINE * pixel)};
     const SDL_Color color = row->heading ? HEADING_COLOR : TEXT_COLOR;
     const int text = at.x + (row->cut_before ? CUT_LENGTH * size : 0);
     const int mark = row->cut_before ? at.x : text + row->characters * size;
     ludo_draw_glyphs(p, row->text, row->length, (SDL_FPoint){(float)text, (float)at.y}, right, down,
-                     color, SDL_BLENDMODE_BLEND);
+                     pixel, color, SDL_BLENDMODE_BLEND);
     if (row->cut_before || row->cut_behind) {
         ludo_draw_glyphs(p, CUT, CUT_LENGTH, (SDL_FPoint){(float)mark, (float)at.y}, right, down,
-                         color, SDL_BLENDMODE_BLEND);
+                         pixel, color, SDL_BLENDMODE_BLEND);
     }
 }
 
@@ -146,11 +145,11 @@ static void fill(SDL_Renderer *renderer, SDL_Rect rect, SDL_Color color) {
 
 void ludo_overlay_draw(ludo_platform *p, const platform_view *view, const ludo_overlay *overlay) {
     const int pixel = font_pixel(p, view);
-    const int row = ROW * pixel;
-    const int size = GLYPH * pixel;
+    const int row = LUDO_FONT_LINE * pixel;
+    const int size = LUDO_FONT_ADVANCE * pixel;
     const int around = 2 * (MARGIN + EDGE + PADDING) * pixel;
     const int columns = (view->right - view->left - around) / size;
-    const int room = (view->bottom - view->top - around + row - size) / row;
+    const int room = (view->bottom - view->top - around) / row;
     if (columns <= CUT_LENGTH || room <= 0 || overlay->count == 0) {
         return; /* no room for a letter */
     }
@@ -164,12 +163,12 @@ void ludo_overlay_draw(ludo_platform *p, const platform_view *view, const ludo_o
     const int padding = PADDING * pixel;
     const SDL_Rect outside = {view->left + MARGIN * pixel, view->top + MARGIN * pixel,
                               widest * size + 2 * (padding + edge),
-                              count * row - (row - size) + 2 * (padding + edge)};
+                              count * row + 2 * (padding + edge)};
     const SDL_Rect inside = {outside.x + edge, outside.y + edge, outside.w - 2 * edge,
                              outside.h - 2 * edge};
     fill(p->renderer, outside, EDGE_COLOR);
     fill(p->renderer, inside, PANEL_COLOR);
     for (int i = 0; i < count; i++) {
-        draw_row(p, &rows[i], (SDL_Point){inside.x + padding, inside.y + padding + i * row}, size);
+        draw_row(p, &rows[i], (SDL_Point){inside.x + padding, inside.y + padding + i * row}, pixel);
     }
 }

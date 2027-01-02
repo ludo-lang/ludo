@@ -18,18 +18,16 @@ end
 
 -- A letter takes 6 pixels across and a line 12 down, as in the original.
 const LETTER_W: f64 = 6.0
-const MIDDLE:   f64 = 6.5 -- of a line, from its top
--- The font's letters leave the lowest row of their eight empty.
-const FONT_MIDDLE: f32 = 3.5 / 8.0
+const LINE_H:   f32 = 12.0
 
 -- `x` and `y` are the top left of the line.
 pub fn write(screen: !Target, text: []u8, x: f64, y: f64, colour: $.Color)
   screen!.fill_text({
     text      = text,
     font      = $.graphics.default_font,
-    font_size = LETTER_W as f32,
-    position  = $.vec2(x as f32, (y + MIDDLE) as f32),
-    anchor    = $.vec2(0.0, FONT_MIDDLE),
+    font_size = LINE_H,
+    position  = $.vec2(x as f32, y as f32),
+    anchor    = $.vec2(0.0, 0.0),
     paint     = colour,
   })
 end

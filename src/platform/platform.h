@@ -16,9 +16,11 @@ enum { LUDO_SCREEN = 1, LUDO_DEFAULT_FONT = 1, LUDO_DEBUG_IMAGE = 1 };
 /* U+0021 to U+007E, U+00A1 to U+00FF, and the box a missing glyph draws as. */
 enum { LUDO_FONT_GLYPH_COUNT = 190, LUDO_FONT_BLANK = -1 };
 
-extern const uint8_t ludo_font_glyphs[LUDO_FONT_GLYPH_COUNT][8];
-extern const uint8_t ludo_font_glyphs_6[LUDO_FONT_GLYPH_COUNT][8]; /* 5 wide, 6 high */
-extern const uint8_t ludo_font_glyphs_5[LUDO_FONT_GLYPH_COUNT][8]; /* 4 wide, 5 high */
+/* In pixels of the font: a line's height, what a character advances, how many columns a glyph is
+   stored with, and how many of those are to the left of the character. */
+enum { LUDO_FONT_LINE = 12, LUDO_FONT_ADVANCE = 6, LUDO_FONT_COLUMNS = 8, LUDO_FONT_BEFORE = 1 };
+
+extern const uint8_t ludo_font_glyphs[LUDO_FONT_GLYPH_COUNT][LUDO_FONT_LINE];
 
 /* The glyph's index, or LUDO_FONT_BLANK for a space. */
 int ludo_font_glyph(uint32_t codepoint);
@@ -274,10 +276,12 @@ bool ludo_draw_present(ludo_platform *p, const ludo_overlay *overlay);
 bool ludo_draw_present_last(ludo_platform *p, const ludo_overlay *overlay);
 void ludo_draw_forget(ludo_platform *p); /* the last picture, and every target image */
 int32_t ludo_draw_largest_image(const ludo_platform *p);
-/* UTF-8 in the default font. right and down are the sides of a character, in the target's pixels:
-   {size, 0} and {0, size} for level text. */
+/* UTF-8 in the default font. right and down are the sides of a character's room, in the target's
+   pixels: {width, 0} and {0, height} for level text. `pixel` is how many of them, each way, one
+   of the font's takes. */
 void ludo_draw_glyphs(ludo_platform *p, const char *text, size_t length, SDL_FPoint at,
-                      SDL_FPoint right, SDL_FPoint down, SDL_Color color, SDL_BlendMode blend);
+                      SDL_FPoint right, SDL_FPoint down, int pixel, SDL_Color color,
+                      SDL_BlendMode blend);
 void ludo_draw_wire(ludo_host *host);
 /* Remembers the first request of a frame that the host cannot serve. */
 void ludo_draw_refuse(ludo_platform *p, const char *what, const char *with);

@@ -441,12 +441,12 @@ end
 fn draw_hud(screen: !Target, g: Game, best: u32)
   white := $.rgb8(255, 255, 255)
   text: ![32]u8 = { [_] = 0 }
-  write(screen!, format(text!, "SCORE {}", g.score), $.vec2(40.0, 16.0), $.vec2(0.0, 0.0), 24.0,
+  write(screen!, format(text!, "SCORE {}", g.score), $.vec2(40.0, 8.0), $.vec2(0.0, 0.0), 36.0,
         white)
-  write(screen!, format(text!, "BEST {}", best), $.vec2(640.0, 16.0), $.vec2(0.5, 0.0), 24.0,
+  write(screen!, format(text!, "BEST {}", best), $.vec2(640.0, 8.0), $.vec2(0.5, 0.0), 36.0,
         white)
-  write(screen!, format(text!, "WAVE {}", g.wave + 1), $.vec2(1240.0, 16.0), $.vec2(1.0, 0.0),
-        24.0, white)
+  write(screen!, format(text!, "WAVE {}", g.wave + 1), $.vec2(1240.0, 8.0), $.vec2(1.0, 0.0),
+        36.0, white)
   screen!.fill_rect({
     position = $.vec2(0.0, GROUND_Y),
     size     = $.vec2($.graphics.canvas_size.x, 2.0),
@@ -460,7 +460,7 @@ end
 fn draw_title(screen: !Target, tick: u64)
   middle := $.vec2(0.5, 0.5)
   white  := $.rgb8(255, 255, 255)
-  write(screen!, "INVADERS", $.vec2(640.0, 180.0), middle, 80.0, $.rgb8(150, 255, 130))
+  write(screen!, "INVADERS", $.vec2(640.0, 180.0), middle, 120.0, $.rgb8(150, 255, 130))
 
   raised := tick / 30 % 2 == 1
   kinds: [3]swarm.Kind = { swarm.Kind.squid, swarm.Kind.crab, swarm.Kind.octopus }
@@ -469,10 +469,10 @@ fn draw_title(screen: !Target, tick: u64)
     y := 300.0 + i as f32 * 60.0
     draw_invader(screen!, kinds[i], raised, $.vec2(520.0, y))
     write(screen!, format(text!, "= {} POINTS", swarm.points_for(kinds[i])), $.vec2(570.0, y),
-          $.vec2(0.0, 0.5), 24.0, white)
+          $.vec2(0.0, 0.5), 36.0, white)
   end
-  write(screen!, "MOVE WITH THE ARROWS OR A STICK", $.vec2(640.0, 520.0), middle, 20.0, white)
-  write(screen!, "PRESS SPACE OR THE SOUTH BUTTON TO SHOOT", $.vec2(640.0, 560.0), middle, 20.0,
+  write(screen!, "MOVE WITH THE ARROWS OR A STICK", $.vec2(640.0, 520.0), middle, 36.0, white)
+  write(screen!, "PRESS SPACE OR THE SOUTH BUTTON TO SHOOT", $.vec2(640.0, 560.0), middle, 36.0,
         white) if tick / 30 % 2 == 0
 end
 
@@ -535,7 +535,7 @@ frame(screen: !Target, scratch: !Scratch)
     end
     over then
       draw_game(screen!, game, bombs)
-      write(screen!, "GAME OVER", $.vec2(640.0, 440.0), $.vec2(0.5, 0.5), 64.0,
+      write(screen!, "GAME OVER", $.vec2(640.0, 440.0), $.vec2(0.5, 0.5), 96.0,
             $.rgb8(255, 80, 80))
     end
   end

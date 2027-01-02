@@ -19,7 +19,7 @@
 -- ludo with nothing to build. It comes from github.com/nekomata-engine/nekomata-ludo, and its names
 -- are those of github.com/nekomata-engine/nekomata.
 --
--- Version 0.1.0.
+-- Version 0.2.0.
 --
 -- This file declares all that a game may name, with what each does. The other files hold the longer
 -- parts of the work.

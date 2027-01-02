@@ -20,7 +20,7 @@ types: `$.vec2` is a `$.`-rooted stdlib type, not a facade.
 
 ---
 
-**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079, ADR-0080, ADR-0081, ADR-0084, ADR-0085, ADR-0086, ADR-0087, ADR-0088, ADR-0090, ADR-0093, ADR-0094, ADR-0095, ADR-0098, ADR-0099, ADR-0100.
+**Absorbed here:** ADR-0004, ADR-0005, ADR-0006, ADR-0007, ADR-0008, ADR-0009, ADR-0010, ADR-0011, ADR-0012, ADR-0016, ADR-0022, ADR-0026, ADR-0034, ADR-0038, ADR-0063, ADR-0066, ADR-0070, ADR-0074, ADR-0078, ADR-0079, ADR-0080, ADR-0081, ADR-0084, ADR-0085, ADR-0086, ADR-0087, ADR-0088, ADR-0090, ADR-0093, ADR-0094, ADR-0095, ADR-0098, ADR-0099, ADR-0100, ADR-0102.
 
 Read by `tools/check-absorption.py`, which asserts that each carries the
 ADR-0051 §4 stamp naming this chapter, and that no ADR claims this chapter
@@ -757,7 +757,7 @@ rather than by reading.
 | [#214](https://github.com/ludo-lang/ludo/issues/214), ADR-0066 | §5.3.4 made an LFO *a `sin` computed in the frame entry*, and §12.1 closes a root that has no `sin` | §5.3.4 |
 | ADR-0070 | §6.7.1 put `one` … `four` under the hand that holds `WASD`; and no clause said what a button with two keys does | §6.7.1, §6.7.1.1 |
 | ADR-0074 | §4.2.4 gives a `Target` a transform and no call sets it; and §4.2.8 names the two mappings and prints no signature | §4.2.9 |
-| [#269](https://github.com/ludo-lang/ludo/issues/269) | §4.8.6.2 draws small text one device pixel for each of its own, which no angle but a quarter turn allows once §4.2.9 turns a camera | §4.2.9.6 |
+| [#269](https://github.com/ludo-lang/ludo/issues/269) | §4.8.6.2 drew small text one device pixel for each of its own, which no angle but a quarter turn allows once §4.2.9 turns a camera | §4.2.9.6 |
 | [#268](https://github.com/ludo-lang/ludo/issues/268) | §4.9.8 gives `slice_image` a region and says neither in what units, nor what one outside the image does, nor what a slice shows once its image was edited | §4.9.8.1, §4.9.8.2, §4.9.8.3 |
 | [#268](https://github.com/ludo-lang/ludo/issues/268) | §4.9.9 forbids a slice to outlive its parent, and does not say that a declared image has no end to outlive; what a compiler checks for an image of `create_pixel_image`, whose own lifetime no clause gave, stayed open until ADR-0100 §2 | §4.9.9.1 |
 | [#266](https://github.com/ludo-lang/ludo/issues/266) | §6.4 does not say when a press shorter than a frame is released, what `pointer_over` and the position are outside the window, or which way and how far `scroll` counts; and §6.6.3 does not say what uses a device | §6.4.1.1, §6.4.10.1, §6.4.12.1, §6.6.3.1 |
@@ -807,7 +807,7 @@ The repair opens no new hole.
 
 | ADR-0079 clause | Landed |
 |---|---|
-| §1 The smaller drawings and the floor under them; a stroke one device pixel thick at least | §4.8.6.1, §4.8.6.2, §4.8.6.3, §4.6.1.1 |
+| §1 The floor under small text; a stroke one device pixel thick at least. ADR-0102 took the smaller drawings out | §4.8.6.3, §4.6.1.1 |
 | §2 Why ADR-0031 §3 stands | §4.2.3; ch5 §9.9 |
 | §3 The rejected rules | Rationale. **Explicitly dropped** |
 | §4 The cost | §4.8.6.3 |
@@ -973,6 +973,20 @@ repair changes a decision and has an ADR.
 | §5 No #24 delta | Nothing to transcribe: ch8 §9.3.1 counts root names, and a field is none |
 
 The repair opens no new hole. `$.rgbf` still has no signature.
+
+**Text was uneven where the window is no whole multiple of the canvas**
+([#404](https://github.com/ludo-lang/ludo/issues/404), [#405](https://github.com/ludo-lang/ludo/issues/405)).
+§4.8.6.2 drew only small text whole. The repair changes the font too, so it has an ADR.
+
+| ADR-0102 clause | Landed |
+|---|---|
+| §1 monogram, and `font_size` as the height of a line | §4.8.6.1 |
+| §2 A whole number of device pixels, and the floor | §4.8.6.2, §4.8.6.3, §4.2.3, §4.2.9.6; ch5 §9.9 |
+| §3 The rejected answers | Rationale. **Explicitly dropped** |
+| §4 The cost | §4.8.6.2, §4.2.9.6 |
+| §5 No #24 delta | Nothing to transcribe; ch1 §13 does not move |
+
+The repair opens no new hole.
 
 **A program could not read the pixels of an image that it declared**
 ([#358](https://github.com/ludo-lang/ludo/issues/358)). §4.9.3 gave it those of a pixel image only, and

@@ -37,7 +37,7 @@ frame(screen: !Target, scratch: !Scratch)
   screen!.fill_ellipse({ position = at - $.vec2(SIZE, SIZE) * 0.5, size = $.vec2(SIZE, SIZE),
                          paint = colour_of_the_mark(locked) })
   if not locked then
-    screen!.fill_text({ text = "click to steer", font = $.graphics.default_font, font_size = 32.0,
+    screen!.fill_text({ text = "click to steer", font = $.graphics.default_font, font_size = 48.0,
                         position = $.vec2(40.0, 40.0), anchor = $.vec2(0.0, 0.0),
                         paint = $.rgb8(240, 230, 200) })
   end

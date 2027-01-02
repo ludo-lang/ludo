@@ -68,6 +68,6 @@ frame(screen: !Target, scratch: !Scratch)
   end
 
   screen!.fill_text({ text = name_of($.input.last_source()), font = $.graphics.default_font,
-                      font_size = 32.0, position = $.vec2(24.0, 24.0),
+                      font_size = 48.0, position = $.vec2(24.0, 24.0),
                       anchor = $.vec2(0.0, 0.0), paint = $.rgb8(150, 155, 180) })
 end

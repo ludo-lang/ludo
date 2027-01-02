@@ -1866,13 +1866,13 @@ module
               member graphics
                 root
           named-item font_size
-            literal 16.0
+            literal 24.0
           named-item position
             call
               member vec2
                 root
               literal 8.0
-              literal 8.0
+              literal 4.0
           named-item anchor
             call
               member vec2

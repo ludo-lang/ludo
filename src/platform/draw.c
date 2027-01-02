@@ -1665,40 +1665,30 @@ static void host_stroke_sprite(void *context, ludo_target_id target,
 
 /* Glyphs sit in cells a pixel wider on each side, so an edge cannot reach the
    neighbour. */
-enum { FONT_COLUMNS = 16, FONT_CELL = 10, GLYPH_SIDE = 8 };
+enum { FONT_COLUMNS = 16, FONT_CELL_W = LUDO_FONT_COLUMNS + 2, FONT_CELL_H = LUDO_FONT_LINE + 2 };
 enum { FONT_ROWS = (LUDO_FONT_GLYPH_COUNT + FONT_COLUMNS - 1) / FONT_COLUMNS };
+#define FONT_PIXEL_MAX 1e6f  /* larger is no number of pixels */
+enum { LETTER_COLUMNS = 5 }; /* of a character's six: the last is the space after it */
 
-/* The font is drawn three times, for letters of eight pixels and up, of six and of five. The
-   texture has one below the other. */
-typedef struct drawing {
-    const uint8_t (*glyphs)[8];
-    int side; /* what a character takes, with the space after it */
-    int width;
-    int height;
-} drawing;
-
-static const drawing drawings[] = {{ludo_font_glyphs, GLYPH_SIDE, GLYPH_SIDE, GLYPH_SIDE},
-                                   {ludo_font_glyphs_6, 6, 5, 6},
-                                   {ludo_font_glyphs_5, 5, 4, 5}};
-enum { DRAWINGS = (int)SDL_arraysize(drawings) };
-
-static SDL_Point glyph_at(int which, int glyph) {
-    return (SDL_Point){glyph % FONT_COLUMNS * FONT_CELL + 1,
-                       (which * FONT_ROWS + glyph / FONT_COLUMNS) * FONT_CELL + 1};
+static SDL_Point glyph_at(int glyph) {
+    return (SDL_Point){glyph % FONT_COLUMNS * FONT_CELL_W + 1,
+                       glyph / FONT_COLUMNS * FONT_CELL_H + 1};
 }
 
 static bool make_font(ludo_platform *p) {
-    SDL_Surface *rgba = SDL_CreateSurface(FONT_COLUMNS * FONT_CELL,
-                                          DRAWINGS * FONT_ROWS * FONT_CELL, SDL_PIXELFORMAT_RGBA32);
+    SDL_Surface *rgba = SDL_CreateSurface(FONT_COLUMNS * FONT_CELL_W, FONT_ROWS * FONT_CELL_H,
+                                          SDL_PIXELFORMAT_RGBA32);
     if (rgba == NULL) {
         return false;
     }
-    for (int i = 0; i < DRAWINGS * LUDO_FONT_GLYPH_COUNT * 64; i++) {
-        const int which = i / 64 / LUDO_FONT_GLYPH_COUNT;
-        const int glyph = i / 64 % LUDO_FONT_GLYPH_COUNT;
-        if ((drawings[which].glyphs[glyph][i % 64 / 8] >> (i % 8) & 1) != 0) {
-            const SDL_Point at = glyph_at(which, glyph);
-            (void)SDL_WriteSurfacePixel(rgba, at.x + i % 8, at.y + i % 64 / 8, 255, 255, 255, 255);
+    for (int glyph = 0; glyph < LUDO_FONT_GLYPH_COUNT; glyph++) {
+        const SDL_Point at = glyph_at(glyph);
+        for (int i = 0; i < LUDO_FONT_LINE * LUDO_FONT_COLUMNS; i++) {
+            const int column = i % LUDO_FONT_COLUMNS;
+            const int row = i / LUDO_FONT_COLUMNS;
+            if ((ludo_font_glyphs[glyph][row] >> column & 1) != 0) {
+                (void)SDL_WriteSurfacePixel(rgba, at.x + column, at.y + row, 255, 255, 255, 255);
+            }
         }
     }
     p->font = texture_of(p, rgba);
@@ -1717,8 +1707,12 @@ static uint32_t next_character(const char **text, size_t *length) {
     return SDL_StepUTF8(text, length);
 }
 
-/* Every character is font_size square, so the bounds are the advance by one
-   line, where fill_text puts them (ch6 4.8.3.1). */
+/* What a character advances, for a line of this height (ch6 4.8.6.1). */
+static float advance_of(float font_size) {
+    return font_size * (float)LUDO_FONT_ADVANCE / (float)LUDO_FONT_LINE;
+}
+
+/* The bounds are the advance by one line, where fill_text puts them (ch6 4.8.3.1). */
 static ludo_text_metrics host_measure_text(void *context, const ludo_text_desc *desc) {
     (void)context;
     const char *text = (const char *)desc->text;
@@ -1728,7 +1722,7 @@ static ludo_text_metrics host_measure_text(void *context, const ludo_text_desc *
         (void)next_character(&text, &left);
         characters++;
     }
-    float advance = (float)characters * desc->font_size;
+    float advance = (float)characters * advance_of(desc->font_size);
     return (ludo_text_metrics){
         .advance = advance,
         .bounds = {.position = {desc->position.x - desc->anchor.x * advance,
@@ -1742,20 +1736,21 @@ static SDL_FPoint along(SDL_FPoint from, SDL_FPoint way, float by) {
     return (SDL_FPoint){from.x + way.x * by, from.y + way.y * by};
 }
 
-/* Eight pixels or more to a character: the font as it is, scaled. Fewer: the largest of its small
-   drawings that fits, pixel for pixel, each character where it is measured to be (ch6 4.8.6.2). A
-   turned one turns about its corner, which is on a whole pixel. */
+/* Each pixel of the font is `pixel` by `pixel` of the target's, and each character is in the middle
+   of its room, on a whole pixel (ch6 4.8.6.2). A turned one turns about that corner. */
 void ludo_draw_glyphs(ludo_platform *p, const char *text, size_t length, SDL_FPoint at,
-                      SDL_FPoint right, SDL_FPoint down, SDL_Color color, SDL_BlendMode blend) {
+                      SDL_FPoint right, SDL_FPoint down, int pixel, SDL_Color color,
+                      SDL_BlendMode blend) {
     const float width = hypotf(right.x, right.y);
     const float height = hypotf(down.x, down.y);
-    const SDL_FPoint pixel_right = scaled(right, 1.0f / width); /* one long */
-    const SDL_FPoint pixel_down = scaled(down, 1.0f / height);
-    int which = 0;
-    while (which < DRAWINGS - 1 && SDL_min(width, height) < (float)drawings[which].side) {
-        which++;
-    }
-    const drawing *of = &drawings[which];
+    const SDL_FPoint pixel_right = scaled(right, (float)pixel / width);
+    const SDL_FPoint pixel_down = scaled(down, (float)pixel / height);
+    /* Where there is no room for the space after a letter, the letter begins where its room does.
+     */
+    const float before = SDL_max(width - (float)(LUDO_FONT_ADVANCE * pixel), 0.0f) / 2.0f;
+    const float above = (height - (float)(LUDO_FONT_LINE * pixel)) / 2.0f;
+    const SDL_FPoint first =
+        along(along(at, right, before / width), down, above / height); /* the first's corner */
     (void)SDL_SetTextureColorMod(p->font, color.r, color.g, color.b);
     (void)SDL_SetTextureAlphaMod(p->font, color.a);
     (void)SDL_SetTextureBlendMode(p->font, blend);
@@ -1764,27 +1759,32 @@ void ludo_draw_glyphs(ludo_platform *p, const char *text, size_t length, SDL_FPo
         if (glyph == LUDO_FONT_BLANK) {
             continue;
         }
-        const SDL_Point place = glyph_at(which, glyph);
-        const SDL_FRect from = {(float)place.x, (float)place.y, (float)of->width,
-                                (float)of->height};
-        SDL_FPoint corner = along(at, right, (float)i);
-        SDL_FPoint across = right;
-        SDL_FPoint below = down;
-        if (which != 0) {
-            corner = along(corner, pixel_down, (height - from.h) / 2.0f);
-            corner = (SDL_FPoint){roundf(corner.x), roundf(corner.y)};
-            across = scaled(pixel_right, from.w);
-            below = scaled(pixel_down, from.h);
-        }
+        const SDL_Point place = glyph_at(glyph);
+        const SDL_FRect from = {(float)place.x, (float)place.y, (float)LUDO_FONT_COLUMNS,
+                                (float)LUDO_FONT_LINE};
+        SDL_FPoint corner = along(first, right, (float)i);
+        corner = (SDL_FPoint){roundf(corner.x), roundf(corner.y)};
+        corner = along(corner, pixel_right, -(float)LUDO_FONT_BEFORE);
         if (right.y == 0.0f && right.x > 0.0f) {
-            const SDL_FRect to = {corner.x, corner.y, across.x, below.y};
+            const SDL_FRect to = {corner.x, corner.y, from.w * (float)pixel, from.h * (float)pixel};
             (void)SDL_RenderTexture(p->renderer, p->font, &from, &to);
         } else {
-            across = along(corner, across, 1.0f);
-            below = along(corner, below, 1.0f);
+            const SDL_FPoint across = along(corner, pixel_right, from.w);
+            const SDL_FPoint below = along(corner, pixel_down, from.h);
             (void)SDL_RenderTextureAffine(p->renderer, p->font, &from, &corner, &across, &below);
         }
     }
+}
+
+/* How many of the target's pixels a pixel of the font is, each way: the whole number nearest to the
+   size that was asked for, if a letter then still fits in its room (ch6 4.8.6.2). */
+static int font_pixel(float width, float height) {
+    const float nearly = 0.001f; /* what is a whole or a half is off by a rounding */
+    const float asked = SDL_min(width / (float)LUDO_FONT_ADVANCE, height / (float)LUDO_FONT_LINE);
+    const float fits = asked * (float)LUDO_FONT_ADVANCE / (float)LETTER_COLUMNS;
+    const float nearest = SDL_ceilf(asked - 0.5f - nearly); /* a half goes down */
+    const float pixel = SDL_min(SDL_floorf(fits + nearly), nearest);
+    return (int)SDL_clamp(pixel, 1.0f, FONT_PIXEL_MAX);
 }
 
 static void host_fill_text(void *context, ludo_target_id target, const ludo_text_desc *desc) {
@@ -1802,7 +1802,7 @@ static void host_fill_text(void *context, ludo_target_id target, const ludo_text
     const SDL_FPoint at =
         placed(world, turned(world, (double)bounds.position.x, (double)bounds.position.y));
     /* A character's width and height, as the ways they go in the picture. */
-    const point across = turned(world, (double)desc->font_size, 0.0);
+    const point across = turned(world, (double)advance_of(desc->font_size), 0.0);
     const point below = turned(world, 0.0, (double)desc->font_size);
     SDL_FPoint right = {(float)(across.x * world->scale_x), (float)(across.y * world->scale_y)};
     SDL_FPoint down = {(float)(below.x * world->scale_x), (float)(below.y * world->scale_y)};
@@ -1812,23 +1812,24 @@ static void host_fill_text(void *context, ludo_target_id target, const ludo_text
         !(width > 0.0f) || !(height > 0.0f)) {
         return;
     }
-    const float whole = (float)drawings[DRAWINGS - 1].side;
+    const float least_width = (float)LETTER_COLUMNS;
+    const float least_height = least_width * (float)LUDO_FONT_LINE / (float)LUDO_FONT_ADVANCE;
     SDL_FPoint from = at;
-    if (width < whole || height < whole) {
+    if (width < least_width || height < least_height) {
         /* ch6 4.8.6.3: no letter is whole in fewer pixels, so it is no smaller than that. It grows
            from its anchor. */
-        const float characters = bounds.size.x / desc->font_size;
-        const SDL_FPoint larger_right = scaled(right, SDL_max(width, whole) / width);
-        const SDL_FPoint larger_down = scaled(down, SDL_max(height, whole) / height);
+        const float characters = bounds.size.x / advance_of(desc->font_size);
+        const SDL_FPoint larger_right = scaled(right, SDL_max(width, least_width) / width);
+        const SDL_FPoint larger_down = scaled(down, SDL_max(height, least_height) / height);
         from = along(along(from, right, desc->anchor.x * characters), down, desc->anchor.y);
         from = along(along(from, larger_right, -desc->anchor.x * characters), larger_down,
                      -desc->anchor.y);
-        from = (SDL_FPoint){roundf(from.x), roundf(from.y)};
         right = larger_right;
         down = larger_down;
     }
     ludo_draw_glyphs(p, (const char *)desc->text, desc->text_len, from, right, down,
-                     (SDL_Color){color.r, color.g, color.b, color.a}, blend_mode(desc->blend));
+                     font_pixel(width, height), (SDL_Color){color.r, color.g, color.b, color.a},
+                     blend_mode(desc->blend));
 }
 
 /* ---- The render scale, and wiring ------------------------------------------------ */
