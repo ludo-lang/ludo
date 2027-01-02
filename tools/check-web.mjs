@@ -41,7 +41,7 @@ const PATH_WITHOUT_EMSCRIPTEN = process.env.PATH.split(path.delimiter)
 // The Invaders' own colours, and where they are on the 1280 by 720 canvas.
 const BLACK = [0, 0, 0];
 const SPACE = [8, 8, 20]; // the game's background, which is not the bars' black
-const TITLE = { at: [350, 175], colour: [150, 255, 130] };
+const TITLE = { at: [420, 155], colour: [150, 255, 130] }; // the top of its I
 const FRAMED_SHIELD = { at: [105, 290], colour: [90, 230, 120] }; // in a frame half the size
 const SHIELD = { at: [210, 580], colour: [90, 230, 120] };
 const BEST = { from: [540, 14], to: [740, 44], colour: [255, 255, 255] }; // "BEST 0"
