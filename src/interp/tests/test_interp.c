@@ -147,7 +147,6 @@ static void check_stub_tables(void) {
     LUDO_CHECK(ludo_input_button_pressed(ludo_stub_frame(&state), LUDO_BUTTON_ONE, 0));
     LUDO_CHECK(ludo_input_direction_left(ludo_stub_frame(&state), 0).x == 1.0f);
     LUDO_CHECK(ludo_stub_frame(&state)->render_scale > 0.5f);
-    LUDO_CHECK(host.measure_text(host.context, NULL).advance > 0.0f);
     LUDO_CHECK(host.storage_write(host.context, 1u, NULL, 0u) == LUDO_HOST_OK);
     LUDO_CHECK(host.storage_read(host.context, 1u, &bytes, &length) && length == 4u);
 
@@ -2349,10 +2348,10 @@ static void check_program_style(void) {
     "fill_sprite 3 image 2 " at " (32,32) (0.5,0.5) (0.5,0.5) 0 " paint " alpha\n"
 #define TONE "play wave 1 440 Hz 0.4 pan 0 adsr 0 0 1 0 pitch 0 0\n"
 
-/* The score, in a box as wide as the table's advance makes it. */
-#define SCORE(score, box)                                                                          \
+/* The score, in a box as wide as its seven characters, and four on each side. */
+#define SCORE(score)                                                                               \
     "fill_text 3 'score " score "' font 1 24 (8,4) (0,0)" WHITE "measure_text 'score " score       \
-    "' font 1 24 (8,4) (0,0)" WHITE "stroke_rect 3 2 (4,4) (" box ",24)" WHITE
+    "' font 1 24 (8,4) (0,0)" WHITE "stroke_rect 3 2 (4,4) (92,24)" WHITE
 
 #define CANVAS "fill_rect 3 (0,0) (1280,720) #0c0c10ff alpha\n"
 
@@ -2410,16 +2409,15 @@ static void run_band6(const ludo_checked_program *checked, size_t table,
                       ludo_host_constants *constants) {
     /* The active ones are what follows the canvas and the shots. */
     static const char quiet60[] =
-        CANVAS ROCKS_60 SHIP("(160,360)", "image 2") SCORE("0", "8") SECOND("1", "0", "");
+        CANVAS ROCKS_60 SHIP("(160,360)", "image 2") SCORE("0") SECOND("1", "0", "");
     static const char quiet120[] = CANVAS ROCK("(1056,360)", "(32,32)")
-        ROCKS_120_REST ROCK_3 ROCK_4 SHIP("(160,360)", "image 2") SCORE("0", "8")
-            SECOND("2", "0", "");
-    static const char active60[] = ROCKS_60 SHIP("(520,360)", "image 2") SCORE("0", "32")
+        ROCKS_120_REST ROCK_3 ROCK_4 SHIP("(160,360)", "image 2") SCORE("0") SECOND("2", "0", "");
+    static const char active60[] = ROCKS_60 SHIP("(520,360)", "image 2") SCORE("0")
         SECOND("1", "60", "set_render_scale 0.5\n");
     /* The first shot met the seed on the 93rd turn, and swap_remove put rock 3
        in its place. */
     static const char active120[] =
-        ROCK_3 ROCKS_120_REST ROCK_4 SHIP("(880,360)", "image 2") SCORE("1", "32");
+        ROCK_3 ROCKS_120_REST ROCK_4 SHIP("(880,360)", "image 2") SCORE("1");
     static recorder out;
     bool quiet = ludo_stub_tables[table] == &ludo_stub_answers_quiet;
     /* What `name` holds after: the write's rescue leaves before it. */
@@ -2961,16 +2959,19 @@ static void check_frames(void) {
          "  $.print(format(buf!, \"{}\", at as f64))\n",
          "cursor\n0.0\ncursor\n0.016666666666666666\ncursor\n0.03333333333333333\n",
          LUDO_FAULT_NONE},
-        /* What the metrics say, both quantities. */
+        /* ch6 4.8.6.1: ten characters at 12 advance by 60, in a line 12 high. A euro sign is one,
+           and the anchor moves the box. */
         {&ludo_stub_answers_active, 1, "",
-         "  buf: ![64]u8 = { [_] = 0 }\n"
-         "  desc: $.graphics.TextDesc = { text = buf[0..<0], font = $.graphics.default_font,\n"
-         "    font_size = 8.0, position = $.vec2(0.0, 0.0), anchor = $.vec2(0.0, 0.0),\n"
+         "  desc: $.graphics.TextDesc = { text = \"ten \\u{20AC} here\", font = "
+         "$.graphics.default_font,\n"
+         "    font_size = 12.0, position = $.vec2(100.0, 50.0), anchor = $.vec2(1.0, 0.5),\n"
          "    paint = $.rgb8(0, 0, 0) }\n"
          "  m := $.graphics.measure_text(desc)\n"
          "  out: ![64]u8 = { [_] = 0 }\n"
-         "  $.print(format(out!, \"{} {} {}\", m.advance, m.bounds.position.y, m.bounds.size.x))\n",
-         "measure_text '' font 1 8 (0,0) (0,0) #000000ff alpha\n24.0 -12.0 24.0\n",
+         "  $.print(format(out!, \"{} {} {} {} {}\", m.advance,\n"
+         "    m.bounds.position.x, m.bounds.position.y, m.bounds.size.x, m.bounds.size.y))\n",
+         "measure_text 'ten \xe2\x82\xac here' font 1 12 (100,50) (1,0.5) #000000ff alpha\n"
+         "60.0 40.0 44.0 60.0 12.0\n",
          LUDO_FAULT_NONE},
         /* ch6 4.2.9: a call replaces the camera, and each frame starts with the identity. The
            canvas points are worked out from 4.2.9.1 by hand. */

@@ -18,6 +18,10 @@ status: accepted
 > **Amended by [ADR-0079](0079-small-text-and-thin-strokes-are-drawn-whole.md):** §6's
 > dropped texels are an image's. The default font has smaller drawings, and so has none
 > to drop.
+>
+> **Amended by [ADR-0102](0102-monogram-is-the-default-font-and-text-is-drawn-in-whole-pixels.md):** the
+> smaller drawings are gone. The default font still drops no texel: each of its pixels is a
+> whole number of device pixels, and at least one.
 
 > **Absorbed by [spec ch5](../spec/05-runner.md):** the chapter is normative; this ADR
 > keeps the argument — the maximal window and its relaunch behaviour are transcribed there.

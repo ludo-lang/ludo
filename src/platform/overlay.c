@@ -121,17 +121,19 @@ static int columns_of(const shown_row *row) {
 }
 
 static void draw_row(ludo_platform *p, const shown_row *row, SDL_Point at, int pixel) {
-    const int size = LUDO_FONT_ADVANCE * pixel;
-    const SDL_FPoint right = {(float)size, 0.0f};
+    const int advance = LUDO_FONT_ADVANCE * pixel;
+    const SDL_FPoint right = {(float)advance, 0.0f};
     const SDL_FPoint down = {0.0f, (float)(LUDO_FONT_LINE * pixel)};
     const SDL_Color color = row->heading ? HEADING_COLOR : TEXT_COLOR;
-    const int text = at.x + (row->cut_before ? CUT_LENGTH * size : 0);
-    const int mark = row->cut_before ? at.x : text + row->characters * size;
-    ludo_draw_glyphs(p, row->text, row->length, (SDL_FPoint){(float)text, (float)at.y}, right, down,
-                     pixel, color, SDL_BLENDMODE_BLEND);
+    const int text = at.x + (row->cut_before ? CUT_LENGTH * advance : 0);
+    const int mark = row->cut_before ? at.x : text + row->characters * advance;
+    ludo_draw_glyphs(p, (const uint8_t *)row->text, row->length,
+                     (SDL_FPoint){(float)text, (float)at.y}, right, down, pixel, color,
+                     SDL_BLENDMODE_BLEND);
     if (row->cut_before || row->cut_behind) {
-        ludo_draw_glyphs(p, CUT, CUT_LENGTH, (SDL_FPoint){(float)mark, (float)at.y}, right, down,
-                         pixel, color, SDL_BLENDMODE_BLEND);
+        ludo_draw_glyphs(p, (const uint8_t *)CUT, CUT_LENGTH,
+                         (SDL_FPoint){(float)mark, (float)at.y}, right, down, pixel, color,
+                         SDL_BLENDMODE_BLEND);
     }
 }
 
@@ -146,9 +148,9 @@ static void fill(SDL_Renderer *renderer, SDL_Rect rect, SDL_Color color) {
 void ludo_overlay_draw(ludo_platform *p, const platform_view *view, const ludo_overlay *overlay) {
     const int pixel = font_pixel(p, view);
     const int row = LUDO_FONT_LINE * pixel;
-    const int size = LUDO_FONT_ADVANCE * pixel;
+    const int advance = LUDO_FONT_ADVANCE * pixel;
     const int around = 2 * (MARGIN + EDGE + PADDING) * pixel;
-    const int columns = (view->right - view->left - around) / size;
+    const int columns = (view->right - view->left - around) / advance;
     const int room = (view->bottom - view->top - around) / row;
     if (columns <= CUT_LENGTH || room <= 0 || overlay->count == 0) {
         return; /* no room for a letter */
@@ -162,7 +164,7 @@ void ludo_overlay_draw(ludo_platform *p, const platform_view *view, const ludo_o
     const int edge = EDGE * pixel;
     const int padding = PADDING * pixel;
     const SDL_Rect outside = {view->left + MARGIN * pixel, view->top + MARGIN * pixel,
-                              widest * size + 2 * (padding + edge),
+                              widest * advance + 2 * (padding + edge),
                               count * row + 2 * (padding + edge)};
     const SDL_Rect inside = {outside.x + edge, outside.y + edge, outside.w - 2 * edge,
                              outside.h - 2 * edge};

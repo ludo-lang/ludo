@@ -1405,6 +1405,26 @@ static bool shows_letters(const fixture *f, const char *two, float left, float t
     return true;
 }
 
+/* Where the canvas is in what is read: the picture that was drawn into, which below a render scale
+   of 1 has no bars. */
+typedef struct canvas_place {
+    float k;
+    float bar_x;
+    float bar_y;
+} canvas_place;
+
+static canvas_place place_of_canvas(int width, int height, float render_scale) {
+    const float across = (float)width / (float)LUDO_CANVAS_WIDTH;
+    const float down = (float)height / (float)LUDO_CANVAS_HEIGHT;
+    const float k = SDL_min(across, down) * render_scale;
+    if (render_scale < 1.0f) {
+        return (canvas_place){.k = k};
+    }
+    return (canvas_place){.k = k,
+                          .bar_x = ((float)width - (float)LUDO_CANVAS_WIDTH * k) / 2.0f,
+                          .bar_y = ((float)height - (float)LUDO_CANVAS_HEIGHT * k) / 2.0f};
+}
+
 /* #404: in each window, every pixel of the font is as many of the window's as the table says, with
    none in between, where the text is measured to be. */
 static void text_is_whole_in_every_window(void) {
@@ -1429,14 +1449,9 @@ static void text_is_whole_in_every_window(void) {
             return;
         }
         f.host.set_render_scale(f.host.context, rows[i].render_scale);
-        const bool scaled = rows[i].render_scale < 1.0f; /* a picture with no bars */
-        const float fit = SDL_min((float)rows[i].width / (float)LUDO_CANVAS_WIDTH,
-                                  (float)rows[i].height / (float)LUDO_CANVAS_HEIGHT);
-        const float k = fit * rows[i].render_scale;
-        const float bar_x =
-            scaled ? 0.0f : ((float)rows[i].width - (float)LUDO_CANVAS_WIDTH * k) / 2.0f;
-        const float bar_y =
-            scaled ? 0.0f : ((float)rows[i].height - (float)LUDO_CANVAS_HEIGHT * k) / 2.0f;
+        const canvas_place canvas =
+            place_of_canvas(rows[i].width, rows[i].height, rows[i].render_scale);
+        const float k = canvas.k;
         for (int step = 0; step < 6; step++) {
             const float at = 200.0f + (float)step * 0.37f;
             const float line = rows[i].font_size;
@@ -1449,8 +1464,8 @@ static void text_is_whole_in_every_window(void) {
             read_frame(&f);
             present(&f);
             const float width = line / 2.0f * k;
-            const float left = bar_x + at * k;
-            const float top = bar_y + at * k;
+            const float left = canvas.bar_x + at * k;
+            const float top = canvas.bar_y + at * k;
             const bool whole =
                 shows_letters(&f, "i:", left, top, width, line * k, rows[i].size) &&
                 shows_letters(&f, "i:", left + 400.0f * k - 2.0f * width, top + (200.0f - line) * k,
@@ -1481,15 +1496,9 @@ static void small_text_and_thin_strokes_are_whole(void) {
             return;
         }
         f.host.set_render_scale(f.host.context, windows[w].render_scale);
-        /* What is read is what was drawn into: below a scale of 1, a picture with no bars. */
-        const bool scaled = windows[w].render_scale < 1.0f;
-        const float fit = SDL_min((float)windows[w].width / (float)LUDO_CANVAS_WIDTH,
-                                  (float)windows[w].height / (float)LUDO_CANVAS_HEIGHT);
-        const float k = fit * windows[w].render_scale;
-        const float bar_x =
-            scaled ? 0.0f : ((float)windows[w].width - (float)LUDO_CANVAS_WIDTH * k) / 2.0f;
-        const float bar_y =
-            scaled ? 0.0f : ((float)windows[w].height - (float)LUDO_CANVAS_HEIGHT * k) / 2.0f;
+        const canvas_place canvas =
+            place_of_canvas(windows[w].width, windows[w].height, windows[w].render_scale);
+        const float k = canvas.k;
         for (int step = 0; step < 16; step++) {
             const float at = 200.0f + (float)step * 0.37f;
             /* From two pixels to a character to nearly nine. */
@@ -1513,11 +1522,11 @@ static void small_text_and_thin_strokes_are_whole(void) {
                  0.5f, WHITE);
             read_frame(&f);
             present(&f);
-            const int x = (int)(bar_x + at * k);
-            const int y = (int)(bar_y + at * k);
+            const int x = (int)(canvas.bar_x + at * k);
+            const int y = (int)(canvas.bar_y + at * k);
             const int hundred = (int)(100.0f * k);
-            const float left = bar_x + at * k;
-            const float top = bar_y + at * k;
+            const float left = canvas.bar_x + at * k;
+            const float top = canvas.bar_y + at * k;
             /* Each letter is where it is measured to be, and grows only under five pixels. */
             LUDO_CHECK(shows_letters(&f, "i:", left, top, size, 2.0f * size, 1));
             LUDO_CHECK(shows_letters(&f, "i:", left + 100.0f * k - 2.0f * size,
@@ -3238,6 +3247,30 @@ static void a_small_picture_has_even_pixels(void) {
         present(&f);
         close_host(&f);
     }
+}
+
+/* A target image has a pixel for each unit, whatever the window is (#404). */
+static void text_is_whole_in_a_target_image(void) {
+    static const struct {
+        float font_size;
+        int size;
+    } rows[] = {{12, 1}, {16, 1}, {20, 2}, {24, 2}, {36, 3}};
+    fixture f;
+    if (!open_host(&f, 1906, 1072)) {
+        return;
+    }
+    const ludo_image_id picture = picture_of(&f, 200, 100);
+    for (size_t i = 0; i < SDL_arraysize(rows); i++) {
+        begin(&f);
+        draw_on_picture(&f, picture);
+        const ludo_text_desc text = text_of("i:", rows[i].font_size, 20, 30);
+        f.host.fill_text(f.host.context, f.constants.screen, &text);
+        read_frame(&f);
+        LUDO_CHECK(shows_letters(&f, "i:", 20, 30, rows[i].font_size / 2, rows[i].font_size,
+                                 rows[i].size));
+        present(&f);
+    }
+    close_host(&f);
 }
 
 static void draw_see_through(fixture *f, ludo_image_id sheet) {
@@ -5473,6 +5506,7 @@ int main(int argc, char **argv) {
     a_paused_window_can_be_resized();
     the_render_scale_changes_the_pixels_and_not_the_world();
     a_small_picture_has_even_pixels();
+    text_is_whole_in_a_target_image();
     a_see_through_picture_shows_as_drawn_directly();
     a_pixel_image_is_drawn_as_any_other(true);
     a_pixel_image_is_drawn_as_any_other(false);

@@ -39,8 +39,11 @@ The two smaller drawings of ADR-0079 are gone: one drawing is whole at every siz
 
 - **The nearest whole number alone.** In a window of 1.5 times the canvas, letters ran into each other at
   some sizes.
-- **The largest whole number that fits.** It was built. At 60 on an unscaled canvas a letter then takes all
-  of its room, the letters of a word join, and they stand a fifth higher than their line.
+- **The largest whole number that fits**, which the tickets asked for. It was built. At 60 on an unscaled
+  canvas a letter then takes all of its room, the letters of a word join, and they stand a fifth higher than
+  their line. The two rules part from 15 device pixels to a character: on an unscaled canvas at 30, 40 to
+  42, 50 to 54, and from 60 on at most sizes. Below 15 they agree. The
+  driving dev saw both on 2027-01-02, and chose the nearest.
 - **Another drawing of `ludo-8x8` for about 12 pixels.** It would have to be drawn for each size between.
 - **A font that the program brings.** It is a larger piece of work, and would have left ludo's own as it was.
 - **Letting a program see the window.** [ADR-0036](0036-the-window-opens-maximal-and-belongs-to-the-player.md)
@@ -66,3 +69,6 @@ The two smaller drawings of ADR-0079 are gone: one drawing is whole at every siz
 
 - **[ADR-0079](0079-small-text-and-thin-strokes-are-drawn-whole.md)** §1: the smaller drawings go, and the rule
   holds at every size. Its rule for strokes stands.
+- **[ADR-0031](0031-integer-scaling-loses-to-the-priority-ordering.md)** §3 and
+  **[ADR-0036](0036-the-window-opens-maximal-and-belongs-to-the-player.md)** §6: why the default font drops no
+  texel is now that each of its pixels is a whole number of device pixels.

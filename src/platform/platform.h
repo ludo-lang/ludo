@@ -279,7 +279,7 @@ int32_t ludo_draw_largest_image(const ludo_platform *p);
 /* UTF-8 in the default font. right and down are the sides of a character's room, in the target's
    pixels: {width, 0} and {0, height} for level text. `pixel` is how many of them, each way, one
    of the font's takes. */
-void ludo_draw_glyphs(ludo_platform *p, const char *text, size_t length, SDL_FPoint at,
+void ludo_draw_glyphs(ludo_platform *p, const uint8_t *text, size_t length, SDL_FPoint at,
                       SDL_FPoint right, SDL_FPoint down, int pixel, SDL_Color color,
                       SDL_BlendMode blend);
 void ludo_draw_wire(ludo_host *host);

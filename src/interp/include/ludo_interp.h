@@ -873,11 +873,6 @@ typedef struct {
        ch6 7.11 does not permit. */
     ludo_frame_input frame;
 
-    /* ch6 4.8.1: pure, and the program positions two sprites off its advance.
-       Zero is a legal answer and a degenerate one, so a table that wants the
-       drawing calls to differ says so. */
-    ludo_text_metrics text_metrics;
-
     /* The cursor advances within a frame in a real host; here it advances by a
        fixed step per frame, which is enough for ch6 5.2.7's conversion to be
        exercised without modelling an audio engine -- the tier #32 ruled out,
@@ -1034,6 +1029,10 @@ void ludo_stub_next_frame(ludo_stub_state *state);
    if sample_rate or largest_image is not positive, or if a binding count has no array. Run
    once, at wiring, beside ludo_host_check. */
 ludo_host_status ludo_constants_check(const ludo_host_constants *constants);
+
+/* What every host answers to measure_text, for a text in the default font (ch6 4.8.3, 4.8.6.1):
+   each scalar value advances by half of font_size, and a line is font_size high. Pure. */
+ludo_text_metrics ludo_measure_text(const ludo_text_desc *desc);
 
 /* LUDO_HANDLE_NONE when no binding carries that name, which is how a lookup
    reports absence without a status: ch5 8.4 already faulted at top level for a
