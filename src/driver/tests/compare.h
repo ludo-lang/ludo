@@ -42,8 +42,10 @@ typedef struct file_change {
     const char *path; /* NULL when it is about how calls go */
     const char *text; /* what the file then holds; NULL takes it away */
     /* With no path, from then on: */
-    ludo_file_status failing;        /* what every call but listed_file answers */
-    ludo_file_status failing_writes; /* what write_file answers, where `failing` is OK */
+    ludo_file_status failing;         /* what every call but listed_file answers */
+    ludo_file_status failing_writes;  /* what write_file answers, where `failing` is OK */
+    ludo_file_status failing_deletes; /* what delete_file answers, likewise */
+    ludo_file_status failing_renames; /* and rename_file */
 } file_change;
 
 typedef struct play {

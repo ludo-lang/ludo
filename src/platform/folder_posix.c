@@ -1,5 +1,5 @@
-/* Where a path leads, and how a file is replaced, on Linux and macOS. folder_windows.c is in its
-   place on Windows, and web.c has the browser's answer. */
+/* Where a path leads, and how a file is replaced, deleted and renamed, on Linux and macOS.
+   folder_windows.c is in its place on Windows, and web.c has the browser's answer. */
 #define _XOPEN_SOURCE 700 /* realpath and fchmod, which C11 alone does not have */
 #include "platform.h"
 
@@ -66,4 +66,33 @@ ludo_file_status ludo_target_save(ludo_arena *arena, const char *spare, const ch
     }
     (void)unlink(spare);
     return LUDO_FILE_FAILED;
+}
+
+/* The right to write the folder is enough for the system here too. */
+ludo_file_status ludo_target_delete(ludo_arena *arena, const char *path) {
+    (void)arena;
+    return access(path, W_OK) == 0 && unlink(path) == 0 ? LUDO_FILE_OK : LUDO_FILE_FAILED;
+}
+
+/* Whether the path leads to the file itself, and not through a link. */
+static bool is_same_file(const char *path, const struct stat *file) {
+    struct stat info;
+    return lstat(path, &info) == 0 && info.st_dev == file->st_dev && info.st_ino == file->st_ino;
+}
+
+/* rename() writes over what is there, and link() does not. So the file has both names for a moment.
+   A disk that has no second names (FAT) is asked first instead, and so is one where the new name is
+   the old one in another case, which is taken only by the file itself. */
+ludo_file_status ludo_target_rename(ludo_arena *arena, const char *from, const char *to) {
+    struct stat file;
+    if (link(from, to) == 0) {
+        if (unlink(from) == 0) {
+            return LUDO_FILE_OK;
+        }
+        (void)unlink(to);
+        return LUDO_FILE_FAILED;
+    }
+    const bool is_free =
+        !ludo_target_is_taken(arena, to) || (lstat(from, &file) == 0 && is_same_file(to, &file));
+    return is_free && rename(from, to) == 0 ? LUDO_FILE_OK : LUDO_FILE_FAILED;
 }

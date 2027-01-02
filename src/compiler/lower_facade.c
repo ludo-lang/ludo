@@ -94,6 +94,8 @@ static const host_call host_calls[] = {
     [LUDO_FACADE_READ_FILE] = {SUPPORT_READ_FILE, 2, false},
     [LUDO_FACADE_WRITE_FILE] = {SUPPORT_WRITE_FILE, 3, false},
     [LUDO_FACADE_FILE_VERSION] = {SUPPORT_FILE_VERSION, 2, false},
+    [LUDO_FACADE_DELETE_FILE] = {SUPPORT_DELETE_FILE, 2, false},
+    [LUDO_FACADE_RENAME_FILE] = {SUPPORT_RENAME_FILE, 3, false},
 };
 
 enum { HOST_CALLS = sizeof host_calls / sizeof host_calls[0], HOST_ARGUMENTS = 4 };

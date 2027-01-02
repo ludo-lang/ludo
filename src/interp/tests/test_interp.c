@@ -238,6 +238,15 @@ static ludo_file_status writes(const ludo_host *host, const char *path, const ch
                             (const uint8_t *)text, strlen(text));
 }
 
+static ludo_file_status deletes(const ludo_host *host, const char *path) {
+    return host->delete_file(host->context, 1u, (const uint8_t *)path, strlen(path));
+}
+
+static ludo_file_status renames(const ludo_host *host, const char *path, const char *to) {
+    return host->rename_file(host->context, 1u, (const uint8_t *)path, strlen(path),
+                             (const uint8_t *)to, strlen(to));
+}
+
 /* 0 when there is no such file. */
 static uint64_t version_of(const ludo_host *host, const char *path) {
     uint64_t version = 0;
@@ -307,6 +316,32 @@ static void check_stub_folder(void) {
     folder.failing_writes = LUDO_FILE_FAILED;
     LUDO_CHECK(writes(&host, "c", "lost") == LUDO_FILE_FAILED);
     LUDO_CHECK(reads(&host, "c", "see") == LUDO_FILE_OK);
+
+    /* It deletes and renames, which a listing right after shows. */
+    LUDO_CHECK(deletes(&host, "new/x") == LUDO_FILE_OK && version_of(&host, "new/x") == 0);
+    LUDO_CHECK(deletes(&host, "new/x") == LUDO_FILE_MISSING &&
+               deletes(&host, "a") == LUDO_FILE_MISSING &&
+               deletes(&host, "../c") == LUDO_FILE_OUTSIDE);
+    const uint64_t named = version_of(&host, "c");
+    LUDO_CHECK(renames(&host, "c", "a/sea") == LUDO_FILE_OK && version_of(&host, "a/sea") > named);
+    LUDO_CHECK(reads(&host, "c", "") == LUDO_FILE_MISSING &&
+               reads(&host, "a/sea", "see") == LUDO_FILE_OK);
+    LUDO_CHECK(host.list_files(host.context, 1u, &count) == LUDO_FILE_OK && count == 3);
+    LUDO_CHECK(lists(&host, 0, 3, "a/deep/z") && lists(&host, 1, 3, "a/sea") &&
+               lists(&host, 2, 3, "b.txt"));
+    static const char *const taken[] = {"b.txt", "a/sea", "a", "b.txt/x", "a/sea/x"};
+    for (size_t i = 0; i < sizeof taken / sizeof taken[0]; i++) {
+        LUDO_CHECK(renames(&host, "a/sea", taken[i]) == LUDO_FILE_FAILED);
+    }
+    LUDO_CHECK(renames(&host, "a/sea", "../c") == LUDO_FILE_OUTSIDE &&
+               renames(&host, "a/sea", "") == LUDO_FILE_MISSING &&
+               renames(&host, "none", "c") == LUDO_FILE_MISSING);
+    folder.failing_deletes = LUDO_FILE_FAILED;
+    LUDO_CHECK(deletes(&host, "a/sea") == LUDO_FILE_FAILED);
+    folder.failing_renames = LUDO_FILE_NO_MEMORY;
+    LUDO_CHECK(renames(&host, "a/sea", "c") == LUDO_FILE_NO_MEMORY);
+    LUDO_CHECK(reads(&host, "a/sea", "see") == LUDO_FILE_OK &&
+               reads(&host, "b.txt", "") == LUDO_FILE_OK && version_of(&host, "c") == 0);
     ludo_stub_folder_destroy(&folder);
 }
 
@@ -1895,6 +1930,26 @@ static ludo_file_status record_file_version(void *context, ludo_folder_id folder
     return out->stub.file_version(out->stub.context, folder, path, path_len, version);
 }
 
+static ludo_file_status record_delete_file(void *context, ludo_folder_id folder,
+                                           const uint8_t *path, size_t path_len) {
+    recorder *out = context;
+    char line[256];
+    (void)snprintf(line, sizeof line, "delete file '%.*s'", (int)path_len, (const char *)path);
+    record_line(out, line);
+    return out->stub.delete_file(out->stub.context, folder, path, path_len);
+}
+
+static ludo_file_status record_rename_file(void *context, ludo_folder_id folder,
+                                           const uint8_t *path, size_t path_len, const uint8_t *to,
+                                           size_t to_len) {
+    recorder *out = context;
+    char line[256];
+    (void)snprintf(line, sizeof line, "rename file '%.*s' '%.*s'", (int)path_len,
+                   (const char *)path, (int)to_len, (const char *)to);
+    record_line(out, line);
+    return out->stub.rename_file(out->stub.context, folder, path, path_len, to, to_len);
+}
+
 static void recording_host(recorder *out, ludo_stub_state *state, ludo_host *host,
                            const ludo_stub_answers *answers) {
     *out = (recorder){0};
@@ -1942,7 +1997,9 @@ static void recording_host(recorder *out, ludo_stub_state *state, ludo_host *hos
                         .listed_file = record_listed_file,
                         .read_file = record_read_file,
                         .write_file = record_write_file,
-                        .file_version = record_file_version};
+                        .file_version = record_file_version,
+                        .delete_file = record_delete_file,
+                        .rename_file = record_rename_file};
 }
 
 /* The lines since the last call of this, checked and dropped. */

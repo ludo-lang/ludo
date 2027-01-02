@@ -630,6 +630,61 @@ def a_tool_writes_files_in_its_folder(r):
           "the files that a tool wrote", str(held))
 
 
+def a_tool_deletes_and_renames_files_in_its_folder(r):
+    """#396: on a real disk. Another case of a name is the same file on some, and is not taken."""
+    may_write_all = not WINDOWS and os.geteuid() == 0
+    deleted = ["old.txt", "old.txt", "però", "outside/secret.txt", "../secret.txt", ""]
+    refused = (["held.txt"] if WINDOWS else []) + ([] if may_write_all else ["kept.txt"])
+    renamed = (("walk.txt", "taken.txt"), ("walk.txt", "walk.txt"), ("walk.txt", "però"),
+               ("walk.txt", "taken.txt/x"), ("walk.txt", "outside/new.txt"),
+               ("walk.txt", "../new.txt"), ("walk.txt", ""), ("none", "new.txt"),
+               ("outside/secret.txt", "new.txt"), ("walk.txt", "Walk.txt"),
+               ("Walk.txt", "però/due/è.txt"), ("hero.txt", "Hero.txt"))
+    path = r.program("changer", "extern folder project\n"
+                     "fn why(err: $.storage.FileError)\n"
+                     '  $.print("missing") if err == $.storage.FileError.missing\n'
+                     '  $.print("outside") if err == $.storage.FileError.outside\n'
+                     '  $.print("failed") if err == $.storage.FileError.failed\nend\n'
+                     "fn delete(path: string)\n"
+                     "  $.storage.delete_file(project, path) rescue err then\n"
+                     "    why(err)\n    return\n  end\n"
+                     '  $.print("deleted")\nend\n'
+                     "fn rename(path: string, to: string)\n"
+                     "  $.storage.rename_file(project, path, to) rescue err then\n"
+                     "    why(err)\n    return\n  end\n"
+                     '  $.print("renamed")\nend\n'
+                     + "".join(f'delete("{name}")\n' for name in deleted + refused)
+                     + "".join(f'rename("{name}", "{to}")\n' for name, to in renamed)
+                     + "count := $.storage.list_files(project) rescue 0\n"
+                     "for i in 0..<count do\n  $.print(project.listed_file(i))\nend\n")
+    top = r.directory / "changed in"
+    folder = top / "qui"
+    (folder / "però").mkdir(parents=True)
+    (top / "away").mkdir()
+    for name in ("secret.txt", "away/secret.txt", "qui/old.txt", "qui/held.txt", "qui/kept.txt",
+                 "qui/walk.txt", "qui/taken.txt", "qui/hero.txt"):
+        (top / name).write_text(name, encoding="utf-8")
+    (folder / "kept.txt").chmod(0o444)
+    if WINDOWS:
+        subprocess.run(["cmd", "/c", "mklink", "/J", str(folder / "outside"), str(top / "away")],
+                       check=True, capture_output=True)
+    else:
+        os.symlink("../away", folder / "outside")
+    with open(folder / "held.txt", encoding="utf-8"):  # which Windows then does not delete
+        result = r.tool(path, folder)
+    expected = ["deleted", "missing", "missing", "outside", "outside", "missing",
+                *["failed"] * len(refused),
+                *["failed"] * 4, "outside", "outside", "missing", "missing", "outside", "renamed",
+                "renamed", "renamed", "Hero.txt", "held.txt", "kept.txt", "però/due/è.txt", "taken.txt"]
+    check((result.returncode, result.stdout.splitlines(), result.stderr) == (0, expected, ""),
+          "a tool that deletes and renames", result.stdout + result.stderr)
+    held = {name: (top / name).read_text(encoding="utf-8") for name in (
+        "secret.txt", "away/secret.txt", "qui/held.txt", "qui/kept.txt", "qui/taken.txt",
+        "qui/però/due/è.txt")}
+    check(held == {name: name.replace("però/due/è", "walk") for name in held}
+          and os.listdir(top / "away") == ["secret.txt"], "the files that a tool left", str(held))
+
+
 def a_tool_is_started_on_a_folder(r):
     tool = r.program("tool", 'extern folder project\n$.print("ran")\n' + FRAME + "end\n")
     game = r.program("game", '$.print("ran")\n')
@@ -1243,6 +1298,7 @@ def main():
             printing_is_not_held_back(r)
             a_tool_lists_a_folder_and_reads_its_files(r)
             a_tool_writes_files_in_its_folder(r)
+            a_tool_deletes_and_renames_files_in_its_folder(r)
             if failures != before:
                 print(f"check-play: the failures above are {r.engine[0]}", file=sys.stderr)
         r = Runner(sys.argv[1], Path(directory) / "both")

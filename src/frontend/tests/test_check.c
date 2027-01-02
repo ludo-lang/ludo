@@ -3376,6 +3376,19 @@ static const struct {
      "extern folder project\n" FRAME("  project.write_file(\"a\", \"b\")\n")},
     {"bootstrap:check-mismatch",
      "extern storage slot\n" FRAME("  $.storage.write_file(slot, \"a\", \"b\") rescue return\n")},
+    /* ch6 8.28, 8.29: a file is deleted, and another gets a new name. */
+    {"", "extern folder project\n" FRAME(
+             "  $.storage.delete_file(project, \"a.txt\") rescue return\n"
+             "  project.rename_file(\"b.txt\", \"c.txt\") rescue err then\n"
+             "    $.print(\"no\") if err == $.storage.FileError.failed\n    return\n  end\n")},
+    {"bootstrap:check-unused-fallible",
+     "extern folder project\n" FRAME("  project.delete_file(\"a\")\n")},
+    {"bootstrap:check-unused-fallible",
+     "extern folder project\n" FRAME("  project.rename_file(\"a\", \"b\")\n")},
+    {"bootstrap:check-mismatch",
+     "extern storage slot\n" FRAME("  $.storage.delete_file(slot, \"a\") rescue return\n")},
+    {"bootstrap:check-mismatch",
+     "extern storage slot\n" FRAME("  $.storage.rename_file(slot, \"a\", \"b\") rescue return\n")},
     /* Still later: the calls the program does not make. */
     {"pending", FRAME("  _ = $.audio.play({ waveform = $.audio.Waveform.saw, frequency = 1.0,"
                       " amplitude = 1.0, pan = 0.0, seed = 1 })\n")},

@@ -773,6 +773,14 @@ static support_file_number file_number(ludo_file_status status, uint64_t value) 
     return out;
 }
 
+static support_done file_done(ludo_file_status status) {
+    support_done out = {.failed = status != LUDO_FILE_OK};
+    if (out.failed) {
+        out.error = (uint8_t)ludo_file_error_of(status);
+    }
+    return out;
+}
+
 bool ludo_support_list_files(ludo_compiled *run, uint64_t *cells) {
     support_file_number *out = ludo_cell_address(cells[1]);
     size_t count = 0;
@@ -821,14 +829,10 @@ bool ludo_support_read_file(ludo_compiled *run, uint64_t *cells) {
 bool ludo_support_write_file(ludo_compiled *run, uint64_t *cells) {
     const support_view *path = ludo_cell_address(cells[1]);
     const support_view *bytes = ludo_cell_address(cells[2]);
-    support_done *out = ludo_cell_address(cells[3]);
     const ludo_file_status status =
         run->host->write_file(run->host->context, (ludo_folder_id)cells[0], path->items,
                               (size_t)path->count, bytes->items, (size_t)bytes->count);
-    *out = (support_done){.failed = status != LUDO_FILE_OK};
-    if (out->failed) {
-        out->error = (uint8_t)ludo_file_error_of(status);
-    }
+    *(support_done *)ludo_cell_address(cells[3]) = file_done(status);
     return true;
 }
 
@@ -838,5 +842,23 @@ bool ludo_support_file_version(ludo_compiled *run, uint64_t *cells) {
     const ludo_file_status status = run->host->file_version(
         run->host->context, (ludo_folder_id)cells[0], path->items, (size_t)path->count, &version);
     *(support_file_number *)ludo_cell_address(cells[2]) = file_number(status, version);
+    return true;
+}
+
+bool ludo_support_delete_file(ludo_compiled *run, uint64_t *cells) {
+    const support_view *path = ludo_cell_address(cells[1]);
+    const ludo_file_status status = run->host->delete_file(
+        run->host->context, (ludo_folder_id)cells[0], path->items, (size_t)path->count);
+    *(support_done *)ludo_cell_address(cells[2]) = file_done(status);
+    return true;
+}
+
+bool ludo_support_rename_file(ludo_compiled *run, uint64_t *cells) {
+    const support_view *path = ludo_cell_address(cells[1]);
+    const support_view *to = ludo_cell_address(cells[2]);
+    const ludo_file_status status =
+        run->host->rename_file(run->host->context, (ludo_folder_id)cells[0], path->items,
+                               (size_t)path->count, to->items, (size_t)to->count);
+    *(support_done *)ludo_cell_address(cells[3]) = file_done(status);
     return true;
 }

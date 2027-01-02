@@ -890,6 +890,24 @@ const facade_call_row ludo_facade_calls[] = {
      .yields = {LUDO_TYPE_U64, 0},
      .params = {{LUDO_TYPE_EXTERN, LUDO_EXTERN_FOLDER}, {LUDO_TYPE_VIEW, LUDO_TYPE_U8}},
      .count = 2},
+    /* ch6 8.28 */
+    {.module = "storage",
+     .name = "delete_file",
+     .ref = LUDO_REF_FACADE,
+     .index = LUDO_FACADE_DELETE_FILE,
+     .result = {LUDO_TYPE_FALLIBLE, LUDO_FACADE_FILE_ERROR},
+     .params = {{LUDO_TYPE_EXTERN, LUDO_EXTERN_FOLDER}, {LUDO_TYPE_VIEW, LUDO_TYPE_U8}},
+     .count = 2},
+    /* ch6 8.29 */
+    {.module = "storage",
+     .name = "rename_file",
+     .ref = LUDO_REF_FACADE,
+     .index = LUDO_FACADE_RENAME_FILE,
+     .result = {LUDO_TYPE_FALLIBLE, LUDO_FACADE_FILE_ERROR},
+     .params = {{LUDO_TYPE_EXTERN, LUDO_EXTERN_FOLDER},
+                {LUDO_TYPE_VIEW, LUDO_TYPE_U8},
+                {LUDO_TYPE_VIEW, LUDO_TYPE_U8}},
+     .count = 3},
 };
 
 const size_t ludo_facade_call_count = sizeof ludo_facade_calls / sizeof ludo_facade_calls[0];
