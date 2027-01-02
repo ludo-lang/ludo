@@ -235,6 +235,11 @@ bool ludo_target_is_taken(ludo_arena *arena, const char *path);
    once the disk has them. A failure leaves `path` as it was, and no `spare`. */
 ludo_file_status ludo_target_save(ludo_arena *arena, const char *spare, const char *path,
                                   const uint8_t *bytes, size_t len);
+/* Deletes the file, unless it may not be written. */
+ludo_file_status ludo_target_delete(ludo_arena *arena, const char *path);
+/* Gives a file another path, in a folder that is there. LUDO_FILE_FAILED when something has that
+   path, which is then as it was; but the file's own, in another case, is no other. */
+ludo_file_status ludo_target_rename(ludo_arena *arena, const char *from, const char *to);
 
 /* What the key that went down prints with no modifier held (ch6 6.5.2.3). */
 SDL_Keycode ludo_target_printed(const SDL_KeyboardEvent *key);

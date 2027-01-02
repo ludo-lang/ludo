@@ -654,6 +654,27 @@ static ludo_file_status on_file_version(void *context, ludo_folder_id folder, co
     return out->stub.file_version(out->stub.context, folder, path, path_length, version);
 }
 
+static ludo_file_status on_delete_file(void *context, ludo_folder_id folder, const uint8_t *path,
+                                       size_t path_length) {
+    recorder *out = context;
+    begin(out, "delete_file");
+    add_integer(out, "folder", folder);
+    add_bytes(out, "path", path, path_length);
+    end(out);
+    return out->stub.delete_file(out->stub.context, folder, path, path_length);
+}
+
+static ludo_file_status on_rename_file(void *context, ludo_folder_id folder, const uint8_t *path,
+                                       size_t path_length, const uint8_t *to, size_t to_length) {
+    recorder *out = context;
+    begin(out, "rename_file");
+    add_integer(out, "folder", folder);
+    add_bytes(out, "path", path, path_length);
+    add_bytes(out, "to", to, to_length);
+    end(out);
+    return out->stub.rename_file(out->stub.context, folder, path, path_length, to, to_length);
+}
+
 static void on_print(void *context, const uint8_t *bytes, size_t length) {
     recorder *out = context;
     begin(out, "print");
@@ -776,6 +797,8 @@ static void change_files(recorder *out, const play *how) {
         if (it->path == NULL) {
             out->folder.failing = it->failing;
             out->folder.failing_writes = it->failing_writes;
+            out->folder.failing_deletes = it->failing_deletes;
+            out->folder.failing_renames = it->failing_renames;
         } else if (it->text == NULL) {
             ludo_stub_folder_remove(&out->folder, it->path);
         } else if (!ludo_stub_folder_put(&out->folder, it->path, it->text, strlen(it->text))) {
@@ -829,6 +852,8 @@ static void play_once(recorder *out, side on, const play *how) {
                             .read_file = on_read_file,
                             .write_file = on_write_file,
                             .file_version = on_file_version,
+                            .delete_file = on_delete_file,
+                            .rename_file = on_rename_file,
                             .print = on_print};
     ludo_host_constants constants;
     ludo_stub_constants(&constants);

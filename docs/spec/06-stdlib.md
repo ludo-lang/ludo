@@ -2005,7 +2005,7 @@ $.storage.write(slot: Slot, bytes: []u8) -> !
 $.storage.read(slot: Slot)               -> ?[]u8
 ```
 
-A slot has these two functions, and a folder has its own (§8.22, §8.23, §8.26, §8.27). (ADR-0026 §4.)
+A slot has these two functions, and a folder has its own (§8.22, §8.23, §8.26 to §8.29). (ADR-0026 §4.)
 
 **8.4.1** `write`'s error set is `$.storage.WriteError`, whose variants are
 `oversize`, §8.10's refusal, and the `OutOfMemory` every mandated facade error set
@@ -2105,8 +2105,8 @@ repair — [#360](https://github.com/ludo-lang/ludo/issues/360).)
 **8.21 A file is named by its path from the folder**, as UTF-8 bytes with `/`
 between two names, on every system. There is one spelling for each file. A path
 that starts at a root, that has a part `..`, or that a link leads out of the
-folder by, is **`outside`** (§8.23.1), and an implementation MUST NOT read or write
-there. An empty path, and one with an empty part or a part `.`, names nothing and
+folder by, is **`outside`** (§8.23.1), and an implementation MUST NOT read or change
+what is there. An empty path, and one with an empty part or a part `.`, names nothing and
 is `missing`. (ADR-0099 §2, §4; one spelling authored by repair —
 [#360](https://github.com/ludo-lang/ludo/issues/360).)
 
@@ -2171,8 +2171,8 @@ $.storage.write_file(folder: Folder, path: []u8, bytes: []u8) -> !
 ```
 
 **The file then holds these bytes and no others.** The file, and the folders of its
-path, are made where there are none. The error set is `FileError`. A tool cannot
-delete a file or rename one. (ADR-0099 §2, §4.)
+path, are made where there are none. The error set is `FileError`.
+(ADR-0099 §2, §4.)
 
 **8.26.1 A write that fails leaves the old file whole**, and makes none where there
 was none. The bytes go to a new file beside the old one, which takes its place once
@@ -2202,12 +2202,50 @@ reads `missing` where `read_file` would. (ADR-0099 §4; `0` authored by repair �
 
 **8.27.1** A change gives a number greater than every one before it for that path.
 Every `write_file` that succeeds is a change, with the same bytes too. So is a link
-that leads to another file, and a file that is back after the call found it `missing`.
+that leads to another file, and a file that is back after the call found it `missing`, or after
+`delete_file` or `rename_file` took it from the path.
 A change by another program is known by what the system says of the file, its size and
 its times, so a write that leaves the bytes as they were may count, and two within one
 tick of the system's clock may count as one. A version means something only until the
 process ends, through a reload and a restart. (Authored by repair —
 [#361](https://github.com/ludo-lang/ludo/issues/361).)
+
+**8.28**
+
+```
+$.storage.delete_file(folder: Folder, path: []u8) -> !
+```
+
+**There is then no file at the path**, and a listing that is taken right after does not
+have it. The folders of the path stay. The error set is `FileError`, and a call that
+fails leaves the file as it was. (ADR-0099 §2, §3.)
+
+**8.28.1** It is `outside` or `missing` where `read_file` would be, so a folder is not
+deleted. A file that the system lets the tool only read is `failed`, as it is for
+writing. Through a link that stays inside, the file that it leads to is deleted, and the
+link stays and leads to nothing. (Authored by repair —
+[#396](https://github.com/ludo-lang/ludo/issues/396).)
+
+**8.29**
+
+```
+$.storage.rename_file(folder: Folder, path: []u8, to: []u8) -> !
+```
+
+**The file is then at `to`, with the bytes that it had, and no longer at `path`.** Both
+are paths from the folder (§8.21), so a rename may move the file to another folder in
+it, and the folders of `to` are made where there are none. The error set is `FileError`.
+**It never writes over another file**: where a file or a folder has the path `to`, the
+call is `failed`. So it is where `to` is `path`. (ADR-0099 §2, §3; the folders and the
+same path authored by repair — [#396](https://github.com/ludo-lang/ludo/issues/396).)
+
+**8.29.1** For `path` it is `outside` or `missing` where `read_file` would be, and for
+`to` where `write_file` would be. A call that fails leaves every file as it was, and
+folders that it had made may stay. Through a link that stays inside, the file that it
+leads to is renamed, and the link stays; a link at `to` has that path. Where the system
+finds a file by its name in any case, another case of the file's own name is not taken,
+and the file gets it. (Authored by repair —
+[#396](https://github.com/ludo-lang/ludo/issues/396).)
 
 ---
 

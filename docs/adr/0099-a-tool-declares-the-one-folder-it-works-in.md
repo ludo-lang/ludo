@@ -39,14 +39,19 @@ person who starts it says which folder. The entry file declares it, once, as it 
 
 ## 2. What a tool may do
 
-It lists, reads and writes the files in the folder and in the folders inside it. Writing makes the file,
-and the folders of its path, where there are none. **It cannot delete, rename or leave the folder.** A path
-that starts at a root, goes up, or follows a link to the outside is an error. Deleting and renaming wait
-for a tool that needs them.
+It lists, reads, writes, deletes and renames the files in the folder and in the folders inside it. Writing
+makes the file, and the folders of its path, where there are none. **It cannot leave the folder.** A path
+that starts at a root, goes up, or follows a link to the outside is an error.
+
+Deleting and renaming were left out until a tool needed them. An animation editor does: it makes, renames
+and deletes animation files ([#396](https://github.com/ludo-lang/ludo/issues/396)). **A rename never writes
+over another file**, because a name typed by mistake would then lose one. A tool that means to replace a file
+writes it, and deletes the other.
 
 ## 3. Each call finishes at once, and says how it went
 
-**A failed read or write is an error at the call**, and a failed write leaves the old file whole.
+**A failed read or write is an error at the call**, and a failed write leaves the old file whole. So it is
+with a delete and a rename, and one that fails leaves every file as it was.
 
 A slot is the other way round: its write is handed over, and the program never learns that the disk was
 full. That is right for a player, who can do nothing about it in the middle of a game. The author at an
@@ -65,6 +70,8 @@ $.storage.listed_file(folder: Folder, index: usize) -> []u8
 $.storage.read_file(folder: Folder, path: []u8) -> []u8 rescue FileError
 $.storage.write_file(folder: Folder, path: []u8, bytes: []u8) -> !
 $.storage.file_version(folder: Folder, path: []u8) -> u64 rescue FileError
+$.storage.delete_file(folder: Folder, path: []u8) -> !
+$.storage.rename_file(folder: Folder, path: []u8, to: []u8) -> !
 ```
 
 - They are not `read` and `write`, because those take a `Slot` and ludo has no overloads.
@@ -75,7 +82,9 @@ $.storage.file_version(folder: Folder, path: []u8) -> u64 rescue FileError
   slot's bytes are.
 - **`file_version` is another number once the file was changed**, by this program or by any other. A tool
   asks it instead of reading each file again.
-- `FileError` has `missing`, `outside`, `failed` and `OutOfMemory`, and is `write_file`'s set too.
+- `FileError` has `missing`, `outside`, `failed` and `OutOfMemory`, and is the set of
+  `write_file`, `delete_file` and `rename_file` too. A name that is taken is `failed`: a variant of its own
+  would break each `match` that there is, and a tool that wants to say so asks for the name's `file_version`.
 
 ## 5. Rejected
 
@@ -91,11 +100,11 @@ $.storage.file_version(folder: Folder, path: []u8) -> u64 rescue FileError
 ## 6. #24 delta
 
 **Zero** grammar tokens, because an extern class is no reserved word (ch1 §5.15), and zero root names.
-`$.storage` goes from 2 functions to 7, and from 2 types to 4.
+`$.storage` goes from 2 functions to 9, and from 2 types to 4.
 
 ## 7. Amendments this ADR makes
 
 - **[ADR-0006](0006-forbidden-and-required-shapes-of-the-platform-layer-api.md)** R1 and R7: the files of a
-  tool are read and written at the call.
+  tool are read, written, deleted and renamed at the call.
 - **[ADR-0026](0026-a-program-writes-bytes-to-declared-storage-slots.md)** §3: a tool names files by path,
   inside the folder it declares. A game still names none.

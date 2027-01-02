@@ -339,7 +339,9 @@ typedef enum ludo_facade_call {
     LUDO_FACADE_LISTED_FILE,
     LUDO_FACADE_READ_FILE,
     LUDO_FACADE_WRITE_FILE,
-    LUDO_FACADE_FILE_VERSION
+    LUDO_FACADE_FILE_VERSION,
+    LUDO_FACADE_DELETE_FILE,
+    LUDO_FACADE_RENAME_FILE
 } ludo_facade_call;
 
 /* ch5 9.1: the one canvas. The checker folds it, and a host is built around it. */

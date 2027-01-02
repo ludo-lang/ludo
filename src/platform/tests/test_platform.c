@@ -4883,6 +4883,178 @@ static void a_tool_writes_in_its_folder_and_nowhere_else(void) {
     close_host(&f);
 }
 
+static ludo_file_status delete_in(const fixture *f, const char *path) {
+    return f->host.delete_file(f->host.context, f->constants.folder, (const uint8_t *)path,
+                               SDL_strlen(path));
+}
+
+static ludo_file_status rename_in(const fixture *f, const char *path, const char *to) {
+    return f->host.rename_file(f->host.context, f->constants.folder, (const uint8_t *)path,
+                               SDL_strlen(path), (const uint8_t *)to, SDL_strlen(to));
+}
+
+/* Takes a listing, which is these. */
+static bool lists_now(const fixture *f, const char *const *want, size_t count) {
+    size_t listed = 0;
+    return f->host.list_files(f->host.context, f->constants.folder, &listed) == LUDO_FILE_OK &&
+           listed == count && has_listed(f, want, count);
+}
+
+static void a_tool_deletes_a_file_in_its_folder_and_nowhere_else(void) {
+    fixture f;
+    LUDO_CHECK(SDL_CreateDirectory(under("deleter/in/art")) &&
+               SDL_CreateDirectory(under("deleter/away")));
+    keep("deleter/secret", "outside");
+    keep("deleter/away/secret", "outside");
+    keep("deleter/in/a", "one");
+    keep("deleter/in/art/b", "two");
+    keep("deleter/in/art/led", "three");
+    keep("deleter/in/art/stays", "four");
+    link_to("deleter/in/out", "../secret");
+    link_to("deleter/in/out-folder", "../away");
+    link_to("deleter/in/inside", "art/led");
+    link_to("deleter/in/round", "art");
+    link_to("deleter/in/nowhere", "gone");
+    if (!open_tool(&f, "deleter/in")) {
+        return;
+    }
+    static const char *const before[] = {"a", "art/b", "art/led", "art/stays"};
+    static const char *const after[] = {"art/stays"};
+    LUDO_CHECK(lists_now(&f, before, 4));
+    static const char *const outside[] = {"out", "out-folder/secret", "out-folder/none",
+                                          "../secret", "art/../../secret"};
+    for (size_t i = 0; i < sizeof outside / sizeof outside[0]; i++) {
+        LUDO_CHECK(delete_in(&f, outside[i]) == LUDO_FILE_OUTSIDE);
+    }
+    static const char *const missing[] = {"none", "art", "round", "nowhere", "a/x", "", "./a"};
+    for (size_t i = 0; i < sizeof missing / sizeof missing[0]; i++) {
+        LUDO_CHECK(delete_in(&f, missing[i]) == LUDO_FILE_MISSING);
+    }
+    LUDO_CHECK(lists_now(&f, before, 4) && names_in("deleter/away") == 1 &&
+               file_holds("deleter/secret", "outside"));
+
+    const uint64_t version = version_in(&f, "a");
+    LUDO_CHECK(delete_in(&f, "a") == LUDO_FILE_OK && delete_in(&f, "round/b") == LUDO_FILE_OK);
+    LUDO_CHECK(read_in(&f, "a", "") == LUDO_FILE_MISSING &&
+               delete_in(&f, "a") == LUDO_FILE_MISSING);
+    /* Through a link, the file that it leads to is deleted, as it would be written. */
+    struct stat info = {0};
+    LUDO_CHECK(delete_in(&f, "inside") == LUDO_FILE_OK && version_in(&f, "inside") == 0);
+    LUDO_CHECK(lstat(under("deleter/in/inside"), &info) == 0 && S_ISLNK(info.st_mode));
+    LUDO_CHECK(lists_now(&f, after, 1));
+    /* One that is back is another version, whether the tool asked in between or not. */
+    LUDO_CHECK(write_in(&f, "a", "one") == LUDO_FILE_OK && version_in(&f, "a") > version);
+    LUDO_CHECK(delete_in(&f, "a") == LUDO_FILE_OK);
+    close_host(&f);
+}
+
+static void a_tool_renames_a_file_in_its_folder_and_never_over_another(void) {
+    fixture f;
+    LUDO_CHECK(SDL_CreateDirectory(under("renamer/in/art")) &&
+               SDL_CreateDirectory(under("renamer/away")));
+    keep("renamer/secret", "outside");
+    keep("renamer/in/a", "one");
+    keep("renamer/in/art/b", "two");
+    keep("renamer/in/art/led", "three");
+    link_to("renamer/in/out", "../secret");
+    link_to("renamer/in/out-folder", "../away");
+    link_to("renamer/in/inside", "art/led");
+    link_to("renamer/in/round", "art");
+    link_to("renamer/in/nowhere", "gone");
+    if (!open_tool(&f, "renamer/in")) {
+        return;
+    }
+    static const char *const before[] = {"a", "art/b", "art/led"};
+    LUDO_CHECK(lists_now(&f, before, 3));
+    const uint64_t version = version_in(&f, "a");
+
+    static const char *const gone[] = {"none", "art", "nowhere", "", "a/x"};
+    for (size_t i = 0; i < sizeof gone / sizeof gone[0]; i++) {
+        LUDO_CHECK(rename_in(&f, gone[i], "new") == LUDO_FILE_MISSING);
+    }
+    LUDO_CHECK(rename_in(&f, "out", "new") == LUDO_FILE_OUTSIDE &&
+               rename_in(&f, "../secret", "new") == LUDO_FILE_OUTSIDE);
+    static const char *const outside[] = {"out", "out-folder/new", "out-folder/new/x", "../new",
+                                          "/tmp/ludo-outside"};
+    for (size_t i = 0; i < sizeof outside / sizeof outside[0]; i++) {
+        LUDO_CHECK(rename_in(&f, "a", outside[i]) == LUDO_FILE_OUTSIDE);
+    }
+    static const char *const nowhere[] = {"", "art//x", "./x", "nowhere", "nowhere/x"};
+    for (size_t i = 0; i < sizeof nowhere / sizeof nowhere[0]; i++) {
+        LUDO_CHECK(rename_in(&f, "a", nowhere[i]) == LUDO_FILE_MISSING);
+    }
+    static const char *const taken[] = {"art/b", "art", "a", "inside", "round", "a/x", "a/x/y"};
+    for (size_t i = 0; i < sizeof taken / sizeof taken[0]; i++) {
+        LUDO_CHECK(rename_in(&f, "a", taken[i]) == LUDO_FILE_FAILED);
+    }
+    LUDO_CHECK(lists_now(&f, before, 3) && names_in("renamer/away") == 0);
+    LUDO_CHECK(file_holds("renamer/in/a", "one") && file_holds("renamer/in/art/b", "two") &&
+               file_holds("renamer/secret", "outside") && version_in(&f, "a") == version);
+
+    /* To a new name, to folders that it makes, and to another case of its own name. */
+    static const char *const after[] = {"Hero", "art/b", "made/deep/led"};
+    LUDO_CHECK(rename_in(&f, "a", "hero") == LUDO_FILE_OK && version_in(&f, "a") == 0);
+    LUDO_CHECK(rename_in(&f, "hero", "Hero") == LUDO_FILE_OK &&
+               file_holds("renamer/in/Hero", "one"));
+    /* Through a link, the file that it leads to gets the name. */
+    LUDO_CHECK(rename_in(&f, "inside", "made/deep/led") == LUDO_FILE_OK &&
+               read_in(&f, "inside", "") == LUDO_FILE_MISSING);
+    LUDO_CHECK(lists_now(&f, after, 3) && read_in(&f, "made/deep/led", "three") == LUDO_FILE_OK);
+
+    /* There and back is a change too, though the system says the same of the file. */
+    const uint64_t here = version_in(&f, "Hero");
+    LUDO_CHECK(rename_in(&f, "Hero", "x") == LUDO_FILE_OK &&
+               rename_in(&f, "x", "Hero") == LUDO_FILE_OK && version_in(&f, "Hero") > here);
+
+    LUDO_CHECK(SDL_RemovePath(under("renamer/in/Hero")) &&
+               SDL_RemovePath(under("renamer/in/made/deep/led")));
+    close_host(&f);
+}
+
+/* Where the disk tells two cases of a name apart, the other case is another file, or a link, though
+   both lead to one. */
+static void a_name_in_another_case_may_be_taken(void) {
+    fixture f;
+    LUDO_CHECK(SDL_CreateDirectory(under("cases/in")));
+    (void)unlink(under("cases/in/A"));
+    (void)unlink(under("cases/in/B"));
+    keep("cases/in/a", "one");
+    keep("cases/in/b", "two");
+    if (SDL_GetPathInfo(under("cases/in/A"), NULL) || !open_tool(&f, "cases/in")) {
+        return; /* this disk does not */
+    }
+    link_to("cases/in/A", "a");
+    LUDO_CHECK(link(under("cases/in/b"), under("cases/in/B")) == 0);
+    LUDO_CHECK(rename_in(&f, "a", "A") == LUDO_FILE_FAILED &&
+               rename_in(&f, "b", "B") == LUDO_FILE_FAILED);
+    struct stat info = {0};
+    LUDO_CHECK(lstat(under("cases/in/A"), &info) == 0 && S_ISLNK(info.st_mode));
+    LUDO_CHECK(file_holds("cases/in/a", "one") && names_in("cases/in") == 4);
+    close_host(&f);
+}
+
+/* Root may change any folder and write any file. */
+static void what_the_disk_refuses_to_delete_or_rename_stays(void) {
+    fixture f;
+    LUDO_CHECK(SDL_CreateDirectory(under("refusing/in/shut")));
+    keep("refusing/in/kept", "kept");
+    keep("refusing/in/shut/a", "one");
+    if (geteuid() == 0 || !open_tool(&f, "refusing/in")) {
+        return;
+    }
+    LUDO_CHECK(chmod(under("refusing/in/kept"), 0444) == 0 &&
+               chmod(under("refusing/in/shut"), 0555) == 0);
+    LUDO_CHECK(delete_in(&f, "kept") == LUDO_FILE_FAILED &&
+               delete_in(&f, "shut/a") == LUDO_FILE_FAILED &&
+               rename_in(&f, "shut/a", "a") == LUDO_FILE_FAILED &&
+               rename_in(&f, "kept", "shut/kept") == LUDO_FILE_FAILED);
+    static const char *const all[] = {"kept", "shut/a"};
+    LUDO_CHECK(lists_now(&f, all, 2) && file_holds("refusing/in/shut/a", "one"));
+    LUDO_CHECK(chmod(under("refusing/in/shut"), 0755) == 0 &&
+               chmod(under("refusing/in/kept"), 0644) == 0);
+    close_host(&f);
+}
+
 /* A limit on a file's size stops a write in the middle, as a full disk does. */
 static void a_write_that_cannot_finish_leaves_the_old_file(void) {
     static char large[64 * 1024];
@@ -5204,6 +5376,10 @@ int main(int argc, char **argv) {
     a_write_the_disk_refuses_is_reported_and_not_returned();
     a_folder_is_listed_and_read_and_nothing_outside_is();
     a_tool_writes_in_its_folder_and_nowhere_else();
+    a_tool_deletes_a_file_in_its_folder_and_nowhere_else();
+    a_tool_renames_a_file_in_its_folder_and_never_over_another();
+    a_name_in_another_case_may_be_taken();
+    what_the_disk_refuses_to_delete_or_rename_stays();
     a_write_that_cannot_finish_leaves_the_old_file();
     a_file_has_another_version_after_each_change();
     the_window_opens_as_it_was_left();

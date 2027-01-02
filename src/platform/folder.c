@@ -1,4 +1,4 @@
-/* A tool's folder (ch6 8.19 to 8.27): what is in it, and what its files hold. The disk is asked at
+/* A tool's folder (ch6 8.19 to 8.29): what is in it, and what its files hold. The disk is asked at
    each call, because another program may work in the same folder. */
 #include "platform.h"
 
@@ -362,6 +362,16 @@ static void note_write(platform_folder *folder, const char *real) {
     }
 }
 
+/* The file is no longer at this path, or another one may be: what is there next is another version,
+   though the system may say the same of it. */
+static void forget(platform_folder *folder, const char *real) {
+    for (size_t i = 0; i < folder->version_count; i++) {
+        if (is_at(&folder->versions[i], real)) {
+            folder->versions[i].real = NULL;
+        }
+    }
+}
+
 /* ---- Writing (ch6 8.26) -------------------------------------------------------------- */
 
 /* Makes the folders that this path has after its first `from` bytes. */
@@ -459,6 +469,77 @@ static ludo_file_status host_write_file(void *context, ludo_folder_id id, const 
     return status;
 }
 
+/* ---- Deleting and renaming (ch6 8.28, 8.29) ------------------------------------------- */
+
+static ludo_file_status host_delete_file(void *context, ludo_folder_id id, const uint8_t *path,
+                                         size_t path_len) {
+    platform_folder *folder = &((ludo_platform *)context)->folder;
+    ludo_arena passing = {0};
+    char *real = NULL;
+    SDL_PathInfo info;
+    (void)id;
+    ludo_file_status status = find_file(folder, &passing, path, path_len, &real, &info);
+    if (status == LUDO_FILE_OK) {
+        status = ludo_target_delete(&passing, real);
+    }
+    if (status == LUDO_FILE_OK) {
+        forget(folder, real);
+    }
+    ludo_arena_destroy(&passing);
+    return status;
+}
+
+static const char *last_name(const char *path) {
+    return SDL_strrchr(path, ludo_target_separator) + 1;
+}
+
+/* Where the file `from` goes. Where a file is found by its name in any case, the one that is there
+   may be `from` itself, which is then in nobody's way. */
+static ludo_file_status free_place(const platform_folder *folder, ludo_arena *arena,
+                                   const char *from, const uint8_t *to, size_t len, char **place) {
+    char *asked = NULL;
+    char *there = NULL;
+    const ludo_file_status found = locate(folder, arena, to, len, &asked, &there);
+    if (found == LUDO_FILE_MISSING && asked != NULL) {
+        return new_place(folder, arena, asked, place);
+    }
+    if (found != LUDO_FILE_OK) {
+        return found;
+    }
+    const char *name = last_name(asked);
+    const char *old = last_name(from);
+    if (SDL_strcmp(there, from) != 0 || SDL_strcmp(name, old) == 0 ||
+        SDL_strcasecmp(name, old) != 0) {
+        return LUDO_FILE_FAILED;
+    }
+    const char *above = ludo_arena_text(arena, from, (size_t)(old - from) - 1);
+    *place = above != NULL ? joined(arena, above, name, SDL_strlen(name)) : NULL;
+    return *place != NULL ? LUDO_FILE_OK : LUDO_FILE_NO_MEMORY;
+}
+
+static ludo_file_status host_rename_file(void *context, ludo_folder_id id, const uint8_t *path,
+                                         size_t path_len, const uint8_t *to, size_t to_len) {
+    platform_folder *folder = &((ludo_platform *)context)->folder;
+    ludo_arena passing = {0};
+    char *real = NULL;
+    char *place = NULL;
+    SDL_PathInfo info;
+    (void)id;
+    ludo_file_status status = find_file(folder, &passing, path, path_len, &real, &info);
+    if (status == LUDO_FILE_OK) {
+        status = free_place(folder, &passing, real, to, to_len, &place);
+    }
+    if (status == LUDO_FILE_OK) {
+        status = ludo_target_rename(&passing, real, place);
+    }
+    if (status == LUDO_FILE_OK) {
+        forget(folder, real);
+        forget(folder, place);
+    }
+    ludo_arena_destroy(&passing);
+    return status;
+}
+
 /* ---- Opening ------------------------------------------------------------------------- */
 
 bool ludo_platform_is_folder(const char *path) {
@@ -497,5 +578,7 @@ void ludo_folder_wire(const ludo_platform *p, ludo_host *host, ludo_host_constan
     host->read_file = host_read_file;
     host->write_file = host_write_file;
     host->file_version = host_file_version;
+    host->delete_file = host_delete_file;
+    host->rename_file = host_rename_file;
     constants->folder = p->folder.root != NULL ? LUDO_FOLDER : LUDO_HANDLE_NONE;
 }

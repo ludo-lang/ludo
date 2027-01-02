@@ -1008,8 +1008,9 @@ the program can say so. That repair opens no new hole either.
 
 **A program could name no file, so an editor could not be written in ludo**
 ([#358](https://github.com/ludo-lang/ludo/issues/358)). ADR-0099 has the design.
-[#360](https://github.com/ludo-lang/ludo/issues/360) transcribes listing and reading, and
-[#361](https://github.com/ludo-lang/ludo/issues/361) writing and versions.
+[#360](https://github.com/ludo-lang/ludo/issues/360) transcribes listing and reading,
+[#361](https://github.com/ludo-lang/ludo/issues/361) writing and versions, and
+[#396](https://github.com/ludo-lang/ludo/issues/396) deleting and renaming.
 
 | ADR-0099 clause | Landed |
 |---|---|
@@ -1017,20 +1018,25 @@ the program can say so. That repair opens no new hole either.
 | §1 `ludo tool` starts it, and every other start is refused | ch5 §1.8, §1.8.1 |
 | §1 `$.storage.Folder`, which only a declaration makes | §8.20, §8.20.1 |
 | §2 It lists and reads, and never leaves the folder | §8.21, §8.22 |
-| §2 It writes, and cannot delete or rename | §8.26, §8.21 |
+| §2 It writes | §8.26, §8.21 |
+| §2 It deletes and renames, and a rename never writes over another file | §8.28, §8.29 |
 | §3 Each call finishes at once and says how it went; the exception to R1 and R7 | §8.25, §10.2, §10.11 |
 | §3 A failed write leaves the old file whole | §8.26.1 |
+| §3 A failed delete or rename leaves every file as it was | §8.28, §8.29.1 |
 | §4 `list_files`, `listed_file` and `read_file` | §8.22, §8.23 |
 | §4 `write_file` and `file_version` | §8.26, §8.27 |
+| §4 `delete_file` and `rename_file` | §8.28, §8.29 |
 | §4 A listing stays, its order, and names with a dot | §8.22, §8.22.1, §8.22.2 |
 | §4 Whose memory the bytes are | §8.24 |
-| §4 `FileError` | §8.23.1 |
+| §4 `FileError`, and a name that is taken is `failed` | §8.23.1, §8.29 |
 | §5 The rejected answers | Rationale. **Explicitly dropped** |
-| §6 The #24 delta | ch8 §9.3.1, §9.3.1.9 |
+| §6 The #24 delta | ch8 §9.3.1, §9.3.1.9, §9.3.1.11 |
 
 Five things the ADR does not say were settled in building it: a `Folder` has no operator (§8.20.2), one
 file has one spelling and a `..` is refused wherever it leads (§8.21, §8.21.1), links are not listed
 (§8.22.2), reading a folder is `missing` (§8.23.1), and an index outside the listing faults (§8.22.1).
 Writing settled more: what a write does at a folder, a link and a file that may not be written (§8.26.2),
 that folders it made may stay (§8.26.1), and which numbers a version gives, with `0` left free (§8.27,
-§8.27.1). The repair opens no new hole.
+§8.27.1). Deleting and renaming settled what they do at a folder, a link and a file that may only be read
+(§8.28.1, §8.29.1), that a rename makes the folders of its path and is refused to the file's own (§8.29), and
+that another case of the file's own name is free (§8.29.1). The repair opens no new hole.

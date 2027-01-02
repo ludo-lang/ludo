@@ -60,6 +60,19 @@ ludo_file_status ludo_target_save(ludo_arena *arena, const char *spare, const ch
     return LUDO_FILE_FAILED;
 }
 
+ludo_file_status ludo_target_delete(ludo_arena *arena, const char *path) {
+    (void)arena;
+    (void)path;
+    return LUDO_FILE_FAILED;
+}
+
+ludo_file_status ludo_target_rename(ludo_arena *arena, const char *from, const char *to) {
+    (void)arena;
+    (void)from;
+    (void)to;
+    return LUDO_FILE_FAILED;
+}
+
 /* The time that requestAnimationFrame gives its callback, which Emscripten keeps from SDL. */
 // clang-format off
 EM_JS(double, picture_milliseconds, (void), {

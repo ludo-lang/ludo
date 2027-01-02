@@ -1,5 +1,5 @@
-/* Where a path leads, and how a file is replaced, on Windows. folder_posix.c is in its place on
- * Linux and macOS. */
+/* Where a path leads, and how a file is replaced, deleted and renamed, on Windows. folder_posix.c
+ * is in its place on Linux and macOS. */
 #include "platform.h"
 
 #define WIN32_LEAN_AND_MEAN
@@ -125,4 +125,28 @@ ludo_file_status ludo_target_save(ludo_arena *arena, const char *spare, const ch
     }
     (void)DeleteFileW(from);
     return LUDO_FILE_FAILED;
+}
+
+ludo_file_status ludo_target_delete(ludo_arena *arena, const char *path) {
+    WCHAR *wide = NULL;
+    const ludo_file_status status = widened(arena, path, &wide);
+    if (status != LUDO_FILE_OK) {
+        return status;
+    }
+    return may_write(wide) && DeleteFileW(wide) ? LUDO_FILE_OK : LUDO_FILE_FAILED;
+}
+
+/* Without MOVEFILE_REPLACE_EXISTING, Windows itself refuses a path that something has, and takes
+   the file's own in another case. */
+ludo_file_status ludo_target_rename(ludo_arena *arena, const char *from, const char *to) {
+    WCHAR *old = NULL;
+    WCHAR *new = NULL;
+    ludo_file_status status = widened(arena, from, &old);
+    if (status == LUDO_FILE_OK) {
+        status = widened(arena, to, &new);
+    }
+    if (status != LUDO_FILE_OK) {
+        return status;
+    }
+    return MoveFileExW(old, new, 0) ? LUDO_FILE_OK : LUDO_FILE_FAILED;
 }

@@ -419,6 +419,106 @@ static void check_a_tool_writes(void) {
     subject_close(&program);
 }
 
+/* It deletes and renames, which a listing right after shows (ch6 8.28, 8.29). */
+static void check_a_tool_deletes_and_renames(void) {
+    static const char source[] =
+        "extern folder project\n"
+        "type Job = struct\n  to: $.storage.Folder\n  path: string\nend\n"
+        "fn why(err: $.storage.FileError)\n"
+        "  match err do\n"
+        "    missing then\n      $.print(\"missing\")\n    end\n"
+        "    outside then\n      $.print(\"outside\")\n    end\n"
+        "    failed then\n      $.print(\"failed\")\n    end\n"
+        "    OutOfMemory then\n      $.print(\"no memory\")\n    end\n"
+        "  end\nend\n"
+        "fn drop(job: Job) -> usize rescue $.storage.FileError\n"
+        "  job.to.delete_file(job.path) rescue return\n  0\nend\n"
+        "fn delete(path: string)\n"
+        "  job: Job = { to = project, path = path }\n"
+        "  _ = drop(job) rescue err then\n    why(err)\n    return\n  end\n"
+        "  $.print(\"deleted\")\nend\n"
+        "fn rename(path: string, to: string)\n"
+        "  $.storage.rename_file(project, path, to) rescue err then\n"
+        "    why(err)\n    return\n  end\n"
+        "  $.print(\"renamed\")\nend\n"
+        "fn show()\n"
+        "  count := project.list_files() rescue 0\n"
+        "  for i in 0..<count do\n"
+        "    $.print(project.listed_file(i))\n"
+        "    $.print(project.read_file(project.listed_file(i)) rescue return)\n"
+        "  end\nend\n"
+        "persist turn: !i32 = 0\n" FRAME("  turn! += 1\n"
+                                         "  if turn == 1 then\n"
+                                         "    delete(\"a\")\n"
+                                         "    show()\n"
+                                         "    rename(\"b\", \"d/e\")\n"
+                                         "    show()\n"
+                                         "    delete(\"a\")\n"
+                                         "    rename(\"b\", \"f\")\n"
+                                         "    rename(\"c\", \"d/e\")\n"
+                                         "    rename(\"c\", \"../f\")\n"
+                                         "    delete(\"../f\")\n"
+                                         "  else\n"
+                                         "    delete(\"c\")\n"
+                                         "    rename(\"c\", \"f\")\n"
+                                         "  end\n"
+                                         "  show()\n");
+    static const file_change changes[] = {
+        {.frame = 0, .path = "a", .text = "one"},
+        {.frame = 0, .path = "b", .text = "two"},
+        {.frame = 0, .path = "c", .text = "three"},
+        {.frame = 2, .failing_deletes = LUDO_FILE_FAILED, .failing_renames = LUDO_FILE_NO_MEMORY},
+        {.frame = 3, .failing_deletes = LUDO_FILE_NO_MEMORY, .failing_renames = LUDO_FILE_FAILED},
+        {.frame = 4, .failing_deletes = LUDO_FILE_FAILED},
+    };
+    static const char *const shows[] = {
+        "delete_file\tfolder=1\tpath='a'",
+        "line='deleted'",
+        "line='b'",
+        "line='two'",
+        "line='c'",
+        "line='three'",
+        "rename_file\tfolder=1\tpath='b'\tto='d/e'",
+        "line='renamed'",
+        "line='c'",
+        "line='three'",
+        "line='d/e'",
+        "line='two'",
+        "line='missing'",
+        "line='missing'",
+        "line='failed'",
+        "line='outside'",
+        "line='outside'",
+        "line='three'",
+        "line='d/e'",
+        "line='two'",
+        "line='failed'",
+        "line='no memory'",
+        "line='c'",
+        "line='three'",
+        "line='no memory'",
+        "line='failed'",
+        "line='c'",
+        "line='three'",
+        "line='failed'",
+        "line='renamed'",
+        "line='d/e'",
+        "line='f'",
+        "line='three'",
+    };
+    subject program;
+    LUDO_CHECK(subject_from_source(&program, "tool.ludo", source));
+    const play how = {.frames = 4,
+                      .changes = changes,
+                      .change_count = sizeof changes / sizeof changes[0],
+                      .shows = shows,
+                      .show_count = sizeof shows / sizeof shows[0]};
+    if (program.checked != NULL) {
+        LUDO_CHECK(plays_the_same(&program, &interpreter, &compiled, &how));
+    }
+    subject_close(&program);
+}
+
 static void check_the_rectangle(void) {
     subject rectangle;
     LUDO_CHECK(subject_open(&rectangle, "examples/rectangle/rectangle.ludo"));
@@ -2480,6 +2580,7 @@ static void check_what_plays(const char *folder) {
     check_saves_cross();
     check_a_tools_folder();
     check_a_tool_writes();
+    check_a_tool_deletes_and_renames();
     check_input();
     check_the_pointer();
     check_typed_text();

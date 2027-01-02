@@ -820,7 +820,7 @@ figure, not a grammar figure. (#24 call 5's second consequence; ch1 §13.11.)
 | `$.audio` | module | 12 functions, 6 types |
 | `$.input` | module | 25 functions, 5 types |
 | `$.video` | module | 4 functions, 0 types |
-| `$.storage` | module | 7 functions, 4 types |
+| `$.storage` | module | 9 functions, 4 types |
 | `$.vec2` `$.vec3` `$.vec4` | constructors | the `f32` vector set |
 | `$.mat2` `$.mat3` `$.mat4` | constructors | the square `f32` matrix set |
 | `$.ivec2` `$.ivec3` `$.ivec4` | constructors | the `i32` vector set (ch6 §12.3) |
@@ -832,12 +832,12 @@ figure, not a grammar figure. (#24 call 5's second consequence; ch1 §13.11.)
 | `Radians` `Seconds` `SampleFrames` | types | the shipped quantities |
 | `Color` | type | `distinct`, from #28 |
 
-**Functions under the five modules total 74.** (ADR-0033 §9's reconciled base of
+**Functions under the five modules total 76.** (ADR-0033 §9's reconciled base of
 55 across four modules, plus ADR-0038's `$.video` at 4, ADR-0074's `set_camera`, ADR-0080's
 `set_keyboard_player`, ADR-0084's `gamepad_present`, ADR-0085's `any_pressed`, ADR-0094's
 `create_target_image` and `draw_into`, ADR-0095's `image_size`, ADR-0100's `read_pixels`,
-`image_version` and `resize_image`, and ADR-0099's `list_files`, `listed_file`, `read_file`, `write_file`
-and `file_version`; ch6 §4–§8, §3.2, §1.4.)
+`image_version` and `resize_image`, and ADR-0099's `list_files`, `listed_file`, `read_file`, `write_file`,
+`file_version`, `delete_file` and `rename_file`; ch6 §4–§8, §3.2, §1.4.)
 
 **9.3.1.1 The figure moved from 13 to 31 when the root was first enumerated**
 ([#119](https://github.com/ludo-lang/ludo/issues/119); ch6 §12). `+18`: the two
@@ -881,6 +881,9 @@ token accompanies it. (ADR-0100 §7.)
 **9.3.1.10 `decode_image` moves nothing** (ch6 §4.9.16). It and `DecodeError` have been in these counts since
 ADR-0033 §9, which took them from ADR-0015 before any chapter had them. ADR-0100 §7 names both as gained, and
 they are not to be added again. (Authored by repair — [#364](https://github.com/ludo-lang/ludo/issues/364).)
+
+**9.3.1.11 `$.storage`'s functions moved from 7 to 9** with `delete_file` and `rename_file` (ch6 §8.28,
+§8.29). No root name and no grammar token accompanies them. (ADR-0099 §6.)
 
 **9.3.2 LÖVE2D is the comparator for this count, and not for §9.2's.** It adds
 **21 stdlib roots** to LuaJIT for **zero grammar tokens**, which is #24 call 5's

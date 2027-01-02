@@ -98,6 +98,8 @@ typedef enum support_which {
     SUPPORT_READ_FILE,     /* the folder, the path, where the `[]u8 rescue FileError` goes */
     SUPPORT_WRITE_FILE, /* the folder, the path, the bytes, where the `() rescue FileError` goes */
     SUPPORT_FILE_VERSION, /* the folder, the path, where the `u64 rescue FileError` goes */
+    SUPPORT_DELETE_FILE,  /* the folder, the path, where the `() rescue FileError` goes */
+    SUPPORT_RENAME_FILE,  /* the folder, the path, the new one, where the same goes */
     SUPPORT_DECLARED,     /* an image's, a slot's or the folder's declaration: its id, or NONE */
     SUPPORT_DEFAULT_FONT,
     SUPPORT_DEBUG_IMAGE,
@@ -207,6 +209,8 @@ bool ludo_support_listed_file(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_read_file(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_write_file(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_file_version(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_delete_file(ludo_compiled *run, uint64_t *cells);
+bool ludo_support_rename_file(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_declared(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_default_font(ludo_compiled *run, uint64_t *cells);
 bool ludo_support_debug_image(ludo_compiled *run, uint64_t *cells);

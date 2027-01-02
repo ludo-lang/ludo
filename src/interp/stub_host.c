@@ -730,6 +730,53 @@ static ludo_file_status stub_write_file(void *context, ludo_folder_id id, const 
                                                                         : LUDO_FILE_NO_MEMORY;
 }
 
+static ludo_file_status stub_delete_file(void *context, ludo_folder_id id, const uint8_t *path,
+                                         size_t path_len) {
+    const ludo_stub_file *file = NULL;
+    const ludo_file_status status = stub_find_file(context, path, path_len, &file);
+    (void)id;
+    if (status != LUDO_FILE_OK) {
+        return status;
+    }
+    ludo_stub_folder *folder = state_of(context)->folder;
+    if (folder->failing_deletes != LUDO_FILE_OK) {
+        return folder->failing_deletes;
+    }
+    ludo_stub_folder_remove(folder, file->path);
+    return LUDO_FILE_OK;
+}
+
+static ludo_file_status stub_rename_file(void *context, ludo_folder_id id, const uint8_t *path,
+                                         size_t path_len, const uint8_t *to, size_t to_len) {
+    const ludo_stub_file *file = NULL;
+    ludo_file_status status = stub_find_file(context, path, path_len, &file);
+    (void)id;
+    if (status == LUDO_FILE_OK) {
+        status = ludo_file_path_status(to, to_len);
+    }
+    if (status != LUDO_FILE_OK) {
+        return status;
+    }
+    ludo_stub_folder *folder = state_of(context)->folder;
+    if (folder->failing_renames != LUDO_FILE_OK) {
+        return folder->failing_renames;
+    }
+    char *name = ludo_arena_text(&folder->memory, (const char *)to, to_len);
+    if (name == NULL) {
+        return LUDO_FILE_NO_MEMORY;
+    }
+    for (const ludo_stub_file *it = folder->files; it != NULL; it = it->next) {
+        if (is_file(it, name) || is_in_the_way(it->path, name) || is_in_the_way(name, it->path)) {
+            return LUDO_FILE_FAILED;
+        }
+    }
+    if (!ludo_stub_folder_put(folder, name, (const char *)file->bytes, file->length)) {
+        return LUDO_FILE_NO_MEMORY;
+    }
+    ludo_stub_folder_remove(folder, file->path);
+    return LUDO_FILE_OK;
+}
+
 /* Discarded: a headless run is read for what it executed, and #139's report is
    already on the output this would interleave with. */
 static void stub_print(void *context, const uint8_t *bytes, size_t len) {
@@ -803,6 +850,8 @@ void ludo_stub_host(ludo_stub_state *state, ludo_host *host, const ludo_stub_ans
     host->read_file = stub_read_file;
     host->write_file = stub_write_file;
     host->file_version = stub_file_version;
+    host->delete_file = stub_delete_file;
+    host->rename_file = stub_rename_file;
     host->print = stub_print;
 }
 

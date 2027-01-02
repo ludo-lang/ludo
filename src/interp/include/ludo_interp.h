@@ -770,6 +770,13 @@ typedef struct ludo_host {
                                    size_t path_len, const uint8_t *bytes, size_t len);
     ludo_file_status (*file_version)(void *context, ludo_folder_id folder, const uint8_t *path,
                                      size_t path_len, uint64_t *version);
+    /* ch6 8.28, 8.29. Of a file that read_file would find. Unless it is LUDO_FILE_OK, every file is
+       as it was. rename_file makes the folders of `to` where there are none, and a `to` that a file
+       or a folder has is LUDO_FILE_FAILED, `path` itself too. */
+    ludo_file_status (*delete_file)(void *context, ludo_folder_id folder, const uint8_t *path,
+                                    size_t path_len);
+    ludo_file_status (*rename_file)(void *context, ludo_folder_id folder, const uint8_t *path,
+                                    size_t path_len, const uint8_t *to, size_t to_len);
 
     /* $.print (ch6 12.6): one line of the program's output, without its line
        end, which is the host's to add. The bytes are valid only for the call,
@@ -786,7 +793,7 @@ ludo_host_status ludo_host_check(const ludo_host *host);
    cannot demand. This assertion is that demand: the struct is one context
    pointer plus this many function pointers, so a new member breaks the build
    here and the author is sent to the places that mirror the list. */
-#define LUDO_HOST_ENTRY_POINT_COUNT 43
+#define LUDO_HOST_ENTRY_POINT_COUNT 45
 _Static_assert(sizeof(ludo_host) ==
                    sizeof(void *) + LUDO_HOST_ENTRY_POINT_COUNT * sizeof(void (*)(void)),
                "a ludo_host member was added or removed: update "
@@ -932,9 +939,11 @@ typedef struct {
     const char **listed;
     size_t listed_count;
     size_t listed_capacity;
-    uint64_t changes;                /* to all files so far; the last one is a file's version */
-    ludo_file_status failing;        /* what every call but listed_file answers, if it is not OK */
-    ludo_file_status failing_writes; /* what write_file answers, likewise */
+    uint64_t changes;                 /* to all files so far; the last one is a file's version */
+    ludo_file_status failing;         /* what every call but listed_file answers, if it is not OK */
+    ludo_file_status failing_writes;  /* what write_file answers, likewise */
+    ludo_file_status failing_deletes; /* what delete_file answers for a file that is there */
+    ludo_file_status failing_renames; /* and rename_file */
 } ludo_stub_folder;
 
 /* Makes the file, or replaces what it holds. False when there is no memory. */
